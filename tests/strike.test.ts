@@ -3,7 +3,7 @@ import { Quaternion, Vector3 } from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PLANES } from '../src/planes';
 import { Flight, clamp } from '../src/sim/flight';
-import { BRIDGES, RUN, floor, middle } from '../src/sim/gorge';
+import { BRIDGES, RUN, STEEL, STONE, blocked, floor, middle } from '../src/sim/gorge';
 import { Strike } from '../src/sim/strike';
 import { groundHeight, setGorge, setRelief } from '../src/sim/terrain-height';
 
@@ -71,6 +71,21 @@ describe('gorge mission', () => {
       f.pos.z = z + 30; s.update(dt, f, () => {});
       expect(f.crash).toBe('bridge');
     }
+  });
+
+  it('stops a jet at piers, arches and lattice, and lets it through every opening that is drawn', () => {
+    const { high, legs } = BRIDGES, side = legs + STONE.pier + STONE.half;
+    for (const s of [-1, 1]) {
+      expect(blocked('stone', s * 100, 150)).toBe(false);
+      expect(blocked('stone', s * (legs + 4), 150)).toBe(true);
+      expect(blocked('stone', s * 130, 230)).toBe(true);
+      expect(blocked('stone', s * side, 200)).toBe(false);
+      expect(blocked('stone', s * (side + STONE.pitch / 2), 200)).toBe(true);
+      expect(blocked('steel', s * STEEL.towers[0], 100)).toBe(true);
+      expect(blocked('steel', s * 120, 200)).toBe(false);
+    }
+    expect(blocked('steel', 0, high - 6)).toBe(true);
+    expect(blocked('stone', 0, high + 20)).toBe(false);
   });
 
   it('leaves the real relief as it was when the mission is over', () => {
