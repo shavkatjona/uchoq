@@ -1,6 +1,6 @@
 import { Euler, Quaternion, Vector3 } from 'three';
 import { clamp, type Flight } from './flight';
-import { BRIDGES, RUN, SITES, floor, gorge, middle } from './gorge';
+import { CROSSINGS, RUN, SITES, blocked, floor, gorge, middle } from './gorge';
 import { groundHeight, setGorge } from './terrain-height';
 
 export const STRIKE = { seconds: 110, bombs: 2, flares: 8, missiles: 5 };
@@ -140,11 +140,13 @@ export class Strike {
 
   /** Flying through a bridge ends the flight. The crossing is found between two frames, so a slow screen cannot jump over it. */
   private cross(f: Flight) {
-    for (const z of BRIDGES.at) {
-      const a = this.was.z - z, b = f.pos.z - z;
+    for (const { z, kind } of CROSSINGS) {
+      // In the bridge's own axes: along the road, and across it. The road lies square to the bend of the gorge.
+      const way = Math.atan((middle(z + 30) - middle(z - 30)) / 60), c = Math.cos(way), n = Math.sin(way), m = middle(z);
+      const across = (p: Vector3) => (p.x - m) * n + (p.z - z) * c, a = across(this.was), b = across(f.pos);
       if (a * b > 0 || a === b) continue;
-      const k = a / (a - b), x = Math.abs(this.was.x + (f.pos.x - this.was.x) * k - middle(z)), y = this.was.y + (f.pos.y - this.was.y) * k - floor(z);
-      if ((x < BRIDGES.long && Math.abs(y - BRIDGES.high) < 6) || (Math.abs(x - BRIDGES.legs) < 9 && y < BRIDGES.high)) f.crash = 'bridge';
+      const k = a / (a - b), x = this.was.x + (f.pos.x - this.was.x) * k - m, d = this.was.z + (f.pos.z - this.was.z) * k - z;
+      if (blocked(kind, x * c - d * n, this.was.y + (f.pos.y - this.was.y) * k - floor(z))) f.crash = 'bridge';
     }
     this.was.copy(f.pos);
   }

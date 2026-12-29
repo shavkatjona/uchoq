@@ -7,8 +7,25 @@ import { groundHeight, setGorge, type Patch } from './terrain-height';
 const Z0 = -48_000, Z1 = -29_568;
 /** Where the jet starts, the top of the ridge, the target, and the top of the wall behind it, along the run */
 export const RUN = { start: -47_300, ridge: -37_500, target: -35_300, wall: -33_500, home: -27_500 };
-/** Viaducts across the gorge: how high the road lies over the floor, and how far its two legs stand from the middle */
-export const BRIDGES = { at: [-44_700, -41_000], high: 225, legs: 118, long: 480 };
+/** Bridges across the gorge: how high the road lies over the floor, how far the two legs of the wide opening stand from the middle, and how far the road runs */
+export const BRIDGES = { at: [-44_700, -41_000], high: 292, legs: 150, long: 470 };
+/** The old viaduct: height at which its great arch springs, thickness of that arch, and the round arches beside it: distance from pier to pier and half their opening */
+export const STONE = { spring: 118, ring: 10, pier: 14, pitch: 44, half: 18, crown: 276 };
+/** The steel bridges: depth of the lattice under the road, where the towers stand and half their width */
+export const STEEL = { deep: 13, towers: [174, 296], half: 6 };
+/** Every crossing in the order in which it is met. A steel bridge stands right behind the viaduct. */
+export const CROSSINGS: { z: number; kind: 'stone' | 'steel' }[] = [{ z: BRIDGES.at[0], kind: 'stone' }, { z: BRIDGES.at[0] + 58, kind: 'steel' }, { z: BRIDGES.at[1], kind: 'steel' }];
+
+/** Whether a jet meets a bridge `x` metres beside the middle of the gorge and `y` metres over its floor. `room` is what its wings and body take up. */
+export function blocked(kind: 'stone' | 'steel', x: number, y: number, room = 5) {
+  const { high, legs, long } = BRIDGES, side = Math.abs(x);
+  if (side > long || y > high + 2 + room / 2) return false;
+  if (kind === 'steel') return y > high - STEEL.deep - room / 2 || STEEL.towers.some((t) => Math.abs(side - t) < STEEL.half + room);
+  if (side < legs) return side > legs - room || y > STONE.spring + Math.sqrt((legs - room) ** 2 - side ** 2);
+  const at = ((side - legs - STONE.pier) % STONE.pitch) - STONE.half, half = STONE.half - room;
+  return side < legs + STONE.pier || Math.abs(at) > half || y > STONE.crown - STONE.half + Math.sqrt(half ** 2 - at ** 2);
+}
+
 /** Launchers on the rims: where along the gorge, and on which side. The last four watch the way out. */
 export const SITES: [number, number][] = [[-45_600, 1], [-43_000, -1], [-40_000, 1], [-35_900, -1], [-34_300, 1], [-33_300, -1], [-32_700, 1]];
 /** Lowest heights of the real valley, every kilometre from z = -48 km */
