@@ -188,6 +188,12 @@ export class Sound {
     this.burst('lowpass', 700, Math.min(0.5 + sinkRate * 0.25, 1.6), 0.35);
   }
 
+  /** Target practice: a soft pop for each ball, and a louder one for a balloon */
+  pop(balloon: boolean) {
+    if (!this.ctx) return;
+    if (balloon) { this.burst('bandpass', 1500, 1.6, 0.16, 0.8); this.burst('highpass', 2600, 0.5, 0.3); } else this.burst('bandpass', 900, 0.5, 0.06, 1.4);
+  }
+
   crash() {
     if (!this.ctx) return;
     this.burst('lowpass', 2600, 2, 2.4);

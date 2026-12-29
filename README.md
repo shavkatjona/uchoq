@@ -7,7 +7,7 @@ Realistik jet simulyator. Telegram Mini App sifatida, telefonda tik ekranda ishl
 - Joy haqiqiy: Shahrisabz vodiysi, sun'iy yo'ldosh rasmi va relyefi bilan. Aerodromning o'zi o'ylab topilgan.
 - Kompyuterda butun oynada ochiladi. W A S D yoki strelkalar, sichqonchani bosib surish, Shift va Q (tortqi), G, F, B, C, Esc.
 - Ikki samolyot: F-16 uslubidagi yengil samolyot va F-35A. F-35A fayllari (1,3 MB) faqat tanlanganda yuklanadi.
-- Uchta rejim: uchish, qo'nish (100 ballik baho), erkin parvoz.
+- To'rt rejim: uchish, qo'nish (100 ballik baho), nishon mashqi (90 soniyada sharlarni yorish), erkin parvoz.
 
 ```sh
 npm install
@@ -30,7 +30,7 @@ npm run build   # dist/
 
 ## Klaviatura
 
-Strelkalar yoki WASD: dastak. Shift / Q: tortqi. G: shassi, F: zakrilka, B: tormoz, C: kamera, V: asboblarga qarash, P: pauza. Atrofga qarash: sichqonchaning o'ng tugmasini bosib suring, telefonda oyna ustida barmoqni suring.
+Strelkalar yoki WASD: dastak. Shift / Q: tortqi. G: shassi, F: zakrilka, B: tormoz, C: kamera, V: asboblarga qarash, Probel: nishon mashqida otish, P: pauza. Atrofga qarash: sichqonchaning o'ng tugmasini bosib suring, telefonda oyna ustida barmoqni suring.
 
 ## Manbalar
 

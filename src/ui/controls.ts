@@ -3,7 +3,7 @@ import { clamp, type Controls } from '../sim/flight';
 const $ = (id: string) => document.getElementById(id)!;
 
 /** Touch controls and keyboard. Writes straight into the flight's controls. */
-export function createControls(get: () => Controls, turned: () => boolean, active: () => boolean, onCamera: () => void, onPause: () => void) {
+export function createControls(get: () => Controls, turned: () => boolean, active: () => boolean, onCamera: () => void, onPause: () => void, shooting: () => boolean) {
   const throttle = $('throttle'), lever = $('lever'), stick = $('stick'), knob = $('knob');
   const gear = $('gear'), flaps = $('flaps'), brake = $('brake');
   // When the game is drawn a quarter turn round, so are the finger's movements.
@@ -80,8 +80,13 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
   $('camera').addEventListener('click', onCamera);
   $('pause').addEventListener('click', onPause);
 
+  const trigger = $('fire');
+  let pressed = false;
+  trigger.addEventListener('pointerdown', (e) => { trigger.setPointerCapture(e.pointerId); pressed = true; });
+  for (const kind of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) trigger.addEventListener(kind, () => { pressed = false; });
+
   const keys: Record<string, () => void> = {
-    KeyG: act.gear, KeyF: act.flaps, KeyB: act.brake, KeyC: onCamera, Space: act.brake,
+    KeyG: act.gear, KeyF: act.flaps, KeyB: act.brake, KeyC: onCamera, Space: () => { if (!shooting()) act.brake(); },
   };
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey) return;
@@ -103,6 +108,7 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
   return {
     /** How far the view is dragged, in pixels; V looks down at the screens. */
     look: () => (held.has('KeyV') ? { x: 0, y: -9999 } : look),
+    fire: () => active() && shooting() && (pressed || held.has('Space')),
     update(dt: number) {
       const c = get();
       const axis = (plus: string[], minus: string[]) =>

@@ -1,6 +1,7 @@
 import { Quaternion, Vector3, type PerspectiveCamera } from 'three';
 import { FEET, GEAR_LENGTH, KNOTS, type Flight } from '../sim/flight';
 import { RUNWAY } from '../sim/terrain-height';
+import { RANGE, type Range } from '../sim/range';
 import type { View } from '../jet/cockpit';
 import { BEARING } from '../world/air';
 
@@ -44,6 +45,47 @@ export function createHud(canvas: HTMLCanvasElement) {
         g.font = '700 20px Arial, sans-serif'; text(value, x, top + 36);
       });
       g.shadowBlur = 0;
+    },
+
+    /** Target practice: a ring where the balls go, a mark on the nearest balloon, time and score. Drawn over either view. */
+    drawRange(r: Range, f: Flight, eye: PerspectiveCamera, high: number, top: number) {
+      const place = (p: Vector3) => {
+        v.copy(p).applyMatrix4(eye.matrixWorldInverse);
+        const behind = v.z > -1;
+        if (behind) v.z = -1;
+        v.applyMatrix4(eye.projectionMatrix);
+        return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * high, behind };
+      };
+      g.save();
+      g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 5;
+      let near = r.balloons[0], far = Infinity;
+      for (const b of r.balloons) { const d = b.at.distanceTo(f.pos); if (d < far) { near = b; far = d; } }
+      const t = place(near.at), m = 34, low = Math.min(high, h) - m;
+      g.strokeStyle = g.fillStyle = '#ffb53d'; g.lineWidth = 2;
+      if (!t.behind && t.x > m && t.x < w - m && t.y > top + 60 && t.y < low) {
+        const s = Math.max(15, RANGE.radius * 1.3 / far * high / 2 * eye.projectionMatrix.elements[5]);
+        g.beginPath();
+        for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+          g.moveTo(t.x + x * s, t.y + y * s * 0.55); g.lineTo(t.x + x * s, t.y + y * s); g.lineTo(t.x + x * s * 0.55, t.y + y * s);
+        }
+        g.stroke();
+        g.font = '700 14px Arial, sans-serif'; text(far > 950 ? `${(far / 1000).toFixed(1)} km` : `${Math.round(far / 10) * 10} m`, t.x, t.y + s + 17);
+      } else {
+        // Out of sight: an arrow at the edge shows which way to turn.
+        const a = Math.atan2(t.y - high / 2, t.x - w / 2);
+        const k = Math.min((w / 2 - m) / Math.max(Math.abs(Math.cos(a)), 0.01), (low - top - 60) / 2 / Math.max(Math.abs(Math.sin(a)), 0.01));
+        g.translate(w / 2 + Math.cos(a) * k, (low + top + 60) / 2 + Math.sin(a) * k); g.rotate(a);
+        g.beginPath(); g.moveTo(14, 0); g.lineTo(-8, -11); g.lineTo(-8, 11); g.closePath(); g.fill();
+        g.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
+      }
+      r.aim(f, dir).normalize().multiplyScalar(1000).add(f.pos);
+      const a = place(dir);
+      g.strokeStyle = g.fillStyle = COLOR;
+      g.beginPath(); g.arc(a.x, a.y, 17, 0, 7); g.stroke();
+      g.beginPath(); g.arc(a.x, a.y, 2, 0, 7); g.fill();
+      g.fillStyle = '#fff';
+      g.font = '700 26px Arial, sans-serif'; text(`${r.burst} ta shar   ${Math.floor(Math.ceil(r.left) / 60)}:${String(Math.ceil(r.left) % 60).padStart(2, '0')}`, w > h ? w - 18 : w / 2, w > h ? top + 80 : top + 122, w > h ? 'right' : 'center');
+      g.restore();
     },
 
     draw(f: Flight, eye: PerspectiveCamera, view: View) {

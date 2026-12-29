@@ -18,6 +18,8 @@ import { hint, type Mission } from './ui/coach';
 import { createControls } from './ui/controls';
 import { createHud } from './ui/hud';
 import { createMap, createScreens } from './ui/mfd';
+import { Range } from './sim/range';
+import { createBalloons } from './world/balloons';
 import { createAirport } from './world/airport';
 import { SUN_COLOR, SUN_DIR } from './world/air';
 import { createClouds, createSky } from './world/sky';
@@ -70,6 +72,8 @@ world.add(sun, sun.target, new HemisphereLight(0xa9c6ee, 0x68655c, 1.0));
 const sky = createSky(assets.detail), clouds = createClouds(assets.clouds), rush = createSpeed(assets.clouds), land = createTerrain(assets), airport = createAirport(assets, renderer);
 const vapour = createVapour(assets.detail, assets.clouds);
 world.add(sky, land.group, airport.group, clouds.mesh, rush.group, vapour.group);
+const range = new Range(groundHeight), balloons = createBalloons();
+world.add(balloons.group);
 
 // The jet's metal mirrors the same sky.
 const mirror = new PMREMGenerator(renderer), skyOnly = new Scene();
@@ -154,7 +158,7 @@ let wasOnGround = true;
 
 const controls = createControls(() => flight.controls, () => turned, () => mode === 'flying', () => { outside = !outside; snap = true; aim(); }, () => {
   if (mode === 'flying') pause(); else if (mode === 'paused') resume();
-});
+}, () => mission === 'range');
 
 let sideways = saved('sideways') === '1';
 const bestKey = () => (craft.plane.id === 'f16' ? 'best-landing' : `best-landing-${craft.plane.id}`);
@@ -372,6 +376,9 @@ function start(m: Mission) {
   elapsed = 0; shake = 0; snap = true; outside = false;
   wasOnGround = flight.onGround;
   vapour.clear();
+  balloons.clear(); balloons.group.visible = m === 'range';
+  if (m === 'range') { flight.startInAir(600, 190, 0.62); range.start(flight); }
+  $('fire').hidden = m !== 'range';
   $('menu').hidden = true; $('dialog').hidden = true; $('flight').hidden = false;
   sound.start();
   aim();
@@ -379,6 +386,7 @@ function start(m: Mission) {
 
 function menu() {
   mode = 'menu';
+  balloons.group.visible = false;
   flight.startOnRunway();
   $('menu').hidden = false; $('dialog').hidden = true; $('flight').hidden = true;
   $('best').textContent = store.best ? `Eng yaxshi qo'nish: ${store.best} ball` : '';
@@ -439,6 +447,17 @@ function landed() {
   dialog(title, [score, ...(record ? [el('p', 'Yangi rekord')] : []), dl], false);
 }
 
+function practised() {
+  mode = 'over';
+  const best = Number(saved('best-range')) || 0, record = range.burst > best;
+  if (record) save('best-range', String(range.burst));
+  const score = el('p', String(range.burst), 'score');
+  score.append(el('small', ' ta shar'));
+  const dl = document.createElement('dl');
+  dl.append(el('dt', 'Eng yaxshi natija'), el('dd', `${Math.max(best, range.burst)} ta`), el('dd', ''));
+  dialog('Vaqt tugadi', [score, ...(record ? [el('p', 'Yangi rekord')] : []), dl], false);
+}
+
 for (const b of document.querySelectorAll<HTMLElement>('[data-start]')) {
   b.addEventListener('click', () => start(b.dataset.start as Mission));
 }
@@ -493,6 +512,7 @@ function frame(now: number) {
     elapsed += dt;
     controls.update(dt);
     flight.update(dt);
+    if (mission === 'range') range.update(dt, flight, controls.fire(), () => sound.pop(false), (at, colour) => { balloons.burst(at, colour); sound.pop(true); thump('light'); });
     shake = Math.max(0, shake - dt * 2);
     if (flight.onGround && !wasOnGround) {
       const hit = flight.touchdown?.sinkRate ?? 1;
@@ -520,6 +540,7 @@ function frame(now: number) {
   eye.updateMatrixWorld();
   if (mode === 'flying') vapour.update(dt, flight, eye.position, clock);
   land.update(eye.position);
+  if (balloons.group.visible && mode !== 'paused') balloons.update(dt, range, clock);
   rush.group.visible = mode !== 'menu';
   rush.update(eye.position, flight.vel, width, canvasHeight);
   sun.position.copy(SUN_DIR).multiplyScalar(40).add(flight.pos);
@@ -540,9 +561,11 @@ function frame(now: number) {
     controls.show();
     if (inside) hud.draw(flight, eye, view);
     else hud.drawOutside(flight, $('top').offsetTop + (wide && !(desk && width < 1000) ? 0 : 54));
+    if (mission === 'range') hud.drawRange(range, flight, eye, canvasHeight, $('top').offsetTop);
     const text = hint(flight, craft.plane, mission, elapsed, desk);
     if ($('hint').textContent !== text) $('hint').textContent = text;
     if (flight.crash) crashed(flight.crash);
+    else if (mission === 'range' && range.left === 0) practised();
     else if (stopped > 0.6) landed();
   }
   sound.update(flight, craft.plane.sound, mode === 'flying', outside);
@@ -554,4 +577,4 @@ resize();
 menu();
 requestAnimationFrame(frame);
 
-if (import.meta.env.DEV) Object.assign(window, { sim: { get jet() { return craft.jet; }, flight, start, clamp, renderer, world, eye } });
+if (import.meta.env.DEV) Object.assign(window, { sim: { get jet() { return craft.jet; }, flight, start, clamp, renderer, world, eye, range } });
