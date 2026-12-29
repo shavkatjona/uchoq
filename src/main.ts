@@ -138,10 +138,13 @@ let shake = 0;
 let view!: View;
 /** Wide: the layout for a phone held sideways. Turned: the game rotates itself, because the phone's screen did not. */
 let wide = false, turned = false;
+/** A computer: a mouse and a window with room for a wide cockpit. */
+let desk = false;
+const mouse = matchMedia('(hover: hover) and (pointer: fine)');
 let canvasHeight = 0, lastTop = 190;
 let wasOnGround = true;
 
-const controls = createControls(() => flight.controls, () => turned, () => { outside = !outside; snap = true; aim(); }, () => {
+const controls = createControls(() => flight.controls, () => turned, () => mode === 'flying', () => { outside = !outside; snap = true; aim(); }, () => {
   if (mode === 'flying') pause(); else if (mode === 'paused') resume();
 });
 
@@ -158,16 +161,18 @@ const store = {
 const sharpest = () => Math.min(devicePixelRatio || 1, wide ? 1.6 : 2);
 
 function resize() {
-  const upright = innerWidth < innerHeight;
+  desk = mouse.matches && innerWidth >= 560 && innerWidth > innerHeight * 0.7;
+  const upright = innerWidth < innerHeight && !desk;
   turned = upright && store.sideways;
   [width, height] = turned ? [innerHeight, innerWidth] : [innerWidth, innerHeight];
-  wide = width > height * 1.25;
+  wide = desk || width > height * 1.25;
   // Squarish windows get a view shaped like an upright phone.
   if (!wide) width = Math.min(width, Math.round(height * 0.62));
   ratio = Math.min(ratio, sharpest());
   stage.style.width = `${width}px`;
   stage.style.height = `${height}px`;
   stage.classList.toggle('wide', wide);
+  stage.classList.toggle('desk', desk);
   stage.classList.toggle('turned', turned);
   for (const b of document.querySelectorAll<HTMLElement>('.turn')) {
     b.hidden = !upright;
@@ -212,6 +217,7 @@ function controlsTop() {
   return height - lastTop;
 }
 addEventListener('resize', resize);
+mouse.addEventListener('change', resize);
 for (const b of document.querySelectorAll('.turn')) {
   b.addEventListener('click', () => { store.sideways = !store.sideways; resize(); });
 }
@@ -283,7 +289,7 @@ function dialog(title: string, body: Node[], canResume: boolean) {
   hud.clear();
 }
 
-function pause() { mode = 'paused'; dialog('Pauza', [], true); }
+function pause() { mode = 'paused'; dialog('Pauza', desk ? [$('help').cloneNode(true)] : [], true); }
 function resume() { mode = 'flying'; $('dialog').hidden = true; $('flight').hidden = false; }
 
 const el = (tag: string, text: string, cls = '') => {
@@ -333,6 +339,11 @@ for (const b of document.querySelectorAll<HTMLElement>('[data-start]')) {
 $('resume').addEventListener('click', resume);
 $('again').addEventListener('click', () => start(mission));
 $('quit').addEventListener('click', menu);
+const screenButton = $('full');
+screenButton.hidden = !document.fullscreenEnabled;
+screenButton.addEventListener('click', () => {
+  void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => { screenButton.hidden = true; });
+});
 $('sound').addEventListener('click', () => {
   sound.muted = !sound.muted;
   $('sound').textContent = `Ovoz: ${sound.muted ? "o'chiq" : 'yoniq'}`;
@@ -415,8 +426,8 @@ function frame(now: number) {
   if (mode === 'flying') {
     controls.show();
     if (inside) hud.draw(flight, eye, view);
-    else hud.drawOutside(flight, $('top').offsetTop + (wide ? 0 : 54));
-    const text = hint(flight, craft.plane, mission, elapsed);
+    else hud.drawOutside(flight, $('top').offsetTop + (wide && !(desk && width < 1000) ? 0 : 54));
+    const text = hint(flight, craft.plane, mission, elapsed, desk);
     if ($('hint').textContent !== text) $('hint').textContent = text;
     if (flight.crash) crashed(flight.crash);
     else if (stopped > 0.6) landed();

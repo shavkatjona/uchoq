@@ -66,8 +66,9 @@ export function createCockpit(url: string, spec: PanelSpec, drawPanel: DrawPanel
 
     /** Fits the picture so that its screens sit right above the touch controls. */
     layout(width: number, height: number, controlsTop: number, ratio: number, wide: boolean): View {
-      const scale = wide ? height / (spec.wide.bottom - spec.wide.top) : width / GRID.w;
-      const top = wide ? -spec.wide.top * scale : Math.min(controlsTop - spec.screensBottom * scale, 80);
+      // In a squarish computer window the width is what limits the picture: the screens must stay in sight.
+      const scale = wide ? Math.min(height / (spec.wide.bottom - spec.wide.top), width / 800) : width / GRID.w;
+      const top = wide ? height - spec.wide.bottom * scale : Math.min(controlsTop - spec.screensBottom * scale, 80);
       const left = (width - GRID.w * scale) / 2;
       root.classList.toggle('wide', wide);
       root.classList.toggle('helmet', spec.symbols.helmet);

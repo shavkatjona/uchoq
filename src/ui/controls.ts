@@ -3,7 +3,7 @@ import { clamp, type Controls } from '../sim/flight';
 const $ = (id: string) => document.getElementById(id)!;
 
 /** Touch controls and keyboard. Writes straight into the flight's controls. */
-export function createControls(get: () => Controls, turned: () => boolean, onCamera: () => void, onPause: () => void) {
+export function createControls(get: () => Controls, turned: () => boolean, active: () => boolean, onCamera: () => void, onPause: () => void) {
   const throttle = $('throttle'), lever = $('lever'), stick = $('stick'), knob = $('knob');
   const gear = $('gear'), flaps = $('flaps'), brake = $('brake');
   // When the game is drawn a quarter turn round, so are the finger's movements.
@@ -19,12 +19,13 @@ export function createControls(get: () => Controls, turned: () => boolean, onCam
     stick.setPointerCapture(e.pointerId);
     drag = { id: e.pointerId, x: across(e), y: down(e), r: stick.clientWidth * 0.36 };
   });
-  stick.addEventListener('pointermove', (e) => {
+  const follow = (e: PointerEvent) => {
     if (!drag || e.pointerId !== drag.id) return;
     const dx = (across(e) - drag.x) / drag.r, dy = (down(e) - drag.y) / drag.r;
     const k = Math.max(1, Math.hypot(dx, dy));
     pad.x = dx / k; pad.y = dy / k;
-  });
+  };
+  stick.addEventListener('pointermove', follow);
   const release = (e: PointerEvent) => {
     if (drag && e.pointerId === drag.id) { drag = null; pad.x = pad.y = 0; }
   };
@@ -39,6 +40,22 @@ export function createControls(get: () => Controls, turned: () => boolean, onCam
   throttle.addEventListener('pointerdown', (e) => { throttle.setPointerCapture(e.pointerId); setThrottle(e); });
   throttle.addEventListener('pointermove', (e) => { if (throttle.hasPointerCapture(e.pointerId)) setThrottle(e); });
 
+  // With a mouse: press anywhere on the view and drag, as if holding the stick there. The wheel moves the throttle.
+  const stage = $('stage'), grip = $('grip'), reach = 130;
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button || !active() || !stage.classList.contains('desk') || (e.target as Element).closest('button,#throttle')) return;
+    stage.setPointerCapture(e.pointerId);
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, r: reach };
+    const r = stage.getBoundingClientRect();
+    grip.style.left = `${e.clientX - r.left}px`; grip.style.top = `${e.clientY - r.top}px`;
+    grip.hidden = false;
+  });
+  stage.addEventListener('pointermove', (e) => { if (stage.hasPointerCapture(e.pointerId)) follow(e); });
+  stage.addEventListener('lostpointercapture', (e) => { release(e); grip.hidden = true; });
+  stage.addEventListener('wheel', (e) => {
+    if (active()) get().throttle = clamp(get().throttle - clamp(e.deltaY, -60, 60) * 0.0008, 0, 1);
+  }, { passive: true });
+
   const act: Record<string, () => void> = {
     gear: () => { get().gearDown = !get().gearDown; },
     flaps: () => { const c = get(); c.flaps = c.flaps >= 1 ? 0 : c.flaps + 0.5; },
@@ -51,19 +68,24 @@ export function createControls(get: () => Controls, turned: () => boolean, onCam
   $('pause').addEventListener('click', onPause);
 
   const keys: Record<string, () => void> = {
-    KeyG: act.gear, KeyF: act.flaps, KeyB: act.brake, KeyC: onCamera, Escape: onPause, KeyP: onPause,
+    KeyG: act.gear, KeyF: act.flaps, KeyB: act.brake, KeyC: onCamera, Space: act.brake,
   };
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey) return;
+    if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyP')) onPause();
+    if (!active()) return;
     if (!e.repeat) keys[e.code]?.();
     held.add(e.code);
-    if (e.code.startsWith('Arrow')) e.preventDefault();
+    // Arrows would scroll the page, and Space would press the last button again.
+    if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   });
-  addEventListener('keyup', (e) => held.delete(e.code));
+  // A Mac does not report keys let go while Command is down.
+  addEventListener('keyup', (e) => { if (e.key === 'Meta') held.clear(); else held.delete(e.code); });
   addEventListener('blur', () => held.clear());
   // iOS shows a magnifier or scrolls on long touches without this.
   document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
 
+  const dot = grip.firstElementChild as HTMLElement;
   const soft = { x: 0, y: 0 };
   return {
     update(dt: number) {
@@ -72,8 +94,9 @@ export function createControls(get: () => Controls, turned: () => boolean, onCam
         Number(plus.some((k) => held.has(k))) - Number(minus.some((k) => held.has(k)));
       const kx = axis(['ArrowRight', 'KeyD'], ['ArrowLeft', 'KeyA']);
       const ky = axis(['ArrowDown', 'KeyS'], ['ArrowUp', 'KeyW']);
-      soft.x += (kx * 0.75 - soft.x) * Math.min(1, dt * 7);
-      soft.y += (ky * 0.75 - soft.y) * Math.min(1, dt * 7);
+      // A tap is a small correction; holding a key moves the stick all the way in about a second.
+      soft.x += (kx - soft.x) * Math.min(1, dt * (kx ? 2.6 : 9));
+      soft.y += (ky - soft.y) * Math.min(1, dt * (ky ? 2.6 : 9));
       c.roll = clamp(curve(pad.x, 2) + soft.x, -1, 1);
       c.pitch = clamp(curve(pad.y) + soft.y, -1, 1);
       c.throttle = clamp(c.throttle + axis(['ShiftLeft', 'Equal', 'KeyE'], ['KeyQ', 'Minus', 'KeyZ']) * dt * 0.5, 0, 1);
@@ -84,6 +107,7 @@ export function createControls(get: () => Controls, turned: () => boolean, onCam
       throttle.setAttribute('aria-valuenow', String(Math.round(c.throttle * 100)));
       const r = stick.clientWidth * 0.3;
       knob.style.transform = `translate(${clamp(pad.x + soft.x, -1, 1) * r}px,${clamp(pad.y + soft.y, -1, 1) * r}px)`;
+      if (!grip.hidden) dot.style.transform = `translate(${pad.x * reach * 0.62}px,${pad.y * reach * 0.62}px)`;
       label(gear, 'Shassi', c.gearDown ? 'ochiq' : 'yopiq', c.gearDown);
       label(flaps, 'Zakrilka', `${c.flaps * 100}%`, c.flaps > 0);
       label(brake, 'Tormoz', c.brake ? 'yoniq' : "o'chiq", c.brake);
@@ -95,9 +119,7 @@ function label(el: HTMLElement, name: string, state: string, on: boolean) {
   const key = name + state;
   if (el.dataset.key === key) return;
   el.dataset.key = key;
-  el.textContent = name;
-  const s = document.createElement('small');
-  s.textContent = state;
-  el.append(s);
+  el.firstChild!.textContent = name;
+  el.querySelector('small')!.textContent = state;
   el.classList.toggle('on', on);
 }

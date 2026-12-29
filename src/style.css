@@ -97,3 +97,28 @@ h2{font-size:34px;line-height:1.05}
 .wide #body .score{font-size:58px}.wide #body dl{margin-top:6px;gap:4px 16px}
 .wide #loading{padding-inline:calc(var(--l) + 24px) calc(var(--r) + 24px)}
 @container(max-width:640px){.wide nav small{display:none}.wide #menu>*:not(.turn){width:47cqw}.wide h1{font-size:30px;white-space:nowrap}}
+
+/* Computer: keys and the mouse fly the jet, so the touch stick goes and the rest shrinks into a corner. */
+kbd{display:none;font:600 13px/1 inherit;font-family:inherit;padding:4px 7px;border-radius:5px;background:#0b0f13;color:#eef2f4;box-shadow:inset 0 0 0 1px #5b6770}
+#full,#help,.turn+#full{display:none}
+.desk kbd{display:inline-block}
+.desk #full{display:block}
+.desk #stick{display:none}
+.desk #controls{padding:0 0 18px 20px;grid-template-columns:46px 178px;gap:12px}
+.desk #throttle{height:168px;opacity:.92}
+.desk #ab{font-size:0}
+.desk #lever{left:4px;right:4px;font-size:0}
+.desk #keys{gap:6px}
+.desk #keys button{min-height:40px;padding:0 10px;display:flex;align-items:center;gap:6px;text-align:left}
+.desk #keys small{margin-right:auto}
+.desk #hint{max-width:min(34cqw,420px);font-size:17px;padding:8px 16px}
+#grip{position:absolute;width:160px;height:160px;margin:-80px;border-radius:50%;border:1.5px solid #ffffff66;pointer-events:none}
+#grip i{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;border-radius:50%;background:#ffffffb0}
+.desk #help{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 16px;align-items:center;font-size:15px}
+.desk #menu #help{margin-top:16px}
+.desk #help dt{color:#c3ccd2}.desk #help dd{text-align:left}
+.desk #menu>*:not(.turn){width:min(52cqw,430px)}
+.desk nav button:hover{filter:brightness(1.08)}.desk #keys button:hover,.desk #top button:hover,.desk #actions button:hover{filter:brightness(1.3)}
+.desk #dialog{grid-template-rows:1fr 1.5fr;padding-inline:max(36px,calc(50cqw - 520px))}.desk #actions{align-self:center}.desk #dialog h2{font-size:44px}
+.desk #menu{background:linear-gradient(90deg,#0b0f13e6,#0b0f1399 32%,#0b0f1333 56%,#0b0f1300 76%)}
+@container(max-width:1000px){.desk #hint{max-width:27cqw;font-size:15px;padding:6px 10px}}
