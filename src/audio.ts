@@ -219,9 +219,9 @@ export class Sound {
 
     // Stall: fast beeps. Ground ahead: a voice. Fuel only just enough for the way home: the voice, once.
     const spoken = !!this.words.pullup && !this.speaker; // while the radio talks, the tone warns instead
-    if (f.pullUp) this.say('pullup', 0.25);
+    if (f.pullUp && !pass) this.say('pullup', 0.25);
     if (!f.lowFuel) this.bingo = false;
-    else if (!this.bingo && !f.onGround && this.say('bingo', 0.5)) this.bingo = true;
+    else if (!this.bingo && !f.onGround && !pass && this.say('bingo', 0.5)) this.bingo = true;
     this.warnTone.frequency.setValueAtTime(f.stalling ? 880 : Math.floor(t * 4) % 2 ? 1150 : 760, t);
     set(this.warn.gain, pass ? 0 : f.stalling ? (Math.floor(t * 8) % 2 ? 0.1 : 0) : f.pullUp && !spoken ? 0.1 : 0, 0.008);
   }
