@@ -171,7 +171,7 @@ const CRASH: Record<CrashReason, [string, string]> = {
 
 function crashed(reason: CrashReason) {
   mode = 'over';
-  sound.burst(500, 1.6, 1.6);
+  sound.crash();
   thump('heavy');
   dialog(CRASH[reason][0], [el('p', CRASH[reason][1])], false);
 }
@@ -204,7 +204,13 @@ $('sound').addEventListener('click', () => {
   sound.muted = !sound.muted;
   $('sound').textContent = `Ovoz: ${sound.muted ? "o'chiq" : 'yoniq'}`;
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'flying') pause(); });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return;
+  if (mode === 'flying') pause();
+  sound.sleep();
+});
+// Any later tap wakes the sound again if the phone has stopped it.
+document.addEventListener('pointerup', () => { if (mode !== 'menu') sound.start(); });
 
 // Slow phones get fewer pixels instead of fewer frames.
 let slow = 0, fast = 0;
@@ -240,7 +246,7 @@ function frame(now: number) {
     if (flight.onGround && !wasOnGround) {
       const hit = flight.touchdown?.sinkRate ?? 1;
       shake = Math.min(3, 0.8 + hit * 0.5);
-      sound.burst(1400, 0.7, 0.35);
+      sound.touchdown(hit);
       thump(hit > 3 ? 'heavy' : 'medium');
     }
     wasOnGround = flight.onGround;
