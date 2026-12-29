@@ -5,6 +5,7 @@ into one file with a list of where each line starts.
     python3 tools/build_radio.py <folder with h1.mp3, h2.mp3, p.mp3, b.mp3 and takes.json>
 
 takes.json names the lines of each take in the order they are spoken. Texts are in tools/radio.txt.
+The player's lines (p_) are timed but left out of the recording: they appear in writing only.
 Writes public/radio.mp3 and src/radio-lines.json. Needs numpy, scipy and ffmpeg.
 """
 import json, re, subprocess, sys
@@ -65,6 +66,9 @@ for name, ids in takes.items():
     assert len(found) == len(ids), f'{name}: {len(found)} pieces for {len(ids)} lines'
     for id, (a, b) in zip(ids, found):
         if id in UNUSED: continue
+        if id[0] == 'p':  # the player's own words are only written, long enough to be read
+            lines[id] = [None, round(max(1.7, b - a + 0.4), 3), texts[id]]
+            continue
         y = radio(x[int(max(a - 0.03, 0) * RATE):int((b + 0.06) * RATE)], id[0])
         lines[id] = [round(at / RATE, 3), round(len(y) / RATE, 3), texts[id]]
         parts += [y, silence]; at += len(y) + len(silence)

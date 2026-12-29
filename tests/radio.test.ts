@@ -47,7 +47,9 @@ describe('radio', () => {
   it('has a recording and words for every line', () => {
     expect(existsSync('public/radio.mp3')).toBe(true);
     let end = 0;
-    for (const [from, length, text] of Object.values(lines) as [number, number, string][]) { expect(from).toBeGreaterThanOrEqual(end); expect(text.length).toBeGreaterThan(3); end = from + length; }
+    for (const [from, length, text] of Object.values(lines) as [number | null, number, string][]) {
+      if (from === null) { expect(length).toBeGreaterThan(1.5); continue; }
+      expect(from).toBeGreaterThanOrEqual(end); expect(text.length).toBeGreaterThan(3); end = from + length; }
   });
 
   it('clears the jet for take-off, answers it, and says goodbye', () => {

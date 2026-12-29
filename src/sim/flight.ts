@@ -125,6 +125,7 @@ export class Flight {
     this.pos.set(0, GEAR_LENGTH - 0.15, RUNWAY.halfLength - 112);
     this.vel.set(0, 0, 0);
     this.quat.identity();
+    this.strut = 0.15;
     this.onGround = true;
   }
 
@@ -258,7 +259,8 @@ export class Flight {
       }
     }
     this.onGround = touching;
-    this.strut += ((touching ? clamp(squash, 0, 0.32) : -0.04) - this.strut) * Math.min(1, dt * 25);
+    // On the ground the wheels stay on it exactly; in the air the legs stretch out again.
+    if (touching) this.strut = clamp(squash, 0, 0.32); else this.strut += (-0.04 - this.strut) * Math.min(1, dt * 25);
 
     // Felt load factor, before gravity
     this.load += (this.force.dot(this.up) / (m * G) - this.load) * dt * 8;
