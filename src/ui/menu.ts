@@ -1,0 +1,296 @@
+import { PLANES, type Plane, type PlaneId } from '../planes';
+import type { Mission } from './coach';
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+export type Step = 1 | 2 | 3;
+/** What to press: on a keyboard the keys themselves, on glass where the finger goes */
+type Way = [keys: string[], text: string];
+
+interface Card {
+  id: Mission; name: string; about: string;
+  level: 1 | 2 | 3; time: string;
+  goal: string; tasks: string[];
+  keys: Way[]; touch: Way[];
+}
+
+const LEVELS = ['Oson', "O'rta", 'Qiyin'];
+const NOSE: Way = [['S', 'W'], 'burun tepaga, pastga'], TURN: Way = [['A', 'D'], "chapga, o'ngga burilish"], POWER: Way = [['Shift', 'Q'], 'tezroq, sekinroq'];
+const STICK_T: Way = [['stick'], "O'ngdagi dastak: pastga tortsangiz, burun ko'tariladi"], POWER_T: Way = [['lever'], 'Chapdagi tortqi: tepaga sursangiz, tezlashadi'];
+
+export const MISSIONS: Card[] = [
+  {
+    id: 'takeoff', name: 'Uchish', about: "Yo'lakda tezlik olib, havoga ko'tarilasiz. Birinchi marta uchayotganlar shundan boshlasin.", level: 1, time: 'Cheklanmagan',
+    goal: "Yo'lakdan havoga ko'tariling.",
+    tasks: ["Tortqini oxirigacha oshiring", "Yozuv chiqqanda burunni ohista ko'taring", "Shassini, ya'ni g'ildiraklarni yig'ing"],
+    keys: [POWER, NOSE, TURN, [['G'], "shassini yig'ish"]], touch: [POWER_T, STICK_T, [['key'], "Shassi tugmasi: g'ildiraklarni yig'adi"]],
+  },
+  {
+    id: 'landing', name: "Qo'nish", about: "Yo'lakkacha 7 km qolgan, havodasiz. Qancha yumshoq va aniq qo'nsangiz, shuncha ko'p ball.", level: 2, time: '2 daqiqa atrofida',
+    goal: "Yo'lakka yumshoq va aniq qo'ning.",
+    tasks: ["Yo'lakka to'g'rilanib, asta pasaying", "Yerga yaqin burunni biroz ko'taring", "Yo'lakda tormoz bosib, to'xtang"],
+    keys: [NOSE, TURN, POWER, [['B'], 'tormoz']], touch: [STICK_T, POWER_T, [['key'], "Tormoz tugmasi: yo'lakda to'xtatadi"]],
+  },
+  {
+    id: 'range', name: 'Nishon mashqi', about: "Osmondagi sharlarni to'p va raketa bilan yorasiz. Nechtasiga ulgurasiz?", level: 2, time: '90 soniya',
+    goal: "90 soniyada iloji boricha ko'p shar yoring.",
+    tasks: ["Halqani sharga to'g'rilang", "Yaqin borib, to'pdan oting", "Uzoqdagisiga raketa: u sharni o'zi topadi"],
+    keys: [NOSE, TURN, [['Probel'], "to'pdan otish"], [['R'], 'raketa']], touch: [STICK_T, [['fire'], "Otish tugmasi: bosib tursangiz, to'p otadi"], [['rocket'], "Raketa tugmasi: raketa sharni o'zi topadi"]],
+  },
+  {
+    id: 'strike', name: "Tog' missiyasi", about: "Tor darada radardan pastda uchasiz, nishonga bomba tashlab, raketalardan qochib chiqasiz.", level: 3, time: '2 daqiqa atrofida',
+    goal: "Bombani nishonga tashlab, omon chiqing.",
+    tasks: ["Yashil ramkalar ichidan, past uching", "TASHLA yozuvi chiqqanda bombani tashlang", "Burunni keskin ko'taring, raketa kelsa, tuzoq tashlang"],
+    keys: [NOSE, TURN, [['R'], 'bombani tashlash'], [['Probel'], "issiq tuzoq: raketani chalg'itadi"]], touch: [STICK_T, [['rocket'], 'Tashlash tugmasi: bomba'], [['fire'], "Tuzoq tugmasi: raketani chalg'itadi"]],
+  },
+  {
+    id: 'free', name: 'Erkin parvoz', about: "Tog'lar orasida, havoda boshlaysiz. Baho ham, shoshilish ham yo'q.", level: 1, time: 'Cheklanmagan',
+    goal: "Istagan tomoningizga uching.",
+    tasks: ["Vodiy va tog'larni aylanib chiqing", "Tezlikni oshirib, past uchib ko'ring", "Xohlasangiz, aerodromga qaytib qo'ning"],
+    keys: [NOSE, TURN, POWER, [['C'], "tashqaridan ko'rish"]], touch: [STICK_T, POWER_T, [['glance'], 'Osmonga barmoq qo\'yib suring: atrofga qaraysiz']],
+  },
+];
+
+/** Top speed level and low (1000 m) with the burner lit, as the flight model really reaches it; checked in tests/menu.test.ts */
+export const TOP_SPEED: Record<PlaneId, number> = { f16: 1480, f35: 1250, f18: 1210 };
+const SAID: Record<PlaneId, string> = {
+  f16: "Yengil va eng chaqqoni. Qo'nishda tezroq keladi, e'tibor so'raydi.",
+  f35: "Yangi avlod. Ko'rsatkichlar katta ekranda va shlemning oynasida.",
+  f18: "Ikki dvigatelli, og'ir. Eng sekin va bosiq qo'nadi.",
+};
+const comma = (x: number) => x.toFixed(1).replace('.', ',');
+
+/** Name, the figure as people say it, and the share of its bar, which starts from nothing */
+export function figures({ id, flight, approach, gun }: Plane): [string, string, number][] {
+  const roll = Math.round((flight.roll[0] + flight.roll[1]) * 180 / Math.PI / 5) * 5, tons = (flight.dryMass + flight.startFuel) / 1000;
+  const touch = Math.round((approach[0] + approach[1]) / 2 * 1.852 / 5) * 5;
+  return [
+    ['Tezlik', `${TOP_SPEED[id]} km/soat`, TOP_SPEED[id] / 1600],
+    ["Yonga ag'darilish", `soniyasiga ${roll}°`, roll / 210],
+    ["Og'irlik", `${comma(tons)} tonna`, tons / 21],
+    ["Qo'nish tezligi", `${touch} km/soat`, touch / 330],
+    ["To'pdagi o'q", `${gun.rounds} ta`, gun.rounds / 560],
+  ];
+}
+
+const el = (tag: string, cls = '', ...inside: (Node | string)[]) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  e.append(...inside);
+  return e;
+};
+
+/** A row with a bar, used for the jets and for the marks after a landing */
+export function meter(name: string, value: string, share: number, mark = '') {
+  const bar = el('i'); bar.style.setProperty('--share', String(Math.max(0, Math.min(1, share))));
+  const row = el('div', 'meter', el('dt', '', name), el('dd', '', value), bar);
+  if (mark) row.append(el('dd', 'mark', mark));
+  return row;
+}
+export const line = (name: string, value: string) => el('div', 'fact', el('dt', '', name), el('dd', '', value));
+
+const ICONS: Record<string, string> = {
+  stick: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="14.5" r="3.6" fill="currentColor"/>',
+  lever: '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M5 9h14" stroke-width="4"/>',
+  key: '<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M8 12h8"/>',
+  fire: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2" fill="currentColor"/>',
+  rocket: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v9M8.8 10.2 12 7l3.2 3.2"/>',
+  glance: '<path d="M4 12h16M7.5 8.5 4 12l3.5 3.5M16.5 8.5 20 12l-3.5 3.5"/>',
+};
+function ways(list: Way[], desk: boolean) {
+  return el('dl', desk ? 'ways' : 'ways touch', ...list.map(([keys, text]) => {
+    const dt = el('dt');
+    if (desk) dt.append(...keys.map((k) => el('kbd', '', k)));
+    else dt.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[keys[0]]}</svg>`;
+    return el('div', '', dt, el('dd', '', text));
+  }));
+}
+const ALL_KEYS: Way[] = [
+  NOSE, TURN, [['Sichqoncha'], 'bosib suring: bu ham dastak'], POWER, [['G', 'F', 'B'], 'shassi, zakrilka, tormoz'],
+  [['Probel', 'R'], "otish va raketa, missiyada tuzoq va bomba"], [['C'], "ichkaridan yoki tashqaridan ko'rish"], [['V'], 'kabina ekranlariga qarash'], [['Esc'], 'pauza'],
+];
+const ALL_TOUCH: Way[] = [
+  STICK_T, POWER_T, [['key'], "Shassi: g'ildiraklar. Zakrilka: sekin uchishga yordam. Tormoz"], [['fire'], "Otish, missiyada tuzoq"], [['rocket'], "Raketa, missiyada bomba"], [['glance'], "Osmonga barmoq qo'yib suring: atrofga qaraysiz"],
+];
+export const help = (desk: boolean) => ways(desk ? ALL_KEYS : ALL_TOUCH, desk);
+
+interface Hooks {
+  saved(key: string): string | null;
+  save(key: string, value: string): void;
+  /** The best result so far in words, or nothing */
+  best(m: Mission, jet: PlaneId): string;
+  /** Puts this jet on the runway. False if it could not be fetched. */
+  choose(id: PlaneId): Promise<boolean>;
+  /** Fetches the other jets quietly, so that they appear at once */
+  fetchJets(): void;
+  /** Whatever a flight needs that is not here yet */
+  prepare(m: Mission): Promise<boolean>;
+  start(m: Mission): void;
+  desk(): boolean;
+  /** The panels have moved: the camera looks for the jet's new place */
+  moved(): void;
+}
+
+/** The way to a flight: mode, jet, a word before take-off. One yellow sign on each step leads on. */
+export function createMenu(hooks: Hooks) {
+  const root = $('menu'), list = $('list'), about = $('about'), next = $<HTMLButtonElement>('next'), back = $<HTMLButtonElement>('back'), quick = $<HTMLButtonElement>('quick');
+  const route = [...document.querySelectorAll<HTMLButtonElement>('#route button')];
+  const known = (m: string | null): m is Mission => MISSIONS.some((c) => c.id === m), jetName = (p: string | null): p is PlaneId => !!p && p in PLANES;
+  let step: Step = 1, busy = false, wrong = '';
+  let mission: Mission = 'takeoff', plane: PlaneId = 'f16';
+  { const m = hooks.saved('mission'), p = hooks.saved('plane'); if (known(m)) mission = m; if (jetName(p)) plane = p; }
+  const card = () => MISSIONS.find((c) => c.id === mission)!;
+  /** The mission is flown in one jet only; the player's own choice comes back afterwards. */
+  const jet = (): PlaneId => (mission === 'strike' ? 'f18' : plane);
+
+  function option(name: string, side: string, on: boolean, locked: boolean, pick: () => void) {
+    const b = el('button', 'option', el('b', '', name), el('small', '', side)) as HTMLButtonElement;
+    b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(on)); b.disabled = locked; b.tabIndex = on ? 0 : -1;
+    b.addEventListener('click', pick);
+    return b;
+  }
+
+  function draw() {
+    const c = card();
+    root.dataset.step = String(step);
+    route.forEach((b, i) => {
+      const n = i + 1;
+      b.parentElement!.className = n < step ? 'done' : n === step ? 'here' : '';
+      if (n === step) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+      b.setAttribute('aria-label', `${n}-qadam: ${['rejim', 'samolyot', 'tayyorgarlik'][i]}`);
+      b.lastElementChild!.textContent = n === 1 && step > 1 ? c.name : n === 2 && step > 2 ? PLANES[jet()].name : ['Rejim', 'Samolyot', 'Tayyorgarlik'][i];
+    });
+    list.hidden = step === 3;
+    list.setAttribute('aria-label', step === 1 ? 'Rejim' : 'Samolyot');
+    if (step === 1) {
+      list.replaceChildren(...MISSIONS.map((m) => option(m.name, hooks.best(m.id, plane), m.id === mission, false, () => pickMission(m.id))));
+      about.replaceChildren(el('p', '', c.about), el('dl', 'facts', level(c.level), line('Vaqti', c.time)));
+    } else if (step === 2) {
+      const only = mission === 'strike';
+      list.replaceChildren(...(Object.keys(PLANES) as PlaneId[]).map((id) => option(PLANES[id].name, only && id !== 'f18' ? 'Yopiq' : '', id === jet(), only && id !== 'f18', () => pickPlane(id))));
+      about.replaceChildren(el('p', '', only ? "Bu missiya faqat F/A-18E bilan: bombalar shunga osilgan, oldingizda ham xuddi shunday samolyot yo'l boshlaydi." : SAID[jet()]),
+        el('dl', 'meters', ...figures(PLANES[jet()]).map(([n, v, s]) => meter(n, v, s))));
+    } else {
+      about.replaceChildren(el('div', 'goal', el('h2', '', c.goal), el('ol', '', ...c.tasks.map((t) => el('li', '', t)))),
+        el('div', 'hands', el('h3', '', hooks.desk() ? 'Asosiy tugmalar' : 'Boshqaruv'), ways(hooks.desk() ? c.keys : c.touch, hooks.desk())));
+    }
+    if (wrong) { const p = el('p', 'wrong', wrong); p.setAttribute('role', 'alert'); if (about.firstElementChild!.tagName === 'P') about.firstElementChild!.replaceWith(p); else about.prepend(p); }
+    back.hidden = step === 1;
+    quick.hidden = step !== 1 || !hooks.saved('flown');
+    quick.lastElementChild!.textContent = PLANES[jet()].name;
+    root.classList.toggle('busy', busy);
+    next.setAttribute('aria-busy', String(busy)); quick.disabled = busy;
+    next.firstElementChild!.textContent = busy ? 'Yuklanmoqda' : wrong ? 'Qayta urinish' : ['Samolyot tanlash', 'Tayyorgarlik', 'Parvozni boshlash'][step - 1];
+  }
+
+  function level(n: number) {
+    const marks = el('span', 'level'); marks.setAttribute('aria-hidden', 'true');
+    for (let i = 1; i <= 3; i++) marks.append(el('i', i <= n ? 'on' : ''));
+    const row = line('Qiyinligi', LEVELS[n - 1]);
+    row.lastElementChild!.prepend(marks);
+    return row;
+  }
+
+  /** Redraws, and keeps the keyboard on the chosen row if it was in the list. */
+  function refresh() {
+    const inside = list.contains(document.activeElement);
+    draw();
+    const on = list.querySelector<HTMLElement>('[aria-checked=true]');
+    if (inside) on?.focus({ preventScroll: true });
+    if (!list.hidden) on?.scrollIntoView({ block: 'nearest' });
+    hooks.moved();
+  }
+  function pickMission(m: Mission) { mission = m; wrong = ''; hooks.save('mission', m); refresh(); }
+  function pickPlane(id: PlaneId) { plane = id; hooks.save('plane', id); void bring(); }
+
+  /** Work that has to be fetched: the sign says so, and says when it failed. */
+  async function wait(work: Promise<boolean>) {
+    busy = true; wrong = '';
+    const late = setTimeout(refresh, 120); // no flicker when it is already here
+    const ok = await work.catch((e) => { console.error(e); return false; });
+    clearTimeout(late);
+    busy = false; if (!ok) wrong = "Yuklab bo'lmadi. Internetni tekshiring.";
+    refresh();
+    return ok;
+  }
+  let turn = 0;
+  async function bring() {
+    const mine = ++turn, work = hooks.choose(jet());
+    refresh();
+    const ok = await wait(work);
+    // Another jet was picked meanwhile: its own wait shows the state.
+    return ok && mine === turn;
+  }
+
+  function go(to: Step) {
+    step = to; wrong = '';
+    refresh();
+    $('panel-scroll').scrollTop = 0;
+    list.querySelector('[aria-checked=true]')?.scrollIntoView({ block: 'nearest' });
+    if (step === 2) { hooks.fetchJets(); void bring(); }
+    if (stageKeys) (step === 3 ? next : list.querySelector<HTMLElement>('[aria-checked=true]'))?.focus({ preventScroll: true });
+  }
+
+  async function fly() {
+    if (busy) return;
+    const m = mission;
+    if (!await bring() || !await wait(hooks.prepare(m)) || root.hidden || m !== mission) return;
+    hooks.save('flown', '1');
+    (document.activeElement as HTMLElement | null)?.blur();
+    hooks.start(m);
+  }
+
+  next.addEventListener('click', () => { if (wrong && step === 2) void bring(); else if (step < 3) go((step + 1) as Step); else void fly(); });
+  back.addEventListener('click', () => { if (step > 1) go((step - 1) as Step); });
+  quick.addEventListener('click', () => void fly());
+  route.forEach((b, i) => b.addEventListener('click', () => { if (i + 1 !== step) go((i + 1) as Step); }));
+
+  // Keyboard. The focus ring only follows people who use one.
+  let stageKeys = false;
+  addEventListener('pointerdown', () => { stageKeys = false; });
+  /** Up and down through the buttons of a panel */
+  const walk = (box: HTMLElement, way: number) => {
+    const all = [...box.querySelectorAll<HTMLButtonElement>('button')].filter((b) => !b.disabled && b.offsetParent);
+    const at = all.indexOf(document.activeElement as HTMLButtonElement);
+    all[at < 0 ? 0 : (at + way + all.length) % all.length]?.focus();
+  };
+  addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const way = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key], stop = () => { e.preventDefault(); e.stopPropagation(); };
+    const settings = $('settings'), dialog = $('dialog');
+    if (!settings.hidden) {
+      if (e.key === 'Escape') { stop(); close(); } else if (way) { stop(); walk(settings, way); }
+      return;
+    }
+    if (!dialog.hidden) { if (way) { stop(); walk($('actions'), way); } return; }
+    if (root.hidden) return;
+    stageKeys = true;
+    if (way && step < 3) {
+      stop();
+      const all = [...list.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')], at = all.findIndex((b) => b.getAttribute('aria-checked') === 'true');
+      const b = all[(at + way + all.length) % all.length];
+      b.focus({ preventScroll: true }); if (all.length > 1) b.click();
+    } else if (e.key === 'Escape') { stop(); if (step > 1) go((step - 1) as Step); }
+    else if (e.key === 'Enter' && !e.repeat) {
+      const on = document.activeElement;
+      if (on instanceof HTMLButtonElement && !list.contains(on) && on.offsetParent) return; // the button's own press
+      stop(); next.click();
+    }
+  }, true);
+
+  // Settings, one place for both the menu and the pause
+  let from: HTMLElement | null = null;
+  function open() { from = document.activeElement as HTMLElement; $('help').replaceChildren(help(hooks.desk())); $('settings').hidden = false; $('settings-close').focus({ preventScroll: true }); }
+  function close() { $('settings').hidden = true; from?.focus({ preventScroll: true }); }
+  for (const b of document.querySelectorAll('.open-settings')) b.addEventListener('click', open);
+  $('settings-close').addEventListener('click', close);
+
+  return {
+    /** Where the jet has to stand on the screen, in pixels */
+    space() { const s = $('space'); return { x: s.offsetLeft, y: s.offsetTop, w: s.offsetWidth, h: s.offsetHeight }; },
+    get step() { return step; },
+    get jet() { return jet(); },
+    open() { root.hidden = false; step = 1; wrong = ''; draw(); },
+    refresh: draw,
+  };
+}

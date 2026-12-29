@@ -52,45 +52,55 @@
 
   <div id="grip" hidden><i></i></div>
 
-  <div id="loading"><h1>Jet simulyator</h1><p id="load-text">Shahrisabz vodiysi yuklanmoqda</p><div id="bar"><i></i></div><button id="retry" hidden>Qayta urinish</button></div>
+  <div id="loading"><h1>Jet simulyator</h1><svg id="lights" viewBox="0 0 400 420" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><linearGradient id="dusk" x1="0" y1="0" x2="0" y2="1"><stop offset=".5" stop-color="#1b2a35"/><stop offset="1" stop-color="#46505a"/></linearGradient><path class="sky" d="M-2000-900H2400V130H-2000Z"/><path class="ground" d="M-2000 130H2400V900H-2000Z"/><path class="strip" d="M-300.0 805.0L192.5 140.1L207.5 140.1L700.0 805.0 Z"/><path d="M188.0 454.0H212.0L210.6 416.7H189.4Z"/><g><circle cx="-44.8" cy="454.0" r="2.7"/><circle cx="444.8" cy="454.0" r="2.7"/></g><path d="M190.6 385.1H209.4L208.4 355.8H191.6Z"/><g><circle cx="7.2" cy="385.1" r="2.1"/><circle cx="392.8" cy="385.1" r="2.1"/></g><path d="M192.6 330.9H207.4L206.6 307.8H193.4Z"/><g><circle cx="48.2" cy="330.9" r="1.7"/><circle cx="351.8" cy="330.9" r="1.7"/></g><path d="M194.1 288.2H205.9L205.2 270.0H194.8Z"/><g><circle cx="80.5" cy="288.2" r="1.3"/><circle cx="319.5" cy="288.2" r="1.3"/></g><path d="M195.4 254.5H204.6L204.1 240.2H195.9Z"/><g><circle cx="105.9" cy="254.5" r="1.0"/><circle cx="294.1" cy="254.5" r="1.0"/></g><path d="M196.4 228.1H203.6L203.2 216.8H196.8Z"/><g><circle cx="125.9" cy="228.1" r="0.8"/><circle cx="274.1" cy="228.1" r="0.8"/></g><path d="M197.1 207.2H202.9L202.5 198.3H197.5Z"/><g><circle cx="141.7" cy="207.2" r="0.7"/><circle cx="258.3" cy="207.2" r="0.7"/></g><path d="M197.7 190.8H202.3L202.0 183.8H198.0Z"/><g><circle cx="154.1" cy="190.8" r="0.7"/><circle cx="245.9" cy="190.8" r="0.7"/></g><path d="M198.2 177.9H201.8L201.6 172.4H198.4Z"/><g><circle cx="163.8" cy="177.9" r="0.7"/><circle cx="236.2" cy="177.9" r="0.7"/></g><path d="M198.6 167.7H201.4L201.2 163.4H198.8Z"/><g><circle cx="171.5" cy="167.7" r="0.7"/><circle cx="228.5" cy="167.7" r="0.7"/></g><path d="M198.9 159.7H201.1L201.0 156.3H199.0Z"/><g><circle cx="177.6" cy="159.7" r="0.7"/><circle cx="222.4" cy="159.7" r="0.7"/></g><path d="M199.1 153.4H200.9L200.8 150.7H199.2Z"/><g><circle cx="182.3" cy="153.4" r="0.7"/><circle cx="217.7" cy="153.4" r="0.7"/></g><path d="M199.3 148.4H200.7L200.6 146.3H199.4Z"/><g><circle cx="186.1" cy="148.4" r="0.7"/><circle cx="213.9" cy="148.4" r="0.7"/></g><path d="M199.5 144.5H200.5L200.5 142.8H199.5Z"/><g><circle cx="189.1" cy="144.5" r="0.7"/><circle cx="210.9" cy="144.5" r="0.7"/></g></svg><div id="load-row"><p id="load-text" role="status">Shahrisabz vodiysi yuklanmoqda</p><b id="load-share">0%</b><button id="retry" class="sign" hidden><span>Qayta urinish</span></button></div></div>
 
   <main id="menu" hidden>
-    <h1>Jet simulyator</h1>
-    <button class="turn"><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M8 7a7 7 0 0 1 8-3M16 1v3.4h-3.4"/></svg><span></span></button>
-    <div id="planes" role="group" aria-label="Samolyot">
-      <button data-plane="f16" aria-pressed="false"><b>F-16</b><small>Yengil va chaqqon</small></button>
-      <button data-plane="f35" aria-pressed="false"><b>F-35A</b><small>Radarga ko'rinmas</small></button>
-      <button data-plane="f18" aria-pressed="false"><b>F/A-18E</b><small>Kinodagi samolyot</small></button>
+    <header>
+      <h1>Jet simulyator</h1>
+      <button type="button" class="open-settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg><span>Sozlamalar</span></button>
+    </header>
+    <ol id="route">
+      <li><button type="button"><i>1</i><span>Rejim</span></button></li>
+      <li><button type="button"><i>2</i><span>Samolyot</span></button></li>
+      <li><button type="button"><i>3</i><span>Tayyorgarlik</span></button></li>
+    </ol>
+    <div id="space"></div>
+    <div id="panel-scroll" class="scroll">
+      <div id="list" role="radiogroup"></div>
+      <div id="about" aria-live="polite"></div>
     </div>
-    <nav>
-      <button data-start="takeoff"><b>Uchish</b><small>Yo'lakdan ko'tarilish</small></button>
-      <button data-start="landing"><b>Qo'nish</b><small>Yo'lakkacha 7 km, natija ball bilan</small></button>
-      <button data-start="range"><b>Nishon mashqi</b><small>Sharlarni yorish, 90 s</small></button>
-      <button data-start="strike"><b>Tog' missiyasi</b><small>Radardan pastda nishonga, F/A-18E</small></button>
-      <button data-start="free"><b>Erkin parvoz</b><small>Tog'lar orasida, havoda</small></button>
-    </nav>
-    <dl id="help">
-      <dt>Burun va burilish</dt><dd><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> yoki strelkalar</dd>
-      <dt>Sichqoncha</dt><dd>bosib turib suring</dd>
-      <dt>Tortqi</dt><dd><kbd>Shift</kbd> oshirish, <kbd>Q</kbd> kamaytirish</dd>
-      <dt>Shassi, zakrilka, tormoz</dt><dd><kbd>G</kbd> <kbd>F</kbd> <kbd>B</kbd></dd>
-      <dt>Atrofga qarash</dt><dd>o'ng tugmani bosib suring, <kbd>V</kbd> ekranlarga</dd>
-      <dt>Otish yoki tuzoq, raketa yoki tashlash</dt><dd><kbd>Probel</kbd> <kbd>R</kbd></dd>
-      <dt>Kamera, pauza</dt><dd><kbd>C</kbd> <kbd>Esc</kbd></dd>
-    </dl>
-    <p id="best"></p>
+    <div id="signs">
+      <button type="button" id="back" class="plain">Orqaga</button>
+      <button type="button" id="quick" class="plain">Darhol uchish<small></small></button>
+      <button type="button" id="next" class="sign"><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17M13 5l7 7-7 7"/></svg></button>
+    </div>
     <p id="credit">Shahrisabz vodiysi. Yer rasmi: Copernicus Sentinel-2, 2025 (o'zgartirilgan). Relyef: AWS Terrain Tiles</p>
   </main>
 
-  <section id="dialog" hidden>
-    <h2 id="title"></h2>
-    <div id="body"></div>
-    <div id="actions">
-      <button id="resume">Davom etish</button>
-      <button id="again">Qaytadan</button>
-      <button id="sound">Ovoz: yoniq</button>
-      <button id="quit">Bosh menyu</button>
+  <section id="dialog" role="dialog" aria-labelledby="title" hidden>
+    <div class="scroll">
+      <h2 id="title"></h2>
+      <div id="body"></div>
     </div>
+    <div id="actions">
+      <button type="button" id="extra" hidden></button>
+      <button type="button" id="resume">Davom etish</button>
+      <button type="button" id="again">Boshidan boshlash</button>
+      <button type="button" id="tune" class="open-settings">Sozlamalar</button>
+      <button type="button" id="quit">Bosh menyu</button>
+    </div>
+  </section>
+
+  <section id="settings" role="dialog" aria-label="Sozlamalar" hidden>
+    <div class="scroll">
+      <h2>Sozlamalar</h2>
+      <button type="button" id="sound" class="switch" role="switch"><span>Ovoz</span><i></i></button>
+      <button type="button" class="switch turn" role="switch"><span>Yonlama o'ynash</span><i></i></button>
+      <button type="button" id="screen" class="switch" role="switch"><span>Butun ekran</span><i></i></button>
+      <h3>Boshqaruv</h3>
+      <div id="help"></div>
+    </div>
+    <button type="button" id="settings-close" class="sign"><span>Tayyor</span></button>
   </section>
 </div>
 <script type="module" src="/src/main.ts"></script>
