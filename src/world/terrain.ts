@@ -1,9 +1,10 @@
 import {
   BufferAttribute, BufferGeometry, Color, Group, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh,
-  DoubleSide, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshLambertMaterial, Quaternion, ShaderMaterial, Vector3,
+  DoubleSide, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshLambertMaterial, Quaternion, ShaderMaterial, Vector3, Vector4,
 } from 'three';
 import type { Assets } from '../assets';
-import { groundHeight } from '../sim/terrain-height';
+import { gorge } from '../sim/gorge';
+import { groundHeight, inGorge, setGorge } from '../sim/terrain-height';
 import { AIR, SUN_DIR, withAir } from './air';
 import { paved } from './airport';
 import { Builder, M } from './solid';
@@ -54,11 +55,33 @@ function ground(span: number, cells: number, blocks: number, hole: number, mater
   return group;
 }
 
+/** The gorge of the mission, in the same blocks and with the same normals, but finer */
+function patchGround(material: ShaderMaterial) {
+  const p = gorge(), size = 64, n = size + 1, group = new Group(), v = new Vector3();
+  setGorge(p);
+  const index = new Uint16Array(size * size * 6);
+  for (let j = 0, k = 0; j < size; j++) for (let i = 0; i < size; i++, k += 6) { const a = j * n + i; index.set([a, a + n, a + 1, a + 1, a + n, a + n + 1], k); }
+  const shared = new BufferAttribute(index, 1), high = (i: number, j: number) => p.h[Math.min(Math.max(j, 0), p.nz - 1) * p.nx + Math.min(Math.max(i, 0), p.nx - 1)];
+  for (let bj = 0; bj + size < p.nz; bj += size) for (let bi = 0; bi + size < p.nx; bi += size) {
+    const pos = new Float32Array(n * n * 3), nor = new Float32Array(n * n * 3);
+    for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k += 3) {
+      const a = bi + i, b = bj + j;
+      pos[k] = p.x0 + a * p.step; pos[k + 1] = high(a, b); pos[k + 2] = p.z0 + b * p.step;
+      v.set(high(a - 1, b) - high(a + 1, b), 2 * p.step, high(a, b - 1) - high(a, b + 1)).normalize().toArray(nor, k);
+    }
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(pos, 3)); g.setAttribute('normal', new BufferAttribute(nor, 3)); g.setIndex(shared); g.computeBoundingSphere();
+    const mesh = new Mesh(g, material); mesh.matrixAutoUpdate = false; group.add(mesh);
+  }
+  return group;
+}
+
 function groundMaterial(a: Assets) {
   return new ShaderMaterial({
-    uniforms: { near: { value: a.near }, mid: { value: a.mid }, far: { value: a.far }, detail: { value: a.detail }, land: { value: a.land }, town: { value: a.town }, field: { value: a.field }, sheet: { value: a.materials } },
-    vertexShader: `varying vec3 w, nrm;
-      void main(){ w = position; nrm = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
+    uniforms: { near: { value: a.near }, mid: { value: a.mid }, far: { value: a.far }, detail: { value: a.detail }, land: { value: a.land }, town: { value: a.town }, field: { value: a.field }, sheet: { value: a.materials }, cut: { value: new Vector4() } },
+    // Under a finer piece of ground the coarse one sinks out of sight.
+    vertexShader: `varying vec3 w, nrm; uniform vec4 cut;
+      void main(){ w = position; nrm = normal; if (all(greaterThan(w.xz, cut.xy)) && all(lessThan(w.xz, cut.zw))) w.y -= 1500.0; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
     fragmentShader: `precision highp sampler2DArray;
       varying vec3 w, nrm; uniform sampler2DArray sheet;
       uniform sampler2D near, mid, far, detail, land, town, field;
@@ -153,6 +176,19 @@ function groundMaterial(a: Assets) {
           float ribs = dot(texture(sheet, vec3(p / 63.0, 10.0)).rgb, vec3(0.333)) / 0.135;
           c *= mix(1.0, clamp(ribs, 0.5, 1.6), 0.6 * seen * exp(-d / 9000.0));
         }
+        // Out here one satellite pixel covers 50 m, and its colours turn into gaudy blots close by.
+        c = mix(c, dot(c, vec3(0.3, 0.6, 0.1)) * vec3(1.12, 1.0, 0.74), 0.55 * smoothstep(24000.0, 27000.0, m) * smoothstep(12000.0, 3000.0, d));
+        // Too steep for soil: bare rock in tilted layers, projected from the side so that it does not smear
+        float rock = smoothstep(0.24, 0.44, slope + 0.25 * a3.g);
+        if (rock > 0.01 && d < 14000.0) {
+          vec3 up = abs(normalize(nrm)); float side = up.x / (up.x + up.z);
+          vec3 s1 = mix(texture(sheet, vec3(w.xy / 23.0, 11.0)).rgb, texture(sheet, vec3(w.zy / 23.0, 11.0)).rgb, side), s2 = mix(texture(sheet, vec3(w.xy / 130.0, 11.0)).rgb, texture(sheet, vec3(w.zy / 130.0, 11.0)).rgb, side);
+          float tilt = w.y + 0.16 * w.z + 0.1 * w.x + 26.0 * a3.r, bed = texture2D(detail, vec2(tilt / 310.0, 0.37)).g + 0.6 * texture2D(detail, vec2(tilt / 83.0, 0.71)).r - 0.8;
+          float g1 = dot(s1, vec3(0.333)), g2 = dot(s2, vec3(0.333));
+          vec3 stone = mix(vec3(0.150, 0.118, 0.088), vec3(0.345, 0.270, 0.195), clamp(0.5 + 1.5 * bed, 0.0, 1.0));
+          stone *= clamp(0.35 + 0.65 * g1 / 0.246, 0.4, 1.7) * clamp(0.3 + 0.7 * g2 / 0.246, 0.4, 1.7);
+          c = mix(c, stone, rock * 0.88 * smoothstep(14000.0, 8000.0, d));
+        }
         f2 *= 1.0 - 0.6 * wild;
         float grain = a1.r * 1.3 * f1 + (a1.g * 0.5) * f1 + (a2.g + a2.r) * 0.95 * f2 + a3.b * 0.55 * f3;
         grain += a4.b * 0.5 * smoothstep(0.02, 0.2, slope) + a3.b * 0.8 * smoothstep(0.03, 0.2, slope) * exp(-d / 20000.0);
@@ -184,7 +220,7 @@ function bushes(a: Assets, townAt: (x: number, z: number) => number) {
     return row % 2 ? [(row * 5 % 23) * 200 + 5, (row * 3 % 14) * 320 + 20 + step * 7.4, 1] : [(row * 7 % 23) * 200 + 8 + step * 4.9, (row * 5 % 14) * 320 + 5, 1];
   });
   return scattered(a, home, wide, long, reach, reach, (i) => (home[i][2] ? (i % 4 ? 3 : 5) : [0, 1, 4, 6, 2][i % 5]), (x, z, i) => {
-    const poplar = home[i][2], bare = (Math.abs(x) < 640 && Math.abs(z) < 2600) || townAt(x, z) > 0.35 || (poplar && Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) > 2.5);
+    const poplar = home[i][2], bare = (Math.abs(x) < 640 && Math.abs(z) < 2600) || townAt(x, z) > 0.35 || (poplar && inGorge(x, z)) || (poplar && Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) > 2.5);
     return bare ? 0 : (poplar ? 11 : 4) + (i * 7919 % 100) / 100 * (poplar ? 8 : 6);
   });
 }
@@ -257,7 +293,7 @@ function powerLines(townAt: (x: number, z: number) => number) {
   const spot = (i: number, j: number) => {
     const [x, z] = world(i * STEP + 40, j * ROW + 1290);
     // None near the airfield, and none under the way in to the runway
-    return Math.abs(x) < 1100 && Math.abs(z) < 9000 || townAt(x, z) > 0.5 ? null : [x, groundHeight(x, z), z];
+    return Math.abs(x) < 1100 && Math.abs(z) < 9000 || inGorge(x, z) || townAt(x, z) > 0.5 ? null : [x, groundHeight(x, z), z];
   };
   return {
     group,
@@ -443,5 +479,19 @@ export function createTerrain(a: Assets) {
   const material = groundMaterial(a);
   const townAt = townMap(a), close = bushes(a, townAt), homes = houses(townAt), low = scrub(a, townAt), masts = powerLines(townAt);
   group.add(ground(FAR, 512, 16, NEAR / 2, material), ground(NEAR, 256, 8, 0, material), trees(a), homes.mesh, close.mesh, ...low.map((l) => l.mesh), masts.group);
-  return { group, update(eye: Vector3) { for (const l of [close, homes, masts, ...low]) l.update(eye); } };
+  const finer = material.clone(); let patch: Group | null = null;
+  // The clone reads the same pictures, not copies of them.
+  for (const k of Object.keys(material.uniforms)) if (k !== 'cut') finer.uniforms[k] = material.uniforms[k];
+  return {
+    group,
+    /** Lays the gorge over the mountains for the mission, and takes it away again. */
+    gorge(on: boolean) {
+      if (on && !patch) group.add(patch = patchGround(finer));
+      if (patch) patch.visible = on;
+      const p = on ? gorge() : null;
+      setGorge(p);
+      if (p) material.uniforms.cut.value.set(p.x0 + 100, p.z0 + 100, p.x0 + (p.nx - 1) * p.step - 100, p.z0 + (p.nz - 1) * p.step - 100); else material.uniforms.cut.value.set(0, 0, 0, 0);
+    },
+    update(eye: Vector3) { for (const l of [close, homes, masts, ...low]) l.update(eye); },
+  };
 }

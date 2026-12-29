@@ -2,6 +2,8 @@ import { Quaternion, Vector3, type PerspectiveCamera } from 'three';
 import { clamp, FEET, GEAR_LENGTH, KNOTS, type Flight } from '../sim/flight';
 import { RUNWAY } from '../sim/terrain-height';
 import { RANGE, type Range } from '../sim/range';
+import { floor, middle, RUN } from '../sim/gorge';
+import type { Strike } from '../sim/strike';
 import type { View } from '../jet/cockpit';
 import { BEARING } from '../world/air';
 
@@ -99,6 +101,65 @@ export function createHud(canvas: HTMLCanvasElement) {
         g.font = '700 15px Arial, sans-serif'; text(`${Math.round(off)}°`, c.x + sx * (tip + 28), c.y + sy * (tip + 28) + 5);
       }
       if (good && Math.floor(performance.now() / 120) % 3) { g.font = '700 19px Arial, sans-serif'; text('OTING', a.x, a.y - ring - 12); }
+    },
+
+    /**
+     * The gorge mission, in the helmet's green: frames to fly through, the target in its two squares, and a small circle where
+     * a bomb let go now would fall, on a line from the point the jet is flying to. Over the target it says when to let go.
+     */
+    drawStrike(s: Strike, f: Flight, eye: PerspectiveCamera, high: number, top: number) {
+      const place = (p: Vector3) => {
+        v.copy(p).applyMatrix4(eye.matrixWorldInverse);
+        const behind = v.z > -1, far = -v.z;
+        if (behind) v.z = -1;
+        v.applyMatrix4(eye.projectionMatrix);
+        return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * high, behind, far };
+      };
+      g.save();
+      g.beginPath(); g.rect(0, 0, w, high); g.clip();
+      g.strokeStyle = g.fillStyle = COLOR; g.shadowColor = '#00240e'; g.shadowBlur = 4; g.lineJoin = 'round';
+      const zoom = eye.projectionMatrix.elements[5], low = Math.min(high, h) - 34;
+      if (s.phase === 'run') {
+        for (let i = 1; i <= 4; i++) {
+          // They stand still in the gorge, every 500 m.
+          const z = (Math.floor(f.pos.z / 500) + i) * 500;
+          if (z > RUN.ridge + 100) break;
+          const p = place(dir.set(middle(z), floor(z) + 150, z)), half = 62 / Math.max(p.far, 1) * high / 2 * zoom;
+          if (p.behind || p.far < 90) continue;
+          g.globalAlpha = Math.min(1, (p.far - 90) / 250) * (1 - (i - 1) * 0.2); g.lineWidth = i === 1 ? 2.4 : 1.7;
+          g.beginPath(); g.moveTo(p.x - half, p.y - half * 0.5); g.lineTo(p.x - half, p.y - half * 0.75); g.lineTo(p.x - half * 0.75, p.y - half * 0.75);
+          g.moveTo(p.x + half, p.y - half * 0.5); g.lineTo(p.x + half, p.y - half * 0.75); g.lineTo(p.x + half * 0.75, p.y - half * 0.75);
+          g.moveTo(p.x - half, p.y + half * 0.5); g.lineTo(p.x - half, p.y + half * 0.75); g.lineTo(p.x + half, p.y + half * 0.75); g.lineTo(p.x + half, p.y + half * 0.5); g.stroke();
+        }
+        g.globalAlpha = 1;
+      }
+      const far = s.target.distanceTo(f.pos), t = place(dir.copy(s.target).setY(s.target.y + 6)), ready = s.ready(f);
+      if ((s.phase === 'attack' || (s.phase === 'run' && far < 5000)) && !t.behind) {
+        const m = 30, x = clamp(t.x, m, w - m), y = clamp(t.y, top + 16, low), size = Math.max(13, 34 / far * high / 2 * zoom);
+        g.lineWidth = ready ? 3.2 : 2; g.strokeRect(x - size, y - size, size * 2, size * 2);
+        g.lineWidth = 1.5; g.setLineDash([7, 5]); g.strokeRect(x - size * 1.6, y - size * 1.6, size * 3.2, size * 3.2); g.setLineDash([]);
+        g.font = '700 14px Arial, sans-serif'; text(`${(far / 1000).toFixed(1)} km`, x, y - size * 1.6 - 7);
+        if (s.phase === 'attack' && s.carried) {
+          s.fall(f, s.spot);
+          const c = place(s.spot), to = place(dir.copy(f.vel).multiplyScalar(20).add(f.pos)), cy = Math.min(c.y, low);
+          if (!c.behind) {
+            g.lineWidth = 1.8; g.beginPath(); g.moveTo(to.x, to.y + 12); g.lineTo(c.x, cy - 13); g.stroke();
+            g.lineWidth = 2.4; g.beginPath(); g.arc(c.x, cy, 13, 0, 7); g.stroke(); g.beginPath(); g.arc(c.x, cy, 2.4, 0, 7); g.fill();
+          }
+          if (ready && Math.floor(performance.now() / 120) % 3) { g.font = '700 22px Arial, sans-serif'; text('TASHLA', x, y + size * 1.6 + 26); }
+        }
+      }
+      g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 5; g.fillStyle = '#fff';
+      const wide = w > h, x = wide ? w - 18 : w / 2, y = wide ? top + 80 : top + 122, side: CanvasTextAlign = wide ? 'right' : 'center';
+      const togo = Math.max(0, Math.hypot(s.target.x - f.pos.x, s.target.z - f.pos.z)) / 1000, clock = Math.ceil(s.left);
+      g.font = '700 26px Arial, sans-serif';
+      text(s.phase === 'home' ? 'Nishon urildi' : `${togo.toFixed(1)} km   ${Math.floor(clock / 60)}:${String(clock % 60).padStart(2, '0')}`, x, y, side);
+      if (s.seen > 0.02 && s.phase !== 'home') {
+        const long = 150, left = wide ? x - long : x - long / 2;
+        g.fillStyle = s.visible ? '#ff6a3d' : '#ffb53d'; g.font = '700 14px Arial, sans-serif'; text('RADAR', wide ? x - long - 10 : left - 8, y + 24, 'right');
+        g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(left, y + 13, long, 12); g.fillStyle = s.visible ? '#ff6a3d' : '#ffb53d'; g.fillRect(left, y + 13, long * s.seen, 12);
+      }
+      g.restore();
     },
 
     /** Target practice: a ring where the balls go, a mark on the nearest balloon, time and score. Drawn over either view. */

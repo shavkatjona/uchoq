@@ -2,7 +2,7 @@ import { FEET, GEAR_LENGTH, KNOTS, type Flight } from '../sim/flight';
 import type { Plane } from '../planes';
 import { RUNWAY } from '../sim/terrain-height';
 
-export type Mission = 'takeoff' | 'landing' | 'free' | 'range';
+export type Mission = 'takeoff' | 'landing' | 'free' | 'range' | 'strike';
 
 /** One short instruction for the moment, for people who have never flown a simulator. */
 export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number, desk = false): string {
@@ -17,7 +17,7 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   if (f.stalling) return by("Tezlik kam! Dastakni qo'yib yuboring, tortqini oshiring", "Tezlik kam! S ni qo'yib yuboring, Shift ni bosib turing");
   if (mission === 'range' && elapsed < 9) return by("Halqani sharga to'g'rilab, Otishni bosing", "Halqani sharga to'g'rilab, Probelni bosing");
   if (mission === 'range' && elapsed < 18) return by("Raketa tugmasi: raketa belgilangan sharga o'zi boradi", "R: raketa belgilangan sharga o'zi boradi");
-  if (Math.hypot(f.pos.x, f.pos.z) > 38_000) return "Aerodromdan uzoqlashdingiz, orqaga buriling";
+  if (mission !== 'strike' && Math.hypot(f.pos.x, f.pos.z) > 38_000) return "Aerodromdan uzoqlashdingiz, orqaga buriling";
 
   if (f.onGround) {
     if (f.touchdown) return c.throttle > 0.05 ? by("Tortqini to'liq tushiring", "Q ni bosib turing: tortqi 0 ga tushsin") : c.brake ? "Yo'lak o'rtasida ushlab turing" : by('Tormozni bosing', 'Tormoz uchun B ni bosing');

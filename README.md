@@ -30,13 +30,14 @@ npm run build   # dist/
 
 ## Klaviatura
 
-Strelkalar yoki WASD: dastak. Shift / Q: tortqi. G: shassi, F: zakrilka, B: tormoz, C: kamera, V: asboblarga qarash, Probel: nishon mashqida otish, R: raketa, P: pauza. Atrofga qarash: sichqonchaning o'ng tugmasini bosib suring, telefonda oyna ustida barmoqni suring.
+Strelkalar yoki WASD: dastak. Shift / Q: tortqi. G: shassi, F: zakrilka, B: tormoz, C: kamera, V: asboblarga qarash, Probel: nishon mashqida otish, R: raketa yoki tog' missiyasida tashlash, P: pauza. Atrofga qarash: sichqonchaning o'ng tugmasini bosib suring, telefonda oyna ustida barmoqni suring.
 
 ## Manbalar
 
 - Yer rasmi: Copernicus Sentinel-2 L2A, 2025-yil 3-may (o'zgartirilgan ma'lumot, [sentinel-cogs](https://registry.opendata.aws/sentinel-2-l2a-cogs/)). Manba o'yin menyusida ham ko'rsatilgan, uni olib tashlamang.
 - F-35A ekranining tuzilishi (yuqori yo'lakcha, 10×7 dyuymli xarita, ikkita 5×7 bo'lim, ranglar) [Flight International, 2007](https://flightglobal.com/flight-test-f-35-simulator-virtual-fighter/75335.article) tavsifidan. Yo'lakchadagi tartibi qisman [IndiaFoxtecho o'yin qo'llanmasidan](https://orbx-user-guides.storage.googleapis.com/indiafoxtecho-f35-msfs-user-guide-00f623.pdf), ichidagi ko'rsatkichlar o'yinga moslangan.
 - To'plar: F-16 da daqiqasiga 6000 o'q va 511 ta o'q ([General Dynamics](https://www.gdots.com/armaments/aircraft-guns-gun-systems/f-16/)), F-35A da 3300 va 180 ta ([The War Zone](https://www.twz.com/air/f-35as-beleaguered-25mm-cannon-is-finally-effective)). Ovozi, tarqalishi va 5 soniyada qayta to'lishi taxminiy.
+- Tog' missiyasi: dara haqiqiy vodiy (aerodromdan 35-47 km shimolda) ustiga chizilgan, devorlari, do'ngligi va nishon turgan chuqurlik o'ylab topilgan (`src/sim/gorge.ts`). Radar balandligi, bombaning yo'nalishi va vaqt o'yin uchun tanlangan.
 - F-35A to'pi chap yelkadagi yopiq qopqoq ostida, otganda qopqoq ochiladi (suratlar: The War Zone, Lockheed Martin videosi). Dubulg'a ekrani ko'rinishi: [Code One](https://www.codeonemagazine.com/article.html?item_id=12), [Aviation Today](https://www.aviationtoday.com/2010/07/01/such-a-capable-helmet/) va The War Zone'dagi dubulg'a videolari. To'p rejimidagi aniq belgilar e'lon qilinmagan: halqa, voronka va "OTING" belgisi umumiy ma'lum nishon tizimlari asosida.
 - Relyef: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), AWS Open Data.
 - Samolyot modellari, bo'yog'i va panel chiziqlari `tools/build_jet.py` va `tools/build_f35.py` da sonlardan yasalgan (umumiy qismi `tools/jetkit.py`). Begona model ishlatilmagan, shuning uchun litsenziya cheklovi yo'q.

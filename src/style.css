@@ -135,4 +135,4 @@ kbd{display:none;font:600 13px/1 inherit;font-family:inherit;padding:4px 7px;bor
 .desk #rocket kbd{display:block;width:max-content;margin:4px auto 0}
 .desk #fire{right:24px;bottom:22px;width:104px;height:104px}
 .desk #fire kbd{display:block;width:max-content;margin:4px auto 0}
-.wide:not(.desk) nav{grid-template-columns:1fr 1fr}.wide:not(.desk) nav small{display:none}
+.wide:not(.desk) nav{grid-template-columns:1fr 1fr}.wide:not(.desk) nav small{display:none}.wide:not(.desk) nav b{font-size:19px;white-space:nowrap}

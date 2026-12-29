@@ -249,6 +249,18 @@ export class Sound {
     this.burst('bandpass', 750, 1.5, 0.9, 0.6); this.burst('highpass', 3200, 0.35, 0.6);
   }
 
+  /** A bomb goes off, some way below and behind */
+  blast(hit: boolean) {
+    if (!this.ctx) return;
+    this.burst('lowpass', 420, hit ? 2.6 : 1.2, 3.2, 0.7); this.burst('lowpass', 1500, hit ? 1.1 : 0.4, 0.8);
+  }
+
+  /** The bay doors and the hooks that let a bomb go */
+  clunk() {
+    if (!this.ctx) return;
+    this.burst('lowpass', 320, 1.5, 0.22); this.burst('bandpass', 1500, 0.4, 0.08);
+  }
+
   crash() {
     if (!this.ctx) return;
     this.burst('lowpass', 2600, 2, 2.4);
