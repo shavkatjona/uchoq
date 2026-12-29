@@ -129,12 +129,11 @@ export class Flight {
     this.onGround = true;
   }
 
-  startOnFinal() {
+  startOnFinal(distance = 7000) {
     const { speed, pitch, throttle, fuel } = this.spec.approach;
     this.reset({ pitch: 0, roll: 0, throttle, gearDown: true, flaps: 1, brake: false }, fuel);
-    const distance = 7000;
     const slope = 0.0524;
-    this.pos.set(60, distance * slope + GEAR_LENGTH, RUNWAY.aimZ + distance);
+    this.pos.set(distance > 5000 ? 60 : 20, distance * slope + GEAR_LENGTH, RUNWAY.aimZ + distance);
     this.vel.set(0, -speed * slope, -speed);
     this.quat.setFromAxisAngle(new Vector3(1, 0, 0), pitch);
     this.onGround = false;

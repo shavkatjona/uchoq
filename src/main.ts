@@ -12,7 +12,7 @@ import { PANORAMA, panoramaPanel } from './jet/panorama';
 import { createVapour } from './jet/vapour';
 import { PLANES, type PlaneId } from './planes';
 import { Flight, clamp, scoreLanding, type CrashReason } from './sim/flight';
-import { groundHeight, setRelief } from './sim/terrain-height';
+import { RUNWAY, groundHeight, setRelief } from './sim/terrain-height';
 import { Radio } from './radio';
 import { startTelegram, thump } from './telegram';
 import { hint, type Mission } from './ui/coach';
@@ -479,22 +479,27 @@ function placeCamera(dt: number) {
 
 // Screens around the flight
 
-function start(m: Mission) {
-  mission = m;
-  if (m === 'takeoff') flight.startOnRunway(); else if (m === 'landing') flight.startOnFinal(); else flight.startInAir(420, 235, 0.75); // low and fast, where speed is seen
+/** Where this flight began: 0 at its beginning, else a place saved on an earlier try. Only whole flights count as records. */
+let midway = 0;
+/** From here a landing can be tried again, in metres before the runway */
+const SHORT = 3000;
+
+function start(m: Mission, from = 0) {
+  mission = m; midway = from;
+  if (m === 'takeoff') flight.startOnRunway(); else if (m === 'landing') flight.startOnFinal(from ? SHORT : undefined); else flight.startInAir(420, 235, 0.75); // low and fast, where speed is seen
   mode = 'flying'; replay = 0;
   elapsed = 0; shake = 0; snap = true; outside = false;
   wasOnGround = flight.onGround;
   vapour.clear();
   balloons.clear(); smoke.clear(); balloons.group.visible = m === 'range';
   land.gorge(m === 'strike'); hud.snow(m === 'strike'); sky.material.uniforms.winter.value = m === 'strike' ? 1 : 0; ground.group.visible = m === 'strike';
-  if (m === 'strike') { strike.start(flight); ground.clear(strike); bringLeader(); } else if (leader) leader.group.visible = false;
+  if (m === 'strike') { strike.start(flight, from); ground.clear(strike); bringLeader(); } else if (leader) leader.group.visible = false;
   $('fire').firstElementChild!.textContent = m === 'strike' ? 'Tuzoq' : 'Otish';
   $('rocket').firstElementChild!.textContent = m === 'strike' ? 'Tashlash' : 'Raketa';
   if (m === 'range') { flight.startInAir(750, 200, 0.88); range.start(flight, craft.plane.gun); }
   $('fire').hidden = $('rocket').hidden = m !== 'range' && m !== 'strike';
   $('menu').hidden = true; $('dialog').hidden = true; $('flight').hidden = false;
-  sound.start(); void sound.tune(); radio.start(); $('hint').textContent = '';
+  sound.start(); void sound.tune(); radio.start(from > 0); $('hint').textContent = '';
   aim();
 }
 
@@ -551,13 +556,19 @@ function watch(seconds: number, show: () => void) {
   $('flight').hidden = true; hud.clear(); sight.blink(1, 0.35); aim();
 }
 
+/** The button that takes a failed flight up again near the place where it failed */
+function goOn() {
+  const from = mission === 'strike' ? strike.mark : mission === 'landing' && flight.pos.z < RUNWAY.aimZ + SHORT + 300 ? 1 : 0;
+  return from ? { text: 'Shu joydan davom etish', go: () => start(mission, from) } : undefined;
+}
+
 function crashed(reason: CrashReason) {
   mode = 'over';
   // Against a cliff the pilot's eye would end up inside the rock.
   if (mission === 'strike') { outside = snap = true; aim(); }
   sound.crash(); radio.over('h_lost');
   thump('heavy');
-  const words = () => dialog(CRASH[reason][0], [el('p', CRASH[reason][1])], false);
+  const words = () => dialog(CRASH[reason][0], [el('p', CRASH[reason][1])], false, goOn());
   if (mission === 'strike') { words(); return; }
   if (reason === 'terrain') {
     if (!wreck) { wreck = createBlast(); world.add(wreck.group); }
@@ -570,7 +581,7 @@ function landed() {
   const t = flight.touchdown!;
   const s = scoreLanding(t);
   mode = 'over';
-  const record = s.total > store.best;
+  const record = !midway && s.total > store.best;
   if (record) store.best = s.total;
   const score = el('p', String(s.total), 'score');
   score.append(el('small', ' / 100 ball'));
@@ -610,20 +621,20 @@ let ended = 0, replay = 0;
 let pressed = false, beep = 0;
 function struck() {
   mode = 'over'; ended = clock;
-  if (strike.phase === 'lost') { if (strike.why === 'hit') { sound.crash(); thump('heavy'); outside = snap = true; aim(); } dialog(LOST[strike.why][0], [el('p', LOST[strike.why][1])], false); return; }
+  if (strike.phase === 'lost') { if (strike.why === 'hit') { sound.crash(); thump('heavy'); outside = snap = true; aim(); } dialog(LOST[strike.why][0], [el('p', LOST[strike.why][1])], false, goOn()); return; }
   // The hit is shown again, since the pilot had it behind the tail.
   outside = true; aim(); ground.clear(strike); ground.burst(strike.target, 'hit'); sound.blast(true);
   $('flight').hidden = true; hud.clear(); replay = 7.5;
 }
 
 function praise() {
-  const best = Number(saved('best-strike')) || 0, left = Math.round(strike.left), record = left > best;
+  const best = Number(saved('best-strike')) || 0, left = Math.round(strike.left), record = !midway && left > best;
   if (record) save('best-strike', String(left));
   const dl = document.createElement('dl');
   dl.append(line('Eng katta yuklama', `${strike.pull.toFixed(1).replace('.', ',')} G`), line('Eng yaxshi natija', `${Math.max(best, left)} s`));
   const score = el('p', String(left), 'score');
   score.append(el('small', ' soniya ortib qoldi'));
-  dialog('Missiya bajarildi!', [score, ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta');
+  dialog('Missiya bajarildi!', [score, ...(midway ? [el('p', "Rekord faqat boshidan oxirigacha uchilganda yoziladi.")] : []), ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta');
 }
 
 /** The menu's three steps. What the steps say and how they are drawn is in ui/menu.ts. */

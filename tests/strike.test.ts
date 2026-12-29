@@ -19,10 +19,10 @@ function steer(f: Flight, to: Vector3) {
   f.controls.pitch = clamp((b.y - 9.81 * Math.max(0, new Vector3(0, 1, 0).applyQuaternion(back).y)) / 45, -0.5, 1);
 }
 
-function fly(dt: number, height: number, drop = true, flares = true) {
+function fly(dt: number, height: number, drop = true, flares = true, from = 0) {
   const f = new Flight(), s = new Strike(), hits: string[] = [];
   f.spec = PLANES.f35.flight;
-  s.start(f);
+  s.start(f, from);
   for (let t = 0; t < 150 && !f.crash && s.phase !== 'done' && s.phase !== 'lost'; t += dt) {
     const z = f.pos.z + 900, to = new Vector3(middle(z), floor(z) + height, z);
     if (s.phase === 'attack') to.copy(s.target).setY(s.target.y + 60);
@@ -94,5 +94,19 @@ describe('gorge mission', () => {
     expect(groundHeight(middle(-44_000), -44_000)).toBeCloseTo(floor(-44_000), -1);
     setGorge(null);
     expect(groundHeight(-1500, -44_000)).toBe(was);
+  });
+
+  it('can be taken up again from every saved place, and flown to the end', () => {
+    for (const from of [1, 2, 3]) {
+      const { f, s } = fly(1 / 60, 160, true, true, from);
+      expect([from, f.crash, s.phase]).toEqual([from, null, 'done']);
+      expect(s.left).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('saves the places on the way', () => {
+    const { s } = fly(1 / 60, 160, false);
+    expect(s.mark).toBe(2);
+    expect(fly(1 / 60, 160).s.mark).toBe(3);
   });
 });

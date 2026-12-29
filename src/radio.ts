@@ -42,10 +42,11 @@ export class Radio {
 
   constructor(private readonly play: (from: number, length: number) => void = () => {}, private readonly stop: () => void = () => {}) {}
 
-  start() {
+  /** `midway`: the mission goes on from a saved place, so nobody says hello again */
+  start(midway = false) {
     this.silence();
     this.clock = this.free = this.quiet = this.chats = this.bursts = this.missiles = 0; this.pause = 60; this.flares = Infinity; this.away = this.fault = false;
-    this.seen.clear(); this.last.clear(); this.since.clear(); this.log.length = 0;
+    this.seen.clear(); if (midway) for (const k of ['in', 'final']) this.seen.add(k); this.last.clear(); this.since.clear(); this.log.length = 0;
   }
 
   silence() { this.queue.length = 0; if (this.on) this.stop(); this.on = null; this.who = this.text = ''; }
