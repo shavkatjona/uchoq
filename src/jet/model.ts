@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, BufferAttribute, CanvasTexture, RepeatWrapping, SRGBColorSpace, BufferGeometry, ConeGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry,
+  AdditiveBlending, BufferAttribute, CanvasTexture, RepeatWrapping, SRGBColorSpace, BufferGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry,
   Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Shape, ShapeGeometry, TorusGeometry, type Material,
 } from 'three';
 import { clamp, type Flight } from '../sim/flight';
@@ -175,8 +175,23 @@ export function createJet() {
   group.add(finShape);
 
   const nozzle = new Mesh(loft([[6.4, 0.55, 0.55, 0.05, 2], [7.0, 0.52, 0.52, 0.05, 2], [7.5, 0.42, 0.42, 0.05, 2]]), metal);
-  const core = new Mesh(new CylinderGeometry(0.46, 0.46, 0.05, 28).rotateX(Math.PI / 2),
-    new MeshBasicMaterial({ color: 0x1a0c06 }));
+  // Turbine face deep in the pipe: hot ring, dark hub, thin guide vanes.
+  const face = document.createElement('canvas');
+  face.width = face.height = 128;
+  const fc = face.getContext('2d')!;
+  const hot = fc.createRadialGradient(64, 64, 0, 64, 64, 64);
+  hot.addColorStop(0, '#0c0706'); hot.addColorStop(0.24, '#1d0e08'); hot.addColorStop(0.42, '#b98a62');
+  hot.addColorStop(0.62, '#ffffff'); hot.addColorStop(0.84, '#5a3522'); hot.addColorStop(1, '#0a0605');
+  fc.fillStyle = hot;
+  fc.fillRect(0, 0, 128, 128);
+  fc.strokeStyle = 'rgba(10,5,3,.5)';
+  fc.lineWidth = 1.6;
+  for (let i = 0; i < 18; i++) {
+    const a = i / 18 * Math.PI * 2;
+    fc.beginPath(); fc.moveTo(64 + Math.cos(a) * 16, 64 + Math.sin(a) * 16);
+    fc.lineTo(64 + Math.cos(a) * 64, 64 + Math.sin(a) * 64); fc.stroke();
+  }
+  const core = new Mesh(new CircleGeometry(0.46, 28), new MeshBasicMaterial({ color: 0x331a0c, map: new CanvasTexture(face) }));
   core.position.set(0, 0.05, 6.9);
   const ring = new Mesh(new TorusGeometry(0.42, 0.03, 6, 24), metal);
   ring.position.set(0, 0.05, 7.5);
