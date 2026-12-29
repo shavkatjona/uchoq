@@ -1,12 +1,11 @@
 /** Telegram Mini App glue. Outside Telegram nothing is loaded and nothing changes. */
-interface Inset { top: number; bottom: number }
+interface Inset { top: number; bottom: number; left: number; right: number }
 interface WebApp {
   ready(): void;
   expand(): void;
   isVersionAtLeast(v: string): boolean;
   disableVerticalSwipes(): void;
   requestFullscreen(): void;
-  lockOrientation(): void;
   setHeaderColor(c: string): void;
   setBackgroundColor(c: string): void;
   onEvent(name: string, fn: () => void): void;
@@ -34,13 +33,12 @@ export function startTelegram() {
       const insets = () => {
         const sum = (k: keyof Inset) => (app!.safeAreaInset?.[k] ?? 0) + (app!.contentSafeAreaInset?.[k] ?? 0);
         const style = document.getElementById('stage')!.style;
-        style.setProperty('--safe-top', `${sum('top')}px`);
-        style.setProperty('--safe-bottom', `${sum('bottom')}px`);
+        for (const side of ['top', 'bottom', 'left', 'right'] as const) style.setProperty(`--safe-${side}`, `${sum(side)}px`);
       };
       app.onEvent('safeAreaChanged', insets);
       app.onEvent('contentSafeAreaChanged', insets);
       insets();
-      if (/android|ios/.test(app.platform)) { app.requestFullscreen(); app.lockOrientation(); }
+      if (/android|ios/.test(app.platform)) app.requestFullscreen();
     }
   };
   document.head.append(script);

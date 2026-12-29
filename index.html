@@ -15,6 +15,11 @@
     <div id="shade"></div>
     <div id="glow"><i id="sweep"></i></div>
     <canvas id="dials"></canvas>
+    <svg id="rails" viewBox="0 0 1116 2000">
+      <defs><linearGradient id="rail" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b1d20"/><stop offset=".16" stop-color="#08090b"/><stop offset=".5" stop-color="#0b0d10"/><stop offset="1" stop-color="#1d2329"/></linearGradient></defs>
+      <path id="side" fill="url(#rail)" d="M4 1207C-60 1262-110 1300-190 1335C-330 1392-520 1420-900 1440V1500H4Z"/>
+      <use href="#side" transform="matrix(-1 0 0 1 1116 0)"/>
+    </svg>
   </div>
   <canvas id="hud"></canvas>
 
@@ -22,6 +27,7 @@
     <div id="top">
       <button id="pause" aria-label="Pauza"><svg viewBox="0 0 24 24"><path d="M7 5v14M17 5v14"/></svg></button>
       <p id="hint" role="status"></p>
+      <button class="turn" aria-label="Gorizontal yoki vertikal"><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M8 7a7 7 0 0 1 8-3M16 1v3.4h-3.4"/></svg></button>
       <button id="camera" aria-label="Kamera"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
     </div>
     <div id="controls">
@@ -41,6 +47,7 @@
 
   <main id="menu" hidden>
     <h1>Jet simulyator</h1>
+    <button class="turn"><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M8 7a7 7 0 0 1 8-3M16 1v3.4h-3.4"/></svg><span></span></button>
     <nav>
       <button data-start="takeoff"><b>Uchish</b><small>Yo'lakdan ko'tarilish</small></button>
       <button data-start="landing"><b>Qo'nish</b><small>Yo'lakkacha 7 km, natija ball bilan</small></button>

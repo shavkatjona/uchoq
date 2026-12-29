@@ -3,9 +3,11 @@ import { clamp, type Controls } from '../sim/flight';
 const $ = (id: string) => document.getElementById(id)!;
 
 /** Touch controls and keyboard. Writes straight into the flight's controls. */
-export function createControls(get: () => Controls, onCamera: () => void, onPause: () => void) {
+export function createControls(get: () => Controls, turned: () => boolean, onCamera: () => void, onPause: () => void) {
   const throttle = $('throttle'), lever = $('lever'), stick = $('stick'), knob = $('knob');
   const gear = $('gear'), flaps = $('flaps'), brake = $('brake');
+  // When the game is drawn a quarter turn round, so are the finger's movements.
+  const across = (e: PointerEvent) => (turned() ? e.clientY : e.clientX), down = (e: PointerEvent) => (turned() ? -e.clientX : e.clientY);
   const held = new Set<string>();
   let drag: { id: number; x: number; y: number; r: number } | null = null;
   const pad = { x: 0, y: 0 };
@@ -15,11 +17,11 @@ export function createControls(get: () => Controls, onCamera: () => void, onPaus
 
   stick.addEventListener('pointerdown', (e) => {
     stick.setPointerCapture(e.pointerId);
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, r: stick.clientWidth * 0.36 };
+    drag = { id: e.pointerId, x: across(e), y: down(e), r: stick.clientWidth * 0.36 };
   });
   stick.addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.id) return;
-    const dx = (e.clientX - drag.x) / drag.r, dy = (e.clientY - drag.y) / drag.r;
+    const dx = (across(e) - drag.x) / drag.r, dy = (down(e) - drag.y) / drag.r;
     const k = Math.max(1, Math.hypot(dx, dy));
     pad.x = dx / k; pad.y = dy / k;
   });
@@ -31,7 +33,8 @@ export function createControls(get: () => Controls, onCamera: () => void, onPaus
 
   const setThrottle = (e: PointerEvent) => {
     const r = throttle.getBoundingClientRect();
-    get().throttle = clamp((r.bottom - 17 - e.clientY) / (r.height - 34), 0, 1);
+    const [up, length] = turned() ? [e.clientX - r.left, r.width] : [r.bottom - e.clientY, r.height];
+    get().throttle = clamp((up - 17) / (length - 34), 0, 1);
   };
   throttle.addEventListener('pointerdown', (e) => { throttle.setPointerCapture(e.pointerId); setThrottle(e); });
   throttle.addEventListener('pointermove', (e) => { if (throttle.hasPointerCapture(e.pointerId)) setThrottle(e); });

@@ -86,18 +86,44 @@ let width = 0, height = 0;
 let ratio = Math.min(devicePixelRatio || 1, 2);
 let shake = 0;
 let view!: View;
+/** Wide: the layout for a phone held sideways. Turned: the game rotates itself, because the phone's screen did not. */
+let wide = false, turned = false;
 let canvasHeight = 0, lastTop = 190;
 let wasOnGround = true;
 
-const controls = createControls(() => flight.controls, () => { outside = !outside; snap = true; aim(); }, () => {
+const controls = createControls(() => flight.controls, () => turned, () => { outside = !outside; snap = true; aim(); }, () => {
   if (mode === 'flying') pause(); else if (mode === 'paused') resume();
 });
 
+let sideways = false;
+try { sideways = localStorage.getItem('sideways') === '1'; } catch { /* private mode */ }
+const store = {
+  get sideways() { return sideways; },
+  set sideways(on: boolean) { sideways = on; try { localStorage.setItem('sideways', on ? '1' : '0'); } catch { /* private mode */ } },
+  get best() { try { return Number(localStorage.getItem('best-landing')) || 0; } catch { return 0; } },
+  set best(x: number) { try { localStorage.setItem('best-landing', String(x)); } catch { /* private mode */ } },
+};
+
+/** Sideways the world fills the whole screen, twice as many pixels as above the panel. */
+const sharpest = () => Math.min(devicePixelRatio || 1, wide ? 1.6 : 2);
+
 function resize() {
-  height = innerHeight;
-  // The cockpit is designed for a phone held upright. Wide screens get a phone-shaped view.
-  width = Math.min(innerWidth, Math.round(height * 0.62));
+  const upright = innerWidth < innerHeight;
+  turned = upright && store.sideways;
+  [width, height] = turned ? [innerHeight, innerWidth] : [innerWidth, innerHeight];
+  wide = width > height * 1.25;
+  // Squarish windows get a view shaped like an upright phone.
+  if (!wide) width = Math.min(width, Math.round(height * 0.62));
+  ratio = Math.min(ratio, sharpest());
   stage.style.width = `${width}px`;
+  stage.style.height = `${height}px`;
+  stage.classList.toggle('wide', wide);
+  stage.classList.toggle('turned', turned);
+  for (const b of document.querySelectorAll<HTMLElement>('.turn')) {
+    b.hidden = !upright;
+    const name = b.querySelector('span');
+    if (name) name.textContent = turned ? "Vertikal o'ynash" : "Gorizontal o'ynash";
+  }
   hud.resize(width, height, Math.min(devicePixelRatio || 1, 2.5));
   aim();
 }
@@ -107,18 +133,18 @@ function aim() {
   const inside = mode !== 'menu' && !outside;
   let h = height;
   if (inside) {
-    view = cockpit.layout(width, controlsTop(), Math.min(devicePixelRatio || 1, 2.5));
+    view = cockpit.layout(width, height, controlsTop(), Math.min(devicePixelRatio || 1, 2.5), wide);
     h = Math.min(height, view.bottom);
     const { x, y } = view.boresight;
-    const full = 2 * Math.max(y, h - y), wide = 2 * Math.max(x, width - x);
+    const full = 2 * Math.max(y, h - y), across = 2 * Math.max(x, width - x);
     eye.fov = 2 * Math.atan(full / 2 / view.focal) * 180 / Math.PI;
-    eye.aspect = wide / full;
-    eye.setViewOffset(wide, full, wide / 2 - x, full / 2 - y, width, h);
+    eye.aspect = across / full;
+    eye.setViewOffset(across, full, across / 2 - x, full / 2 - y, width, h);
   } else {
     // Outside, the jet flies above the controls, not behind them.
-    if (mode === 'menu') eye.setViewOffset(width, h, 0, h * 0.05, width, h);
-    else eye.setViewOffset(width, h, 0, h * 0.12, width, h);
-    eye.fov = mode === 'menu' ? 52 : 62;
+    if (mode === 'menu') eye.setViewOffset(width, h, wide ? -width * 0.2 : 0, wide ? 0 : h * 0.05, width, h);
+    else eye.setViewOffset(width, h, 0, h * (wide ? 0.05 : 0.12), width, h);
+    eye.fov = wide ? (mode === 'menu' ? 30 : 42) : mode === 'menu' ? 52 : 62;
     eye.aspect = width / h;
     eye.updateProjectionMatrix();
   }
@@ -136,6 +162,9 @@ function controlsTop() {
   return height - lastTop;
 }
 addEventListener('resize', resize);
+for (const b of document.querySelectorAll('.turn')) {
+  b.addEventListener('click', () => { store.sideways = !store.sideways; resize(); });
+}
 
 // Cameras
 const camPos = new Vector3(), want = new Vector3(), look = new Vector3(), v = new Vector3();
@@ -174,10 +203,6 @@ function placeCamera(dt: number) {
 }
 
 // Screens around the flight
-const store = {
-  get best() { try { return Number(localStorage.getItem('best-landing')) || 0; } catch { return 0; } },
-  set best(x: number) { try { localStorage.setItem('best-landing', String(x)); } catch { /* private mode */ } },
-};
 
 function start(m: Mission) {
   mission = m;
@@ -276,7 +301,7 @@ function adapt(dt: number) {
   if (dt > 0.2) return;
   slow = dt > 1 / 42 ? slow + 1 : Math.max(0, slow - 1);
   fast = dt < 1 / 55 ? fast + 1 : 0;
-  const max = Math.min(devicePixelRatio || 1, 2);
+  const max = sharpest();
   let next = ratio;
   if (slow > 40) { next = Math.max(0.75, ratio * 0.82); slow = 0; }
   else if (fast > 900 && ratio < max) { next = Math.min(max, ratio * 1.1); fast = 0; }
@@ -339,7 +364,7 @@ function frame(now: number) {
   if (mode === 'flying') {
     controls.show();
     if (inside) hud.draw(flight, eye, view);
-    else hud.drawOutside(flight, $('top').offsetTop + 54);
+    else hud.drawOutside(flight, $('top').offsetTop + (wide ? 0 : 54));
     const text = hint(flight, mission, elapsed);
     if ($('hint').textContent !== text) $('hint').textContent = text;
     if (flight.crash) crashed(flight.crash);

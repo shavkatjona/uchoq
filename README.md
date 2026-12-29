@@ -3,6 +3,7 @@
 Realistik jet simulyator. Telegram Mini App sifatida, telefonda tik ekranda ishlaydi.
 
 - Three.js + TypeScript + Vite. Natija `dist/` papkasi: `index.html` va yonidagi rasmlar, jami 6 MB atrofida.
+- Vertikal ham, gorizontal ham o'ynaladi. Telefon ekrani burilmasa, menyudagi tugma o'yinning o'zini 90 gradusga aylantiradi.
 - Joy haqiqiy: Shahrisabz vodiysi, sun'iy yo'ldosh rasmi va relyefi bilan. Aerodromning o'zi o'ylab topilgan.
 - Uchta rejim: uchish, qo'nish (100 ballik baho), erkin parvoz.
 

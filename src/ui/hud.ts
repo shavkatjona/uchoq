@@ -38,7 +38,8 @@ export function createHud(canvas: HTMLCanvasElement) {
       const items = [['TEZLIK', `${Math.round(f.speed * KNOTS)} kt`], ['BALANDLIK', `${Math.round(Math.max(0, f.heightAboveGround) * FEET)} ft`],
         ['VERTIKAL', `${Math.round(f.vel.y * FEET * 60 / 50) * 50}`]];
       items.forEach(([label, value], i) => {
-        const x = w * (0.2 + 0.3 * i);
+        // Sideways the hint sits on the left, so the numbers move a little to the right.
+        const x = w > h ? w * 0.58 + (i - 1) * 100 : w * (0.2 + 0.3 * i);
         g.font = '600 11px Arial, sans-serif'; text(label, x, top + 14);
         g.font = '700 20px Arial, sans-serif'; text(value, x, top + 36);
       });
@@ -56,12 +57,12 @@ export function createHud(canvas: HTMLCanvasElement) {
       g.save();
       g.beginPath();
       GLASS.forEach(([x, y], i) => {
-        if (i) g.lineTo(x * view.scale, view.top + y * view.scale); else g.moveTo(x * view.scale, view.top + y * view.scale);
+        if (i) g.lineTo(view.left + x * view.scale, view.top + y * view.scale); else g.moveTo(view.left + x * view.scale, view.top + y * view.scale);
       });
       g.clip();
 
-      const tl = { x: 368 * view.scale, y: view.top + 505 * view.scale };
-      const br = { x: 748 * view.scale, y: view.top + 1044 * view.scale };
+      const tl = { x: view.left + 368 * view.scale, y: view.top + 505 * view.scale };
+      const br = { x: view.left + 748 * view.scale, y: view.top + 1044 * view.scale };
       const gw = br.x - tl.x, u = gw / 182;
       const cx = (tl.x + br.x) / 2;
 

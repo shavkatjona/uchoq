@@ -8,6 +8,8 @@ const GRID = { w: 1116, h: 2000 };
 const BORESIGHT = { x: 557, y: 700 }, WINDOW_BOTTOM = 1235, SCREENS_BOTTOM = 1738;
 /** Focal length as a share of the picture's width: a 44 degree wide view. */
 const FOCAL = 1.2375;
+/** Held sideways, only this part of the picture fits: the head-up display and the first row of gauges. */
+const WIDE = { top: 470, bottom: 1432 };
 const DIALS = { top: 1110, bottom: 1890 };
 
 export const GLASS: [number, number][] = [
@@ -16,6 +18,7 @@ export const GLASS: [number, number][] = [
 
 export interface View {
   scale: number;
+  left: number;
   top: number;
   boresight: { x: number; y: number };
   focal: number;
@@ -27,6 +30,7 @@ export function createCockpit(url: string, left: HTMLCanvasElement, right: HTMLC
   const root = document.getElementById('cockpit')!;
   const image = document.getElementById('panel') as HTMLImageElement;
   const shade = document.getElementById('shade')!, glow = document.getElementById('glow')!, sweep = document.getElementById('sweep')!;
+  const rails = document.getElementById('rails')!;
   const canvas = document.getElementById('dials') as HTMLCanvasElement;
   const g = canvas.getContext('2d')!;
   image.src = url;
@@ -119,9 +123,14 @@ export function createCockpit(url: string, left: HTMLCanvasElement, right: HTMLC
     show(on: boolean) { root.hidden = !on; },
 
     /** Fits the picture so that its screens sit right above the touch controls. */
-    layout(width: number, controlsTop: number, ratio: number): View {
-      const scale = width / GRID.w;
-      const top = Math.min(controlsTop - SCREENS_BOTTOM * scale, 80);
+    layout(width: number, height: number, controlsTop: number, ratio: number, wide: boolean): View {
+      const scale = wide ? height / (WIDE.bottom - WIDE.top) : width / GRID.w;
+      const top = wide ? -WIDE.top * scale : Math.min(controlsTop - SCREENS_BOTTOM * scale, 80);
+      const left = (width - GRID.w * scale) / 2;
+      root.classList.toggle('wide', wide);
+      rails.style.display = wide ? 'block' : 'none';
+      root.style.left = `${left}px`;
+      root.style.width = `${GRID.w * scale}px`;
       root.style.transform = `translateY(${top}px)`;
       root.style.height = `${GRID.h * scale}px`;
       canvas.style.top = `${DIALS.top * scale}px`;
@@ -130,8 +139,8 @@ export function createCockpit(url: string, left: HTMLCanvasElement, right: HTMLC
       canvas.width = Math.round(GRID.w * k);
       canvas.height = Math.round((DIALS.bottom - DIALS.top) * k);
       return {
-        scale, top, focal: FOCAL * width, bottom: Math.ceil(top + WINDOW_BOTTOM * scale),
-        boresight: { x: BORESIGHT.x * scale, y: top + BORESIGHT.y * scale },
+        scale, left, top, focal: FOCAL * GRID.w * scale, bottom: wide ? height : Math.ceil(top + WINDOW_BOTTOM * scale),
+        boresight: { x: left + BORESIGHT.x * scale, y: top + BORESIGHT.y * scale },
       };
     },
 
