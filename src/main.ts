@@ -379,7 +379,7 @@ function start(m: Mission) {
   vapour.clear();
   balloons.clear(); balloons.group.visible = m === 'range';
   if (m === 'range') { flight.startInAir(750, 200, 0.88); range.start(flight); }
-  $('fire').hidden = m !== 'range';
+  $('fire').hidden = $('rocket').hidden = m !== 'range';
   $('menu').hidden = true; $('dialog').hidden = true; $('flight').hidden = false;
   sound.start();
   aim();
@@ -513,6 +513,7 @@ function frame(now: number) {
     elapsed += dt;
     controls.update(dt);
     flight.update(dt);
+    if (controls.rocket() && range.launch(flight)) { sound.whoosh(); thump('light'); }
     if (mission === 'range') range.update(dt, flight, controls.fire(), () => sound.pop(false), (at, colour) => { balloons.burst(at, colour); sound.pop(true); thump('light'); });
     shake = Math.max(0, shake - dt * 2);
     if (flight.onGround && !wasOnGround) {
@@ -541,7 +542,7 @@ function frame(now: number) {
   eye.updateMatrixWorld();
   if (mode === 'flying') vapour.update(dt, flight, eye.position, clock);
   land.update(eye.position);
-  if (balloons.group.visible && mode !== 'paused') balloons.update(dt, range, clock);
+  if (balloons.group.visible && mode !== 'paused') balloons.update(dt, range, clock, eye.position);
   rush.group.visible = mode !== 'menu';
   rush.update(eye.position, flight.vel, width, canvasHeight);
   sun.position.copy(SUN_DIR).multiplyScalar(40).add(flight.pos);
@@ -562,7 +563,11 @@ function frame(now: number) {
     controls.show();
     if (inside) hud.draw(flight, eye, view);
     else hud.drawOutside(flight, $('top').offsetTop + (wide && !(desk && width < 1000) ? 0 : 54));
-    if (mission === 'range') hud.drawRange(range, flight, eye, canvasHeight, $('top').offsetTop);
+    if (mission === 'range') {
+      hud.drawRange(range, flight, eye, canvasHeight, $('top').offsetTop);
+      const left = String(range.rockets), count = $('rocket-count');
+      if (count.textContent !== left) { count.textContent = left; ($('rocket') as HTMLButtonElement).disabled = !range.rockets; }
+    }
     const text = hint(flight, craft.plane, mission, elapsed, desk);
     if ($('hint').textContent !== text) $('hint').textContent = text;
     if (flight.crash) crashed(flight.crash);

@@ -85,7 +85,11 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
   trigger.addEventListener('pointerdown', (e) => { trigger.setPointerCapture(e.pointerId); pressed = true; });
   for (const kind of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) trigger.addEventListener(kind, () => { pressed = false; });
 
+  let wanted = false;
+  $('rocket').addEventListener('pointerdown', () => { wanted = true; });
+
   const keys: Record<string, () => void> = {
+    KeyR: () => { wanted = shooting(); },
     KeyG: act.gear, KeyF: act.flaps, KeyB: act.brake, KeyC: onCamera, Space: () => { if (!shooting()) act.brake(); },
   };
   addEventListener('keydown', (e) => {
@@ -109,6 +113,8 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
     /** How far the view is dragged, in pixels; V looks down at the screens. */
     look: () => (held.has('KeyV') ? { x: 0, y: -9999 } : look),
     fire: () => active() && shooting() && (pressed || held.has('Space')),
+    /** True once for each press */
+    rocket: () => { const now = wanted && active() && shooting(); wanted = false; return now; },
     update(dt: number) {
       const c = get();
       const axis = (plus: string[], minus: string[]) =>

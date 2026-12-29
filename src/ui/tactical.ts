@@ -1,25 +1,22 @@
-import { Vector3 } from 'three';
+import type { Vector3 } from 'three';
 import { KNOTS, type Flight } from '../sim/flight';
 import { RUNWAY } from '../sim/terrain-height';
 import { BEARING } from '../world/air';
 import { relief } from './mfd';
 
 const W = 712, H = 558, RANGE_KM = 15;
-const CYAN = '#5fd4f5', BLUE = '#4aa3ff', WHITE = '#eef4f6', GREEN = '#59f08a', YELLOW = '#ffd23c';
+const CYAN = '#5fd4f5', BLUE = '#4aa3ff', WHITE = '#eef4f6', GREEN = '#59f08a';
 
 /**
  * The F-35's tactical picture, 10 by 7 inches, half of its screen: dark ground, range rings, a compass rose
- * and the jet itself in blue. Anything it should point out is a contact: a ring on a stick.
+ * and the jet itself in blue.
  */
 export function createTactical() {
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
-  const g = canvas.getContext('2d')!, land = relief(), p = new Vector3();
-  const contacts: { at: Vector3 }[] = [];
+  const g = canvas.getContext('2d')!, land = relief();
   return {
     canvas,
-    /** What to mark on the picture; empty in ordinary flight */
-    contacts,
     draw(f: Flight) {
       const { heading } = f.attitude(), cx = W / 2, cy = H * 0.555, rose = 238, k = rose / (RANGE_KM * 1000);
       const text = (s: string, x: number, y: number, size: number, color = WHITE, align: CanvasTextAlign = 'center') => {
@@ -51,16 +48,8 @@ export function createTactical() {
         text(name ?? String(d / 10), cx + Math.sin(a) * (rose - 40), cy - Math.cos(a) * (rose - 40), name ? 34 : 27, name ? WHITE : CYAN);
       }
 
-      g.lineWidth = 4;
-      for (const c of contacts) {
-        p.copy(c.at).sub(f.pos);
-        const x = (p.x * Math.cos(heading) + p.z * Math.sin(heading)) * k, y = (-p.x * Math.sin(heading) + p.z * Math.cos(heading)) * k;
-        if (Math.hypot(x, y) > rose) continue;
-        g.strokeStyle = YELLOW; g.beginPath(); g.arc(cx + x, cy + y, 8, 0, 7); g.moveTo(cx + x, cy + y - 8); g.lineTo(cx + x, cy + y - 22); g.stroke();
-      }
-
       // The jet, with a line as long as the way it covers in 15 seconds
-      g.strokeStyle = g.fillStyle = BLUE;
+      g.strokeStyle = g.fillStyle = BLUE; g.lineWidth = 4;
       const drift = Math.atan2(f.vel.x, -f.vel.z) - heading, far = Math.hypot(f.vel.x, f.vel.z) * 15 * k;
       if (far > 4) { g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.sin(drift) * far, cy - Math.cos(drift) * far); g.stroke(); }
       g.beginPath();

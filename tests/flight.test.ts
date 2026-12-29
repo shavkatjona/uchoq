@@ -304,4 +304,17 @@ describe('target practice', () => {
     r.update(1 / 30, f, true, () => {}, () => {});
     expect(r.shots).toBe(0);
   });
+
+  it('sends a rocket to the marked balloon, six times in a round', () => {
+    for (const dt of [1 / 60, 1 / 4]) {
+      const { f, r } = fly(dt);
+      const target = r.marked(f), was = target.at.clone(), burst: number[] = [];
+      expect(r.launch(f)).toBe(true);
+      expect(r.marked(f)).not.toBe(target);
+      for (let t = 0; t < 8; t += dt) { f.update(dt); r.update(dt, f, false, () => {}, (at) => burst.push(at.distanceTo(was))); }
+      expect(burst).toEqual([0]);
+      for (let i = 1; i < RANGE.rockets; i++) expect(r.launch(f)).toBe(true);
+      expect(r.launch(f)).toBe(false);
+    }
+  });
 });

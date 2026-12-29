@@ -16,6 +16,7 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
 
   if (f.stalling) return by("Tezlik kam! Dastakni qo'yib yuboring, tortqini oshiring", "Tezlik kam! S ni qo'yib yuboring, Shift ni bosib turing");
   if (mission === 'range' && elapsed < 9) return by("Halqani sharga to'g'rilab, Otishni bosing", "Halqani sharga to'g'rilab, Probelni bosing");
+  if (mission === 'range' && elapsed < 18) return by("Raketa tugmasi: raketa belgilangan sharga o'zi boradi", "R: raketa belgilangan sharga o'zi boradi");
   if (Math.hypot(f.pos.x, f.pos.z) > 38_000) return "Aerodromdan uzoqlashdingiz, orqaga buriling";
 
   if (f.onGround) {

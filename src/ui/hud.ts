@@ -58,8 +58,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       };
       g.save();
       g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 5;
-      let near = r.balloons[0], far = Infinity;
-      for (const b of r.balloons) { const d = b.at.distanceTo(f.pos); if (d < far) { near = b; far = d; } }
+      const near = r.marked(f), far = near.at.distanceTo(f.pos);
       const t = place(near.at), m = 34, low = Math.min(high, h) - m;
       g.strokeStyle = g.fillStyle = '#ffb53d'; g.lineWidth = 2;
       if (!t.behind && t.x > m && t.x < w - m && t.y > top + 60 && t.y < low) {

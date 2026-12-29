@@ -194,6 +194,12 @@ export class Sound {
     if (balloon) { this.burst('bandpass', 1500, 1.6, 0.16, 0.8); this.burst('highpass', 2600, 0.5, 0.3); } else this.burst('bandpass', 900, 0.5, 0.06, 1.4);
   }
 
+  /** Target practice: a party rocket leaves */
+  whoosh() {
+    if (!this.ctx) return;
+    this.burst('bandpass', 750, 1.5, 0.9, 0.6); this.burst('highpass', 3200, 0.35, 0.6);
+  }
+
   crash() {
     if (!this.ctx) return;
     this.burst('lowpass', 2600, 2, 2.4);
