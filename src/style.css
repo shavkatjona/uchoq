@@ -24,6 +24,11 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #hint{flex:1;min-width:0;min-height:44px;padding:6px 12px;display:grid;place-items:center;text-align:center;font-weight:600;line-height:1.2;border-radius:10px;background:rgba(11,15,19,.62);transition:opacity .3s}
 #hint:empty{opacity:0}
 
+/* What is said on the radio, in words */
+#radio{position:absolute;top:calc(var(--t) + 62px);left:12px;right:12px;pointer-events:none;text-align:center;font-weight:600;font-size:16px;line-height:1.25;text-shadow:0 0 3px #000,0 1px 5px #000,0 0 14px #000c}
+#radio b{margin-right:.4em;color:#ffb53d}#radio b::after{content:":"}#radio[data-who=Siz] b{color:#8fd0ff}#radio[data-who=Burgut] b{color:#a8e58c}
+.wide #radio{left:calc(var(--l) + 64px);right:auto;max-width:min(34cqw,420px);text-align:left}
+
 #controls{position:absolute;inset:auto 0 0;height:calc(clamp(168px,23.5%,230px) + var(--b));padding:12px 14px calc(12px + var(--b));display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:12px;background:linear-gradient(#0b0f1300,#0b0f13d9 22%,#0b0f13)}
 #throttle{position:relative;border-radius:12px;background:#171c20;box-shadow:inset 0 0 0 1.5px #39424a;touch-action:none;cursor:ns-resize}
 #throttle::before{content:"";position:absolute;inset:14px auto 14px 50%;width:6px;margin-left:-3px;border-radius:3px;background:#06080a}

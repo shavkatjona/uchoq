@@ -13,6 +13,7 @@ import { createVapour } from './jet/vapour';
 import { PLANES, type PlaneId } from './planes';
 import { FEET, Flight, KNOTS, clamp, scoreLanding, type CrashReason } from './sim/flight';
 import { groundHeight, setRelief } from './sim/terrain-height';
+import { Radio } from './radio';
 import { startTelegram, thump } from './telegram';
 import { hint, type Mission } from './ui/coach';
 import { createControls } from './ui/controls';
@@ -90,6 +91,7 @@ const reflections = mirror.fromScene(skyOnly, 0, 0.1, 5000).texture;
 const eye = new PerspectiveCamera(60, 1, 3, 130_000);
 const hud = createHud($<HTMLCanvasElement>('hud'));
 const sound = new Sound();
+const radio = new Radio((from, length) => sound.speak(from, length), () => sound.hush());
 const flight = new Flight();
 
 /** Outside shape, cockpit and screens of one aircraft. */
@@ -412,12 +414,12 @@ function start(m: Mission) {
   if (m === 'range') { flight.startInAir(750, 200, 0.88); range.start(flight, craft.plane.gun); }
   $('fire').hidden = $('rocket').hidden = m !== 'range' && m !== 'strike';
   $('menu').hidden = true; $('dialog').hidden = true; $('flight').hidden = false;
-  sound.start();
+  sound.start(); void sound.tune(); radio.start();
   aim();
 }
 
 function menu() {
-  mode = 'menu';
+  mode = 'menu'; radio.silence();
   balloons.group.visible = ground.group.visible = false; land.gorge(false); sky.material.uniforms.winter.value = 0; smoke.clear();
   if (leader) leader.group.visible = false;
   flight.startOnRunway();
@@ -436,8 +438,8 @@ function dialog(title: string, body: Node[], canResume: boolean) {
   hud.clear();
 }
 
-function pause() { mode = 'paused'; dialog('Pauza', desk ? [$('help').cloneNode(true)] : [], true); }
-function resume() { mode = 'flying'; $('dialog').hidden = true; $('flight').hidden = false; }
+function pause() { mode = 'paused'; radio.hold(); dialog('Pauza', desk ? [$('help').cloneNode(true)] : [], true); }
+function resume() { mode = 'flying'; radio.resume(); $('dialog').hidden = true; $('flight').hidden = false; }
 
 const el = (tag: string, text: string, cls = '') => {
   const e = document.createElement(tag);
@@ -460,7 +462,7 @@ function crashed(reason: CrashReason) {
   mode = 'over';
   // Against a cliff the pilot's eye would end up inside the rock.
   if (mission === 'strike') { outside = snap = true; aim(); }
-  sound.crash();
+  sound.crash(); radio.over('h_lost');
   thump('heavy');
   dialog(CRASH[reason][0], [el('p', CRASH[reason][1])], false);
 }
@@ -687,11 +689,15 @@ function frame(now: number) {
     }
     const text = (mission === 'strike' && !flight.stalling && strike.hint(flight, desk, elapsed)) || hint(flight, craft.plane, mission, elapsed, desk);
     if ($('hint').textContent !== text) $('hint').textContent = text;
+    radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike });
     if (flight.crash) crashed(flight.crash);
     else if (mission === 'range' && range.left === 0) practised();
     else if (mission === 'strike' && (strike.phase === 'done' || strike.phase === 'lost')) struck();
     else if (stopped > 0.6) landed();
   }
+  if (mode === 'over') radio.update(dt, null);
+  const words = mode === 'flying' || replay > 0 ? radio.text : '', talk = $('radio');
+  if (talk.lastElementChild!.textContent !== words) { talk.firstElementChild!.textContent = radio.who; talk.lastElementChild!.textContent = words; talk.hidden = !words; talk.dataset.who = radio.who; }
   sound.update(flight, craft.plane.sound, mode === 'flying', outside);
   sound.gun(mode === 'flying' && mission === 'range' && range.firing, craft.plane.gun.rate, outside);
 }
@@ -702,4 +708,4 @@ resize();
 menu();
 requestAnimationFrame(frame);
 
-if (import.meta.env.DEV) Object.assign(window, { sim: { get jet() { return craft.jet; }, flight, start, clamp, renderer, world, eye, range, strike } });
+if (import.meta.env.DEV) Object.assign(window, { sim: { get jet() { return craft.jet; }, flight, start, clamp, radio, sound, renderer, world, eye, range, strike } });
