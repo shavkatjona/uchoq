@@ -14,38 +14,41 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   const north = Math.cos(heading) > 0.8;
   const togo = f.pos.z - RUNWAY.aimZ;
 
-  if (f.stalling) return by("Tezlik kam! Dastakni qo'yib yuboring, tortqini oshiring", "Tezlik kam! S ni qo'yib yuboring, Shift ni bosib turing");
-  if (mission === 'range' && elapsed < 9) return by("Halqani sharga to'g'rilab, Otishni bosing", "Halqani sharga to'g'rilab, Probelni bosing");
-  if (mission === 'range' && elapsed < 18) return by("Raketa tugmasi: raketa belgilangan sharga o'zi boradi", "R: raketa belgilangan sharga o'zi boradi");
-  if (mission !== 'strike' && Math.hypot(f.pos.x, f.pos.z) > 38_000) return "Aerodromdan uzoqlashdingiz, orqaga buriling";
+  if (f.stalling) return by("Tezlik kam! Tortqini oshiring, dastakni bo'shating", "Tezlik kam! S ni qo'yib yuboring, Shift ni bosib turing");
+  if (mission === 'range' && elapsed < 9) return by('Halqani shar ustiga keltirib, Otishni bosing', 'Halqani shar ustiga keltirib, Probelni bosing');
+  if (mission === 'range' && elapsed < 18) return by("Raketani bosing: sharga o'zi boradi", "R ni bosing: raketa belgilangan sharga o'zi boradi");
+  if (mission !== 'strike' && Math.hypot(f.pos.x, f.pos.z) > 38_000) return 'Aerodrom uzoqda qoldi. Orqaga buriling';
 
   if (f.onGround) {
-    if (f.touchdown) return c.throttle > 0.05 ? by("Tortqini to'liq tushiring", "Q ni bosib turing: tortqi 0 ga tushsin") : c.brake ? "Yo'lak o'rtasida ushlab turing" : by('Tormozni bosing', 'Tormoz uchun B ni bosing');
-    if (c.throttle < 0.6) return by("Tortqini tepaga suring", "Shift ni bosib turing: tortqi oshadi");
-    if (c.brake) return by("Tormozni qo'yib yuboring", "B ni bosing: tormoz qo'yib yuboriladi");
-    return kt < plane.rotate ? `Tezlik yig'ilyapti: ${Math.round(kt)} / ${plane.rotate + 5} kt` : by('Dastakni ohista pastga torting', 'S ni ohista bosing: burun ko\'tariladi');
+    if (f.touchdown) return c.throttle > 0.05 ? by('Tortqini oxirigacha tushiring', 'Q ni bosib turing: tortqi 0% ga tushsin') : c.brake ? "Yo'lak o'rtasidan chiqmang" : by('Tormozni bosing', 'B ni bosing: tormoz ishlaydi');
+    if (c.throttle < 0.6) return by('Tortqini tepaga suring', 'Shift ni bosib turing: tortqi oshadi');
+    if (c.brake) return by("Tormozni o'chiring: samolyot yuradi", "B ni bosing: tormoz o'chadi, samolyot yuradi");
+    return kt < plane.rotate ? `Tezlik oshyapti: ${Math.round(kt)} / ${plane.rotate + 5} kt` : by('Dastakni ohista pastga torting', "S ni ohista bosing: burun ko'tariladi");
   }
 
   if (mission === 'takeoff' && !f.touchdown) {
-    if (ft < 100) return 'Burunni biroz tepada ushlang';
-    if (c.gearDown && ft < 1500) return by("Shassini yig'ing", "G ni bosing: shassi yig'iladi");
-    if (c.flaps > 0 && ft < 2500) return by("Zakrilkani 0% ga o'tkazing", "F bilan zakrilkani 0% ga o'tkazing");
-    if (elapsed < 75) return by("Ajoyib! Burilish uchun dastakni yonga suring", "Ajoyib! Burilish uchun A yoki D ni bosing");
+    if (ft < 100) return "Burunni biroz tepaga qaratib turing";
+    if (c.gearDown && ft < 1500) return by("Shassini bosing: g'ildiraklar yig'iladi", "G ni bosing: g'ildiraklar yig'iladi");
+    if (c.flaps > 0 && ft < 2500) return by("Zakrilkani bosing: 0% bo'lsin", "F ni bosing: zakrilka 0% bo'lsin");
+    if (elapsed < 75) return by('Ajoyib! Burilish uchun dastakni yonga suring', 'Ajoyib! Burilish uchun A yoki D ni bosing');
   }
 
   const approach = togo > 0 && togo < 12_000 && north && Math.abs(f.pos.x) < togo * 0.5 + 60 && ft < 3500;
   if (approach && (mission === 'landing' || c.gearDown)) {
-    if (!c.gearDown) return by('Shassini oching', 'G ni bosing: shassi ochiladi');
-    if (ft < 45) return by("Tortqini tushiring, burunni ohista ko'taring", "Q bilan tortqini tushiring, S ni ohista bosing");
-    if (c.flaps < 1) return by("Zakrilkani 100% qiling", "F bilan zakrilkani 100% qiling");
-    if (kt > plane.approach[1]) return 'Tezlik baland: tortqini kamaytiring';
-    if (kt < plane.approach[0]) return "Tezlik past: tortqini oshiring";
+    if (!c.gearDown) return by("Shassini bosing: g'ildiraklar chiqadi", "G ni bosing: g'ildiraklar chiqadi");
+    if (ft < 45) return by("Tortqini tushiring, burunni ohista ko'taring", 'Q bilan tortqini tushiring, S ni ohista bosing');
+    if (c.flaps < 1) return by("Zakrilkani bosing: 100% bo'lsin", "F ni bosing: zakrilka 100% bo'lsin");
+    if (kt > plane.approach[1]) return 'Tezlik katta: tortqini kamaytiring';
+    if (kt < plane.approach[0]) return 'Tezlik kam: tortqini oshiring';
     const slope = Math.atan2(f.pos.y - GEAR_LENGTH, togo) * 180 / Math.PI;
-    if (slope > 3.8) return "Balandsiz: burunni biroz tushiring";
+    if (slope > 3.8) return 'Balandsiz: burunni biroz tushiring';
     if (slope < 2.3) return "Pastsiz: burunni biroz ko'taring";
-    if (Math.abs(f.pos.x) > 25 + togo * 0.03) return f.pos.x > 0 ? "Yo'lak chapda, biroz chapga buriling" : "Yo'lak o'ngda, biroz o'ngga buriling";
-    return "Yaxshi, yo'lak boshiga qarab boring";
+    if (Math.abs(f.pos.x) > 25 + togo * 0.03) return f.pos.x > 0 ? "Yo'lak chapda: biroz chapga buriling" : "Yo'lak o'ngda: biroz o'ngga buriling";
+    return "Yaxshi! Yo'lak boshiga qarab uching";
   }
-  if (mission === 'free' && elapsed < 9) return by('Dastak yonga: burilish. Pastga: burun tepaga', 'A va D: burilish. S: burun tepaga, W: pastga');
+  if (mission === 'free' && elapsed < 9) return by("Dastak yonga: burilish. Pastga: ko'tarilish", "A va D: burilish. S: ko'tarilish, W: pasayish");
   return '';
 }
+
+/** Hints that cannot wait: their box turns red. */
+export const urgent = (text: string) => /^(Tezlik kam!|Raketa kelyapti|Radar sizni)/.test(text);

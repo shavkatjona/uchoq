@@ -214,12 +214,12 @@ export class Strike {
   private lose(why: Lost) { this.phase = 'lost'; this.why = why; }
 
   hint(f: Flight, desk: boolean, elapsed: number) {
-    if (this.threat(f)) return desk ? 'Raketa keldi! Probel: tuzoq, keyin keskin buriling' : 'Raketa keldi! Tuzoqni bosing, keskin buriling';
-    if (this.visible) return 'Radar ko\'ryapti! Pastroq uching';
-    if (this.phase === 'home') return f.pos.z < RUN.wall + 300 ? (desk ? 'Tegdi! S ni bosib turing, tog\' ustidan chiqing' : 'Tegdi! Dastakni pastga torting, tog\' ustidan chiqing') : 'Tog\'dan chiqdingiz, to\'g\'ri uching';
-    if (this.phase === 'attack') return this.bombs.some((b) => b.own) ? (desk ? 'Tashlandi! Endi S: tepaga' : 'Tashlandi! Endi tepaga torting') : this.ready(f) ? (desk ? 'Hozir! R ni bosing' : 'Hozir! Tashlashni bosing') : "Doirachani nishonga olib boring";
-    if (f.pos.z > RUN.ridge - 2600) return "Oldinda do'nglik: ustidan oshib o'ting, nishon orqasida";
-    if (elapsed < 7) return "Oldingizdagi samolyot ortidan, yashil ramkalar ichidan uching";
-    return elapsed < 14 ? "Balandga chiqmang: radar ko'radi" : '';
+    if (this.threat(f)) return desk ? 'Raketa kelyapti! Probelni bosib, keskin buriling' : 'Raketa kelyapti! Tuzoqni bosib, keskin buriling';
+    if (this.visible) return 'Radar sizni ko\'ryapti! Pastroq uching';
+    if (this.phase === 'home') return f.pos.z < RUN.wall + 300 ? (desk ? 'Tegdi! S ni bosib turing, balandlang' : 'Tegdi! Dastakni pastga torting, balandlang') : 'Tog\'dan chiqdingiz. To\'g\'ri uching';
+    if (this.phase === 'attack') return this.bombs.some((b) => b.own) ? (desk ? 'Bomba tashlandi! Endi S ni bosib turing' : 'Bomba tashlandi! Dastakni pastga torting') : this.ready(f) ? (desk ? 'Hozir! R ni bosing' : 'Hozir! Tashlashni bosing') : "Doirachani nishon ustiga keltiring";
+    if (f.pos.z > RUN.ridge - 2600) return "Do'nglikdan oshing: nishon uning ortida";
+    if (elapsed < 7) return "Oldingi samolyot ortidan, ramkalar ichidan uching";
+    return elapsed < 14 ? "Balandlamang: radar ko'rib qoladi" : '';
   }
 }

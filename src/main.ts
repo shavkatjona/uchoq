@@ -534,13 +534,13 @@ const el = (tag: string, text: string, cls = '') => {
 };
 
 const CRASH: Record<CrashReason, [string, string]> = {
-  terrain: ['Samolyot yerga urildi', "Balandlikni kuzating: HUD'da PULL UP chiqsa, dastakni darhol pastga torting."],
-  hard: ["Juda qattiq qo'nish", "Yerga yaqin burunni ohista ko'taring, shunda pasayish sekinlashadi."],
-  gear: ['Shassi ochilmagan', "Qo'nishdan oldin Shassi tugmasini bosing va uchta yashil chiroqni kuting."],
-  bank: ['Qanot yerga tegdi', "Yo'lakka tegishdan oldin samolyotni tekislang."],
-  nose: ["Burun g'ildiragi birinchi tegdi", "Oxirgi 10 metrda burunni biroz tepada ushlang."],
-  bridge: ["Ko'prikka urildingiz", "Ko'prikning tagidan, ikki ustunining orasidan o'ting."],
-  offRunway: ["Yo'lakdan chiqib ketdingiz", "Yerda dastakni kichik harakatlar bilan yonga suring."],
+  terrain: ['Samolyot yerga urildi', "Balandlikni kuzatib boring. Oynada PULL UP yozuvi chiqsa, darhol burunni ko'taring."],
+  hard: ["Juda qattiq qo'ndingiz", "Yerga yaqinlashganda burunni ohista ko'taring: samolyot sekinroq pasayadi."],
+  gear: ['Shassi ochilmagan edi', "Qo'nishdan oldin shassini oching va uchta yashil chiroq yonishini kuting."],
+  bank: ['Qanot yerga tegdi', "Yerga tegishdan oldin qanotlarni tekislang."],
+  nose: ["Avval burun g'ildiragi tegdi", "Oxirgi 10 metrda burunni biroz tepada ushlang: orqa g'ildiraklar birinchi tegsin."],
+  bridge: ["Ko'prikka urildingiz", "Ko'prikning tagidan, ustunlari orasidan o'ting."],
+  offRunway: ["Yo'lakdan chiqib ketdingiz", "Yerda ohista buriling va yo'lakning o'rtasidan chiqmang."],
 };
 
 /** The end of the flight is seen from outside for a moment before the words cover it. */
@@ -598,10 +598,10 @@ function practised() {
 }
 
 const LOST: Record<Lost, [string, string]> = {
-  hit: ['Raketa tegdi', "Raketa yaqinlashganda Tuzoqni bosing va keskin buriling: u issiq tuzoqning ortidan ketadi."],
-  seen: ["Radar ko'rib qoldi", "Tog' orasida pastroq uching: yashil ramkalar ichidan o'tsangiz, radar ko'rmaydi."],
+  hit: ['Raketa tegdi', "Raketa yaqinlashganda tuzoq tashlang va keskin buriling: raketa tuzoqning ortidan ketadi."],
+  seen: ["Radar sizni ko'rib qoldi", "Tog' orasida pastroq uching. Yashil ramkalardan o'tsangiz, radar ko'rmaydi."],
   late: ['Vaqt tugadi', "Tortqini oshirib, tezroq uching."],
-  missed: ['Nishonga tegmadi', "Do'nglikdan oshgach burunni biroz tushiring. Doiracha nishon ustiga kelib, TASHLA yozuvi chiqqanda tashlang."],
+  missed: ['Bomba nishonga tegmadi', "Do'nglikdan oshgach, burunni biroz tushiring. Doiracha nishon ustiga kelib, TASHLA yozuvi chiqqanda bombani tashlang."],
 };
 
 /** When the mission ended, and how many seconds of the hit are still to be shown before the result */
