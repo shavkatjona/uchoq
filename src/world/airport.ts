@@ -4,11 +4,13 @@ import {
   Quaternion, RepeatWrapping, SRGBColorSpace, ShaderMaterial, Vector3, type Material,
 } from 'three';
 import { RUNWAY } from '../sim/terrain-height';
+import { withAir } from './air';
 
 const L = RUNWAY.halfLength, W = RUNWAY.halfWidth;
 
 /** Flat decals share one height and are pulled forward by polygon offset, so they never flicker. */
 function decal<T extends Material>(m: T, level: number) {
+  withAir(m);
   m.polygonOffset = true;
   m.polygonOffsetFactor = -level;
   m.polygonOffsetUnits = -level * 40;
@@ -86,11 +88,11 @@ function lights(points: number[], colors: number[], size: number) {
 
 export function createAirport() {
   const group = new Group();
-  const lambert = (color: number) => new MeshLambertMaterial({ color });
+  const lambert = (color: number) => withAir(new MeshLambertMaterial({ color }));
 
-  const base = decal(new MeshLambertMaterial({ map: asphalt(3, 44, 74, true) }), 2);
-  const taxi = decal(new MeshLambertMaterial({ map: asphalt(2, 30, 92, false) }), 1);
-  const apron = decal(new MeshLambertMaterial({ map: asphalt(8, 5, 118, false) }), 1);
+  const base = decal(new MeshLambertMaterial({ map: asphalt(3, 44, 118, true) }), 2);
+  const taxi = decal(new MeshLambertMaterial({ map: asphalt(2, 30, 128, false) }), 1);
+  const apron = decal(new MeshLambertMaterial({ map: asphalt(8, 5, 150, false) }), 1);
   group.add(flat(W * 2 + 6, L * 2 + 120, base, 0, 0, 2));
   group.add(flat(20, L * 2 - 100, taxi, 150, 0, 1));
   for (const z of [-L + 70, -420, 420, L - 70]) group.add(flat(150, 22, taxi, 85, z, 1));
@@ -117,7 +119,7 @@ export function createAirport() {
   paint.frustumCulled = false;
   paint.renderOrder = 4;
   group.add(paint);
-  for (const [text, end] of [['36', 1], ['18', -1]] as const) {
+  for (const [text, end] of [['12', 1], ['30', -1]] as const) {
     const n = flat(15, 20, decal(new MeshLambertMaterial({ map: numberTexture(text), transparent: true }), 4), 0, end * (L - 66), 4);
     if (end < 0) n.rotation.y = Math.PI;
     group.add(n);
@@ -143,7 +145,7 @@ export function createAirport() {
   cap.position.set(395, 35.6, 235);
   const terminal = new Mesh(new BoxGeometry(30, 11, 110), wall);
   terminal.position.set(420, 5.5, 320);
-  const glass = new Mesh(new BoxGeometry(1, 5, 104), new MeshBasicMaterial({ color: 0x33485a }));
+  const glass = new Mesh(new BoxGeometry(1, 5, 104), withAir(new MeshBasicMaterial({ color: 0x33485a })));
   glass.position.set(404.6, 6, 320);
   group.add(shaft, cab, cap, terminal, glass);
 

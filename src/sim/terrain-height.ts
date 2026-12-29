@@ -1,43 +1,48 @@
-// Height of the ground in metres. Shared by the terrain mesh and by the physics.
+// Height of the ground in metres above the runway. Shared by the picture and by the physics.
 
 export const RUNWAY = { halfLength: 1400, halfWidth: 23, aimZ: 1100 };
 
-function hash(ix: number, iz: number): number {
-  let h = Math.imul(ix, 374761393) + Math.imul(iz, 668265263);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
-}
+interface Packed { span: number; n: number; step: number; data: string }
+export interface ReliefData { grids: Packed[] }
+export interface Grid { span: number; n: number; h: Float32Array }
 
-function noise(x: number, z: number): number {
-  const ix = Math.floor(x), iz = Math.floor(z);
-  const fx = x - ix, fz = z - iz;
-  const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
-  const v = fz * fz * fz * (fz * (fz * 6 - 15) + 10);
-  const a = hash(ix, iz), b = hash(ix + 1, iz), c = hash(ix, iz + 1), d = hash(ix + 1, iz + 1);
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-}
-
-function smooth(a: number, b: number, x: number): number {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-}
-
-/** The runway lies along z at the centre of a wide valley, with mountains on both sides. */
-export function groundHeight(x: number, z: number): number {
-  const dx = Math.max(Math.abs(x) - 1500, 0);
-  const dz = Math.max(Math.abs(z) - 9000, 0) * 0.7;
-  const d = Math.hypot(dx, dz);
-  if (d === 0) return 0;
-
-  const hills = smooth(0, 4000, d) * 140 * noise(x / 1900 + 7, z / 1900 + 3);
-
-  let ridge = 0, amp = 0.55, f = 1 / 9000;
-  for (let i = 0; i < 6; i++) {
-    const n = 1 - Math.abs(noise(x * f + i * 17.3, z * f - i * 9.1) * 2 - 1);
-    ridge += n * n * amp;
-    amp *= 0.47;
-    f *= 2.1;
+function unpack({ span, n, step, data }: Packed): Grid {
+  const raw = atob(data);
+  const h = new Float32Array(n * n);
+  let at = 0;
+  const next = () => {
+    let u = 0, mul = 1, b: number;
+    do { b = raw.charCodeAt(at++); u += (b & 127) * mul; mul *= 128; } while (b & 128);
+    return u & 1 ? -(u + 1) / 2 : u / 2;
+  };
+  for (let j = 0; j < n; j++) {
+    let v = next() + (j ? h[(j - 1) * n] / step : 0);
+    h[j * n] = v * step;
+    for (let i = 1; i < n; i++) { v += next(); h[j * n + i] = v * step; }
   }
-  const mountains = smooth(3000, 15000, d) * Math.pow(ridge, 1.6) * 3900;
-  return hills + mountains;
+  return { span, n, h };
+}
+
+let near: Grid | null = null, far: Grid | null = null;
+
+export function setRelief(data: ReliefData | null) {
+  [near, far] = data ? data.grids.map(unpack) : [null, null];
+}
+
+function sample({ span, n, h }: Grid, x: number, z: number) {
+  const u = Math.min(Math.max((x / span + 0.5) * (n - 1), 0), n - 1.001);
+  const v = Math.min(Math.max((z / span + 0.5) * (n - 1), 0), n - 1.001);
+  const i = Math.floor(u), j = Math.floor(v), fx = u - i, fz = v - j, k = j * n + i;
+  return (h[k] * (1 - fx) + h[k + 1] * fx) * (1 - fz) + (h[k + n] * (1 - fx) + h[k + n + 1] * fx) * fz;
+}
+
+/** Real relief of the Shahrisabz valley, levelled around the runway. Without data the ground is flat. */
+export function groundHeight(x: number, z: number): number {
+  if (!near || !far) return 0;
+  const edge = near.span / 2 - Math.max(Math.abs(x), Math.abs(z));
+  if (edge <= 0) return sample(far, x, z);
+  const a = sample(near, x, z);
+  if (edge >= 1200) return a;
+  const t = edge / 1200;
+  return a * t + sample(far, x, z) * (1 - t);
 }

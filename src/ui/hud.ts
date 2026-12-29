@@ -1,10 +1,11 @@
 import { Quaternion, Vector3, type PerspectiveCamera } from 'three';
 import { FEET, KNOTS, type Flight } from '../sim/flight';
 import { RUNWAY } from '../sim/terrain-height';
-import { HUD_GLASS } from '../jet/cockpit';
+import { GLASS, type View } from '../jet/cockpit';
+import { BEARING } from '../world/air';
 
 const DEG = Math.PI / 180;
-const COLOR = '#6dff97';
+const COLOR = '#62ff9c';
 
 /**
  * Symbols are conformal: the horizon line lies on the real horizon and the flight path marker
@@ -44,29 +45,28 @@ export function createHud(canvas: HTMLCanvasElement) {
       g.shadowBlur = 0;
     },
 
-    draw(f: Flight, world: PerspectiveCamera, pilot: PerspectiveCamera) {
+    draw(f: Flight, eye: PerspectiveCamera, view: View) {
       g.clearRect(0, 0, w, h);
-      const px = (p: Vector3) => ({ x: (p.x * 0.5 + 0.5) * w, y: (0.5 - p.y * 0.5) * h });
       const project = (direction: Vector3) => {
-        v.copy(direction).multiplyScalar(1000).add(world.position).project(world);
-        return px(v);
+        v.copy(direction).applyQuaternion(q.copy(eye.quaternion).invert());
+        const d = view.focal / Math.max(-v.z, 0.05);
+        return { x: view.boresight.x + v.x * d, y: view.boresight.y - v.y * d };
       };
 
       g.save();
       g.beginPath();
-      HUD_GLASS.corners.forEach(([x, y], i) => {
-        const p = px(v.set(x, y, HUD_GLASS.z).project(pilot));
-        if (i) g.lineTo(p.x, p.y); else g.moveTo(p.x, p.y);
+      GLASS.forEach(([x, y], i) => {
+        if (i) g.lineTo(x * view.scale, view.top + y * view.scale); else g.moveTo(x * view.scale, view.top + y * view.scale);
       });
       g.clip();
 
-      const tl = px(v.set(-0.19, 0.235, HUD_GLASS.z).project(pilot));
-      const br = px(v.set(0.19, -0.2, HUD_GLASS.z).project(pilot));
-      const gw = br.x - tl.x, u = gw / 220;
+      const tl = { x: 368 * view.scale, y: view.top + 505 * view.scale };
+      const br = { x: 748 * view.scale, y: view.top + 1044 * view.scale };
+      const gw = br.x - tl.x, u = gw / 182;
       const cx = (tl.x + br.x) / 2;
 
       g.strokeStyle = g.fillStyle = COLOR;
-      g.lineWidth = Math.max(1.2, 1.5 * u);
+      g.lineWidth = Math.max(1.4, 1.7 * u);
       g.shadowColor = 'rgba(0,30,12,.8)'; g.shadowBlur = 2;
       const font = (size: number, weight = 600) => { g.font = `${weight} ${Math.round(size * u)}px Arial, sans-serif`; };
 
@@ -74,7 +74,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       const nose = project(dir.set(0, 0, -1).applyQuaternion(f.quat));
 
       // Pitch ladder
-      const flatHeading = q.setFromAxisAngle(v.set(0, 1, 0), -heading).clone();
+      const flatHeading = new Quaternion().setFromAxisAngle(v.set(0, 1, 0), -heading);
       const at = (deg: number, side: number) =>
         project(dir.set(Math.sin(side * DEG), Math.tan(deg * DEG), -Math.cos(side * DEG)).applyQuaternion(flatHeading).normalize());
       const centre = Math.round(pitch / DEG / 5) * 5;
@@ -159,7 +159,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       text(`${vs > 0 ? '+' : ''}${vs}`, br.x - 5 * u, boxY + 25 * u, 'right');
 
       // Heading tape
-      const top = tl.y + 22 * u, deg = heading / DEG;
+      const top = tl.y + 22 * u, deg = (heading + BEARING) / DEG;
       font(9.5);
       g.beginPath();
       for (let d = Math.ceil((deg - 14) / 5) * 5; d <= deg + 14; d += 5) {

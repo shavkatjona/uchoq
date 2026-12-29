@@ -1,20 +1,21 @@
 import './style.css';
 import {
-  ACESFilmicToneMapping, DirectionalLight, FogExp2, HemisphereLight, PerspectiveCamera, Quaternion, Scene,
-  Vector3, WebGLRenderer,
+  ACESFilmicToneMapping, DirectionalLight, HemisphereLight, PCFShadowMap, PMREMGenerator, PerspectiveCamera, Quaternion,
+  Scene, Vector3, WebGLRenderer, type Mesh, type MeshStandardMaterial,
 } from 'three';
+import { loadAssets, type Assets } from './assets';
 import { Sound } from './audio';
-import { createCockpit } from './jet/cockpit';
+import { createCockpit, type View } from './jet/cockpit';
 import { createJet } from './jet/model';
 import { FEET, Flight, KNOTS, clamp, scoreLanding, type CrashReason } from './sim/flight';
-import { groundHeight } from './sim/terrain-height';
+import { groundHeight, setRelief } from './sim/terrain-height';
 import { startTelegram, thump } from './telegram';
 import { hint, type Mission } from './ui/coach';
 import { createControls } from './ui/controls';
 import { createHud } from './ui/hud';
 import { createScreens } from './ui/mfd';
 import { createAirport } from './world/airport';
-import { FOG_DENSITY, HAZE, SUN_COLOR, SUN_DIR } from './world/palette';
+import { SUN_COLOR, SUN_DIR } from './world/air';
 import { createClouds, createSky } from './world/sky';
 import { createTerrain } from './world/terrain';
 
@@ -24,22 +25,52 @@ startTelegram();
 const stage = $('stage');
 const renderer = new WebGLRenderer({ canvas: $<HTMLCanvasElement>('view'), antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.95;
+renderer.toneMappingExposure = 1.05;
 renderer.autoClear = false;
 
-const world = new Scene();
-world.fog = new FogExp2(HAZE.getHex(), FOG_DENSITY);
-(world.fog as FogExp2).color.copy(HAZE);
-const sun = new DirectionalLight(SUN_COLOR, 3.6);
-world.add(sun, sun.target, new HemisphereLight(0xb4d0f5, 0x6b5f45, 1.5));
-const sky = createSky(), airport = createAirport(), jet = createJet();
-world.add(sky, createTerrain(), airport.group, createClouds(), jet.group, jet.shadow);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = PCFShadowMap;
 
-const FOV = 75;
-const eye = new PerspectiveCamera(FOV, 1, 3, 90_000);
-const pilot = new PerspectiveCamera(FOV, 1, 0.05, 10);
+async function load(): Promise<Assets> {
+  const bar = $('bar').firstElementChild as HTMLElement;
+  for (;;) {
+    try {
+      return await loadAssets((p) => { bar.style.transform = `scaleX(${p})`; });
+    } catch (e) {
+      console.error(e);
+      $('load-text').textContent = "Yuklab bo'lmadi. Internetni tekshirib, qayta urining";
+      $('retry').hidden = false;
+      await new Promise((done) => $('retry').addEventListener('click', done, { once: true }));
+      $('retry').hidden = true;
+      $('load-text').textContent = 'Shahrisabz vodiysi yuklanmoqda';
+    }
+  }
+}
+const assets = await load();
+setRelief(assets.world);
+
+const world = new Scene();
+const sun = new DirectionalLight(SUN_COLOR, 3.1);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 10, far: 70 });
+sun.shadow.normalBias = 0.04;
+world.add(sun, sun.target, new HemisphereLight(0xa9c6ee, 0x5c5238, 1.0));
+const sky = createSky(assets.detail), clouds = createClouds(assets.clouds), airport = createAirport(), jet = createJet();
+world.add(sky, createTerrain(assets), airport.group, clouds.mesh, jet.group, jet.shadow);
+
+// The jet's metal mirrors the same sky.
+const mirror = new PMREMGenerator(renderer), skyOnly = new Scene();
+skyOnly.add(createSky(assets.detail));
+const reflections = mirror.fromScene(skyOnly, 0, 0.1, 5000).texture;
+jet.group.traverse((o) => {
+  const m = (o as Mesh).material as MeshStandardMaterial | undefined;
+  if (m?.isMeshStandardMaterial) { m.envMap = reflections; m.envMapIntensity = 0.8; }
+});
+
+const eye = new PerspectiveCamera(60, 1, 3, 130_000);
 const screens = createScreens();
-const cockpit = createCockpit(screens.left, screens.right);
+const cockpit = createCockpit(assets.cockpitUrl, screens.left, screens.right);
 const hud = createHud($<HTMLCanvasElement>('hud'));
 const sound = new Sound();
 const flight = new Flight();
@@ -52,9 +83,11 @@ let elapsed = 0, clock = 0;
 let width = 0, height = 0;
 let ratio = Math.min(devicePixelRatio || 1, 2);
 let shake = 0;
+let view!: View;
+let canvasHeight = 0, lastTop = 190;
 let wasOnGround = true;
 
-const controls = createControls(() => flight.controls, () => { outside = !outside; snap = true; }, () => {
+const controls = createControls(() => flight.controls, () => { outside = !outside; snap = true; aim(); }, () => {
   if (mode === 'flying') pause(); else if (mode === 'paused') resume();
 });
 
@@ -63,19 +96,42 @@ function resize() {
   // The cockpit is designed for a phone held upright. Wide screens get a phone-shaped view.
   width = Math.min(innerWidth, Math.round(height * 0.62));
   stage.style.width = `${width}px`;
-  renderer.setPixelRatio(ratio);
-  renderer.setSize(width, height, false);
   hud.resize(width, height, Math.min(devicePixelRatio || 1, 2.5));
   aim();
 }
 
-/** The pilot looks straight ahead at a point above the middle, which leaves room for the panel below. */
+/** Inside, only the part of the world above the instrument panel is drawn. */
 function aim() {
-  const shift = mode !== 'menu' && !outside ? 0.14 : 0;
-  for (const c of [eye, pilot]) {
-    c.aspect = width / height;
-    c.setViewOffset(width, height, 0, height * shift, width, height);
+  const inside = mode !== 'menu' && !outside;
+  let h = height;
+  if (inside) {
+    view = cockpit.layout(width, controlsTop(), Math.min(devicePixelRatio || 1, 2.5));
+    h = Math.min(height, view.bottom);
+    const { x, y } = view.boresight;
+    const full = 2 * Math.max(y, h - y), wide = 2 * Math.max(x, width - x);
+    eye.fov = 2 * Math.atan(full / 2 / view.focal) * 180 / Math.PI;
+    eye.aspect = wide / full;
+    eye.setViewOffset(wide, full, wide / 2 - x, full / 2 - y, width, h);
+  } else {
+    // Outside, the jet flies above the controls, not behind them.
+    if (mode === 'menu') eye.setViewOffset(width, h, 0, h * 0.05, width, h);
+    else eye.setViewOffset(width, h, 0, h * 0.12, width, h);
+    eye.fov = mode === 'menu' ? 52 : 62;
+    eye.aspect = width / h;
+    eye.updateProjectionMatrix();
   }
+  cockpit.show(inside);
+  canvasHeight = h;
+  renderer.setPixelRatio(ratio);
+  renderer.setSize(width, h, false);
+  renderer.domElement.style.height = `${h}px`;
+}
+
+/** The controls keep their size while they are hidden behind a dialog. */
+function controlsTop() {
+  const top = $('controls').offsetTop;
+  if (top) lastTop = height - top;
+  return height - lastTop;
 }
 addEventListener('resize', resize);
 
@@ -87,10 +143,10 @@ let snap = true;
 function placeCamera(dt: number) {
   if (mode === 'menu') {
     const a = clock * 0.07 + 2.5;
-    camPos.set(flight.pos.x + Math.sin(a) * 15, 3.4 + Math.sin(clock * 0.1), flight.pos.z + Math.cos(a) * 15);
+    camPos.set(flight.pos.x + Math.sin(a) * 23, 3.6 + Math.sin(clock * 0.1), flight.pos.z + Math.cos(a) * 23);
     eye.position.copy(camPos);
     eye.up.set(0, 1, 0);
-    eye.lookAt(flight.pos.x, flight.pos.y - 0.6, flight.pos.z);
+    eye.lookAt(flight.pos.x, flight.pos.y - 0.2, flight.pos.z);
     return;
   }
   if (outside) {
@@ -225,11 +281,11 @@ function adapt(dt: number) {
   if (next !== ratio) {
     ratio = next;
     renderer.setPixelRatio(ratio);
-    renderer.setSize(width, height, false);
+    renderer.setSize(width, canvasHeight, false);
   }
 }
 
-let last = performance.now(), nextPanel = 0, stopped = 0;
+let last = performance.now(), nextPanel = 0, nextDials = 0, stopped = 0;
 
 function frame(now: number) {
   requestAnimationFrame(frame);
@@ -265,25 +321,23 @@ function frame(now: number) {
   jet.group.visible = !inside;
   placeCamera(dt);
   eye.updateMatrixWorld();
-  sun.position.copy(SUN_DIR).multiplyScalar(100);
+  sun.position.copy(SUN_DIR).multiplyScalar(40).add(flight.pos);
+  sun.target.position.copy(flight.pos);
+  clouds.sort(eye.position, now);
   airport.update(eye.position, ratio);
 
   renderer.clear();
   renderer.render(world, eye);
-  if (inside) {
-    cockpit.update(flight.quat, flight.gear, flight.controls.gearDown);
-    if (now > nextPanel) {
-      nextPanel = now + 90;
-      screens.draw(flight);
-      for (const s of cockpit.screens) s.needsUpdate = true;
-    }
-    renderer.clearDepth();
-    renderer.render(cockpit.scene, pilot);
+  if (inside && now > nextDials) {
+    nextDials = now + 32;
+    if (now > nextPanel) { nextPanel = now + 100; screens.draw(flight); }
+    cockpit.draw(flight);
+    cockpit.light(flight.quat);
   }
 
   if (mode === 'flying') {
     controls.show();
-    if (inside) hud.draw(flight, eye, pilot);
+    if (inside) hud.draw(flight, eye, view);
     else hud.drawOutside(flight, $('top').offsetTop + 54);
     const text = hint(flight, mission, elapsed);
     if ($('hint').textContent !== text) $('hint').textContent = text;
@@ -293,8 +347,9 @@ function frame(now: number) {
   sound.update(flight, mode === 'flying', outside);
 }
 
+$('loading').remove();
 resize();
 menu();
 requestAnimationFrame(frame);
 
-if (import.meta.env.DEV) Object.assign(window, { sim: { flight, start, clamp } });
+if (import.meta.env.DEV) Object.assign(window, { sim: { flight, start, clamp, renderer, world, eye } });

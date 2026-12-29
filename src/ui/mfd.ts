@@ -1,4 +1,5 @@
 import { FEET, KNOTS, type Flight } from '../sim/flight';
+import { BEARING } from '../world/air';
 import { RUNWAY, groundHeight } from '../sim/terrain-height';
 
 const S = 320;
@@ -11,7 +12,7 @@ function screen() {
 }
 
 function relief() {
-  const n = 160, span = 48_000;
+  const n = 200, span = 60_000;
   const c = document.createElement('canvas');
   c.width = c.height = n;
   const g = c.getContext('2d')!;
@@ -89,7 +90,7 @@ export function createScreens() {
       b.beginPath(); b.arc(cx, cy, 98, 0, 7); b.stroke();
       b.fillStyle = GREEN; b.textAlign = 'center';
       [['N', 0], ['E', 1], ['S', 2], ['W', 3]].forEach(([t, i]) => {
-        const r = (i as number) * Math.PI / 2 - heading;
+        const r = (i as number) * Math.PI / 2 - heading - BEARING;
         b.font = '700 20px Arial, sans-serif';
         b.fillText(t as string, cx + Math.sin(r) * 114, cy - Math.cos(r) * 114 + 7);
       });

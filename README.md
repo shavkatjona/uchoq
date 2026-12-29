@@ -2,14 +2,15 @@
 
 Realistik jet simulyator. Telegram Mini App sifatida, telefonda tik ekranda ishlaydi.
 
-- Three.js + TypeScript + Vite, natija bitta `dist/index.html` fayl.
+- Three.js + TypeScript + Vite. Natija `dist/` papkasi: `index.html` va yonidagi rasmlar, jami 6 MB atrofida.
+- Joy haqiqiy: Shahrisabz vodiysi, sun'iy yo'ldosh rasmi va relyefi bilan. Aerodromning o'zi o'ylab topilgan.
 - Uchta rejim: uchish, qo'nish (100 ballik baho), erkin parvoz.
 
 ```sh
 npm install
 npm run dev     # brauzerda ochish
 npm test        # parvoz fizikasi testlari
-npm run build   # dist/index.html
+npm run build   # dist/
 ```
 
 ## Tuzilishi
@@ -20,8 +21,16 @@ npm run build   # dist/index.html
 | `src/world` | Yer, osmon, bulut, aerodrom |
 | `src/jet` | Samolyot modeli va kabina |
 | `src/ui` | HUD, ekranlar, boshqaruv, maslahatlar |
+| `public` | Tayyor rasmlar va relyef |
+| `tools` | Ularni ochiq ma'lumotlardan yasaydigan Python skriptlar |
 | `src/telegram.ts` | Telegram SDK, faqat Telegram ichida yuklanadi |
 
 ## Klaviatura
 
 Strelkalar yoki WASD: dastak. Shift / Q: tortqi. G: shassi, F: zakrilka, B: tormoz, C: kamera, P: pauza.
+
+## Manbalar
+
+- Yer rasmi: Copernicus Sentinel-2 L2A, 2025-yil 3-may (o'zgartirilgan ma'lumot, [sentinel-cogs](https://registry.opendata.aws/sentinel-2-l2a-cogs/)). Manba o'yin menyusida ham ko'rsatilgan, uni olib tashlamang.
+- Relyef: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), AWS Open Data.
+- Kabina rasmi Kie AI (nano-banana-pro) bilan yaratilgan, asboblar o'yinda jonli chiziladi.

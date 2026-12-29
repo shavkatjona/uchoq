@@ -1,157 +1,201 @@
 import {
-  BufferAttribute, BufferGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial,
-  ConeGeometry, BoxGeometry, Color, Quaternion, Vector3,
+  BufferAttribute, BufferGeometry, Color, Group, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh,
+  Matrix4, Mesh, MeshLambertMaterial, Quaternion, ShaderMaterial, Vector3,
 } from 'three';
+import type { Assets } from '../assets';
 import { groundHeight } from '../sim/terrain-height';
+import { AIR, withAir } from './air';
 
-function patch(size: number, cells: number, sink: (x: number, z: number) => number) {
-  const n = cells + 1;
-  const pos = new Float32Array(n * n * 3);
-  const nor = new Float32Array(n * n * 3);
-  const step = size / cells;
-  const e = step * 0.5;
-  const v = new Vector3();
-  for (let j = 0, k = 0; j < n; j++) {
-    for (let i = 0; i < n; i++, k += 3) {
-      const x = i * step - size / 2, z = j * step - size / 2;
-      pos[k] = x;
-      pos[k + 1] = groundHeight(x, z) - sink(x, z);
-      pos[k + 2] = z;
-      v.set(groundHeight(x - e, z) - groundHeight(x + e, z), 2 * e,
-        groundHeight(x, z - e) - groundHeight(x, z + e)).normalize();
-      nor[k] = v.x; nor[k + 1] = v.y; nor[k + 2] = v.z;
-    }
-  }
-  const index = new Uint32Array(cells * cells * 6);
-  for (let j = 0, k = 0; j < cells; j++) {
-    for (let i = 0; i < cells; i++) {
+const NEAR = 20_480, MID = 49_152, FAR = 102_400;
+
+/** One square of ground, cut into blocks so that the ones behind the pilot are skipped. */
+function ground(span: number, cells: number, blocks: number, hole: number, material: ShaderMaterial) {
+  const group = new Group();
+  const size = cells / blocks, n = size + 1, step = span / cells;
+  const index = new Uint16Array(size * size * 6);
+  for (let j = 0, k = 0; j < size; j++) {
+    for (let i = 0; i < size; i++, k += 6) {
       const a = j * n + i;
       index.set([a, a + n, a + 1, a + 1, a + n, a + n + 1], k);
-      k += 6;
     }
   }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(pos, 3));
-  g.setAttribute('normal', new BufferAttribute(nor, 3));
-  g.setIndex(new BufferAttribute(index, 1));
-  return g;
+  const shared = new BufferAttribute(index, 1);
+  const v = new Vector3();
+  for (let bj = 0; bj < blocks; bj++) {
+    for (let bi = 0; bi < blocks; bi++) {
+      const x0 = bi * size * step - span / 2, z0 = bj * size * step - span / 2;
+      const inside = Math.max(Math.abs(x0), Math.abs(z0), Math.abs(x0 + size * step), Math.abs(z0 + size * step));
+      if (inside <= hole - 400) continue;
+      const pos = new Float32Array(n * n * 3), nor = new Float32Array(n * n * 3);
+      for (let j = 0, k = 0; j < n; j++) {
+        for (let i = 0; i < n; i++, k += 3) {
+          const x = x0 + i * step, z = z0 + j * step;
+          // Under the finer square this one dips away, so the two never fight for a pixel.
+          const dip = Math.max(Math.abs(x), Math.abs(z)) < hole - 250 ? 90 : 0;
+          pos[k] = x; pos[k + 1] = groundHeight(x, z) - dip; pos[k + 2] = z;
+          v.set(groundHeight(x - step, z) - groundHeight(x + step, z), 2 * step,
+            groundHeight(x, z - step) - groundHeight(x, z + step)).normalize();
+          nor[k] = v.x; nor[k + 1] = v.y; nor[k + 2] = v.z;
+        }
+      }
+      const g = new BufferGeometry();
+      g.setAttribute('position', new BufferAttribute(pos, 3));
+      g.setAttribute('normal', new BufferAttribute(nor, 3));
+      g.setIndex(shared);
+      g.computeBoundingSphere();
+      const mesh = new Mesh(g, material);
+      mesh.matrixAutoUpdate = false;
+      group.add(mesh);
+    }
+  }
+  return group;
 }
 
-/** Fields, steppe, rock and snow are painted per pixel, so the mesh can stay coarse. */
-function groundMaterial() {
-  const m = new MeshLambertMaterial();
-  m.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vGN;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position; vGN = normal;');
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>
-        varying vec3 vW; varying vec3 vGN;
-        float h2(vec2 p){ p = mod(p, 289.0); return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
-        float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
-          return mix(mix(h2(i),h2(i+vec2(1,0)),f.x), mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x), f.y); }`)
-      .replace('#include <color_fragment>', `
-        vec2 p = vW.xz;
-        float dist = length(vW - cameraPosition);
-        float near = exp(-dist / 1400.0);
-        float n1 = vn(p / 700.0), n2 = vn(p / 130.0), n3 = vn(p / 23.0);
-        float n4 = mix(0.5, vn(p / 2.7), near);
-        float detail = 0.84 + 0.18 * n2 + 0.12 * n3 + 0.12 * n4 - 0.05;
+function groundMaterial(a: Assets) {
+  return new ShaderMaterial({
+    uniforms: { near: { value: a.near }, mid: { value: a.mid }, far: { value: a.far }, detail: { value: a.detail } },
+    vertexShader: `varying vec3 w, nrm;
+      void main(){ w = position; nrm = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `varying vec3 w, nrm;
+      uniform sampler2D near, mid, far, detail;
+      ${AIR}
+      void main(){
+        vec2 p = w.xz;
+        vec3 ray = w - cameraPosition;
+        float d = length(ray), m = max(abs(p.x), abs(p.y));
+        vec3 c = texture2D(far, p / ${FAR.toFixed(1)} + 0.5).rgb;
+        c = mix(texture2D(mid, p / ${MID.toFixed(1)} + 0.5).rgb, c, smoothstep(20500.0, 24000.0, m));
+        c = mix(texture2D(near, p / ${NEAR.toFixed(1)} + 0.5).rgb, c, smoothstep(8600.0, 10100.0, m));
 
-        vec3 steppe = mix(vec3(0.30,0.27,0.15), vec3(0.20,0.24,0.10), n1);
-        // A quilt of fields: skewed rows of strips with their own colour.
-        vec2 q = mat2(0.97,-0.24,0.24,0.97) * p + 60.0 * vec2(n1, n1);
-        float row = floor(q.y / 420.0);
-        float w = 170.0 + 190.0 * h2(vec2(row, 3.0));
-        vec2 cell = vec2(floor(q.x / w), row);
-        vec2 f = vec2(fract(q.x / w) * w, fract(q.y / 420.0) * 420.0);
-        float edge = min(min(f.x, w - f.x), min(f.y, 420.0 - f.y));
-        float k = h2(cell);
-        vec3 crop = k < .3 ? vec3(0.13,0.21,0.06) : k < .55 ? vec3(0.36,0.30,0.13)
-                  : k < .75 ? vec3(0.20,0.26,0.09) : k < .9 ? vec3(0.27,0.19,0.12) : vec3(0.45,0.38,0.19);
-        crop *= 0.94 + 0.12 * step(0.5, fract(q.x / 14.0)) * near;
-        crop = mix(vec3(0.17,0.17,0.09), crop, smoothstep(3.0, 9.0 + dist * 0.004, edge));
-        float farm = smoothstep(260.0, 60.0, vW.y) * smoothstep(0.35, 0.5, vn(p / 3600.0 + 9.0))
-                   * smoothstep(320.0, 520.0, abs(p.x)) ;
-        vec3 col = mix(steppe, crop, farm);
-        col = mix(col, vec3(0.19,0.25,0.10), smoothstep(330.0, 200.0, abs(p.x)) * smoothstep(2100.0, 1900.0, abs(p.y)));
+        // The satellite sees 10 m per pixel. Closer than that, grain, clumps and soil are added at three scales.
+        vec3 a1 = texture2D(detail, p / 7.0).rgb - 0.5;
+        vec3 a2 = texture2D(detail, p.yx / 53.0 + 0.3).rgb - 0.5;
+        vec3 a3 = texture2D(detail, p / 390.0).rgb - 0.5;
+        vec3 a4 = texture2D(detail, p.yx / 3100.0).rgb - 0.5;
+        float f1 = exp(-d / 160.0), f2 = exp(-d / 1100.0), f3 = exp(-d / 7000.0);
 
-        float slope = 1.0 - normalize(vGN).y;
-        vec3 rock = mix(vec3(0.27,0.23,0.20), vec3(0.40,0.36,0.32), n2);
-        rock *= 0.8 + 0.4 * vn(vec2(vW.y / 38.0, n1 * 9.0));
-        float h = vW.y + 260.0 * (n1 - 0.5) + 160.0 * (n2 - 0.5);
-        col = mix(col, vec3(0.12,0.16,0.08), smoothstep(250.0, 520.0, h) * (0.4 + 0.6 * n2));
-        col = mix(col, rock, max(smoothstep(0.13, 0.3, slope + 0.1 * (n3 - 0.5)), smoothstep(800.0, 1350.0, h)));
-        col = mix(col, vec3(0.86,0.90,0.96), smoothstep(1500.0, 1850.0, h) * smoothstep(0.5, 0.26, slope));
-        diffuseColor.rgb = col * detail;`);
-  };
-  return m;
+        // Mown grass around the runway
+        vec2 q = max(abs(p) - vec2(330.0, 1750.0), 0.0);
+        float lawn = 1.0 - smoothstep(0.0, 140.0, length(q) + 190.0 * a3.g + 90.0 * a2.g);
+        vec3 grass = mix(vec3(0.105,0.125,0.036), vec3(0.19,0.165,0.075), clamp(0.42 + 1.5 * a3.g + 1.0 * a2.b, 0.0, 1.0));
+        c = mix(c, grass, lawn * 0.92);
+
+        float slope = 1.0 - normalize(nrm).y;
+        float grain = a1.r * 1.3 * f1 + (a1.g * 0.5) * f1 + (a2.g + a2.r) * 0.7 * f2 + a3.b * 0.55 * f3;
+        grain += a4.b * 0.5 * smoothstep(0.02, 0.2, slope) + a3.b * 0.8 * smoothstep(0.03, 0.2, slope) * exp(-d / 20000.0);
+        c *= clamp(1.0 + grain, 0.3, 2.0);
+        c = mix(c, c * vec3(0.93, 1.05, 0.86), clamp(a2.b * 2.0 * f2, -0.5, 0.5));
+
+        // Most of the shading is in the picture already, so the sun only adds a little shape.
+        float sunny = clamp(dot(normalize(nrm), SUN), 0.0, 1.0);
+        c *= vec3(1.0,0.93,0.82) * 0.98 * mix(0.6, 1.34, sunny * 1.05) + vec3(0.07,0.10,0.15);
+        c *= 1.0 - 0.22 * smoothstep(0.02, 0.16, a4.g) * step(m, 30000.0);
+        gl_FragColor = vec4(air(c, ray, cameraPosition.y), 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
 }
 
 function random(seed: number) {
-  return () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
+  return () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+}
+
+/** Every tree is a picture that turns to the viewer; all of them are one draw call. */
+function trees(a: Assets) {
+  const list = a.world.trees, count = list.length / 3;
+  const at = new Float32Array(count * 4), look = new Float32Array(count * 4);
+  const rnd = random(3);
+  const c = new Color();
+  for (let i = 0; i < count; i++) {
+    const [x, z, rgb] = [list[i * 3], list[i * 3 + 1], list[i * 3 + 2]];
+    const kind = Math.floor(rnd() * 4);
+    const h = kind === 3 ? 14 + rnd() * 9 : 7 + rnd() * 7;
+    at.set([x, groundHeight(x, z) - 0.3, z, h], i * 4);
+    c.setHex(rgb);
+    const lum = (c.r + c.g + c.b) / 3 + 0.004;
+    const k = (0.75 + 0.45 * rnd()) / lum;
+    look.set([0.6 + 0.4 * c.r * k, 0.62 + 0.38 * c.g * k, 0.6 + 0.4 * c.b * k, kind + (rnd() < 0.5 ? 0 : 10)], i * 4);
+  }
+  const g = new InstancedBufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, -0.5, 1, 0, 0.5, 1, 0]), 3));
+  g.setIndex([0, 1, 2, 2, 1, 3]);
+  g.setAttribute('at', new InstancedBufferAttribute(at, 4));
+  g.setAttribute('look', new InstancedBufferAttribute(look, 4));
+  g.instanceCount = count;
+  const m = new ShaderMaterial({
+    uniforms: { sheet: { value: a.trees } },
+    vertexShader: `attribute vec4 at, look; varying vec2 u; varying vec3 tint, w;
+      void main(){
+        vec2 to = normalize(cameraPosition.xz - at.xz);
+        float kind = mod(look.w, 10.0), x = look.w >= 10.0 ? -position.x : position.x;
+        u = vec2((kind + x + 0.5) * 0.25, 1.0 - position.y);
+        tint = look.rgb;
+        w = at.xyz + vec3(to.y, 0.0, -to.x) * position.x * at.w + vec3(0.0, position.y * at.w, 0.0);
+        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+        if (distance(cameraPosition, at.xyz) > 5200.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      }`,
+    fragmentShader: `varying vec2 u; varying vec3 tint, w; uniform sampler2D sheet;
+      ${AIR}
+      void main(){
+        vec4 t = texture2D(sheet, u);
+        if (t.a < 0.42) discard;
+        vec3 c = t.rgb * tint * 0.95 * vec3(1.0, 1.02, 0.9);
+        c = mix(c, vec3(0.075, 0.095, 0.045), smoothstep(1500.0, 4500.0, distance(w, cameraPosition)) * 0.8);
+        gl_FragColor = vec4(air(c, w - cameraPosition, cameraPosition.y), 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new Mesh(g, m);
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+/** Walls with a pitched roof, one unit in size. */
+function houseShape() {
+  const p: number[] = [], c: number[] = [];
+  const quad = (q: number[][], tone: number[]) => {
+    for (const i of [0, 1, 2, 0, 2, 3]) { p.push(...q[i]); c.push(...tone); }
   };
+  const wall = [1, 0.97, 0.9], roof = [0.62, 0.58, 0.55];
+  const h = 0.62, s = 0.5, o = 0.56;
+  quad([[-s, 0, s], [s, 0, s], [s, h, s], [-s, h, s]], wall);
+  quad([[s, 0, -s], [-s, 0, -s], [-s, h, -s], [s, h, -s]], wall);
+  quad([[s, 0, s], [s, 0, -s], [s, h, -s], [s, h, s]], wall);
+  quad([[-s, 0, -s], [-s, 0, s], [-s, h, s], [-s, h, -s]], wall);
+  quad([[-s, h, s], [s, h, s], [s, 1, 0], [-s, 1, 0]], wall);
+  quad([[-o, h - 0.04, o], [o, h - 0.04, o], [o, 1, 0], [-o, 1, 0]], roof);
+  quad([[o, h - 0.04, -o], [-o, h - 0.04, -o], [-o, 1, 0], [o, 1, 0]], roof);
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3));
+  g.setAttribute('color', new BufferAttribute(new Float32Array(c), 3));
+  g.computeVertexNormals();
+  return g;
 }
 
-function trees() {
-  const count = 2600;
-  const mesh = new InstancedMesh(new ConeGeometry(1, 1, 5), new MeshLambertMaterial(), count);
-  const rnd = random(11);
-  const m = new Matrix4(), q = new Quaternion(), s = new Vector3(), p = new Vector3(), c = new Color();
+function houses(a: Assets) {
+  const list = a.world.houses, count = list.length / 3;
+  const mesh = new InstancedMesh(houseShape(), withAir(new MeshLambertMaterial({ vertexColors: true })), count);
+  const rnd = random(9);
+  const m = new Matrix4(), q = new Quaternion(), up = new Vector3(0, 1, 0), p = new Vector3(), s = new Vector3(), c = new Color();
   for (let i = 0; i < count; i++) {
-    let x = 0, z = 0;
-    if (i < 900) {
-      // Poplar rows beside the airfield
-      const side = i % 2 ? 1 : -1;
-      x = side * (420 + (i % 5) * 160) + rnd() * 6;
-      z = -4500 + (i / 900) * 9000 + rnd() * 10;
-    } else {
-      const a = rnd() * Math.PI * 2, r = 600 + 5200 * rnd();
-      x = Math.cos(a) * r * 0.8;
-      z = Math.sin(a) * r * 1.6;
-      if (Math.abs(x) < 380) x += Math.sign(x || 1) * 420;
-    }
-    const h = 9 + rnd() * 12;
-    p.set(x, groundHeight(x, z) + h * 0.48, z);
-    s.set(h * 0.24, h, h * 0.24);
+    const [x, z] = [list[i * 3], list[i * 3 + 1]];
+    q.setFromAxisAngle(up, 0.42 + (rnd() < 0.5 ? 0 : Math.PI / 2) + (rnd() - 0.5) * 0.12);
+    p.set(x, groundHeight(x, z) - 0.4, z);
+    s.set(9 + rnd() * 9, 4.6 + rnd() * 2.6, 7 + rnd() * 4);
     mesh.setMatrixAt(i, m.compose(p, q, s));
-    mesh.setColorAt(i, c.setRGB(0.07 + rnd() * 0.05, 0.13 + rnd() * 0.07, 0.05));
+    c.setHex(list[i * 3 + 2]);
+    const k = 0.42 / ((c.r + c.g + c.b) / 3 + 0.05);
+    mesh.setColorAt(i, c.multiplyScalar(k * (0.7 + 0.5 * rnd())));
   }
+  mesh.frustumCulled = false;
   return mesh;
 }
 
-function town(cx: number, cz: number, radius: number, count: number, seed: number) {
-  const mesh = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshLambertMaterial(), count);
-  const rnd = random(seed);
-  const m = new Matrix4(), q = new Quaternion(), s = new Vector3(), p = new Vector3(), c = new Color();
-  for (let i = 0; i < count; i++) {
-    const a = rnd() * Math.PI * 2, r = radius * Math.sqrt(rnd());
-    const x = cx + Math.round(Math.cos(a) * r / 42) * 42, z = cz + Math.round(Math.sin(a) * r / 36) * 36;
-    const tall = rnd() < 0.16 * (1 - r / radius);
-    const h = tall ? 18 + rnd() * 22 : 4 + rnd() * 5;
-    p.set(x, groundHeight(x, z) + h / 2 - 0.5, z);
-    s.set(tall ? 16 : 12 + rnd() * 12, h, tall ? 34 : 11 + rnd() * 10);
-    mesh.setMatrixAt(i, m.compose(p, q, s));
-    const w = 0.42 + rnd() * 0.3;
-    mesh.setColorAt(i, rnd() < 0.25 ? c.setRGB(0.36, 0.2, 0.14) : c.setRGB(w, w * 0.93, w * 0.82));
-  }
-  return mesh;
-}
-
-export function createTerrain() {
+export function createTerrain(a: Assets) {
   const group = new Group();
-  const material = groundMaterial();
-  const inner = 22_000;
-  // The far mesh dips under the near one, so the two never fight for the same pixels.
-  const far = patch(120_000, 260, (x, z) => (Math.max(Math.abs(x), Math.abs(z)) < inner / 2 - 900 ? 120 : 0));
-  const near = patch(inner, 240, () => 0);
-  group.add(new Mesh(far, material), new Mesh(near, material));
-  group.add(trees(), town(-3300, -2600, 1100, 700, 5), town(2900, 4300, 700, 320, 8));
-  for (const o of group.children) {
-    o.matrixAutoUpdate = false;
-    o.frustumCulled = false;
-  }
+  const material = groundMaterial(a);
+  group.add(ground(FAR, 512, 16, NEAR / 2, material), ground(NEAR, 256, 8, 0, material), trees(a), houses(a));
   return group;
 }

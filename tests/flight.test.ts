@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Flight, KNOTS, clamp, scoreLanding } from '../src/sim/flight';
-import { RUNWAY } from '../src/sim/terrain-height';
+import { readFileSync } from 'node:fs';
+import { RUNWAY, groundHeight, setRelief } from '../src/sim/terrain-height';
+
+setRelief(JSON.parse(readFileSync('public/terrain.json', 'utf8')));
 
 const DT = 1 / 60;
 
@@ -88,5 +91,25 @@ describe('landing', () => {
     f.startOnFinal();
     run(f, 60, () => { f.controls.pitch = -0.3; });
     expect(f.crash).not.toBeNull();
+  });
+});
+
+describe('relief', () => {
+  it('is level under the runway and rises into real mountains', () => {
+    for (let z = -2000; z <= 2000; z += 100) expect(groundHeight(z % 300, z)).toBeCloseTo(0, 5);
+    let top = 0;
+    for (let x = -50_000; x <= 50_000; x += 500) for (let z = -50_000; z <= 50_000; z += 500) top = Math.max(top, groundHeight(x, z));
+    expect(top).toBeGreaterThan(3000);
+    expect(top).toBeLessThan(4000);
+  });
+
+  it('leaves the approach clear of hills', () => {
+    for (let d = 500; d <= 9000; d += 100) expect(groundHeight(0, RUNWAY.aimZ + d)).toBeLessThan(d * 0.03);
+  });
+
+  it('has no step where the fine and the coarse squares meet', () => {
+    for (let x = -10_000; x <= 10_000; x += 250) {
+      expect(Math.abs(groundHeight(x, 10_239) - groundHeight(x, 10_241))).toBeLessThan(3);
+    }
   });
 });

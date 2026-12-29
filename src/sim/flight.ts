@@ -109,7 +109,7 @@ export class Flight {
 
   startOnRunway() {
     this.reset({ pitch: 0, roll: 0, throttle: 0, gearDown: true, flaps: 0.5, brake: false });
-    this.pos.set(0, GEAR_LENGTH - 0.15, RUNWAY.halfLength - 60);
+    this.pos.set(0, GEAR_LENGTH - 0.15, RUNWAY.halfLength - 112);
     this.vel.set(0, 0, 0);
     this.quat.identity();
     this.onGround = true;
