@@ -150,7 +150,7 @@ export function createCockpit(url: string, left: HTMLCanvasElement, right: HTMLC
       g.clearRect(0, 0, canvas.width, canvas.height);
       g.setTransform(k, 0, 0, k, 0, -DIALS.top * k);
 
-      const kt = f.speed * KNOTS, ft = f.pos.y * FEET, fpm = f.vel.y * FEET * 60;
+      const kt = f.indicated * KNOTS, ft = f.pos.y * FEET, fpm = f.vel.y * FEET * 60;
       const T = Math.PI;
       needle(136, 1356, 57, clamp(kt / 900, 0, 1) * T * 2 * 0.9); hub(136, 1356);
       needle(287, 1356, 40, (ft / 10_000) * T * 2, '#f2f0e4', 8); needle(287, 1356, 57, ((ft % 1000) / 1000) * T * 2, '#f2f0e4', 4); hub(287, 1356);

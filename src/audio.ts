@@ -36,6 +36,13 @@ export class Sound {
   private warn!: GainNode;
   private warnTone!: OscillatorNode;
   private noise!: AudioBuffer;
+  /** The canopy and the helmet take the top off the engine's sound. */
+  private canopy!: BiquadFilterNode;
+  private engine!: GainNode;
+  private cabin!: GainNode;
+  private tyres!: GainNode;
+  private buffet!: GainNode;
+  private lit = false;
   private gear = 0;
   private flaps = 0;
 
@@ -69,38 +76,50 @@ export class Sound {
     this.flight.gain.value = 0;
     this.flight.connect(this.out);
 
-    this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    this.canopy = ctx.createBiquadFilter();
+    this.canopy.type = 'lowpass'; this.canopy.Q.value = 0.5;
+    this.engine = ctx.createGain();
+    this.canopy.connect(this.engine).connect(this.flight);
+
+    this.noise = ctx.createBuffer(1, ctx.sampleRate * 5, ctx.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
 
-    [this.rumble] = this.hiss('lowpass', 260, 0.5);
-    [this.roar, this.roarTone] = this.hiss('bandpass', 700, 0.6);
-    [this.crackle] = this.hiss('bandpass', 1500, 0.5);
+    [this.rumble] = this.hiss('lowpass', 260, 0.5, this.canopy);
+    [this.roar, this.roarTone] = this.hiss('bandpass', 700, 0.6, this.canopy);
+    [this.crackle] = this.hiss('bandpass', 1500, 0.5, this.canopy);
+    [this.cabin] = this.hiss('bandpass', 3000, 0.5);
+    [this.tyres] = this.hiss('bandpass', 420, 0.8);
+    // Air that breaks away from the wing beats on the tail about eleven times a second.
+    const beat = ctx.createGain(), shake = ctx.createOscillator(), depth = ctx.createGain();
+    shake.type = 'triangle'; shake.frequency.value = 11; depth.gain.value = 0.9;
+    shake.connect(depth).connect(beat.gain); beat.connect(this.flight); shake.start();
+    [this.buffet] = this.hiss('bandpass', 480, 1.2, beat);
     [this.wind, this.windTone] = this.hiss('bandpass', 1600, 0.4);
     [this.motor] = this.hiss('bandpass', 900, 9);
     for (const [pitch, level] of [[1, 0.05], [1.51, 0.028], [2.98, 0.012]]) {
-      const [osc, gain] = this.tone('triangle');
+      const [osc, gain] = this.tone('triangle', this.canopy);
       this.whines.push({ osc, gain, pitch, level });
     }
     [this.warnTone, this.warn] = this.tone('square');
   }
 
-  private hiss(type: BiquadFilterType, freq: number, q: number): [GainNode, BiquadFilterNode] {
+  private hiss(type: BiquadFilterType, freq: number, q: number, to: AudioNode = this.flight): [GainNode, BiquadFilterNode] {
     const ctx = this.ctx!;
     const src = ctx.createBufferSource();
     src.buffer = this.noise; src.loop = true;
     const f = ctx.createBiquadFilter();
     f.type = type; f.frequency.value = freq; f.Q.value = q;
     const g = ctx.createGain(); g.gain.value = 0;
-    src.connect(f).connect(g).connect(this.flight);
-    src.start(0, Math.random() * 2);
+    src.connect(f).connect(g).connect(to);
+    src.start(0, Math.random() * 5);
     return [g, f];
   }
 
-  private tone(type: OscillatorType): [OscillatorNode, GainNode] {
+  private tone(type: OscillatorType, to: AudioNode = this.flight): [OscillatorNode, GainNode] {
     const osc = this.ctx!.createOscillator(), gain = this.ctx!.createGain();
     osc.type = type; gain.gain.value = 0;
-    osc.connect(gain).connect(this.flight);
+    osc.connect(gain).connect(to);
     osc.start();
     return [osc, gain];
   }
@@ -113,17 +132,26 @@ export class Sound {
     set(this.flight.gain, active ? 1 : 0);
     if (!active) return;
 
-    const near = outside ? 1.4 : 1, ab = f.afterburner;
-    set(this.rumble.gain, (0.3 + 0.5 * f.rpm + 0.5 * ab) * near);
-    set(this.roar.gain, (0.09 + 0.3 * f.rpm + 0.35 * ab) * near);
+    const ab = f.afterburner, thin = f.density / 1.225, running = f.fuel > 0 ? 1 : 0.06;
+    set(this.canopy.frequency, outside ? 14_000 : 1900);
+    // Thin air carries less sound. An engine without fuel winds down to a whisper.
+    set(this.engine.gain, (outside ? 1.35 : 1.05) * thin ** 0.6 * running, f.fuel > 0 ? 0.08 : 1.2);
+    set(this.cabin.gain, outside ? 0 : 0.06);
+    set(this.tyres.gain, f.onGround ? 0.7 * Math.min(f.speed / 75, 1) ** 1.3 : 0);
+    set(this.buffet.gain, f.onGround ? 0 : 1.2 * Math.min(1, Math.max(0, f.alpha - 0.2) / 0.12) * Math.min(1, thin * (f.speed / 120) ** 2));
+    // Lighting the burner is an event: a thump, then the roar.
+    if (ab > 0.02 && !this.lit) { this.lit = true; if (!this.muted) this.burst('lowpass', outside ? 1500 : 1000, outside ? 2.2 : 1.8, 0.55); }
+    else if (ab < 0.005) this.lit = false;
+    set(this.rumble.gain, (0.3 + 0.5 * f.rpm + 0.5 * ab));
+    set(this.roar.gain, (0.09 + 0.3 * f.rpm + 0.35 * ab));
     set(this.roarTone.frequency, 520 + 500 * f.rpm);
-    set(this.crackle.gain, ab * 0.45 * near);
+    set(this.crackle.gain, ab * 0.45);
     for (const w of this.whines) {
       set(w.osc.frequency, (620 + 1300 * f.rpm) * w.pitch);
-      set(w.gain.gain, w.level * (1 - 0.45 * f.rpm) * near);
+      set(w.gain.gain, w.level * (1 - 0.45 * f.rpm));
     }
 
-    const air = Math.min((f.speed / 260) ** 2, 1.2);
+    const air = Math.min(thin / 0.93 * (f.speed / 260) ** 2, 1.4);
     set(this.wind.gain, 0.28 * air + (f.airbrake * 0.18 + f.gear * 0.12) * Math.min(f.speed / 90, 1) * (f.onGround ? 0.4 : 1));
     set(this.windTone.frequency, 900 + 1500 * air);
 

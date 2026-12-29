@@ -13,7 +13,7 @@ export function createControls(get: () => Controls, turned: () => boolean, onCam
   const pad = { x: 0, y: 0 };
 
   // Fine control near the centre, full deflection at the edge
-  const curve = (v: number) => Math.sign(v) * Math.abs(v) ** 1.6;
+  const curve = (v: number, power = 1.6) => Math.sign(v) * Math.abs(v) ** power;
 
   stick.addEventListener('pointerdown', (e) => {
     stick.setPointerCapture(e.pointerId);
@@ -74,7 +74,7 @@ export function createControls(get: () => Controls, turned: () => boolean, onCam
       const ky = axis(['ArrowDown', 'KeyS'], ['ArrowUp', 'KeyW']);
       soft.x += (kx * 0.75 - soft.x) * Math.min(1, dt * 7);
       soft.y += (ky * 0.75 - soft.y) * Math.min(1, dt * 7);
-      c.roll = clamp(curve(pad.x) + soft.x, -1, 1);
+      c.roll = clamp(curve(pad.x, 2) + soft.x, -1, 1);
       c.pitch = clamp(curve(pad.y) + soft.y, -1, 1);
       c.throttle = clamp(c.throttle + axis(['ShiftLeft', 'Equal', 'KeyE'], ['KeyQ', 'Minus', 'KeyZ']) * dt * 0.5, 0, 1);
     },

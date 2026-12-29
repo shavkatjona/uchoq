@@ -1,5 +1,5 @@
 import { Quaternion, Vector3, type PerspectiveCamera } from 'three';
-import { FEET, KNOTS, type Flight } from '../sim/flight';
+import { FEET, GEAR_LENGTH, KNOTS, type Flight } from '../sim/flight';
 import { RUNWAY } from '../sim/terrain-height';
 import { GLASS, type View } from '../jet/cockpit';
 import { BEARING } from '../world/air';
@@ -35,7 +35,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       g.clearRect(0, 0, w, h);
       g.fillStyle = '#fff';
       g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 5;
-      const items = [['TEZLIK', `${Math.round(f.speed * KNOTS)} kt`], ['BALANDLIK', `${Math.round(Math.max(0, f.heightAboveGround) * FEET)} ft`],
+      const items = [['TEZLIK', `${Math.round(f.indicated * KNOTS)} kt`], ['BALANDLIK', `${Math.round(Math.max(0, f.heightAboveGround) * FEET)} ft`],
         ['VERTIKAL', `${Math.round(f.vel.y * FEET * 60 / 50) * 50}`]];
       items.forEach(([label, value], i) => {
         // Sideways the hint sits on the left, so the numbers move a little to the right.
@@ -118,7 +118,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       // Glide slope and centre line, when lined up for landing
       const togo = f.pos.z - RUNWAY.aimZ;
       if (togo > 300 && togo < 16_000 && Math.abs(f.pos.x) < togo * 0.5 && Math.cos(heading) > 0.5 && !f.onGround) {
-        const vertical = Math.atan2(f.heightAboveGround, togo) / DEG - 3;
+        const vertical = Math.atan2(f.pos.y - GEAR_LENGTH, togo) / DEG - 3;
         const lateral = Math.atan2(f.pos.x, togo + 1500) / DEG;
         const clip = (x: number, m: number) => Math.max(-m, Math.min(m, x));
         const span = 26 * u;
@@ -148,7 +148,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       };
       const lx = tl.x + 5 * u, rx = br.x - 47 * u;
       const rolling = f.onGround || f.heightAboveGround < 450;
-      box(lx, String(Math.round(f.speed * KNOTS)), 34 * u);
+      box(lx, String(Math.round(f.indicated * KNOTS)), 34 * u);
       box(rx + 2 * u, String(Math.round((rolling ? Math.max(0, f.heightAboveGround) : f.pos.y) * FEET / (rolling ? 1 : 10)) * (rolling ? 1 : 10)), 42 * u);
       font(9.5);
       text('kt', lx + 17 * u, boxY - 14 * u);

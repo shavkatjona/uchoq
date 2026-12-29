@@ -95,6 +95,56 @@ describe('air', () => {
     expect(wet).toBeLessThan(2);
   });
 
+  it('stays within -3 and +9 g and recovers after a long push', () => {
+    for (const speed of [155, 205, 257]) {
+      const f = new Flight();
+      f.startInAir();
+      f.pos.y = 5000;
+      f.vel.set(0, 0, -speed);
+      run(f, 1);
+      let low = 9, high = 0;
+      run(f, 10, () => { f.controls.pitch = -1; low = Math.min(low, f.load); });
+      f.controls.pitch = 0;
+      run(f, 5);
+      expect(f.crash).toBeNull();
+      expect(low).toBeGreaterThan(-3.6);
+      expect(Math.abs(f.alpha)).toBeLessThan(0.15);
+      run(f, 4, () => { f.controls.pitch = 1; high = Math.max(high, f.load); });
+      expect(high).toBeLessThan(9.6);
+    }
+  });
+
+  it('has a ceiling and a top speed high up', () => {
+    const fly = (height: number, throttle: number, stick: (f: Flight) => number, seconds: number) => {
+      const f = new Flight();
+      f.startInAir();
+      f.pos.y = height;
+      f.vel.set(0, 0, -250);
+      f.controls.throttle = throttle;
+      let top = 0;
+      run(f, seconds, () => { f.fuel = 1500; f.pos.x = f.pos.z = 0; f.controls.pitch = stick(f); top = Math.max(top, f.pos.y); });
+      return { top, mach: f.mach };
+    };
+    expect(fly(9000, 0.92, (f) => clamp((f.mach - 0.85) * 2 - f.vel.y * 0.004, -0.3, 0.3), 700).top).toBeLessThan(17_000);
+    const fast = fly(11_500, 1, (f) => clamp((11_500 - f.pos.y) * 0.0004 - f.vel.y * 0.006, -0.4, 0.4), 300).mach;
+    expect(fast).toBeGreaterThan(1.6);
+    expect(fast).toBeLessThan(2.1);
+  });
+
+  it('stops sooner on paving than on grass', () => {
+    const stop = (x: number) => {
+      const f = new Flight();
+      f.startOnRunway();
+      f.pos.x = x;
+      f.vel.z = -70;
+      f.controls.brake = true;
+      const z = f.pos.z;
+      run(f, 40);
+      return z - f.pos.z;
+    };
+    expect(stop(0)).toBeLessThan(stop(60));
+  });
+
   it('floats on the cushion of air close to the runway', () => {
     const drag = (height: number) => {
       const f = new Flight();
