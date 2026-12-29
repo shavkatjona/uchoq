@@ -549,7 +549,7 @@ const steps = createMenu({
   saved, save, choose, start,
   best(m, jet) {
     const points = m === 'landing' ? Number(saved(bestKey(jet))) || 0 : Number(saved(`best-${m}`)) || 0;
-    return points ? m === 'landing' ? `Rekord ${points} ball` : m === 'range' ? `Rekord ${points} ta` : `Rekord ${points} s` : '';
+    return points ? m === 'landing' ? `Rekord ${points} ball` : m === 'range' ? `Rekord ${points} ta` : `${points} s ortgan` : '';
   },
   fetchJets() { for (const id of Object.keys(PLANES) as PlaneId[]) if (!hangar.has(id)) void fetchJet(id).catch(() => { /* asked for again when it is chosen */ }); },
   // The mountains wear winter pictures that nothing else needs.

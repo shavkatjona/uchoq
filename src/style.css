@@ -144,7 +144,7 @@ h3{font-size:var(--small);font-weight:700;color:var(--dim)}
 #route li+li::before{content:"";flex:1;align-self:center;min-width:12px;height:4px;background:repeating-linear-gradient(90deg,var(--edge) 0 7px,#0000 7px 13px)}
 #route li:is(.here,.done)+li.done::before,#route li.done+li::before{background:var(--sign)}
 #route li:first-child{flex:none}
-#route button{min-height:44px;padding:0 4px;display:flex;align-items:center;gap:7px;font-size:var(--text);font-weight:700;color:var(--dim)}
+#route button{min-width:44px;justify-content:center;min-height:44px;padding:0 4px;display:flex;align-items:center;gap:7px;font-size:var(--text);font-weight:700;color:var(--dim)}
 #route i{font-style:normal}
 #route .done button{color:var(--paint)}
 #route .here button span,#route .here button i{color:var(--sign)}
@@ -171,6 +171,7 @@ h3{font-size:var(--small);font-weight:700;color:var(--dim)}
 .option:disabled{cursor:default}.option:disabled b{color:#89959b}
 #about{padding-top:12px}
 #about p{min-height:2.64em}
+#about .wrong{color:#ff9b7a;font-weight:700}
 .facts{margin-top:8px;display:flex;gap:4px 26px;flex-wrap:wrap}
 .fact{display:flex;gap:8px}
 dt{color:var(--dim)}
@@ -198,7 +199,7 @@ dt{color:var(--dim)}
 .goal li::before{content:counter(n);flex:none;width:1ch;font-weight:700;color:var(--sign)}
 .hands{margin-top:12px;padding-top:10px;border-top:1px solid var(--seam)}
 .ways{margin-top:6px;display:grid;gap:7px}
-.ways>div{display:grid;grid-template-columns:var(--keys,142px) minmax(0,1fr);gap:12px;align-items:center}
+.ways>div{display:grid;grid-template-columns:var(--keys,124px) minmax(0,1fr);gap:12px;align-items:center}
 .ways dt{display:flex;gap:4px;color:var(--paint)}
 .ways.touch{--keys:26px}
 .ways.touch>div{gap:10px;line-height:1.2}
@@ -283,5 +284,34 @@ dt{color:var(--dim)}
 .wide:not(.desk) #actions:not(:has(#extra:not([hidden]))) #quit{grid-column:1/-1}
 .wide:not(.desk) #actions button{min-height:46px;font-size:18px;padding:6px 8px}
 .wide:not(.desk) #body .score{font-size:56px}.wide:not(.desk) #body>*+*{margin-top:8px}.wide:not(.desk) #body dl{gap:7px}
-@container(max-width:350px){#route button{font-size:15px;gap:4px}.option b{font-size:18px}.sign,.plain{font-size:18px;padding-inline:12px}}
+#route span,#next span{white-space:nowrap}
+/* What goes on below the edge fades out there. */
+.scroll::after{content:"";display:block;position:sticky;bottom:0;height:16px;background:linear-gradient(#0000,var(--tar));pointer-events:none}
+:is(#panel-scroll,:is(#dialog,#settings) .scroll){padding-bottom:0}
+.wide:not(.desk) #panel-scroll{padding-bottom:var(--b)}
+/* Low upright screens: the name gives its place to the picture. */
+@container(max-height:700px){
+  #stage:not(.wide) #menu{grid-template-rows:auto auto minmax(132px,1fr) minmax(0,auto) auto auto}
+  #stage:not(.wide) #menu header{padding:calc(var(--t) + 4px) 0 0}
+  #stage:not(.wide) #menu h1{display:none}
+  #stage:not(.wide) #menu .open-settings{position:absolute;z-index:1;right:10px;top:calc(var(--t) + 66px);width:44px;justify-content:center;background:var(--tar)}
+  #stage:not(.wide) #menu .open-settings span{display:none}
+  #stage:not(.wide) .option{min-height:44px}
+  #stage:not(.wide) #panel-scroll{padding-top:8px}#stage:not(.wide) #signs{padding-top:4px}
+  #stage:not(.wide) [data-step="3"] #next{min-height:54px}
+  .goal h2{font-size:23px}.meters{gap:6px}
+}
+/* Narrow: only the steps behind you and the one you are in are spelled out. */
+@container(max-width:389px){
+  #route li:not(.here,.done) span{display:none}
+  #route button{font-size:15px;gap:4px}#route .here button{padding:0 9px}
+  .sign,.plain{padding-inline:12px}#menu .sign{gap:8px;font-size:18px}#menu .sign svg{width:22px;height:22px}[data-step="3"] #next{font-size:20px}
+}
+@container(max-width:350px){#route .done i{display:none}#route button{font-size:14px}[aria-label=Samolyot] .option small{display:none}.option b{font-size:18px}#quick{font-size:16px}}
+@container(max-width:760px){
+  .wide:not(.desk) #route li:not(.here,.done) span,.wide:not(.desk) #route .done i{display:none}
+  .wide:not(.desk) #route button{font-size:15px}
+  .wide:not(.desk) #about{font-size:15px}.wide:not(.desk) .meter{grid-template-columns:6.6em minmax(0,1fr) 6.7em}
+  .wide:not(.desk) #menu .sign{gap:8px;font-size:18px}
+}
 @media(prefers-reduced-motion:reduce){:is(#menu,#dialog,#settings,#loading) *{transition:none!important;animation:none!important}}

@@ -157,6 +157,7 @@ export function createMenu(hooks: Hooks) {
       const n = i + 1;
       b.parentElement!.className = n < step ? 'done' : n === step ? 'here' : '';
       if (n === step) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+      b.setAttribute('aria-label', `${n}-qadam: ${['rejim', 'samolyot', 'tayyorgarlik'][i]}`);
       b.lastElementChild!.textContent = n === 1 && step > 1 ? c.name : n === 2 && step > 2 ? PLANES[jet()].name : ['Rejim', 'Samolyot', 'Tayyorgarlik'][i];
     });
     list.hidden = step === 3;
@@ -173,12 +174,13 @@ export function createMenu(hooks: Hooks) {
       about.replaceChildren(el('div', 'goal', el('h2', '', c.goal), el('ol', '', ...c.tasks.map((t) => el('li', '', t)))),
         el('div', 'hands', el('h3', '', hooks.desk() ? 'Asosiy tugmalar' : 'Boshqaruv'), ways(hooks.desk() ? c.keys : c.touch, hooks.desk())));
     }
+    if (wrong) { const p = el('p', 'wrong', wrong); p.setAttribute('role', 'alert'); if (about.firstElementChild!.tagName === 'P') about.firstElementChild!.replaceWith(p); else about.prepend(p); }
     back.hidden = step === 1;
     quick.hidden = step !== 1 || !hooks.saved('flown');
     quick.lastElementChild!.textContent = PLANES[jet()].name;
     root.classList.toggle('busy', busy);
     next.setAttribute('aria-busy', String(busy)); quick.disabled = busy;
-    next.firstElementChild!.textContent = busy ? 'Yuklanmoqda' : wrong || ['Samolyot tanlash', 'Tayyorgarlik', 'Parvozni boshlash'][step - 1];
+    next.firstElementChild!.textContent = busy ? 'Yuklanmoqda' : wrong ? 'Qayta urinish' : ['Samolyot tanlash', 'Tayyorgarlik', 'Parvozni boshlash'][step - 1];
   }
 
   function level(n: number) {
@@ -193,7 +195,9 @@ export function createMenu(hooks: Hooks) {
   function refresh() {
     const inside = list.contains(document.activeElement);
     draw();
-    if (inside) list.querySelector<HTMLElement>('[aria-checked=true]')?.focus({ preventScroll: true });
+    const on = list.querySelector<HTMLElement>('[aria-checked=true]');
+    if (inside) on?.focus({ preventScroll: true });
+    if (!list.hidden) on?.scrollIntoView({ block: 'nearest' });
     hooks.moved();
   }
   function pickMission(m: Mission) { mission = m; wrong = ''; hooks.save('mission', m); refresh(); }
@@ -205,7 +209,7 @@ export function createMenu(hooks: Hooks) {
     const late = setTimeout(refresh, 120); // no flicker when it is already here
     const ok = await work.catch((e) => { console.error(e); return false; });
     clearTimeout(late);
-    busy = false; if (!ok) wrong = "Yuklab bo'lmadi, yana urining";
+    busy = false; if (!ok) wrong = "Yuklab bo'lmadi. Internetni tekshiring.";
     refresh();
     return ok;
   }
@@ -222,6 +226,7 @@ export function createMenu(hooks: Hooks) {
     step = to; wrong = '';
     refresh();
     $('panel-scroll').scrollTop = 0;
+    list.querySelector('[aria-checked=true]')?.scrollIntoView({ block: 'nearest' });
     if (step === 2) { hooks.fetchJets(); void bring(); }
     if (stageKeys) (step === 3 ? next : list.querySelector<HTMLElement>('[aria-checked=true]'))?.focus({ preventScroll: true });
   }
@@ -235,7 +240,7 @@ export function createMenu(hooks: Hooks) {
     hooks.start(m);
   }
 
-  next.addEventListener('click', () => { if (step < 3) go((step + 1) as Step); else void fly(); });
+  next.addEventListener('click', () => { if (wrong && step === 2) void bring(); else if (step < 3) go((step + 1) as Step); else void fly(); });
   back.addEventListener('click', () => { if (step > 1) go((step - 1) as Step); });
   quick.addEventListener('click', () => void fly());
   route.forEach((b, i) => b.addEventListener('click', () => { if (i + 1 !== step) go((i + 1) as Step); }));
