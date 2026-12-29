@@ -35,27 +35,43 @@ function noise(x: number, z: number) {
   return (r(i, j) * (1 - u) + r(i + 1, j) * u) * (1 - v) + (r(i, j + 1) * (1 - u) + r(i + 1, j + 1) * u) * v;
 }
 
+/** Noise folded at its middle: sharp crests with hollows between them, 0 to 1 */
+const crest = (x: number, z: number) => 1 - Math.abs(noise(x, z) * 2 - 1);
+
+/** Where the stream runs in the snow, in metres to the side of the middle line */
+export const creek = (z: number) => 58 * Math.sin(z / 190) + 34 * Math.sin(z / 83 + 1) + 12 * Math.sin(z / 31);
+
 let patch: Patch | null = null;
 
 /** Heights on a fine grid, worked out once: the picture and the physics read the same ones. */
 export function gorge(): Patch {
   if (patch) return patch;
   setGorge(null);
-  const step = 32, x0 = -6000, nx = 257, nz = (Z1 - Z0) / step + 1 | 0, h = new Float32Array(nx * nz);
+  const step = 24, x0 = -5600, nx = 321, nz = (Z1 - Z0) / step + 1 | 0, h = new Float32Array(nx * nz);
   for (let j = 0; j < nz; j++) {
     const z = Z0 + j * step, m = middle(z), f = floor(z);
     // Across the line, not across the map, or the bends would be narrower than the straights
     const lean = Math.cos(Math.atan((middle(z + 20) - middle(z - 20)) / 40));
     const bowl = hump(z, RUN.target, 900), out = step01(Z0, Z0 + 900, z) * (1 - step01(-32_600, Z1 - 200, z));
+    // Both saddles, before the target and behind it, have a gate of rock towers.
+    const gate = hump(z, RUN.ridge, 420) + hump(z, RUN.wall, 420);
     for (let i = 0; i < nx; i++) {
       const x = x0 + i * step, real = groundHeight(x, z), side = x < m ? 0 : 50, d = Math.abs(x - m) * lean;
       // Buttresses and gullies: the foot of the wall comes and goes, and its face is broken
       const foot = 185 + 380 * bowl + 90 * (noise(z / 330 + side, side) - 0.4) + 40 * (noise(z / 90 + side, side) - 0.5);
-      const wall = step01(foot, foot + 330 + 120 * bowl, d), face = wall * (1 - wall) * 4;
-      const rim = Math.max(real, f + 440 - Math.max(0, d - 600) * 0.3);
-      const rough = 70 * (noise(x / 170, z / 170) - 0.5) + 34 * (noise(x / 62, z / 62) - 0.5);
-      const cut = f + (rim - f) * wall + rough * (0.12 + 0.88 * Math.max(face, wall * 0.5)) * step01(0, 260, d);
-      const edge = out * (1 - step01(1500, 2600, d)) * step01(0, 400, Math.min(i, nx - 1 - i) * step);
+      const t = Math.min(Math.max((d - foot) / (330 + 120 * bowl), 0), 1);
+      // A cone of fallen snow at the foot, a cliff with two ledges, a rounded shoulder
+      const wall = step01(0, 1, t ** 1.3) * 0.9 + t * 0.1 + 0.035 * Math.sin(t * 19) * t * (1 - t) * 4, face = Math.min(1, t * (1 - t) * 5);
+      // Side valleys let the rim sink; between them it breaks up into towers.
+      const vale = step01(0.62, 0.8, noise(z / 900 + side * 3, 7.7)) * (1 - Math.min(1, gate));
+      const top = Math.exp(-(((d - foot - 470) / 300) ** 2)), over = Math.exp(-(((d - foot - 1150) / 520) ** 2));
+      const big = crest(x / 520 + side, z / 430), mid = crest(x / 210 + 9, z / 190), small = crest(x / 88, z / 88 + 4);
+      const towers = top * (1 - vale) * (240 * big ** 3 + (150 + 130 * gate) * mid ** 4 + 85 * small ** 3) + over * (330 * big ** 2 * noise(z / 1300, side) + 160 * mid ** 3 + 60 * small ** 2);
+      const rim = Math.max(real, f + 440 - 190 * vale - Math.max(0, d - 600) * 0.3);
+      // Ribs that run down the face, with chutes between them
+      const ribs = face * (105 * (crest(z / 150 + 0.25 * noise(d / 80, z / 200), d / 900 + side) - 0.55) + 48 * (crest(z / 61 + side, d / 260) - 0.5) + 30 * (noise(x / 47, z / 47) - 0.5));
+      const cut = f + (rim - f) * wall + (ribs + (14 * (noise(x / 170, z / 170) - 0.5) + 5 * (noise(x / 62, z / 62) - 0.5)) * (1 + 3 * wall)) * step01(0, 260, d) + towers * step01(0.55, 1, t);
+      const edge = out * (1 - step01(1700, 2700, d)) * step01(0, 400, Math.min(i, nx - 1 - i) * step);
       // Levelled round the target, for its pad
       const pad = 1 - step01(120, 230, Math.hypot(x - middle(RUN.target), z - RUN.target));
       h[j * nx + i] = (real + (cut - real) * edge) * (1 - pad) + floor(RUN.target) * pad;
