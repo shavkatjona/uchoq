@@ -3,7 +3,7 @@ import { Quaternion, Vector3 } from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PLANES } from '../src/planes';
 import { Flight, clamp } from '../src/sim/flight';
-import { RUN, floor, middle } from '../src/sim/gorge';
+import { BRIDGES, RUN, floor, middle } from '../src/sim/gorge';
 import { Strike } from '../src/sim/strike';
 import { groundHeight, setGorge, setRelief } from '../src/sim/terrain-height';
 
@@ -19,17 +19,19 @@ function steer(f: Flight, to: Vector3) {
   f.controls.pitch = clamp((b.y - 9.81 * Math.max(0, new Vector3(0, 1, 0).applyQuaternion(back).y)) / 45, -0.5, 1);
 }
 
-function fly(dt: number, height: number, drop = true) {
-  const f = new Flight(), s = new Strike(), hits: boolean[] = [];
+function fly(dt: number, height: number, drop = true, flares = true) {
+  const f = new Flight(), s = new Strike(), hits: string[] = [];
   f.spec = PLANES.f35.flight;
   s.start(f);
   for (let t = 0; t < 150 && !f.crash && s.phase !== 'done' && s.phase !== 'lost'; t += dt) {
     const z = f.pos.z + 900, to = new Vector3(middle(z), floor(z) + height, z);
     if (s.phase === 'attack') to.copy(s.target).setY(s.target.y + 60);
-    if (s.phase === 'home' || s.bombs.length) to.set(middle(z), f.pos.z < RUN.wall ? f.pos.y + 700 : floor(RUN.wall) + 300, z);
+    if (s.phase === 'home' || s.bombs.some((b) => b.own)) to.set(middle(z), f.pos.z < RUN.wall ? f.pos.y + 700 : floor(RUN.wall) + 300, z);
     steer(f, to);
     f.update(dt);
-    if (drop && s.ready(f) && !s.bombs.length && s.spot.distanceTo(s.target) < 90) s.drop(f);
+    if (drop && s.ready(f) && !s.bombs.some((b) => b.own) && s.spot.distanceTo(s.target) < 90) s.drop(f);
+    const m = s.threat(f);
+    if (flares && m && m.far < 900 && !s.flares.some((a) => a.age < 1.2)) s.flare(f);
     s.update(dt, f, (_, hit) => hits.push(hit));
   }
   return { f, s, hits };
@@ -41,7 +43,7 @@ describe('gorge mission', () => {
       const { f, s, hits } = fly(dt, 150);
       expect(f.crash).toBeNull();
       expect(s.phase).toBe('done');
-      expect(hits).toEqual([true]);
+      expect(hits.filter((h) => h !== 'air')).toEqual(['open', 'hit']);
       expect(s.seen).toBe(0);
       expect(s.left).toBeGreaterThan(20);
     }
@@ -52,6 +54,23 @@ describe('gorge mission', () => {
     expect([high.s.phase, high.s.why]).toEqual(['lost', 'seen']);
     const idle = fly(1 / 30, 150, false);
     expect(idle.f.crash === 'terrain' || idle.s.why === 'missed').toBe(true);
+  });
+
+  it('needs the flares: without them a missile gets the jet that flies straight on', () => {
+    const { s } = fly(1 / 30, 150, true, false);
+    expect([s.phase, s.why]).toEqual(['lost', 'hit']);
+  });
+
+  it('has bridges that can be flown under, but not through', () => {
+    for (const dt of [1 / 60, 1 / 4]) {
+      const f = new Flight(), s = new Strike(), z = BRIDGES.at[0];
+      s.start(f); f.pos.set(middle(z - 150), floor(z) + 150, z - 150); s.update(0, f, () => {}); f.crash = null;
+      f.pos.set(middle(z + 30), floor(z) + 150, z + 30); s.update(dt, f, () => {});
+      expect(f.crash).toBeNull();
+      s.start(f); f.pos.set(middle(z), floor(z) + BRIDGES.high, z - 40); s.update(0, f, () => {}); f.crash = null;
+      f.pos.z = z + 30; s.update(dt, f, () => {});
+      expect(f.crash).toBe('bridge');
+    }
   });
 
   it('leaves the real relief as it was when the mission is over', () => {

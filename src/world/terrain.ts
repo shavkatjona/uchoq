@@ -1,9 +1,9 @@
 import {
-  BufferAttribute, BufferGeometry, Color, Group, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh,
-  DoubleSide, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshLambertMaterial, Quaternion, ShaderMaterial, Vector3, Vector4,
+  BufferAttribute, BufferGeometry, CanvasTexture, Color, Group, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh,
+  DoubleSide, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshLambertMaterial, Quaternion, SRGBColorSpace, ShaderMaterial, Vector3, Vector4,
 } from 'three';
 import type { Assets } from '../assets';
-import { gorge } from '../sim/gorge';
+import { RUN, gorge, middle } from '../sim/gorge';
 import { groundHeight, inGorge, setGorge } from '../sim/terrain-height';
 import { AIR, SUN_DIR, withAir } from './air';
 import { paved } from './airport';
@@ -76,15 +76,50 @@ function patchGround(material: ShaderMaterial) {
   return group;
 }
 
+/** Spruces with snow on their boughs, drawn once into the same kind of sheet as the other trees */
+function spruceSheet() {
+  const c = document.createElement('canvas'), n = 256; c.width = n * 4; c.height = n * 2;
+  const g = c.getContext('2d')!, rnd = random(77);
+  for (let k = 0; k < 8; k++) {
+    const cx = (k % 4 + 0.5) * n, foot = (Math.floor(k / 4) + 1) * n - 2, tall = n * (0.88 + 0.08 * rnd()), wide = n * (0.17 + 0.06 * rnd());
+    g.fillStyle = '#2b2018'; g.fillRect(cx - 3, foot - 24, 6, 24);
+    for (let i = 0; i < 620; i++) {
+      // From the foot to the tip, so that upper boughs lie over lower ones
+      const t = i / 620, tier = 1 - (t * 13 % 1) * 0.45, y = foot - 14 - t * (tall - 16), r = wide * (1 - t) ** 0.85 * tier + 2, x = (rnd() * 2 - 1) * r, drop = 7 + 9 * (1 - t) * rnd();
+      const dark = 24 + rnd() * 26; g.strokeStyle = `rgb(${dark * 0.72},${dark * 1.05},${dark * 0.78})`; g.lineWidth = 2.4 + 2 * (1 - t);
+      g.beginPath(); g.moveTo(cx + x * 0.45, y - drop * 0.5); g.lineTo(cx + x, y + drop); g.stroke();
+      if (rnd() < 0.34) { g.strokeStyle = `rgba(214,224,236,${0.5 + rnd() * 0.45})`; g.lineWidth = 1.6; g.beginPath(); g.moveTo(cx + x * 0.5, y - drop * 0.6); g.lineTo(cx + x * 0.95, y + drop * 0.55); g.stroke(); }
+    }
+  }
+  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.flipY = false; t.anisotropy = 4;
+  return t;
+}
+
+/** A thin forest along the gorge: on its floor, on ledges and on the rims */
+function spruces(a: Assets) {
+  const count = 9000, rnd = random(51), at = new Float32Array(count * 4), look = new Float32Array(count * 4);
+  for (let i = 0, tries = 0; i < count && tries < 90_000; tries++) {
+    const z = -48_200 + rnd() * 18_000, d = rnd() ** 0.8 * 1500, x = middle(z) + (rnd() < 0.5 ? -d : d), y = groundHeight(x, z);
+    const steep = Math.hypot(groundHeight(x + 20, z) - y, groundHeight(x, z + 20) - y) / 20;
+    // In stands with clearings between them; the middle of the floor stays open, and so does the ground round the target
+    const stand = Math.sin(x / 210 + 1.3 * Math.sin(z / 370)) + Math.sin(z / 260 + x / 480);
+    if (steep > 0.85 || d < 60 || stand < 0.1 + rnd() * 0.6 || Math.hypot(x - middle(RUN.target), z - RUN.target) < 330) continue;
+    at.set([x, y - 0.5, z, 13 + rnd() * 14], i * 4);
+    const k = 0.95 + 0.5 * rnd();
+    look.set([k * 1.05, k, k * 1.25, Math.floor(rnd() * 8) + (rnd() < 0.5 ? 0 : 10)], i * 4); i++;
+  }
+  return plants({ ...a, trees: spruceSheet() }, at, look, 4200, true);
+}
+
 function groundMaterial(a: Assets) {
   return new ShaderMaterial({
-    uniforms: { near: { value: a.near }, mid: { value: a.mid }, far: { value: a.far }, detail: { value: a.detail }, land: { value: a.land }, town: { value: a.town }, field: { value: a.field }, sheet: { value: a.materials }, cut: { value: new Vector4() } },
+    uniforms: { near: { value: a.near }, mid: { value: a.mid }, far: { value: a.far }, detail: { value: a.detail }, land: { value: a.land }, town: { value: a.town }, field: { value: a.field }, sheet: { value: a.materials }, cut: { value: new Vector4() }, snow: { value: 0 } },
     // Under a finer piece of ground the coarse one sinks out of sight.
     vertexShader: `varying vec3 w, nrm; uniform vec4 cut;
       void main(){ w = position; nrm = normal; if (all(greaterThan(w.xz, cut.xy)) && all(lessThan(w.xz, cut.zw))) w.y -= 1500.0; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
     fragmentShader: `precision highp sampler2DArray;
       varying vec3 w, nrm; uniform sampler2DArray sheet;
-      uniform sampler2D near, mid, far, detail, land, town, field;
+      uniform float snow; uniform sampler2D near, mid, far, detail, land, town, field;
       ${AIR}
       /** Bushes strewn over a slope: x how much of this spot is leaf, y how much is their shadow. Too small to see, they melt into an even tone. */
       vec2 scrub(vec2 p, float size, float share, float pixel){
@@ -194,6 +229,13 @@ function groundMaterial(a: Assets) {
         grain += a4.b * 0.5 * smoothstep(0.02, 0.2, slope) + a3.b * 0.8 * smoothstep(0.03, 0.2, slope) * exp(-d / 20000.0);
         c *= clamp(1.0 + grain * (1.0 - 0.75 * built * smoothstep(0.12, 0.5, close)), 0.3, 2.0);
         c = mix(c, c * vec3(0.93, 1.05, 0.86), clamp(a2.b * 2.0 * f2, -0.5, 0.5));
+
+        if (snow > 0.0) {
+          // Winter for the mission: snow lies on whatever is not too steep, thinner lower down and where the wind sweeps it
+          float lies = smoothstep(0.40, 0.22, slope + 0.22 * a3.g + 0.10 * a2.g * f2), high = smoothstep(430.0, 760.0, w.y + 420.0 * a4.g + 160.0 * a3.r);
+          float thin = clamp(0.95 + 0.5 * a3.b * f3 + 0.7 * a2.b * f2, 0.0, 1.0);
+          c = mix(c, vec3(0.66, 0.71, 0.79) * (1.0 + 0.10 * a3.r + 0.16 * a2.r * f2 + 0.10 * a1.r * f1), snow * high * max(lies * thin, 0.16));
+        }
 
         // Most of the shading is in the picture already, so the sun only adds a little shape.
         float sunny = clamp(dot(normalize(nrm), SUN), 0.0, 1.0);
@@ -479,7 +521,7 @@ export function createTerrain(a: Assets) {
   const material = groundMaterial(a);
   const townAt = townMap(a), close = bushes(a, townAt), homes = houses(townAt), low = scrub(a, townAt), masts = powerLines(townAt);
   group.add(ground(FAR, 512, 16, NEAR / 2, material), ground(NEAR, 256, 8, 0, material), trees(a), homes.mesh, close.mesh, ...low.map((l) => l.mesh), masts.group);
-  const finer = material.clone(); let patch: Group | null = null;
+  const finer = material.clone(); let patch: Group | null = null, wood: Group | null = null, winter = false;
   // The clone reads the same pictures, not copies of them.
   for (const k of Object.keys(material.uniforms)) if (k !== 'cut') finer.uniforms[k] = material.uniforms[k];
   return {
@@ -488,10 +530,13 @@ export function createTerrain(a: Assets) {
     gorge(on: boolean) {
       if (on && !patch) group.add(patch = patchGround(finer));
       if (patch) patch.visible = on;
+      winter = on; material.uniforms.snow.value = on ? 1 : 0;
       const p = on ? gorge() : null;
       setGorge(p);
+      if (on && !wood) group.add(wood = spruces(a));
+      if (wood) wood.visible = on;
       if (p) material.uniforms.cut.value.set(p.x0 + 100, p.z0 + 100, p.x0 + (p.nx - 1) * p.step - 100, p.z0 + (p.nz - 1) * p.step - 100); else material.uniforms.cut.value.set(0, 0, 0, 0);
     },
-    update(eye: Vector3) { for (const l of [close, homes, masts, ...low]) l.update(eye); },
+    update(eye: Vector3) { for (const l of [close, homes, masts, ...low]) l.update(eye); if (winter) for (const l of [close, ...low]) l.mesh.visible = false; },
   };
 }

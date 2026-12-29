@@ -1,26 +1,48 @@
-import { Vector3 } from 'three';
-import type { Flight } from './flight';
-import { RUN, floor, gorge, middle } from './gorge';
+import { Euler, Quaternion, Vector3 } from 'three';
+import { clamp, type Flight } from './flight';
+import { BRIDGES, RUN, SITES, floor, gorge, middle } from './gorge';
 import { groundHeight, setGorge } from './terrain-height';
 
-export const STRIKE = { seconds: 110, bombs: 2 };
+export const STRIKE = { seconds: 110, bombs: 2, flares: 8, missiles: 5 };
 /** Above this height over the floor of the gorge the radar sees the jet, and after so many seconds in all it knows for sure */
 const CEILING = 330, SEEN = 5;
 /** A bomb can steer this far to the side of where it would have fallen, in metres. It bursts a target this near. */
 const STEER = 170, BLAST = 45, G = 9.81;
 
-export type Bomb = { at: Vector3; way: Vector3; help: Vector3 };
-export type Lost = 'seen' | 'late' | 'missed';
+/** A missile's speed, how fast it can turn in radians a second, seconds it burns, and how near it has to come */
+const FAST = 430, TURN = 0.62, BURN = 9, FUSE = 13;
+/** A flare draws a missile off while it is this young, if the missile is this near */
+const HOT = 2.4, LURE = 1300;
+
+export type Bomb = { at: Vector3; way: Vector3; help: Vector3; own: boolean };
+export type Missile = { at: Vector3; way: Vector3; age: number; after: Flare | null };
+export type Flare = { at: Vector3; way: Vector3; age: number };
+export type Lost = 'seen' | 'late' | 'missed' | 'hit';
+
+/** What went off: a missile, a bomb beside the target, the leader's bomb on its roof, or the player's inside it */
+export type Burst = 'air' | 'ground' | 'open' | 'hit';
+/** How far ahead the leader keeps, in metres */
+const GAP = 270;
 
 /**
  * The gorge mission: low between the walls where the radar cannot see, up over a ridge, a bomb on the target at the bottom
- * of the bowl behind it, then a hard pull over the far wall and home. The target is an empty bunker on a practice ground.
+ * of the bowl behind it, then a hard pull over the far wall, away from the missiles that wait there, and home.
+ * Another jet leads the way; its bomb opens the bunker for the player's. The target is an empty bunker on a practice ground.
  */
 export class Strike {
   phase: 'run' | 'attack' | 'home' | 'done' | 'lost' = 'run';
   readonly target = new Vector3();
   readonly bombs: Bomb[] = [];
   readonly spot = new Vector3();
+  readonly missiles: Missile[] = [];
+  readonly flares: Flare[] = [];
+  readonly sites = SITES.map(() => new Vector3());
+  /** The jet in front */
+  readonly lead = { pos: new Vector3(), quat: new Quaternion(), speed: 225, dropped: false };
+  /** True once the leader's bomb has opened the roof */
+  open = false;
+  flaresLeft = 0;
+  private launched = 0; private wait = 0; private readonly was = new Vector3();
   left = 0; carried = 0; seen = 0; pull = 0; near = Infinity;
   /** Metres from the target at which the last hit fell, and why the mission was lost */
   why: Lost = 'late';
@@ -30,12 +52,101 @@ export class Strike {
     setGorge(gorge());
     this.target.set(middle(RUN.target), 0, RUN.target); this.target.y = groundHeight(this.target.x, this.target.z);
     this.phase = 'run'; this.left = STRIKE.seconds; this.carried = STRIKE.bombs; this.bombs.length = 0;
-    this.seen = this.pull = 0; this.near = Infinity; this.visible = false;
+    this.seen = this.pull = 0; this.near = Infinity; this.visible = this.open = false;
+    this.missiles.length = this.flares.length = 0; this.launched = 0; this.wait = 1.2; this.flaresLeft = STRIKE.flares;
+    SITES.forEach(([z, side], i) => { const x = middle(z) + side * 680; this.sites[i].set(x, groundHeight(x, z), z); });
     f.startInAir(0, 225, 0.72);
     const z = RUN.start, way = new Vector3(middle(z + 60) - middle(z - 60), 0, 120).normalize();
     f.pos.set(middle(z), floor(z) + 170, z);
     f.vel.copy(way).multiplyScalar(225);
     f.quat.setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(-way.x, -way.z));
+    this.was.copy(f.pos);
+    this.lead.speed = 225; this.lead.dropped = false; this.lead.pos.z = z + GAP; this.guide(0, f);
+  }
+
+  /** The leader follows the middle of the gorge, rolls over on its back across the ridge as pilots do, and waits for nobody but the player. */
+  private guide(dt: number, f: Flight) {
+    const l = this.lead, gap = l.pos.z - f.pos.z;
+    l.speed += (clamp(f.speed + (GAP - gap) * 0.35, 130, 330) - l.speed) * Math.min(1, dt * 1.5);
+    const z = l.pos.z + l.speed * dt * (this.slope(l.pos.z).z), way = this.slope(z);
+    l.pos.set(middle(z), this.rail(z), z);
+    const turn = Math.atan2(this.slope(z + 60).x, this.slope(z + 60).z) - Math.atan2(this.slope(z - 60).x, this.slope(z - 60).z);
+    const s = (a: number, b: number) => { const t = clamp((z - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+    const roll = Math.atan(turn / 120 * l.speed ** 2 / G) + Math.PI * (s(RUN.ridge - 700, RUN.ridge - 150) + s(RUN.ridge + 250, RUN.ridge + 800));
+    l.quat.setFromEuler(new Euler(Math.asin(way.y) + 0.04 * Math.cos(roll), Math.atan2(-way.x, -way.z), roll, 'YXZ'));
+    if (!l.dropped && this.target.z > z) {
+      const down = l.pos.y - this.target.y, vy = way.y * l.speed, t = (vy + Math.sqrt(Math.max(0, vy * vy + 2 * G * down))) / G;
+      if (z > RUN.ridge + 500 && this.target.z - z < l.speed * way.z * t) {
+        l.dropped = true;
+        const v = way.clone().multiplyScalar(l.speed), help = this.target.clone().sub(l.pos).addScaledVector(v, -t).setY(0).divideScalar(t);
+        this.bombs.push({ at: l.pos.clone(), way: v, help, own: false });
+      }
+    }
+  }
+
+  private rail(z: number) { return (floor(z - 260) + floor(z - 130) + floor(z) + floor(z + 130) + floor(z + 260)) / 5 + 150; }
+  private slope(z: number) { return new Vector3(middle(z + 20) - middle(z - 20), this.rail(z + 20) - this.rail(z - 20), 40).normalize(); }
+
+  /** Two flares, thrown down and to the sides */
+  flare(f: Flight) {
+    if (!this.flaresLeft || this.phase === 'done' || this.phase === 'lost') return false;
+    this.flaresLeft--;
+    for (const s of [-1, 1]) this.flares.push({ at: f.pos.clone(), way: new Vector3(s * 22, -26, 8).applyQuaternion(f.quat).addScaledVector(f.vel, 0.75), age: 0 });
+    return true;
+  }
+
+  /** The missile that is nearest to the jet and still after it, in metres */
+  threat(f: Flight) {
+    let near: Missile | null = null, far = Infinity;
+    for (const m of this.missiles) { const d = m.at.distanceTo(f.pos); if (!m.after && d < far) { near = m; far = d; } }
+    return near && { missile: near, far };
+  }
+
+  /** Launchers fire at a jet that has come up over the walls. Each missile bends towards it, or towards a fresh flare. */
+  private defend(dt: number, f: Flight, onBurst: (at: Vector3, what: Burst) => void, onLaunch: (at: Vector3) => void) {
+    for (let i = this.flares.length - 1; i >= 0; i--) {
+      const a = this.flares[i];
+      a.way.multiplyScalar(Math.exp(-dt * 0.9)); a.way.y -= G * dt; a.at.addScaledVector(a.way, dt);
+      if ((a.age += dt) > 4) this.flares.splice(i, 1);
+    }
+    if (this.phase === 'home' && this.launched < STRIKE.missiles && f.pos.y > this.target.y + 260 && (this.wait -= dt) <= 0) {
+      // Not from right below, and never from behind a jet that is already far away
+      const ready = this.sites.filter((s) => { const d = s.distanceTo(f.pos); return d > 900 && d < 5200; });
+      if (ready.length) {
+        const from = ready[(this.launched * 3 + 1) % ready.length];
+        this.missiles.push({ at: from.clone().add(new Vector3(0, 6, 0)), way: new Vector3(0, 1.4, 0).add(f.pos.clone().sub(from).normalize()).normalize(), age: 0, after: null });
+        this.launched++; this.wait = 2.6; onLaunch(from);
+      } else if (f.pos.z > RUN.wall + 2500) this.launched = STRIKE.missiles;
+    }
+    for (let i = this.missiles.length - 1; i >= 0; i--) {
+      const m = this.missiles[i], n = Math.ceil(dt / 0.02);
+      m.age += dt;
+      const far = m.at.distanceTo(f.pos);
+      if (!m.after && far < LURE) m.after = this.flares.find((a) => a.age < HOT && a.at.distanceTo(m.at) < LURE) ?? null;
+      let gone = m.age > BURN;
+      for (let k = 0; k < n && !gone; k++) {
+        const h = dt / n, goal = m.after ? m.after.at : f.pos, move = m.after ? m.after.way : f.vel, to = goal.clone().addScaledVector(move, (k + 1) * h - dt).sub(m.at), d = to.length();
+        const speed = FAST * clamp(0.25 + m.age * 1.1, 0, 1), lead = Math.min(d / speed, 3) * 0.8;
+        to.addScaledVector(move, lead).normalize();
+        const angle = m.way.angleTo(to);
+        if (angle > 1e-4) m.way.lerp(to, Math.min(1, TURN * h / angle)).normalize();
+        m.at.addScaledVector(m.way, speed * h);
+        if (d < FUSE + speed * h * 0.5) { gone = true; if (!m.after) { onBurst(m.at, 'air'); this.lose('hit'); return; } }
+        else if (m.at.y < groundHeight(m.at.x, m.at.z) && m.age > 0.6) gone = true;
+      }
+      if (gone) { onBurst(m.at, 'air'); this.missiles.splice(i, 1); }
+    }
+  }
+
+  /** Flying through a bridge ends the flight. The crossing is found between two frames, so a slow screen cannot jump over it. */
+  private cross(f: Flight) {
+    for (const z of BRIDGES.at) {
+      const a = this.was.z - z, b = f.pos.z - z;
+      if (a * b > 0 || a === b) continue;
+      const k = a / (a - b), x = Math.abs(this.was.x + (f.pos.x - this.was.x) * k - middle(z)), y = this.was.y + (f.pos.y - this.was.y) * k - floor(z);
+      if ((x < BRIDGES.long && Math.abs(y - BRIDGES.high) < 6) || (Math.abs(x - BRIDGES.legs) < 9 && y < BRIDGES.high)) f.crash = 'bridge';
+    }
+    this.was.copy(f.pos);
   }
 
   /** Where a bomb let go now would fall, at the height of the target */
@@ -56,12 +167,16 @@ export class Strike {
     const t = Math.max(this.fall(f, this.spot), 0.1), help = this.target.clone().sub(this.spot);
     // Within reach its fins bring it onto the target; otherwise it simply falls.
     if (help.length() < STEER) help.divideScalar(t); else help.set(0, 0, 0);
-    this.bombs.push({ at: f.pos.clone().add(new Vector3(0, -2, 0).applyQuaternion(f.quat)), way: f.vel.clone(), help });
+    this.bombs.push({ at: f.pos.clone().add(new Vector3(0, -2, 0).applyQuaternion(f.quat)), way: f.vel.clone(), help, own: true });
     return true;
   }
 
-  update(dt: number, f: Flight, onBurst: (at: Vector3, hit: boolean) => void) {
+  update(dt: number, f: Flight, onBurst: (at: Vector3, what: Burst) => void, onLaunch: (at: Vector3) => void = () => {}) {
     if (this.phase === 'done' || this.phase === 'lost') return;
+    this.guide(dt, f);
+    this.cross(f);
+    this.defend(dt, f, onBurst, onLaunch);
+    if ((this.phase as string) === 'lost') return;
     this.pull = Math.max(this.pull, f.load);
     if (this.phase !== 'home') this.left = Math.max(0, this.left - dt);
     const z = f.pos.z;
@@ -80,15 +195,16 @@ export class Strike {
         b.at.y = ground;
         const away = b.at.distanceTo(this.target), hit = away < BLAST;
         this.bombs.splice(i, 1);
-        if (hit) { this.near = Math.min(this.near, away); this.phase = 'home'; }
-        onBurst(b.at, hit);
+        if (hit && !b.own) this.open = true;
+        if (hit && b.own) { this.near = Math.min(this.near, away); this.phase = 'home'; }
+        onBurst(b.at, !hit ? 'ground' : b.own ? 'hit' : 'open');
         break;
       }
     }
 
-    if (this.phase === 'home') { if (z > RUN.home || Math.hypot(f.pos.x - this.target.x, z - this.target.z) > 6000) this.phase = 'done'; return; }
+    if (this.phase === 'home') { if (!this.missiles.length && (z > RUN.home || Math.hypot(f.pos.x - this.target.x, z - this.target.z) > 9000)) this.phase = 'done'; return; }
     if (this.seen >= 1) this.lose('seen');
-    else if (this.bombs.length) return;
+    else if (this.bombs.some((b) => b.own)) return;
     else if (!this.carried || z > RUN.wall + 400) this.lose('missed');
     else if (!this.left) this.lose('late');
   }
@@ -96,11 +212,12 @@ export class Strike {
   private lose(why: Lost) { this.phase = 'lost'; this.why = why; }
 
   hint(f: Flight, desk: boolean, elapsed: number) {
+    if (this.threat(f)) return desk ? 'Raketa keldi! Probel: tuzoq, keyin keskin buriling' : 'Raketa keldi! Tuzoqni bosing, keskin buriling';
     if (this.visible) return 'Radar ko\'ryapti! Pastroq uching';
     if (this.phase === 'home') return f.pos.z < RUN.wall + 300 ? (desk ? 'Tegdi! S ni bosib turing, tog\' ustidan chiqing' : 'Tegdi! Dastakni pastga torting, tog\' ustidan chiqing') : 'Tog\'dan chiqdingiz, to\'g\'ri uching';
-    if (this.phase === 'attack') return this.bombs.length ? (desk ? 'Tashlandi! Endi S: tepaga' : 'Tashlandi! Endi tepaga torting') : this.ready(f) ? (desk ? 'Hozir! R ni bosing' : 'Hozir! Tashlashni bosing') : "Doirachani nishonga olib boring";
+    if (this.phase === 'attack') return this.bombs.some((b) => b.own) ? (desk ? 'Tashlandi! Endi S: tepaga' : 'Tashlandi! Endi tepaga torting') : this.ready(f) ? (desk ? 'Hozir! R ni bosing' : 'Hozir! Tashlashni bosing') : "Doirachani nishonga olib boring";
     if (f.pos.z > RUN.ridge - 2600) return "Oldinda do'nglik: ustidan oshib o'ting, nishon orqasida";
-    if (elapsed < 7) return "Yashil ramkalar ichidan, tog' orasida past uching";
+    if (elapsed < 7) return "Oldingizdagi samolyot ortidan, yashil ramkalar ichidan uching";
     return elapsed < 14 ? "Balandga chiqmang: radar ko'radi" : '';
   }
 }

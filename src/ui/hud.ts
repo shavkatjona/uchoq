@@ -8,7 +8,8 @@ import type { View } from '../jet/cockpit';
 import { BEARING } from '../world/air';
 
 const DEG = Math.PI / 180;
-const COLOR = '#62ff9c';
+/** The green of the symbols and its dark edge: deeper over snow, where the pale one would be lost */
+const GREEN = { usual: ['#62ff9c', '#00240e', 4], snow: ['#00a844', '#00240e', 1.5] } as const;
 
 /**
  * Symbols are conformal: the horizon line lies on the real horizon and the flight path marker
@@ -17,7 +18,7 @@ const COLOR = '#62ff9c';
 export function createHud(canvas: HTMLCanvasElement) {
   const g = canvas.getContext('2d')!;
   const v = new Vector3(), dir = new Vector3(), q = new Quaternion(), back = new Quaternion();
-  let w = 0, h = 0;
+  let w = 0, h = 0, ink: string = GREEN.usual[0], edge: string = GREEN.usual[1], blur: number = GREEN.usual[2];
 
   const text = (s: string, x: number, y: number, align: CanvasTextAlign = 'center') => {
     g.textAlign = align;
@@ -30,6 +31,8 @@ export function createHud(canvas: HTMLCanvasElement) {
       canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio);
       g.setTransform(ratio, 0, 0, ratio, 0, 0);
     },
+
+    snow(on: boolean) { [ink, edge, blur] = GREEN[on ? 'snow' : 'usual']; },
 
     clear() { g.clearRect(0, 0, w, h); },
 
@@ -58,7 +61,7 @@ export function createHud(canvas: HTMLCanvasElement) {
     drawHelmet(r: Range, f: Flight, place: (p: Vector3) => { x: number; y: number; behind: boolean }, high: number, top: number, zoom: number, inside: boolean) {
       const near = r.marked(f), far = near.at.distanceTo(f.pos), t = place(near.at), m = 34, low = Math.min(high, h) - m;
       const ready = r.rounds > 0, good = ready && r.onTarget(near, f);
-      g.strokeStyle = g.fillStyle = COLOR; g.lineWidth = 1.8; g.shadowColor = '#00240e';
+      g.strokeStyle = g.fillStyle = ink; g.lineWidth = 1.8; g.shadowColor = edge;
       // Funnel: as wide at every distance as a balloon would look there
       const left: [number, number][] = [], right: [number, number][] = [];
       for (let s = 0.14; s < 0.9; s += 0.05) {
@@ -107,7 +110,7 @@ export function createHud(canvas: HTMLCanvasElement) {
      * The gorge mission, in the helmet's green: frames to fly through, the target in its two squares, and a small circle where
      * a bomb let go now would fall, on a line from the point the jet is flying to. Over the target it says when to let go.
      */
-    drawStrike(s: Strike, f: Flight, eye: PerspectiveCamera, high: number, top: number) {
+    drawStrike(s: Strike, f: Flight, eye: PerspectiveCamera, high: number, top: number, view: View | null) {
       const place = (p: Vector3) => {
         v.copy(p).applyMatrix4(eye.matrixWorldInverse);
         const behind = v.z > -1, far = -v.z;
@@ -116,9 +119,9 @@ export function createHud(canvas: HTMLCanvasElement) {
         return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * high, behind, far };
       };
       g.save();
-      g.beginPath(); g.rect(0, 0, w, high); g.clip();
-      g.strokeStyle = g.fillStyle = COLOR; g.shadowColor = '#00240e'; g.shadowBlur = 4; g.lineJoin = 'round';
-      const zoom = eye.projectionMatrix.elements[5], low = Math.min(high, h) - 34;
+      g.beginPath(); g.rect(0, 0, w, view ? view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale - 42 : high); g.clip();
+      g.strokeStyle = g.fillStyle = ink; g.shadowColor = edge; g.shadowBlur = blur; g.lineJoin = 'round';
+      const zoom = eye.projectionMatrix.elements[5], low = view ? view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale - 62 : Math.min(high, h) - 34;
       if (s.phase === 'run') {
         for (let i = 1; i <= 4; i++) {
           // They stand still in the gorge, every 500 m.
@@ -134,7 +137,7 @@ export function createHud(canvas: HTMLCanvasElement) {
         g.globalAlpha = 1;
       }
       const far = s.target.distanceTo(f.pos), t = place(dir.copy(s.target).setY(s.target.y + 6)), ready = s.ready(f);
-      if ((s.phase === 'attack' || (s.phase === 'run' && far < 5000)) && !t.behind) {
+      if (((s.phase === 'attack' && !s.bombs.some((b) => b.own)) || (s.phase === 'run' && far < 5000)) && !t.behind) {
         const m = 30, x = clamp(t.x, m, w - m), y = clamp(t.y, top + 16, low), size = Math.max(13, 34 / far * high / 2 * zoom);
         g.lineWidth = ready ? 3.2 : 2; g.strokeRect(x - size, y - size, size * 2, size * 2);
         g.lineWidth = 1.5; g.setLineDash([7, 5]); g.strokeRect(x - size * 1.6, y - size * 1.6, size * 3.2, size * 3.2); g.setLineDash([]);
@@ -154,6 +157,20 @@ export function createHud(canvas: HTMLCanvasElement) {
       const togo = Math.max(0, Math.hypot(s.target.x - f.pos.x, s.target.z - f.pos.z)) / 1000, clock = Math.ceil(s.left);
       g.font = '700 26px Arial, sans-serif';
       text(s.phase === 'home' ? 'Nishon urildi' : `${togo.toFixed(1)} km   ${Math.floor(clock / 60)}:${String(clock % 60).padStart(2, '0')}`, x, y, side);
+      const threat = s.threat(f);
+      if (threat) {
+        // The missile itself in a diamond, or an arrow towards it, and how far it still is
+        const m = 40, p = place(threat.missile.at), red = '#ff5a3a', cx = w / 2, cy = Math.min(high, h) * 0.45;
+        g.strokeStyle = g.fillStyle = red; g.lineWidth = 2.4;
+        if (!p.behind && p.x > m && p.x < w - m && p.y > top && p.y < low) {
+          g.beginPath(); g.moveTo(p.x, p.y - 15); g.lineTo(p.x + 15, p.y); g.lineTo(p.x, p.y + 15); g.lineTo(p.x - 15, p.y); g.closePath(); g.stroke();
+        } else {
+          dir.copy(threat.missile.at).sub(f.pos).applyQuaternion(back.copy(eye.quaternion).invert());
+          const a = Math.atan2(-dir.y, dir.x), r = Math.min(w, high) * 0.3;
+          g.save(); g.translate(cx + Math.cos(a) * r, cy + Math.sin(a) * r); g.rotate(a); g.beginPath(); g.moveTo(18, 0); g.lineTo(-9, -12); g.lineTo(-9, 12); g.closePath(); g.fill(); g.restore();
+        }
+        if (Math.floor(performance.now() / 160) % 4) { g.font = '700 20px Arial, sans-serif'; text(`RAKETA ${(threat.far / 1000).toFixed(1)} km`, x, y + 28, side); }
+      }
       if (s.seen > 0.02 && s.phase !== 'home') {
         const long = 150, left = wide ? x - long : x - long / 2;
         g.fillStyle = s.visible ? '#ff6a3d' : '#ffb53d'; g.font = '700 14px Arial, sans-serif'; text('RADAR', wide ? x - long - 10 : left - 8, y + 24, 'right');
@@ -195,7 +212,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       }
       r.aim(f, clamp(far, 200, 1500), dir);
       const a = place(dir);
-      g.strokeStyle = g.fillStyle = COLOR;
+      g.strokeStyle = g.fillStyle = ink;
       g.beginPath(); g.arc(a.x, a.y, 17, 0, 7); g.stroke();
       g.beginPath(); g.arc(a.x, a.y, 2, 0, 7); g.fill();
       }
@@ -225,10 +242,10 @@ export function createHud(canvas: HTMLCanvasElement) {
       const gw = br.x - tl.x, u = gw / (glass.helmet ? 220 : 182);
       const cx = (tl.x + br.x) / 2;
 
-      g.strokeStyle = g.fillStyle = COLOR;
+      g.strokeStyle = g.fillStyle = ink;
       g.lineWidth = Math.max(1.4, 1.7 * u);
       // Green on a white cloud needs a dark edge.
-      g.shadowColor = '#00240e'; g.shadowBlur = 4;
+      g.shadowColor = edge; g.shadowBlur = blur;
       const font = (size: number, weight = 600) => { g.font = `${weight} ${Math.round(size * u)}px Arial, sans-serif`; };
 
       const { pitch, bank, heading } = f.attitude();

@@ -41,7 +41,7 @@ export interface Touchdown {
   z: number;
 }
 
-export type CrashReason = 'terrain' | 'hard' | 'gear' | 'bank' | 'nose' | 'offRunway';
+export type CrashReason = 'terrain' | 'hard' | 'gear' | 'bank' | 'nose' | 'offRunway' | 'bridge';
 
 export class Flight {
   spec: FlightSpec = PLANES.f16.flight;

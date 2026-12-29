@@ -6,7 +6,11 @@ import { groundHeight, setGorge, type Patch } from './terrain-height';
  */
 const Z0 = -48_000, Z1 = -29_568;
 /** Where the jet starts, the top of the ridge, the target, and the top of the wall behind it, along the run */
-export const RUN = { start: -47_300, ridge: -37_500, target: -35_300, wall: -33_500, home: -30_200 };
+export const RUN = { start: -47_300, ridge: -37_500, target: -35_300, wall: -33_500, home: -27_500 };
+/** Viaducts across the gorge: how high the road lies over the floor, and how far its two legs stand from the middle */
+export const BRIDGES = { at: [-44_700, -41_000], high: 225, legs: 118, long: 480 };
+/** Launchers on the rims: where along the gorge, and on which side. The last four watch the way out. */
+export const SITES: [number, number][] = [[-45_600, 1], [-43_000, -1], [-40_000, 1], [-35_900, -1], [-34_300, 1], [-33_300, -1], [-32_700, 1]];
 /** Lowest heights of the real valley, every kilometre from z = -48 km */
 const VALLEY = [1398, 1276, 1226, 1166, 1124, 1110, 1060, 1015, 980, 935, 890, 830, 800, 770, 744, 702, 680, 665, 622];
 
@@ -52,7 +56,9 @@ export function gorge(): Patch {
       const rough = 70 * (noise(x / 170, z / 170) - 0.5) + 34 * (noise(x / 62, z / 62) - 0.5);
       const cut = f + (rim - f) * wall + rough * (0.12 + 0.88 * Math.max(face, wall * 0.5)) * step01(0, 260, d);
       const edge = out * (1 - step01(1500, 2600, d)) * step01(0, 400, Math.min(i, nx - 1 - i) * step);
-      h[j * nx + i] = real + (cut - real) * edge;
+      // Levelled round the target, for its pad
+      const pad = 1 - step01(120, 230, Math.hypot(x - middle(RUN.target), z - RUN.target));
+      h[j * nx + i] = (real + (cut - real) * edge) * (1 - pad) + floor(RUN.target) * pad;
     }
   }
   return (patch = { x0, z0: Z0, step, nx, nz, h });
