@@ -24,6 +24,10 @@ type Word = 'pullup' | 'bingo';
 export class Sound {
   muted = false;
   private ctx?: AudioContext;
+  /** The voices on the radio, and the one that is speaking */
+  private voices?: AudioBuffer;
+  private asked = false;
+  private speaker?: AudioBufferSourceNode;
   private clip?: HTMLAudioElement;
   private out!: GainNode;
   /** Sounds that last as long as the flight does. One-off sounds go straight to `out`. */
@@ -71,6 +75,33 @@ export class Sound {
   }
 
   sleep() { this.clip?.pause(); }
+
+  /** Brings the voices of the radio, once the flight is under way. Until they arrive only the words are shown. */
+  async tune() {
+    if (this.asked) return;
+    this.asked = true;
+    try {
+      const r = await fetch(new URL('radio.mp3', document.baseURI));
+      if (!r.ok) throw new Error(String(r.status));
+      const data = await r.arrayBuffer();
+      // Four minutes of narrow speech: at the rate of the speakers it would fill a phone's memory for nothing.
+      this.voices = await new OfflineAudioContext(1, 1, 22_050).decodeAudioData(data);
+    } catch (e) { console.error(e); this.asked = false; }
+  }
+
+  /** Plays a piece of the radio recording, seconds from its start. The jet steps back a little meanwhile. */
+  speak(from: number, length: number) {
+    this.hush();
+    if (!this.ctx || !this.voices) return;
+    const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
+    src.buffer = this.voices; g.gain.value = 1.25;
+    src.connect(g).connect(this.out);
+    src.onended = () => { if (this.speaker === src) this.speaker = undefined; };
+    src.start(0, from, length);
+    this.speaker = src;
+  }
+
+  hush() { const s = this.speaker; this.speaker = undefined; try { s?.stop(); } catch { /* it had ended */ } }
 
   private build(ctx: AudioContext) {
     this.ctx = ctx;
@@ -144,7 +175,7 @@ export class Sound {
     const t = this.ctx.currentTime;
     const set = (p: AudioParam, v: number, k = 0.08) => p.setTargetAtTime(v, t, k);
     set(this.out.gain, this.muted ? 0 : 1, 0.02);
-    set(this.flight.gain, active ? 0.65 : 0); // room under the limiter, so that the louder jet is louder
+    set(this.flight.gain, active ? (this.speaker ? 0.4 : 0.65) : 0); // room under the limiter, so that the louder jet is louder
     if (!active) return;
 
     const ab = f.afterburner, thin = f.density / 1.225, running = f.fuel > 0 ? 1 : 0.06;
@@ -176,7 +207,7 @@ export class Sound {
     set(this.motor.gain, travel ? 1.1 : 0);
 
     // Stall: fast beeps. Ground ahead: a voice. Fuel only just enough for the way home: the voice, once.
-    const spoken = !!this.words.pullup;
+    const spoken = !!this.words.pullup && !this.speaker; // while the radio talks, the tone warns instead
     if (f.pullUp) this.say('pullup', 0.25);
     if (!f.lowFuel) this.bingo = false;
     else if (!this.bingo && !f.onGround && this.say('bingo', 0.5)) this.bingo = true;
@@ -184,10 +215,10 @@ export class Sound {
     set(this.warn.gain, f.stalling ? (Math.floor(t * 8) % 2 ? 0.1 : 0) : f.pullUp && !spoken ? 0.1 : 0, 0.008);
   }
 
-  /** One warning at a time, with a pause after each. */
+  /** One warning at a time, with a pause after each, and never over the radio. */
   private say(word: Word, pause: number) {
     const ctx = this.ctx!, words = this.words[word];
-    if (!words || ctx.state !== 'running' || ctx.currentTime < this.quiet) return false;
+    if (!words || ctx.state !== 'running' || this.speaker || ctx.currentTime < this.quiet) return false;
     const src = ctx.createBufferSource(), g = ctx.createGain();
     src.buffer = words; g.gain.value = 1.5;
     src.connect(g).connect(this.flight);

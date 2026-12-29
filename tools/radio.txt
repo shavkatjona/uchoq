@@ -1,0 +1,103 @@
+# id|text. h = dispatcher Hisor, p = the player, Lochin bir, b = the leader, Burgut. Read by tools/build_radio.py.
+h_clear|Lochin bir, uchishga ruxsat. Yo'lak bo'sh, shamolni hisobga oling.
+h_wait|Lochin bir, yo'lak sizniki. Dvigatelga quvvat bering.
+h_air|Lochin bir, ko'tarildingiz. Balandlik oling.
+h_gear|Lochin bir, shassi hali ochiq. Yig'ib oling.
+h_climb|Balandlik yaxshi. Osmon siz uchun ochiq.
+h_bye|Yo'lingiz oq bo'lsin, Lochin bir. Biz aloqadamiz.
+h_land|Lochin bir, ko'rib turibman. Yo'lakkacha yetti kilometr.
+h_five|Besh kilometr qoldi. To'g'ri keling.
+h_three|Uch kilometr. Tezlikni ushlang.
+h_one|Bir kilometr. Yo'lak oldingizda.
+h_wheels|Lochin bir, shassini tekshiring. Ochiqmi?
+h_nowheels|Shassi yopiq! Shassini oching!
+h_high1|Balandsiz, biroz pastroq.
+h_high2|Hali balandsiz. Burunni sal tushiring.
+h_low1|Pastlab ketdingiz. Balandroq oling.
+h_low2|Pastsiz. Biroz ko'tariling.
+h_fast|Tezligingiz katta. Sekinlang.
+h_slow|Tezlik kam. Quvvat qo'shing.
+h_left|Biroz chapga oling.
+h_right|Biroz o'ngga oling.
+h_good|Juda yaxshi, shunday keling.
+h_cleared|Lochin bir, qo'nishga ruxsat. Yo'lak bo'sh.
+h_soft|Yumshoq qo'ndingiz, barakalla! Tormoz bering.
+h_down|Yerga tegdingiz. Tormoz bering.
+h_hard|Qattiqroq tegdingiz. Tormoz bering.
+h_home|Xush kelibsiz, Lochin bir. To'xtash joyiga o'ting.
+h_around|Lochin bir, yo'lakdan o'tib ketdingiz. Qayta aylaning.
+h_free|Lochin bir, ko'rib turibman. Osmon bo'sh, bemalol uching.
+h_ask1|Lochin bir, ahvol qanday?
+h_ask2|Lochin bir, Hisor eshitadi. Samolyot qalay?
+h_ask3|Lochin bir, radarda yaqqol ko'rinyapsiz. Davom eting.
+h_askhigh|Lochin bir, ancha balandga chiqdingiz. Yuqorida havo qalay?
+h_askfast|Lochin bir, juda tez ketyapsiz. Boshqaruv joyidami?
+h_asklow|Lochin bir, past uchyapsiz. Yerga qarab turing.
+h_fuel|Lochin bir, yoqilg'ingiz kam qoldi. Aerodromga qayting.
+h_far|Lochin bir, uzoqlab ketdingiz. Orqaga qayting.
+h_back|Lochin bir, aerodromga yaqinlashdingiz. Qo'nsangiz, yo'lak bo'sh.
+h_range|Lochin bir, mashq boshlandi. To'qson soniya vaqtingiz bor.
+h_pop1|Tegdi!
+h_pop2|Zo'r otdingiz!
+h_pop3|Yana bittasi ketdi!
+h_ten|O'n soniya qoldi!
+h_rangeend|Vaqt tugadi. Barakalla, Lochin bir.
+h_gorge|Burgut, Lochin bir, dara sizniki. Omad!
+h_seen1|Lochin bir, radar sizni ko'ryapti! Pastga!
+h_seen2|Pastlang! Hozir payqab qolishadi!
+h_hurry|Vaqt kam qoldi. Tezroq!
+h_drop|Hozir! Tashlang!
+h_hit|Nishon urildi! Yuqoriga, yuqoriga!
+h_missile1|Raketa uchdi! Tuzoq tashlang!
+h_missile2|Yana raketa! Keskin buriling!
+h_out|Lochin bir, tog'lardan chiqdingiz. Osmon toza.
+h_done|Barakalla, Lochin bir! Sizni kutyapmiz.
+h_lostseen|Radar payqab qoldi. Vazifa to'xtatildi.
+h_lostlate|Vaqt tugadi. Orqaga qayting.
+h_lostmiss|Nishonga tegmadi. Qaytib, yana urinamiz.
+h_lost|Lochin bir, javob bering! Lochin bir!
+h_up1|Yer yaqin! Tepaga!
+h_up2|Tepaga torting, tepaga!
+h_stall|Tezlik kam! Burunni tushiring!
+h_over|Juda tez! Tezlikni kamaytiring!
+p_ask|Hisor, men Lochin bir. Uchishga tayyorman.
+p_clear|Uchishga ruxsat oldim, Lochin bir.
+p_air|Tushundim, ko'tarilyapman.
+p_gear|Shassi yig'ildi.
+p_bye|Rahmat, Hisor.
+p_land|Hisor, men Lochin bir. Qo'nishga keldim.
+p_ok1|Tushundim.
+p_ok2|Tushundim, Hisor.
+p_ok3|Bajaryapman.
+p_wheels|Shassi ochiq, uchta yashil chiroq yonib turibdi.
+p_opening|Shassini ochyapman.
+p_cleared|Qo'nishga ruxsat oldim.
+p_home|Rahmat, Hisor. Ko'rishguncha.
+p_around|Tushundim, qayta aylanaman.
+p_free|Hisor, men Lochin bir. Havodaman.
+p_fine1|Hammasi joyida.
+p_fine2|Samolyot zo'r, tog'lar ko'rinib turibdi.
+p_high|Bu yerda havo tiniq, hammayoq ko'rinib turibdi.
+p_fast|Boshqaruv joyida, ushlab turibman.
+p_low|Yerni ko'rib turibman.
+p_fuel|Yoqilg'i kam, qaytyapman.
+p_far|Tushundim, qaytyapman.
+p_range|Tushundim. Sharlarni ko'ryapman.
+p_lead|Ortingizdaman, Burgut.
+p_bridge|Ko'prikni ko'rdim.
+p_ready|Tayyorman.
+p_target|Nishonni ko'ryapman.
+p_drop|Tashladim!
+p_climb|Ko'tarilyapman!
+p_flare|Tuzoq tashladim!
+p_escape|Qutuldim!
+p_done|Vazifa bajarildi. Uyga qaytyapman.
+b_in|Lochin bir, men Burgut. Ortimdan keling, pastdan uchamiz.
+b_low|Pastroq turing, tepada radar bor.
+b_bridge1|Oldinda ko'prik. Tagidan o'tamiz.
+b_bridge2|Yana ko'prik. Past turing.
+b_ridge|Do'nglik oldinda. Oshib o'tamiz!
+b_first|Tashladim!
+b_open|Tom ochildi! Navbat sizniki.
+b_missile|Raketa ortingizda! Tuzoq!
+b_home|Zo'r uchdingiz, Lochin bir.

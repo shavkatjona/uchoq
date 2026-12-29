@@ -1,0 +1,102 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { Quaternion, Vector3 } from 'three';
+import { afterEach, describe, expect, it } from 'vitest';
+import { PLANES, type PlaneId } from '../src/planes';
+import { Radio, type Line } from '../src/radio';
+import lines from '../src/radio-lines.json';
+import { Flight, clamp } from '../src/sim/flight';
+import { RUN, floor, middle } from '../src/sim/gorge';
+import { Range } from '../src/sim/range';
+import { Strike } from '../src/sim/strike';
+import { RUNWAY, groundHeight, setGorge, setRelief } from '../src/sim/terrain-height';
+import type { Mission } from '../src/ui/coach';
+
+setRelief(JSON.parse(readFileSync('public/terrain.json', 'utf8')));
+afterEach(() => setGorge(null));
+
+/** Steers towards a point as a careful player would: bank first, then pull. */
+function steer(f: Flight, to: Vector3) {
+  const back = new Quaternion().copy(f.quat).invert(), way = f.vel.clone().normalize();
+  const turn = to.clone().sub(f.pos).normalize().sub(way).multiplyScalar(f.speed * 0.9).add(new Vector3(0, 9.81, 0));
+  const b = turn.applyQuaternion(back), bank = Math.atan2(b.x, Math.max(b.y, 0.5));
+  f.controls.roll = clamp(bank * 1.6, -0.8, 0.8);
+  f.controls.pitch = clamp((b.y - 9.81 * Math.max(0, new Vector3(0, 1, 0).applyQuaternion(back).y)) / 45, -0.5, 1);
+}
+
+function talk(mission: Mission, id: PlaneId, seconds: number, begin: (f: Flight, s: Strike, r: Range) => void, fly: (f: Flight, t: number, s: Strike) => void) {
+  const f = new Flight(), s = new Strike(), r = new Range(groundHeight), plane = PLANES[id];
+  f.spec = plane.flight;
+  let busy = 0, clash = 0, t = 0;
+  const radio = new Radio((_, length) => { if (t < busy - 0.05) clash++; busy = t + length; }, () => { busy = t; });
+  begin(f, s, r); radio.start();
+  for (; t < seconds && !f.crash; t += 1 / 30) {
+    fly(f, t, s); f.update(1 / 30);
+    if (mission === 'strike') s.update(1 / 30, f, () => {});
+    if (mission === 'range') r.update(1 / 30, f, false, () => {}, () => {});
+    radio.update(1 / 30, { flight: f, plane, mission, elapsed: t, range: r, strike: s });
+    if (s.phase === 'done' || s.phase === 'lost' || (f.touchdown && f.speed < 1)) break;
+  }
+  for (let i = 0; i < 900; i++) { t += 1 / 30; radio.update(1 / 30, null); }
+  const said = radio.log.map((l) => l.id);
+  if (process.env.TALK) writeFileSync(`${process.env.TALK}/${mission}.txt`, `${f.crash ?? s.phase} ${t}\n` + radio.log.map((l) => `${l.at.toFixed(1)} ${l.id} ${lines[l.id][2]}`).join('\n') + '\n');
+  return { said, clash, f, s };
+}
+const inOrder = (said: Line[], want: Line[]) => { let i = -1; for (const id of want) { const at = said.indexOf(id, i + 1); expect(at, `${id} after ${want.slice(0, want.indexOf(id)).join(', ')} in ${said.join(' ')}`).toBeGreaterThan(i); i = at; } };
+
+describe('radio', () => {
+  it('has a recording and words for every line', () => {
+    expect(existsSync('public/radio.mp3')).toBe(true);
+    let end = 0;
+    for (const [from, length, text] of Object.values(lines) as [number, number, string][]) { expect(from).toBeGreaterThanOrEqual(end); expect(text.length).toBeGreaterThan(3); end = from + length; }
+  });
+
+  it('clears the jet for take-off, answers it, and says goodbye', () => {
+    const { said, clash, f } = talk('takeoff', 'f35', 200, (f) => f.startOnRunway(), (f, t) => {
+      f.controls.brake = t < 11; f.controls.throttle = t < 11 ? 0.2 : 1;
+      const { pitch } = f.attitude();
+      f.controls.pitch = f.speed > 78 ? clamp((0.2 - pitch) * 4, -0.5, 0.6) : 0;
+      if (f.heightAboveGround > 200) { f.controls.gearDown = false; f.controls.flaps = 0; f.controls.throttle = 0.6; }
+    });
+    expect(f.crash).toBeNull(); expect(clash).toBe(0);
+    inOrder(said, ['p_ask', 'h_clear', 'p_clear', 'h_air', 'p_air', 'p_gear', 'h_climb', 'h_bye', 'p_bye']);
+    // After that it checks on the pilot now and then, not all the time.
+    expect(said.filter((id) => id.startsWith('h_ask')).length).toBeGreaterThan(0);
+    expect(said.length).toBeLessThan(26);
+  });
+
+  it('talks the jet down to the runway', () => {
+    const { said, clash } = talk('landing', 'f16', 140, (f) => f.startOnFinal(), (f) => {
+      const togo = f.pos.z - RUNWAY.aimZ, path = Math.max(togo, 0) * 0.0524 + 2;
+      const c = f.controls;
+      if (f.onGround) { c.throttle = 0; c.brake = true; c.pitch = 0; c.roll = 0; return; }
+      steer(f, new Vector3(0, Math.max(togo - 700, 0) * 0.0524 + 3, f.pos.z - 700));
+      if (f.pos.y < 25) c.pitch = clamp((-1.2 - f.vel.y) * 0.25, -0.2, 0.7);
+      c.throttle = clamp(0.45 + (78 - f.speed) * 0.05 + (path - f.pos.y) * 0.002, 0.05, 1);
+    });
+    expect(clash).toBe(0);
+    inOrder(said, ['p_land', 'h_land', 'h_wheels', 'p_wheels', 'h_five', 'h_three', 'h_cleared', 'p_cleared', 'h_one', 'p_ok1', 'h_home', 'p_home']);
+    expect(said).not.toContain('h_around');
+  });
+
+  it('leads the jet through the gorge, over the target and out', () => {
+    let flared = -9;
+    const { said, clash, s } = talk('strike', 'f18', 170, (f, s) => s.start(f), (f, t, s) => {
+      const z = f.pos.z + 900, to = new Vector3(middle(z), floor(z) + 160, z), own = s.bombs.some((b) => b.own);
+      if (s.phase === 'attack') to.copy(s.target).setY(s.target.y + 60);
+      if (s.phase === 'home' || own) to.set(middle(z), f.pos.z < RUN.wall ? f.pos.y + 700 : floor(RUN.wall) + 300, z);
+      steer(f, to);
+      if (s.ready(f) && !own && s.spot.distanceTo(s.target) < 90) s.drop(f);
+      const m = s.threat(f);
+      if (m && m.far < 900 && t - flared > 1.2) { flared = t; s.flare(f); }
+    });
+    expect(s.phase).toBe('done'); expect(clash).toBe(0);
+    inOrder(said, ['h_gorge', 'b_in', 'b_bridge1', 'b_low', 'p_lead', 'b_bridge2', 'b_ridge', 'p_drop', 'h_hit', 'p_done', 'h_done']);
+  });
+
+  it('goes quiet after a crash, but for one call', () => {
+    const radio = new Radio(); radio.start();
+    radio.over('h_lost'); radio.over('h_lost');
+    for (let i = 0; i < 600; i++) radio.update(1 / 30, null);
+    expect(radio.log.map((l) => l.id)).toEqual(['h_lost']);
+  });
+});
