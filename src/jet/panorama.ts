@@ -40,7 +40,7 @@ export function panoramaPanel(map: ReturnType<typeof createMap>): DrawPanel {
     g.fillStyle = thrust > 100 ? AMBER : GREEN; g.fillRect(X0 + 78, y - 8, 120 * thrust / 150, 16);
     g.fillStyle = WHITE; g.fillRect(X0 + 157, y - 11, 2, 22);
     text(`${thrust}%`, X0 + 70, y, 25, WHITE, 'right');
-    const low = f.fuel < f.spec.fuel * 0.15;
+    const low = f.lowFuel;
     text(`${(f.fuel / 1000).toFixed(1)} t`, X0 + 296, y, 25, low ? RED : WHITE, 'right');
     const warning = f.stalling ? 'TEZLIK KAM' : low ? "YOQILG'I KAM" : f.afterburner > 0.05 ? 'FORSAJ' : f.controls.brake ? 'TORMOZ' : '';
     if (warning) {

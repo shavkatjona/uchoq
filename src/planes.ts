@@ -27,6 +27,9 @@ export interface FlightSpec {
   /** Mach number where that wall begins */
   dragRise: number;
   brakeDrag: number;
+  /** Fastest speed for the wheels, and where the flaps begin and finish folding by themselves; m/s as shown on the instruments */
+  gearSpeed: number;
+  flapSpeed: [number, number];
   /** Highest angle to the air the computer allows, radians */
   maxAlpha: number;
   maxLoad: number;
@@ -67,11 +70,11 @@ export interface Plane {
 
 export const PLANES: Record<PlaneId, Plane> = {
   f16: {
-    id: 'f16', name: 'F-16', approach: [146, 180], rotate: 135, sound: { whine: 1, tone: 1, roar: 1, idle: 0, fan: 1 },
+    id: 'f16', name: 'F-16', approach: [150, 184], rotate: 135, sound: { whine: 1, tone: 1, roar: 1, idle: 0, fan: 1 },
     flight: {
-      dryMass: 9200, fuel: 3000, startFuel: 3000, wingArea: 28, wingSpan: 9.6, dryThrust: 76_000, burnerThrust: 125_000, burn: [0.1, 0.9, 3.5],
-      liftSlope: 3.7, vortexLift: 0.9, flapLift: 0.15, drag: 0.02, liftDrag: 0.125, waveDrag: 0.044, dragRise: 0.86, brakeDrag: 0.07,
-      maxAlpha: 0.33, maxLoad: 9, minLoad: -3, roll: [2.2, 1.1], answer: [0.14, 0.2], approach: { speed: 82, pitch: 0.14, throttle: 0.4, fuel: 3000 },
+      dryMass: 9200, fuel: 3000, startFuel: 3000, wingArea: 28, wingSpan: 9.6, dryThrust: 76_000, burnerThrust: 125_000, burn: [0.12, 1.71, 5.3],
+      liftSlope: 3.7, vortexLift: 0.9, flapLift: 0.05, drag: 0.02, liftDrag: 0.125, waveDrag: 0.044, dragRise: 0.86, brakeDrag: 0.07, gearSpeed: 154, flapSpeed: [123, 190],
+      maxAlpha: 0.33, maxLoad: 9, minLoad: -3, roll: [2.2, 1.1], answer: [0.14, 0.2], approach: { speed: 85, pitch: 0.14, throttle: 0.4, fuel: 3000 },
     },
     look: {
       cg: 8, nozzle: { y: -0.035, core: 13.45, flame: 14.6, radius: 0.47, swing: 1.5 },
@@ -88,7 +91,7 @@ export const PLANES: Record<PlaneId, Plane> = {
     id: 'f35', name: 'F-35A', approach: [140, 168], rotate: 150, sound: { whine: 0.72, tone: 0.75, roar: 1.45, idle: 0.14, fan: 0.6 },
     flight: {
       dryMass: 13_290, fuel: 8278, startFuel: 4200, wingArea: 42.7, wingSpan: 10.7, dryThrust: 105_000, burnerThrust: 168_000, burn: [0.15, 2.64, 7.05],
-      liftSlope: 2.9, vortexLift: 0.3, flapLift: 0.03, drag: 0.02, liftDrag: 0.215, waveDrag: 0.051, dragRise: 0.86, brakeDrag: 0.05,
+      liftSlope: 2.9, vortexLift: 0.3, flapLift: 0.03, drag: 0.02, liftDrag: 0.215, waveDrag: 0.051, dragRise: 0.86, brakeDrag: 0.05, gearSpeed: 154, flapSpeed: [123, 190],
       maxAlpha: 0.87, maxLoad: 9, minLoad: -3, roll: [1.9, 0.8], answer: [0.18, 0.24], approach: { speed: 80, pitch: 0.18, throttle: 0.45, fuel: 2500 },
     },
     look: {

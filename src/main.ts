@@ -307,8 +307,15 @@ function placeCamera(dt: number) {
 
 // Screens around the flight
 
+/** Every flight has its own wind of 4 to 11 knots. As on a real airfield the runway in use faces it, more or less. */
+function changeWind() {
+  flight.setWind(2 + Math.random() * 3.5, (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 1.05));
+  airport.wind(flight.breeze);
+}
+
 function start(m: Mission) {
   mission = m;
+  changeWind();
   if (m === 'takeoff') flight.startOnRunway(); else if (m === 'landing') flight.startOnFinal(); else flight.startInAir(420, 235, 0.75); // low and fast, where speed is seen
   mode = 'flying';
   elapsed = 0; shake = 0; snap = true; outside = false;
@@ -493,6 +500,7 @@ function frame(now: number) {
 $('loading').remove();
 board(craft);
 resize();
+changeWind();
 menu();
 requestAnimationFrame(frame);
 
