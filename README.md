@@ -30,7 +30,7 @@ npm run build   # dist/
 
 ## Klaviatura
 
-Strelkalar yoki WASD: dastak. Shift / Q: tortqi. G: shassi, F: zakrilka, B: tormoz, C: kamera, P: pauza.
+Strelkalar yoki WASD: dastak. Shift / Q: tortqi. G: shassi, F: zakrilka, B: tormoz, C: kamera, V: asboblarga qarash, P: pauza. Atrofga qarash: sichqonchaning o'ng tugmasini bosib suring, telefonda oyna ustida barmoqni suring.
 
 ## Manbalar
 
@@ -39,5 +39,6 @@ Strelkalar yoki WASD: dastak. Shift / Q: tortqi. G: shassi, F: zakrilka, B: torm
 - Samolyot modellari, bo'yog'i va panel chiziqlari `tools/build_jet.py` va `tools/build_f35.py` da sonlardan yasalgan (umumiy qismi `tools/jetkit.py`). Begona model ishlatilmagan, shuning uchun litsenziya cheklovi yo'q.
 - Yaqindan ko'rinadigan yer (ko'chalar, hovlilar, ekin qatorlari) `tools/build_ground.py` da chizilgan: sun'iy yo'ldosh rasmi bir pikselda 10 metrni ko'radi, undan maydasi o'ylab topilgan.
 - F-35A raqamlari: o'lcham, vazn, dvigatel, 9 g va 1,6 Max [Lockheed Martin Fast Facts, 2020](https://www.lockheedmartin.com/content/dam/lockheed-martin/aero/documents/F-35/FastFacts%20_June_2020.pdf); qanot burchaklari [Virginia Tech, 2011](https://archive.aoe.vt.edu/mason/Mason_f/F35ASpr11.pdf); 4,6 g barqaror burilish [DOT&E hisoboti, 2012](https://www.dote.osd.mil/Portals/97/pub/reports/FY2012/dod/2012f35jsf.pdf). Burilish balandligi u yerda aytilmagan: 15 000 fut va 0,8 Max deb olindi. Qo'nish: 13° da 152 tugun atrofida [Air & Space Forces](https://www.airandspaceforces.com/eglin-f-35-crash-blamed-on-landing-speed-but-software-helmet-oxygen-also-faulted/); 50° chegara [Edwards AFB](https://www.edwards.af.mil/News/Article/394176/f-35-pushes-the-envelope); shassi tartibi (avval burun) [Code One](https://www.codeonemagazine.com/article.html?item_id=33). Qanot, dum, kabina, havo olgich, soplo va shassi joylari Wikimedia Commons'dagi ochiq suratlardan o'lchangan ([tik ostidan va yondan olinganlari](https://commons.wikimedia.org/wiki/Category:Lockheed_Martin_F-35A_Lightning_II)); suratlarning o'zi o'yinda ishlatilmagan. Aylanish tezligi, ovoz va korpus kesimlari taxminiy.
+- Daraxtlar va yer, devor, tom yuzalari `tools/build_realism.py` da Kie AI (nano-banana-pro) yaratgan ikki rasmdan kesilgan (`trees.webp`, `materials.webp`). Aerodrom binolari va mashinalar kodda yasalgan (`src/world/airport.ts`), turgan samolyotlar esa F-16 modelining yengil nusxasi (`parked.json`).
 - Balandlik hamma asboblarda yo'lakdan hisoblanadi; shlemdagi R qatori radar balandligi.
 - Kabina rasmlari Kie AI (nano-banana-pro) bilan yaratilgan, asboblar o'yinda jonli chiziladi.

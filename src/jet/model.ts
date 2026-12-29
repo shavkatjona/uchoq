@@ -106,7 +106,8 @@ function groundShadow() {
     render(renderer: WebGLRenderer, jet: Object3D, home: Object3D, height: number, groundAt: (x: number, z: number) => number) {
       quad.visible = height < 700;
       if (!quad.visible) return;
-      const was = jet.visible;
+      const was = jet.visible, mist = jet.getObjectByName('mist');
+      if (mist) mist.visible = false;
       jet.visible = true;
       camera.position.copy(jet.position).addScaledVector(SUN_DIR, 30);
       camera.up.set(0, 1, 0);
@@ -121,6 +122,7 @@ function groundShadow() {
       renderer.shadowMap.autoUpdate = shadows;
       home.add(jet);
       jet.visible = was;
+      if (mist) mist.visible = true;
       // Slide the picture's edges down the sun's rays to the ground plane.
       const y = groundAt(jet.position.x - SUN_DIR.x / SUN_DIR.y * height, jet.position.z - SUN_DIR.z / SUN_DIR.y * height) + 0.06;
       const drop = (p: Vector3) => p.addScaledVector(SUN_DIR, -(p.y - y) / SUN_DIR.y);

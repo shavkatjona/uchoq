@@ -56,6 +56,19 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
     if (active()) get().throttle = clamp(get().throttle - clamp(e.deltaY, -60, 60) * 0.0008, 0, 1);
   }, { passive: true });
 
+  // Looking around: a finger on the open view, or the right mouse button. Let go, and the head comes back.
+  const look = { x: 0, y: 0 };
+  let glance: { id: number; x: number; y: number } | null = null;
+  stage.addEventListener('pointerdown', (e) => {
+    const mouse = e.pointerType === 'mouse';
+    if (!active() || glance || (mouse ? e.button !== 2 : (e.target as Element).closest('button,#throttle,#stick'))) return;
+    glance = { id: e.pointerId, x: across(e), y: down(e) };
+    if (mouse) stage.setPointerCapture(e.pointerId);
+  });
+  addEventListener('pointermove', (e) => { if (glance?.id === e.pointerId) { look.x = across(e) - glance.x; look.y = down(e) - glance.y; } });
+  for (const kind of ['pointerup', 'pointercancel'] as const) addEventListener(kind, (e) => { if (glance?.id === e.pointerId) { glance = null; look.x = look.y = 0; } });
+  stage.addEventListener('contextmenu', (e) => e.preventDefault());
+
   const act: Record<string, () => void> = {
     gear: () => { get().gearDown = !get().gearDown; },
     flaps: () => { const c = get(); c.flaps = c.flaps >= 1 ? 0 : c.flaps + 0.5; },
@@ -88,6 +101,8 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
   const dot = grip.firstElementChild as HTMLElement;
   const soft = { x: 0, y: 0 };
   return {
+    /** How far the view is dragged, in pixels; V looks down at the screens. */
+    look: () => (held.has('KeyV') ? { x: 0, y: -9999 } : look),
     update(dt: number) {
       const c = get();
       const axis = (plus: string[], minus: string[]) =>

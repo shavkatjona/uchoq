@@ -95,10 +95,13 @@ function groundMaterial(a: Assets) {
         vec2 q = max(abs(p) - vec2(330.0, 1750.0), 0.0);
         float lawn = 1.0 - smoothstep(0.0, 140.0, length(q) + 190.0 * a3.g + 90.0 * a2.g);
         vec3 grass = mix(vec3(0.105,0.125,0.036), vec3(0.19,0.165,0.075), clamp(0.42 + 1.5 * a3.g + 1.0 * a2.b, 0.0, 1.0));
-        // From close by, real blades of dry steppe grass
-        vec3 blades = mix(texture(sheet, vec3(p / 4.2, 10.0)).rgb, texture(sheet, vec3(p.yx / 11.7 + 0.3, 10.0)).rgb, 0.45);
-        float blade = dot(blades, vec3(0.333)) / 0.135;
-        grass = mix(grass, blades * mix(vec3(0.62, 0.80, 0.50), vec3(1.0, 0.90, 0.74), clamp(0.45 + 1.5 * a3.g, 0.0, 1.0)), 0.75 * exp(-d / 500.0));
+        // From close by, real blades of dry steppe grass. Far away the picture would be a flat grey anyway, so it is not read.
+        vec2 dx = dFdx(p), dy = dFdy(p); float pixel = max(length(dx), length(dy)), blade = 1.0;
+        if (d < 1800.0) {
+          vec3 blades = mix(texture(sheet, vec3(p / 4.2, 10.0)).rgb, texture(sheet, vec3(p.yx / 11.7 + 0.3, 10.0)).rgb, 0.45);
+          blade = mix(1.0, dot(blades, vec3(0.333)) / 0.135, smoothstep(1800.0, 900.0, d));
+          grass = mix(grass, blades * mix(vec3(0.62, 0.80, 0.50), vec3(1.0, 0.90, 0.74), clamp(0.45 + 1.5 * a3.g, 0.0, 1.0)), 0.75 * exp(-d / 500.0) * smoothstep(1800.0, 900.0, d));
+        }
         c = mix(c, grass, lawn * 0.92);
 
         float slope = 1.0 - normalize(nrm).y;
@@ -107,7 +110,11 @@ function groundMaterial(a: Assets) {
         float plain = (1.0 - lawn) * (1.0 - smoothstep(22000.0, 24000.0, m));
         vec2 q2 = vec2(${COS.toFixed(6)} * p.x - ${SIN.toFixed(6)} * p.y, ${SIN.toFixed(6)} * p.x + ${COS.toFixed(6)} * p.y);
         float built = smoothstep(0.25, 0.42, texture2D(land, p / ${MID.toFixed(1)} + 0.5).r) * plain;
-        float close = exp(-d / 1500.0);
+        float close = 0.0, flat_ = 0.0;
+        // What each of these branches adds fades to nothing at its border, so the coarse pixels there do not show.
+        // Beyond 8 km none of this can be made out, and skipping it keeps phones cool.
+        if (d < 8000.0 && plain > 0.0) {
+        close = exp(-d / 3600.0);
         float light = dot(c, vec3(0.3, 0.6, 0.1));
         vec3 street = texture2D(town, q2 / ${BLOCK.toFixed(1)}).rgb * clamp(0.55 + light * 2.2, 0.6, 1.25);
         // Fields of 200 by 320 m, some sown across the others, with a dirt track between them
@@ -127,19 +134,25 @@ function groundMaterial(a: Assets) {
         vec2 rim = min(in2, vec2(200.0, 320.0) - in2);
         float edge = min(rim.x, rim.y) + a2.r * 1.5;
         float track = (1.0 - smoothstep(1.8, 2.6, edge)) * (1.0 - 0.6 * smoothstep(0.45, 0.3, edge)), verge = smoothstep(2.4, 3.2, edge) * (1.0 - smoothstep(4.5, 7.0, edge));
-        float flat_ = plain * (1.0 - built) * (1.0 - smoothstep(0.012, 0.05, slope));
+        flat_ = plain * (1.0 - built) * (1.0 - smoothstep(0.004, 0.02, slope));
         vec3 farm = mix(c, mix(soft, c, 0.18), flat_) * (1.0 + rows * (0.4 + 0.6 * flat_));
         farm = mix(farm, vec3(0.30, 0.245, 0.165) * (0.8 + crop.g * 0.4), track * flat_ * 0.8);
         farm = mix(farm, vec3(0.075, 0.095, 0.035) * (0.6 + crop.g), verge * flat_ * 0.7);
         c = mix(c, farm, (1.0 - built) * plain * smoothstep(0.1, 0.6, exp(-d / 3200.0)));
         c = mix(c, street, built * smoothstep(0.12, 0.5, close));
+        } else flat_ = plain * (1.0 - built) * (1.0 - smoothstep(0.004, 0.02, slope));
         // Unfarmed slopes: tufts of dry grass, thorn bushes and lone trees, sharp enough to judge height and speed by
         float wild = (1.0 - flat_) * (1.0 - lawn) * (1.0 - built);
         c *= mix(1.0, clamp(blade, 0.45, 1.7), 0.55 * wild * exp(-d / 900.0));
-        float pixel = max(length(dFdx(p)), length(dFdy(p))), thick = clamp(0.32 + 1.6 * a3.r + 0.8 * a4.g, 0.04, 0.85);
-        vec2 b1 = scrub(p + a2.rg * 3.0, 9.0, thick * 0.75, pixel), b2 = scrub(p.yx + a3.rg * 9.0, 31.0, thick * 0.55, pixel), bush = max(b1, b2) * wild * exp(-d / 9000.0);
-        c = mix(c, vec3(0.055, 0.068, 0.028) * (0.8 + 0.5 * blade), bush.x * 0.85);
-        c *= 1.0 - 0.55 * bush.y;
+        if (wild > 0.02 && d < 16000.0) {
+          float thick = clamp(0.32 + 1.6 * a3.r + 0.8 * a4.g, 0.04, 0.85), seen = smoothstep(16000.0, 9000.0, d) * wild;
+          vec2 bush = max(scrub(p + a2.rg * 3.0, 11.0, thick, pixel), scrub(p.yx + a3.rg * 9.0, 34.0, thick * 0.6, pixel)) * seen * exp(-d / 9000.0);
+          c = mix(c, vec3(0.055, 0.068, 0.028) * (0.8 + 0.5 * blade), bush.x * 0.85);
+          c *= 1.0 - 0.55 * bush.y;
+          // Gullies and stony ribs, borrowed from the same photograph at a larger size
+          float ribs = dot(texture(sheet, vec3(p / 63.0, 10.0)).rgb, vec3(0.333)) / 0.135;
+          c *= mix(1.0, clamp(ribs, 0.5, 1.6), 0.6 * seen * exp(-d / 9000.0));
+        }
         f2 *= 1.0 - 0.6 * wild;
         float grain = a1.r * 1.3 * f1 + (a1.g * 0.5) * f1 + (a2.g + a2.r) * 0.95 * f2 + a3.b * 0.55 * f3;
         grain += a4.b * 0.5 * smoothstep(0.02, 0.2, slope) + a3.b * 0.8 * smoothstep(0.03, 0.2, slope) * exp(-d / 20000.0);
@@ -179,20 +192,20 @@ function bushes(a: Assets, townAt: (x: number, z: number) => number) {
 /** Thorn bushes on the slopes, and knee-high grass beside the runway */
 function scrub(a: Assets, townAt: (x: number, z: number) => number) {
   const rnd = random(29), spread = (n: number, size: number) => Array.from({ length: n }, () => [rnd() * size, rnd() * size]);
-  const slopes = scattered(a, spread(4200, 1800), 1800, 1800, 900, 900, (i) => (i % 3 ? 6 : 7), (x, z, i) =>
+  const slopes = scattered(a, spread(4200, 1800), 1800, 1800, 900, 900, (i) => (i % 4 ? 6 : 1), (x, z, i) =>
     (Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) + Math.abs(groundHeight(x, z + 40) - groundHeight(x, z)) < 1.6 || townAt(x, z) > 0.2 ? 0 : 1.6 + (i * 7919 % 100) / 100 * 2.6));
-  const tufts = scattered(a, spread(3600, 230), 230, 230, 115, 60, () => 7, (x, z, i) =>
-    (Math.abs(x) > 700 || Math.abs(z) > 2200 || paved(x, z, 3) ? 0 : 0.25 + (i * 7919 % 100) / 100 * 0.55), false);
+  const tufts = scattered(a, spread(9000, 150), 150, 150, 75, 40, () => 7, (x, z, i) =>
+    (Math.abs(x) > 700 || Math.abs(z) > 2200 || paved(x, z, 3) ? 0 : 0.12 + (i * 7919 % 100) / 100 * 0.24), false, 1.75);
   return [slopes, tufts];
 }
 
 /** Plants that stand still in the world while those left behind come back in front. Seen from higher than `top` they are not drawn. */
-function scattered(a: Assets, home: number[][], wide: number, long: number, reach: number, top: number, kind: (i: number) => number, size: (x: number, z: number, i: number) => number, shade = true) {
+function scattered(a: Assets, home: number[][], wide: number, long: number, reach: number, top: number, kind: (i: number) => number, size: (x: number, z: number, i: number) => number, shade = true, pale = 1) {
   const count = home.length, rnd = random(5);
   const at = new Float32Array(count * 4).fill(1e6), look = new Float32Array(count * 4);
   for (let i = 0; i < count; i++) {
     const k = 0.8 + 0.35 * rnd();
-    look.set([k * (0.95 + 0.12 * rnd()), k, k * 0.88, kind(i) + (rnd() < 0.5 ? 0 : 10)], i * 4);
+    look.set([k * (0.95 + 0.12 * rnd()) * pale * (pale > 1 ? 1.12 : 1), k * pale, k * 0.88 * pale, kind(i) + (rnd() < 0.5 ? 0 : 10)], i * 4);
   }
   const mesh = plants(a, at, look, reach, shade), places = mesh.userData.at as InstancedBufferAttribute;
   const spot = new Float64Array(count).fill(NaN);
@@ -230,7 +243,7 @@ function powerLines(townAt: (x: number, z: number) => number) {
   for (const [y, r] of ARMS) for (const s of [-1, 1]) { b.bar([0, y + 1.2, 0], [0, y, s * r], 0.22, steel); b.bar([0, y, 0], [0, y, s * r], 0.22, steel); b.bar([0, y, s * r], [0, y - 1.8, s * r], 0.16, { ...steel, tint: [0.1, 0.16, 0.15] }); }
   const g = b.geometry();
   g.setAttribute('color', g.getAttribute('tint'));
-  const near = 16, rows = 2, count = (near * 2 + 1) * (rows * 2 + 1);
+  const near = 13, rows = 1, count = (near * 2 + 1) * (rows * 2 + 1);
   const mesh = new InstancedMesh(g, withAir(new MeshLambertMaterial({ vertexColors: true })), count);
   mesh.frustumCulled = false;
   const parts = 6, wire = new Float32Array(count * ARMS.length * 2 * parts * 6), wg = new BufferGeometry(), wa = new BufferAttribute(wire, 3);
@@ -316,7 +329,7 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, 
         vec4 t = texture2D(sheet, u);
         // Shrunken copies of a tree get thinner; a lower bar far away keeps the crowns full.
         if (t.a < mix(0.45, 0.22, smoothstep(150.0, 1500.0, distance(w, cameraPosition)))) discard;
-        vec3 c = t.rgb * tint * 1.12 * vec3(1.0, 1.0, 0.92);
+        vec3 c = t.rgb * tint * 0.80 * vec3(0.90, 1.0, 0.78);
         c = mix(c, vec3(0.075, 0.095, 0.045), smoothstep(1500.0, 4500.0, distance(w, cameraPosition)) * 0.8);
         gl_FragColor = vec4(air(c, w - cameraPosition, cameraPosition.y), 1.0);
         #include <tonemapping_fragment>

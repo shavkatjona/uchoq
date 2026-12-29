@@ -16,6 +16,8 @@ R.update(body=(4, 4, 2040, 500), wingT=(4, 512, 640, 520), wingB=(652, 512, 640,
          duct=(1312, 1554, 500, 84))
 
 
+R.update(lume=(724, 1650, 64, 64), strap=(796, 1650, 64, 64)); SW.extend(['lume', 'strap'])
+
 # ---------------------------------------------------------------- fuselage
 # s, half width, top, bottom, middle, chine half width, chine edge, chine root, blend
 A, TOP, BOT, MID, WID, EDGE, ROOT, BLEND = curve([
@@ -154,6 +156,15 @@ for q in np.radians([45, 135, 225, 315]):
 plate('body', 'frame', [(0, 1.04, 6.9), (0, 1.0, 7.35), (0, 1.26, 7.4), (0, 1.26, 7.2)], .03)
 plate('body', 'frame', [(0, -1.12, 5.6), (0, -1.12, 6.0), (0, -1.33, 6.03), (0, -1.33, 5.85)], .03)
 
+# Small things that give away the size: identification blades ahead of the canopy, flow probes, needles that shed static
+for x in (-.085, -.03, .03, .085): plate('body', 'frame', [(x, .345, 2.06), (x, .352, 2.17), (x, .43, 2.19), (x, .43, 2.13)], .008)
+for s0, y0 in ((1.05, -.12), (1.95, -.10)): rod('body', 'steel', (.29 if s0 < 1.5 else .43, y0, s0), (.39 if s0 < 1.5 else .52, y0 - .01, s0 + .03), .016, .010, 6)
+for x in (3.62, 3.95, 4.3): rod('body', 'dark', (x, 0, 10.74), (x + .02, 0, 11.0), .007, .003, 4)
+for y in (2.80, 2.95, 3.08): rod('fin', 'dark', (0, y, fin(np.float64(y))[0] + fin(np.float64(y))[1] - .01), (0, y, fin(np.float64(y))[0] + fin(np.float64(y))[1] + .2), .007, .003, 4)
+# Pale strips that glow at night, on the nose, behind the cockpit and on the fin
+for s0, s1, x, y in ((1.95, 2.45, .452, -.03), (6.3, 6.9, 1.02, .02)): plate('body', 'lume', [(x, y, s0), (x + .035 * (s0 < 3), y, s1), (x + .035 * (s0 < 3), y + .055, s1), (x, y + .055, s0)], .012)
+for x in (-.062, .062): plate('fin', 'lume', [(x * .75, 2.62, 12.62), (x * .75, 2.62, 13.15), (x * .75, 2.68, 13.15), (x * .75, 2.68, 12.62)], .012)
+
 # Landing gear. Ground is at y = -2 with the legs at full length.
 N0 = dict(pivot=(0, -1.0, 6.35), axis=(1, 0, 0))
 rod('gearN', 'white', (0, -1.0, 6.35), (0, -1.45, 6.2), .062, **N0)
@@ -162,12 +173,16 @@ rod('gearN', 'white', (0, -1.25, 6.27), (0, -1.05, 6.95), .03)
 rod('gearN', 'white', (-.11, -1.5, 6.18), (.11, -1.5, 6.18), .04)
 for x in (-.13, .13): rod('gearN', 'white', (x, -1.48, 6.18), (x, -1.74, 6.1), .025, m=8)
 wheel('gearN', 0, 6.1, .255, .08)
+rod('gearN', 'steel', (0, -1.30, 6.33), (0, -1.47, 6.36), .018, m=6); rod('gearN', 'steel', (0, -1.47, 6.36), (0, -1.60, 6.22), .018, m=6)
+rod('gearN', 'dark', (.05, -1.05, 6.42), (.10, -1.62, 6.20), .010, m=5)
 rod('gearN', 'steel', (0, -1.22, 6.17), (0, -1.22, 6.08), .075, .085, m=14)
 M0 = dict(pivot=(.55, -.92, 9.55), axis=(0, 0, 1))
 rod('gearR', 'white', (.55, -.92, 9.55), (1.08, -1.60, 9.62), .068, **M0)
 rod('gearR', 'chrome', (.70, -.80, 9.15), (1.05, -1.52, 9.58), .036)
 rod('gearR', 'white', (.35, -.98, 9.9), (.98, -1.52, 9.66), .036)
 wheel('gearR', 1.18, 9.62, .345, .11)
+rod('gearR', 'dark', (.60, -.90, 9.62), (1.06, -1.52, 9.70), .012, m=5); rod('gearR', 'dark', (.62, -.93, 9.50), (1.07, -1.55, 9.54), .010, m=5)
+rod('gearR', 'steel', (.98, -1.66, 9.62), (1.10, -1.66, 9.62), .19, .19, 16)
 # Doors: hinged along the belly
 plate('doorNR', 'intake', [(.22, -1.05, 5.75), (.22, -1.05, 7.2), (.27, -1.42, 7.1), (.27, -1.42, 5.85)], .025, pivot=(.22, -1.05, 6.5), axis=(0, 0, 1))
 plate('doorR', 'intake', [(.72, -.72, 8.75), (.72, -.68, 10.3), (1.0, -1.05, 10.25), (1.0, -1.08, 8.85)], .025, pivot=(.72, -.7, 9.5), axis=(0, 0, 1))
@@ -179,8 +194,12 @@ for s0, w, h in ((4.93, .4485, .908),):
     add('body', P, rect('frame', np.full(P.shape[:2], .5), np.full(P.shape[:2], .5)), flip=grid_normals(P)[1, 3, 0] < 0)
 rod('body', 'seat', (0, .45, 5.0), (0, 1.02, 5.12), .19, .17, 8)
 rod('body', 'seat', (0, .98, 5.06), (0, 1.17, 5.10), .15, .11, 8)
-rod('body', 'suit', (0, .40, 4.72), (0, .78, 4.80), .23, .17, 12)
-rod('body', 'suit', (.21, .72, 4.76), (.30, .42, 4.45), .075, .06, 8)
+loft('body', 'suit', [(4.58, .10, .10, .55), (4.62, .19, .20, .56), (4.74, .25, .26, .55), (4.86, .22, .25, .56), (4.92, .1, .12, .56)], 14, 3)
+# Arms bent to the stick and the throttle, gloves, mask, hose and straps
+rod('body', 'suit', (.22, .73, 4.76), (.335, .53, 4.66), .068, .058, 10); rod('body', 'suit', (.335, .53, 4.66), (.33, .47, 4.36), .058, .045, 10)
+rod('body', 'dark', (.33, .47, 4.37), (.325, .48, 4.24), .045, .035, 8)
+rod('body', 'dark', (0, .885, 4.60), (0, .865, 4.50), .062, .045, 10); rod('body', 'dark', (0, .85, 4.53), (.09, .62, 4.55), .022, .022, 8)
+plate('body', 'strap', [(.07, .74, 4.545), (.11, .74, 4.56), (.10, .46, 4.545), (.06, .46, 4.53)], .012)
 rod('body', 'dark', (0, .42, 3.35), (0, .66, 3.55), .30, .22, 10)
 th, ph = np.meshgrid(np.linspace(0, np.pi, 12), np.linspace(0, np.pi, 12), indexing='ij')
 P = np.stack([.135 * np.sin(th) * np.sin(ph), .955 + .15 * np.cos(th), 4.72 - .165 * np.sin(th) * np.cos(ph)], -1)
@@ -233,6 +252,8 @@ for u0 in (.2, .45, .7, .9): seam('base', [(u0, 0), (u0, 1)])
 hatch('brake', .04, .05, .96, .95)
 for u0 in (.12, .3, .62, .8): seam('store', [(u0, 0), (u0, 1)], False)
 line, rivet, tone = drawn()
+# Real seams are 2 mm gaps: seen mostly as a faint line with dirt in it, not as a drawn grid.
+line = line * np.clip(.62 + noise(24, 24) * .22, .25, 1)
 
 wob = noise(38, 38) * .05
 DARK, MIDG, LIGHT = lin((84, 90, 97)), lin((124, 131, 136)), lin((152, 160, 166))
@@ -261,7 +282,7 @@ col = col * (1 - grime[..., None] * .55) + lin((46, 43, 39)) * grime[..., None] 
 for chart, edge in (('wingT', wing), ('wingB', wing)):
     m = chart_mask(chart); le, ch = edge(np.clip(X, 1.05, 4.62)); q = (S - le) / ch
     e = m * step_(.022, .004, q + np.clip(noise(4, 4), -1, 2) * .004); col = col * (1 - e[..., None] * .5) + lin((178, 182, 186)) * e[..., None] * .5; metal = np.maximum(metal, e * .4)
-col *= (1 - line * .62 - rivet * .22)[..., None]
+col *= (1 - line * .42 - rivet * .13)[..., None]
 col *= (.55 + .45 * ao)[..., None]
 
 # Hot metal: blue, straw and grey bands along the petals
@@ -288,6 +309,16 @@ for chart, mir in (('finR', False), ('finL', True)):
     q = px(chart, *CHART['finR'](12.35, 1.62)); marks.paste(tag, (int(q[0] * 2 - 180), int(q[1] * 2 - 65)))
 mk = np.asarray(marks.resize((SIZE, SIZE), Image.BOX), float) / 255 * .8
 col = col * (1 - mk[..., None]) + lin((52, 56, 61)) * mk[..., None]
+# Warning triangles at the cockpit, a rescue arrow, and paint touched up by hand in slightly other greys
+fix = Image.new('L', (SIZE, SIZE), 0); G = ImageDraw.Draw(fix)
+for _ in range(120):
+    x0, y0 = rnd.integers(0, SIZE, 2); w0, h0 = rnd.integers(5, 34), rnd.integers(4, 18); G.rounded_rectangle([x0, y0, x0 + w0, y0 + h0], 3, fill=int(rnd.integers(60, 200)))
+fx = gaussian_filter(np.asarray(fix, float) / 255, 1.2) * chart_mask('body', 'wingT', 'wingB', 'stab', 'finR', 'finL', 'intake', 'base'); fx *= .16 * np.sign(noise(50, 50)); col *= (1 + fx)[..., None]
+warn = Image.new('RGBA', (SIZE * 2, SIZE * 2)); G = ImageDraw.Draw(warn)
+for a0, v0 in ((4.62, .36), (5.05, .38)):
+    q = px('body', s(a0), v0); G.polygon([(q[0] * 2 - 13, q[1] * 2 - 11), (q[0] * 2 + 13, q[1] * 2 - 11), (q[0] * 2, q[1] * 2 + 12)], fill=(150, 34, 26, 255)); G.polygon([(q[0] * 2 - 6, q[1] * 2 - 7), (q[0] * 2 + 6, q[1] * 2 - 7), (q[0] * 2, q[1] * 2 + 4)], fill=(196, 198, 194, 255))
+q = px('body', s(3.55), .40); G.polygon([(q[0] * 2 - 26, q[1] * 2 - 5), (q[0] * 2 + 8, q[1] * 2 - 5), (q[0] * 2 + 8, q[1] * 2 - 11), (q[0] * 2 + 26, q[1] * 2), (q[0] * 2 + 8, q[1] * 2 + 11), (q[0] * 2 + 8, q[1] * 2 + 5), (q[0] * 2 - 26, q[1] * 2 + 5)], fill=(176, 138, 30, 255))
+wa = np.asarray(warn.resize((SIZE, SIZE), Image.BOX), float); col = col * (1 - wa[..., 3:] / 255 * .85) + lin(wa[..., :3]) * wa[..., 3:] / 255 * .85
 walk = Image.new('L', (SIZE, SIZE), 0); G = ImageDraw.Draw(walk)
 uv = lambda x, c: CHART['wingT'](wing(x)[0] + c * wing(x)[1], x)
 for pts in ([(1.35, .2), (1.35, .76)], [(2.3, .22), (2.3, .76)]):
@@ -296,8 +327,8 @@ for pts in ([(1.35, .2), (1.35, .76)], [(2.3, .22), (2.3, .76)]):
         G.line([tuple(np.array(q[0]) + (np.array(q[1]) - q[0]) * (k + e) / n) for e in (0, 1)], fill=120, width=1)
 wk = np.asarray(walk, float)[..., None] / 255; col = col * (1 - wk) + lin((40, 43, 47)) * wk
 
-for n, c, ro, me in (('white', (205, 207, 205), .45, 0), ('rubber', (28, 28, 29), .9, 0), ('steel', (120, 122, 125), .35, .9), ('dark', (20, 20, 21), .8, 0), ('frame', (92, 98, 104), .55, 0),
-                     ('seat', (38, 40, 38), .8, 0), ('helmet', (176, 178, 176), .35, 0), ('suit', (72, 78, 60), .9, 0), ('chrome', (210, 212, 215), .12, 1), ('doorIn', (196, 198, 194), .6, 0)):
+for n, c, ro, me in (('lume', (176, 184, 138), .6, 0), ('strap', (96, 92, 74), .8, 0), ('white', (178, 181, 180), .45, 0), ('rubber', (28, 28, 29), .9, 0), ('steel', (120, 122, 125), .35, .9), ('dark', (20, 20, 21), .8, 0), ('frame', (78, 83, 88), .55, 0),
+                     ('seat', (38, 40, 38), .8, 0), ('helmet', (128, 131, 132), .32, 0), ('suit', (54, 60, 44), .9, 0), ('chrome', (210, 212, 215), .12, 1), ('doorIn', (196, 198, 194), .6, 0)):
     m = chart_mask(n); col[m] = lin(c); rough[m] = ro; metal[m] = me; ao[m] = 1
 
 save_textures(f'{OUT}/jet', col, line, rivet, ao, rough, metal, ['nozzle'])

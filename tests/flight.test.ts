@@ -12,6 +12,17 @@ function run(f: Flight, seconds: number, pilot: (t: number) => void = () => {}) 
   for (let t = 0; t < seconds && !f.crash; t += DT) { pilot(t); f.update(DT); }
 }
 
+describe('slow screens', () => {
+  it('covers the distance the speed says even at three pictures a second', () => {
+    const f = new Flight();
+    f.startInAir();
+    let shown = 0;
+    const z = f.pos.z, x = f.pos.x;
+    for (let i = 0; i < 9; i++) { f.update(1 / 3); shown += f.speed / 3; }
+    expect(Math.hypot(f.pos.x - x, f.pos.z - z) / shown).toBeCloseTo(1, 1);
+  });
+});
+
 describe('takeoff', () => {
   it('lifts off on the runway at a believable speed', () => {
     const f = new Flight();

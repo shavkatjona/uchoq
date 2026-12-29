@@ -6,7 +6,7 @@ with Kie AI (nano-banana-pro). The parked jets are a light copy of public/jet.js
 import base64, json, struct, sys
 import fast_simplification
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 from scipy.spatial import cKDTree
 
@@ -34,6 +34,14 @@ def plants():
         cut = lambda k: np.asarray(Image.fromarray(k[y0:y1, x0:x1].astype(np.uint8)).resize((w, h), Image.LANCZOS), float)
         X, Y = to % 4 * S + (S - w) // 2, to // 4 * S + S - h
         sheet[Y:Y + h, X:X + w, :3] = cut(rgb); sheet[Y:Y + h, X:X + w, 3] = cut(a * 255)
+    # The last cell is a tuft of dry steppe grass, drawn blade by blade.
+    r = np.random.default_rng(3); big = Image.new('RGBA', (S * 4, S * 4)); g = ImageDraw.Draw(big)
+    for k in range(420):
+        x0 = S * 2 + r.normal(0, S * .55); lean = r.normal(0, .5) + (x0 - S * 2) / (S * 2.2); h = S * 4 * r.uniform(.35, .97) * (1 - .35 * abs(x0 - S * 2) / (S * 2)); b = r.uniform(.6, 1.15)
+        hue = np.array([150, 140, 82]) if r.random() < .6 else np.array([112, 124, 60])
+        q = [(x0 + lean * h * .55 * t * t, S * 4 - h * (t - .12 * abs(lean) * t * t)) for t in np.linspace(0, 1, 9)]
+        for i in range(8): g.line([q[i], q[i + 1]], fill=(*(hue * b * (.45 + .6 * i / 7)).astype(int).tolist(), 255), width=max(3, int(11 - i * 1.1)))
+    sheet[S:, S * 3:] = np.asarray(big.resize((S, S), Image.LANCZOS), float)
     # Leaf colour runs on under the empty parts, so that shrunken copies have no dark rims.
     i = distance_transform_edt(sheet[..., 3] < 128, return_indices=True)[1]
     fill = sheet[i[0], i[1], :3]
@@ -72,9 +80,9 @@ def parked():
     paint = np.asarray(Image.open(f'{OUT}/jet-color.webp').convert('RGB'), float); N = paint.shape[0]
     V, F, C, o = [], [], [], 0
     for p in head['parts']:
-        if p['name'] in ('nozzle',) : target = .85
-        elif p['name'] in ('body', 'glass'): target = .86
-        else: target = .55
+        if p['name'] in ('nozzle',) : target = .95
+        elif p['name'] in ('body', 'glass'): target = .925
+        else: target = .75
         a = pts[p['v'][0]:p['v'][0] + p['v'][1]]; f = idx[p['i'][0]:p['i'][0] + p['i'][1]].reshape(-1, 3).astype(int)
         v = a['p'][:, :3] / 32767 * head['scale'] + p['pivot']; uv = a['t'] / 65535 * (N - 1)
         c = paint[uv[:, 1].astype(int), uv[:, 0].astype(int)] if p['name'] != 'glass' else np.full((len(v), 3), [30, 34, 36.])

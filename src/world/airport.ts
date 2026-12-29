@@ -500,7 +500,8 @@ function lights(points: number[], colors: number[], size: number) {
 
 export function createAirport(a: Assets, renderer: WebGLRenderer) {
   const group = new Group(), solid = lay(a), wind = sock();
-  group.add(paving(a), markings(a), new Mesh(solid, solidMaterial(a.materials)), shadows(renderer, solid), ...wind.meshes);
+  const halls = new Mesh(solid, solidMaterial(a.materials));
+  group.add(paving(a), markings(a), halls, shadows(renderer, solid), ...wind.meshes);
 
   // Edge, threshold and approach lights
   const p: number[] = [], c: number[] = [];
@@ -524,6 +525,8 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
     group,
     update(eye: Vector3, pixelRatio: number, time: number) {
       wind.time.value = time;
+      // From 25 km the buildings are smaller than a pixel.
+      halls.visible = eye.x * eye.x + eye.z * eye.z < 25_000 ** 2;
       const angle = Math.atan2(eye.y, Math.max(eye.z - RUNWAY.aimZ, 1)) * 180 / Math.PI;
       slopes.forEach((s, i) => (angle > s ? papiTint.setXYZ(i, 1, 0.97, 0.9) : papiTint.setXYZ(i, 1, 0.06, 0.03)));
       papiTint.needsUpdate = true;

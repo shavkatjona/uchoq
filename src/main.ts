@@ -9,6 +9,7 @@ import { CLASSIC, createCockpit, type View } from './jet/cockpit';
 import { classicPanel } from './jet/gauges';
 import { createJet } from './jet/model';
 import { PANORAMA, panoramaPanel } from './jet/panorama';
+import { createVapour } from './jet/vapour';
 import { PLANES, type PlaneId } from './planes';
 import { FEET, Flight, KNOTS, clamp, scoreLanding, type CrashReason } from './sim/flight';
 import { groundHeight, setRelief } from './sim/terrain-height';
@@ -67,7 +68,8 @@ Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near:
 sun.shadow.normalBias = 0.04;
 world.add(sun, sun.target, new HemisphereLight(0xa9c6ee, 0x68655c, 1.0));
 const sky = createSky(assets.detail), clouds = createClouds(assets.clouds), rush = createSpeed(assets.clouds), land = createTerrain(assets), airport = createAirport(assets, renderer);
-world.add(sky, land.group, airport.group, clouds.mesh, rush.group);
+const vapour = createVapour(assets.detail, assets.clouds);
+world.add(sky, land.group, airport.group, clouds.mesh, rush.group, vapour.group);
 
 // The jet's metal mirrors the same sky.
 const mirror = new PMREMGenerator(renderer), skyOnly = new Scene();
@@ -103,6 +105,8 @@ function board(next: Hangar) {
   world.remove(craft.jet.group, craft.jet.shadow.quad);
   craft = next;
   world.add(craft.jet.group, craft.jet.shadow.quad);
+  craft.jet.group.add(vapour.onJet);
+  vapour.fit(craft.plane.look);
   flight.spec = craft.plane.flight;
   save('plane', craft.plane.id);
   for (const b of planeButtons) b.setAttribute('aria-pressed', String(b.dataset.plane === craft.plane.id));
@@ -142,6 +146,9 @@ let wide = false, turned = false;
 /** A computer: a mouse and a window with room for a wide cockpit. */
 let desk = false;
 const mouse = matchMedia('(hover: hover) and (pointer: fine)');
+/** The view with the head straight ahead, and how far it is turned now */
+let ahead!: View;
+const head = { x: 0, y: 0, dip: 0 };
 let canvasHeight = 0, lastTop = 190;
 let wasOnGround = true;
 
@@ -194,7 +201,7 @@ function widen(dt: number) {
   const push = clamp((flight.speed - lastSpeed) / Math.max(dt, 0.001), -12, 14);
   lastSpeed = flight.speed;
   if (snap) pull = 0; else pull += (push - pull) * Math.min(1, dt * 1.5);
-  if (snap || Math.abs(haste() - widened) > 0.004) { widened = snap ? haste() : widened + (haste() - widened) * Math.min(1, dt * 1.2); lens(); }
+  if (snap || !outside || Math.abs(haste() - widened) > 0.004) { widened = snap ? haste() : widened + (haste() - widened) * Math.min(1, dt * 1.2); if (!outside) turnHead(dt); lens(); }
 }
 
 /** Sets the camera's angle. The symbols use the same focal length, so they stay on the horizon. */
@@ -213,13 +220,27 @@ function lens() {
   }
 }
 
+/** The pilot's head follows the finger, leans into turns and sinks under load. */
+function turnHead(dt: number) {
+  const want = controls.look(), { reach } = ahead, { bank } = flight.attitude(), k = snap ? 1 : 1 - Math.exp(-dt * 9), slow = snap ? 1 : 1 - Math.exp(-dt * 2.5);
+  const lean = flight.onGround ? 0 : -clamp(Math.sin(bank), -1, 1) * 0.035 * ahead.lens, load = clamp(flight.load - 1, -2, 8);
+  head.x += (clamp(want.x + (want.x ? 0 : lean), -reach.x, reach.x) - head.x) * (want.x ? k : slow);
+  head.y += (clamp(want.y, -reach.down, reach.up) - head.y) * k;
+  head.dip += (load * 2.2 * ahead.scale + shake * Math.sin(clock * 41) * 1.6 - head.dip) * (snap ? 1 : 1 - Math.exp(-dt * 7));
+  view.boresight.x = ahead.boresight.x + head.x; view.boresight.y = ahead.boresight.y + head.y;
+  view.left = ahead.left + head.x; view.top = ahead.top + head.y - head.dip;
+  craft.cockpit.slide(head.x, head.y - head.dip);
+  snap = false;
+}
+
 /** Inside, only the part of the world above the instrument panel is drawn. */
 function aim() {
   const inside = mode !== 'menu' && !outside;
   let h = height;
   if (inside) {
-    view = craft.cockpit.layout(width, height, controlsTop(), Math.min(devicePixelRatio || 1, 2.5), wide);
-    h = Math.min(height, view.bottom);
+    ahead = craft.cockpit.layout(width, height, controlsTop(), Math.min(devicePixelRatio || 1, 2.5), wide);
+    view = { ...ahead, boresight: { ...ahead.boresight } };
+    h = Math.min(height, ahead.bottom + (wide ? 0 : ahead.reach.up));
   } else {
     // Outside, the jet flies above the controls, not behind them.
     if (mode === 'menu') eye.setViewOffset(width, h, wide ? -width * 0.2 : 0, wide ? 0 : h * 0.05, width, h);
@@ -292,6 +313,7 @@ function start(m: Mission) {
   mode = 'flying';
   elapsed = 0; shake = 0; snap = true; outside = false;
   wasOnGround = flight.onGround;
+  vapour.clear();
   $('menu').hidden = true; $('dialog').hidden = true; $('flight').hidden = false;
   sound.start();
   aim();
@@ -418,6 +440,7 @@ function frame(now: number) {
       const hit = flight.touchdown?.sinkRate ?? 1;
       shake = Math.min(3, 0.8 + hit * 0.5);
       sound.touchdown(hit);
+      vapour.touch(flight, hit);
       thump(hit > 3 ? 'heavy' : 'medium');
     }
     wasOnGround = flight.onGround;
@@ -437,6 +460,7 @@ function frame(now: number) {
   widen(dt);
   placeCamera(dt);
   eye.updateMatrixWorld();
+  if (mode === 'flying') vapour.update(dt, flight, eye.position, clock);
   land.update(eye.position);
   rush.group.visible = mode !== 'menu';
   rush.update(eye.position, flight.vel, width, canvasHeight);

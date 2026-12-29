@@ -42,6 +42,8 @@ export interface View {
   /** Height of the part of the screen where the world can be seen. */
   bottom: number;
   symbols: PanelSpec['symbols'];
+  /** How far the pilot can look to a side, up and down at the screens, in pixels on the picture. */
+  reach: { x: number; up: number; down: number };
 }
 
 /** Draws the live instruments; the context is already scaled to the picture's grid. */
@@ -54,7 +56,7 @@ export function createCockpit(url: string, spec: PanelSpec, drawPanel: DrawPanel
   const rails = document.getElementById('rails')!;
   const canvas = document.getElementById('dials') as HTMLCanvasElement;
   const g = canvas.getContext('2d')!;
-  let k = 1;
+  let k = 1, rest = 0;
   const inv = new Quaternion(), sun = new Vector3();
   let lastShade = -1;
 
@@ -78,6 +80,7 @@ export function createCockpit(url: string, spec: PanelSpec, drawPanel: DrawPanel
       rails.style.transform = `translateY(${spec.rails * scale}px)`;
       root.style.left = `${left}px`;
       root.style.width = `${GRID.w * scale}px`;
+      rest = top;
       root.style.transform = `translateY(${top}px)`;
       root.style.height = `${GRID.h * scale}px`;
       canvas.style.top = `${spec.dials.top * scale}px`;
@@ -87,9 +90,14 @@ export function createCockpit(url: string, spec: PanelSpec, drawPanel: DrawPanel
       canvas.height = Math.round((spec.dials.bottom - spec.dials.top) * k);
       return {
         scale, left, top, focal: spec.focal * GRID.w * scale, lens: spec.focal * GRID.w * scale, bottom: wide ? height : Math.ceil(top + spec.windowBottom * scale),
+        reach: wide ? { x: Math.min(880 * scale - left, 0.45 * spec.focal * GRID.w * scale), up: 0.3 * spec.focal * GRID.w * scale, down: Math.max(0, spec.screensBottom + 14 - spec.wide.bottom) * scale + 0.02 * height }
+          : { x: 0.24 * width, up: 60, down: 40 },
         boresight: { x: left + spec.boresight.x * scale, y: top + spec.boresight.y * scale }, symbols: spec.symbols,
       };
     },
+
+    /** The pilot turns the head: the picture slides by as much as the world behind it. */
+    slide(x: number, y: number) { root.style.transform = `translate(${x.toFixed(1)}px,${(rest + y).toFixed(1)}px)`; },
 
     draw(f: Flight) {
       g.setTransform(1, 0, 0, 1, 0, 0);

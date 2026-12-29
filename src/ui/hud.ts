@@ -84,7 +84,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       font(11);
       for (let d = centre - 15; d <= centre + 15; d += 5) {
         if (Math.abs(d) > 85) continue;
-        const inner = d === 0 ? 1.4 : 2, outer = d === 0 ? 9 : 5;
+        const inner = d === 0 ? 1.4 : glass.helmet ? 2 : 1.5, outer = d === 0 ? 9 : glass.helmet ? 5 : 3.4;
         for (const s of [1, -1]) {
           const a = at(d, s * inner), b = at(d, s * outer);
           if (Math.min(a.y, b.y) < tl.y + 52 * u) continue;
