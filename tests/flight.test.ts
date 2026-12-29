@@ -1,0 +1,262 @@
+import { describe, expect, it } from 'vitest';
+import { Flight, KNOTS, clamp, scoreLanding } from '../src/sim/flight';
+import { readFileSync } from 'node:fs';
+import { PLANES } from '../src/planes';
+import { RUNWAY, groundHeight, setRelief } from '../src/sim/terrain-height';
+
+setRelief(JSON.parse(readFileSync('public/terrain.json', 'utf8')));
+
+const DT = 1 / 60;
+
+function run(f: Flight, seconds: number, pilot: (t: number) => void = () => {}) {
+  for (let t = 0; t < seconds && !f.crash; t += DT) { pilot(t); f.update(DT); }
+}
+
+describe('takeoff', () => {
+  it('lifts off on the runway at a believable speed', () => {
+    const f = new Flight();
+    f.startOnRunway();
+    f.controls.throttle = 0.9;
+    let liftoff = 0, z = 0;
+    run(f, 40, () => {
+      f.controls.pitch = f.speed * KNOTS > 135 && f.attitude().pitch < 0.17 ? 0.6 : 0;
+      if (!liftoff && f.airTime > 0.5) { liftoff = f.speed * KNOTS; z = f.pos.z; }
+    });
+    expect(f.crash).toBeNull();
+    expect(liftoff).toBeGreaterThan(125);
+    expect(liftoff).toBeLessThan(185);
+    expect(z).toBeGreaterThan(-RUNWAY.halfLength);
+    expect(f.pos.y).toBeGreaterThan(200);
+  });
+
+  it('stays on the ground without the stick at low speed', () => {
+    const f = new Flight();
+    f.startOnRunway();
+    run(f, 5);
+    expect(f.onGround).toBe(true);
+    expect(f.pos.y).toBeCloseTo(1.85, 1);
+  });
+});
+
+describe('cruise', () => {
+  it('keeps height in a banked turn with a free stick', () => {
+    const f = new Flight();
+    f.startInAir();
+    f.controls.roll = 0.5;
+    while (f.attitude().bank < 0.75) f.update(DT);
+    f.controls.roll = 0;
+    const y = f.pos.y, h = f.attitude().heading;
+    run(f, 20);
+    expect(Math.abs(f.pos.y - y)).toBeLessThan(250);
+    expect(f.attitude().heading).not.toBeCloseTo(h, 1);
+  });
+
+  it('stalls without power when the nose is held up', () => {
+    const f = new Flight();
+    f.startInAir();
+    f.controls.throttle = 0;
+    let stalled = false;
+    run(f, 60, () => {
+      f.controls.pitch = f.attitude().pitch < 0.3 ? 1 : 0;
+      stalled ||= f.stalling;
+    });
+    expect(stalled).toBe(true);
+  });
+});
+
+describe('air', () => {
+  it('moves the surfaces the right way for a right turn and a pull', () => {
+    const f = new Flight();
+    f.startInAir();
+    f.controls.roll = 1;
+    run(f, 0.4);
+    expect(f.surfaces.aileron).toBeGreaterThan(0.03);
+    expect(f.attitude().bank).toBeGreaterThan(0.05);
+    f.startInAir();
+    f.controls.pitch = 1;
+    run(f, 0.4);
+    expect(f.surfaces.elevator).toBeLessThan(-0.03);
+    expect(f.load).toBeGreaterThan(1.5);
+  });
+
+  it('tops out near the speed of sound without the burner, and beyond it with the burner', () => {
+    const top = (throttle: number) => {
+      const f = new Flight();
+      f.startInAir();
+      f.pos.y = 6000;
+      f.controls.throttle = throttle;
+      run(f, 150, () => { f.fuel = 2000; f.controls.pitch = clamp((6000 - f.pos.y) * 0.0004 - f.vel.y * 0.006, -0.4, 0.4); });
+      expect(f.crash).toBeNull();
+      return f.mach;
+    };
+    const dry = top(0.92), wet = top(1);
+    expect(dry).toBeGreaterThan(0.75);
+    expect(dry).toBeLessThan(1.05);
+    expect(wet).toBeGreaterThan(1.1);
+    expect(wet).toBeLessThan(2);
+  });
+
+  it('stays within -3 and +9 g and recovers after a long push', () => {
+    for (const speed of [155, 205, 257]) {
+      const f = new Flight();
+      f.startInAir();
+      f.pos.y = 5000;
+      f.vel.set(0, 0, -speed);
+      run(f, 1);
+      let low = 9, high = 0;
+      run(f, 10, () => { f.controls.pitch = -1; low = Math.min(low, f.load); });
+      f.controls.pitch = 0;
+      run(f, 5);
+      expect(f.crash).toBeNull();
+      expect(low).toBeGreaterThan(-3.6);
+      expect(Math.abs(f.alpha)).toBeLessThan(0.15);
+      run(f, 4, () => { f.controls.pitch = 1; high = Math.max(high, f.load); });
+      expect(high).toBeLessThan(9.6);
+    }
+  });
+
+  it('has a ceiling and a top speed high up', () => {
+    const fly = (height: number, throttle: number, stick: (f: Flight) => number, seconds: number) => {
+      const f = new Flight();
+      f.startInAir();
+      f.pos.y = height;
+      f.vel.set(0, 0, -250);
+      f.controls.throttle = throttle;
+      let top = 0;
+      run(f, seconds, () => { f.fuel = 1500; f.pos.x = f.pos.z = 0; f.controls.pitch = stick(f); top = Math.max(top, f.pos.y); });
+      return { top, mach: f.mach };
+    };
+    expect(fly(9000, 0.92, (f) => clamp((f.mach - 0.85) * 2 - f.vel.y * 0.004, -0.3, 0.3), 700).top).toBeLessThan(17_000);
+    const fast = fly(11_500, 1, (f) => clamp((11_500 - f.pos.y) * 0.0004 - f.vel.y * 0.006, -0.4, 0.4), 300).mach;
+    expect(fast).toBeGreaterThan(1.6);
+    expect(fast).toBeLessThan(2.1);
+  });
+
+  it('stops sooner on paving than on grass', () => {
+    const stop = (x: number) => {
+      const f = new Flight();
+      f.startOnRunway();
+      f.pos.x = x;
+      f.vel.z = -70;
+      f.controls.brake = true;
+      const z = f.pos.z;
+      run(f, 40);
+      return z - f.pos.z;
+    };
+    expect(stop(0)).toBeLessThan(stop(60));
+  });
+
+  it('floats on the cushion of air close to the runway', () => {
+    const drag = (height: number) => {
+      const f = new Flight();
+      f.startOnFinal();
+      f.controls.throttle = 0; f.rpm = 0;
+      f.pos.set(0, height, 1000);
+      f.vel.set(0, 0, -75);
+      const v = f.speed;
+      run(f, 0.3);
+      return v - f.speed;
+    };
+    expect(drag(3.5)).toBeLessThan(drag(60));
+  });
+});
+
+describe('landing', () => {
+  it('can be flown down the glide slope to a stop', () => {
+    const f = new Flight();
+    f.startOnFinal();
+    run(f, 160, () => {
+      const c = f.controls, { pitch, bank } = f.attitude();
+      if (f.onGround) { c.throttle = 0; c.pitch = 0; c.roll = 0; c.brake = pitch < 0.02; return; }
+      const togo = f.pos.z - RUNWAY.aimZ;
+      const h = f.heightAboveGround;
+      const wantVs = h < 14 ? -1.3 : -82 * 0.0524 + clamp((togo * 0.0524 - h) * 0.12, -3, 3);
+      const wantPitch = clamp(0.09 + (wantVs - f.vel.y) * 0.03, 0, 0.2);
+      c.pitch = clamp((wantPitch - pitch) * 5, -1, 1);
+      c.throttle = clamp(0.45 + (78 - f.speed) * 0.08, 0, 0.9);
+      const wantBank = clamp(-f.pos.x * 0.004 - f.vel.x * 0.04, -0.3, 0.3);
+      c.roll = clamp((wantBank - bank) * 1.5, -1, 1);
+    });
+    expect(f.crash).toBeNull();
+    expect(f.touchdown).not.toBeNull();
+    expect(f.speed).toBeLessThan(2);
+    expect(f.onPavement()).toBe(true);
+    expect(scoreLanding(f.touchdown!).total).toBeGreaterThan(60);
+  });
+
+  it('punishes a dive into the runway', () => {
+    const f = new Flight();
+    f.startOnFinal();
+    run(f, 60, () => { f.controls.pitch = -0.3; });
+    expect(f.crash).not.toBeNull();
+  });
+});
+
+describe('F-35A', () => {
+  const heavy = () => { const f = new Flight(); f.spec = PLANES.f35.flight; return f; };
+  const level = (height: number, speed: number) => { const f = heavy(); f.startInAir(); f.pos.y = height; f.vel.set(0, 0, -speed); return f; };
+
+  it('takes off on the runway and lands on it', () => {
+    const f = heavy();
+    f.startOnRunway();
+    f.controls.throttle = 1;
+    run(f, 30, () => { f.controls.pitch = f.indicated * KNOTS > PLANES.f35.rotate && f.attitude().pitch < 0.2 ? 0.6 : 0; });
+    expect(f.crash).toBeNull();
+    expect(f.pos.y).toBeGreaterThan(200);
+
+    f.startOnFinal();
+    run(f, 170, () => {
+      const c = f.controls, { pitch, bank } = f.attitude();
+      if (f.onGround) { c.throttle = 0; c.pitch = 0; c.roll = 0; c.brake = pitch < 0.02; return; }
+      const togo = f.pos.z - RUNWAY.aimZ, h = f.heightAboveGround;
+      const sink = h < 14 ? -1.3 : -4 + clamp((togo * 0.0524 - h) * 0.12, -3, 3);
+      c.pitch = clamp((clamp(0.15 + (sink - f.vel.y) * 0.03, 0, 0.24) - pitch) * 5, -1, 1);
+      c.throttle = clamp(0.5 + (75 - f.speed) * 0.08, 0, 0.9);
+      c.roll = clamp((clamp(-f.pos.x * 0.004 - f.vel.x * 0.04, -0.3, 0.3) - bank) * 1.5, -1, 1);
+    });
+    expect(f.crash).toBeNull();
+    expect(f.speed).toBeLessThan(2);
+    expect(scoreLanding(f.touchdown!).total).toBeGreaterThan(60);
+  });
+
+  it('reaches Mach 1.6 high up, as published', () => {
+    const f = level(11_500, 250);
+    f.controls.throttle = 1;
+    run(f, 300, () => { f.fuel = 2500; f.pos.x = f.pos.z = 0; f.controls.pitch = clamp((11_500 - f.pos.y) * 0.0004 - f.vel.y * 0.006, -0.4, 0.4); });
+    expect(f.mach).toBeGreaterThan(1.5);
+    expect(f.mach).toBeLessThan(1.7);
+  });
+
+  it('pulls no more than 9 g and rolls slower than the light jet', () => {
+    const rate = (f: Flight) => { f.controls.roll = 1; let most = 0; run(f, 1.5, () => { most = Math.max(most, f.rates.roll); }); return most; };
+    const light = new Flight();
+    light.startInAir();
+    expect(rate(level(1500, 190))).toBeLessThan(rate(light));
+    const f = level(3000, 257);
+    let most = 0;
+    f.controls.pitch = 1; f.controls.throttle = 1;
+    run(f, 4, () => { most = Math.max(most, f.load); });
+    expect(most).toBeGreaterThan(6);
+    expect(most).toBeLessThan(9.6);
+  });
+});
+
+describe('relief', () => {
+  it('is level under the runway and rises into real mountains', () => {
+    for (let z = -2000; z <= 2000; z += 100) expect(groundHeight(z % 300, z)).toBeCloseTo(0, 5);
+    let top = 0;
+    for (let x = -50_000; x <= 50_000; x += 500) for (let z = -50_000; z <= 50_000; z += 500) top = Math.max(top, groundHeight(x, z));
+    expect(top).toBeGreaterThan(3000);
+    expect(top).toBeLessThan(4000);
+  });
+
+  it('leaves the approach clear of hills', () => {
+    for (let d = 500; d <= 9000; d += 100) expect(groundHeight(0, RUNWAY.aimZ + d)).toBeLessThan(d * 0.03);
+  });
+
+  it('has no step where the fine and the coarse squares meet', () => {
+    for (let x = -10_000; x <= 10_000; x += 250) {
+      expect(Math.abs(groundHeight(x, 10_239) - groundHeight(x, 10_241))).toBeLessThan(3);
+    }
+  });
+});

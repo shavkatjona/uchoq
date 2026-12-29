@@ -1,0 +1,196 @@
+import type { Plane } from './planes';
+import type { Flight } from './sim/flight';
+
+/** A silent looping clip. While it plays, an iPhone does not mute the game with the silent switch. */
+function silentClip() {
+  const n = 8000, bytes = new Uint8Array(44 + n).fill(128), v = new DataView(bytes.buffer);
+  const tag = (at: number, s: string) => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+  tag(0, 'RIFF'); v.setUint32(4, 36 + n, true); tag(8, 'WAVEfmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+  tag(36, 'data'); v.setUint32(40, n, true);
+  const audio = new Audio(URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' })));
+  audio.loop = true;
+  audio.setAttribute('playsinline', '');
+  return audio;
+}
+
+/**
+ * Engine, wind and warnings are synthesised, so there is nothing to download.
+ * Phone speakers play almost nothing below 400 Hz, so every sound has a part above that.
+ */
+export class Sound {
+  muted = false;
+  private ctx?: AudioContext;
+  private clip?: HTMLAudioElement;
+  private out!: GainNode;
+  /** Sounds that last as long as the flight does. One-off sounds go straight to `out`. */
+  private flight!: GainNode;
+  private rumble!: GainNode;
+  private roar!: GainNode;
+  private roarTone!: BiquadFilterNode;
+  private crackle!: GainNode;
+  private wind!: GainNode;
+  private windTone!: BiquadFilterNode;
+  private motor!: GainNode;
+  private whines: { osc: OscillatorNode; gain: GainNode; pitch: number; level: number }[] = [];
+  private warn!: GainNode;
+  private warnTone!: OscillatorNode;
+  private noise!: AudioBuffer;
+  /** The canopy and the helmet take the top off the engine's sound. */
+  private canopy!: BiquadFilterNode;
+  private engine!: GainNode;
+  private cabin!: GainNode;
+  private tyres!: GainNode;
+  private buffet!: GainNode;
+  private lit = false;
+  private gear = 0;
+  private flaps = 0;
+
+  /** Must be called from a tap: phones refuse to start sound at any other time. */
+  start() {
+    if (!this.ctx) {
+      // An iPhone treats page sound like a ringtone and mutes it with the silent switch, unless told it is a game's own sound.
+      const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+      try { if (session) session.type = 'playback'; } catch { /* older iOS */ }
+      // The setting may not reach a page inside another app's frame, so the clip plays as well.
+      const apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+      if (apple) this.clip = silentClip();
+      try { this.build(new AudioContext()); } catch { return; }
+    }
+    // iOS suspends or interrupts sound after a call or a switch to another app.
+    if (this.ctx!.state !== 'running') void this.ctx!.resume().catch(() => {});
+    if (this.clip?.paused) void this.clip.play().catch(() => {});
+  }
+
+  sleep() { this.clip?.pause(); }
+
+  private build(ctx: AudioContext) {
+    this.ctx = ctx;
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -10; limiter.ratio.value = 12; limiter.knee.value = 8;
+    limiter.attack.value = 0.004; limiter.release.value = 0.2;
+    limiter.connect(ctx.destination);
+    this.out = ctx.createGain();
+    this.out.connect(limiter);
+    this.flight = ctx.createGain();
+    this.flight.gain.value = 0;
+    this.flight.connect(this.out);
+
+    this.canopy = ctx.createBiquadFilter();
+    this.canopy.type = 'lowpass'; this.canopy.Q.value = 0.5;
+    this.engine = ctx.createGain();
+    this.canopy.connect(this.engine).connect(this.flight);
+
+    this.noise = ctx.createBuffer(1, ctx.sampleRate * 5, ctx.sampleRate);
+    const d = this.noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+
+    [this.rumble] = this.hiss('lowpass', 260, 0.5, this.canopy);
+    [this.roar, this.roarTone] = this.hiss('bandpass', 700, 0.6, this.canopy);
+    [this.crackle] = this.hiss('bandpass', 1500, 0.5, this.canopy);
+    [this.cabin] = this.hiss('bandpass', 3000, 0.5);
+    [this.tyres] = this.hiss('bandpass', 420, 0.8);
+    // Air that breaks away from the wing beats on the tail about eleven times a second.
+    const beat = ctx.createGain(), shake = ctx.createOscillator(), depth = ctx.createGain();
+    shake.type = 'triangle'; shake.frequency.value = 11; depth.gain.value = 0.9;
+    shake.connect(depth).connect(beat.gain); beat.connect(this.flight); shake.start();
+    [this.buffet] = this.hiss('bandpass', 480, 1.2, beat);
+    [this.wind, this.windTone] = this.hiss('bandpass', 1600, 0.4);
+    [this.motor] = this.hiss('bandpass', 900, 9);
+    for (const [pitch, level] of [[1, 0.05], [1.51, 0.028], [2.98, 0.012]]) {
+      const [osc, gain] = this.tone('triangle', this.canopy);
+      this.whines.push({ osc, gain, pitch, level });
+    }
+    [this.warnTone, this.warn] = this.tone('square');
+  }
+
+  private hiss(type: BiquadFilterType, freq: number, q: number, to: AudioNode = this.flight): [GainNode, BiquadFilterNode] {
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise; src.loop = true;
+    const f = ctx.createBiquadFilter();
+    f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const g = ctx.createGain(); g.gain.value = 0;
+    src.connect(f).connect(g).connect(to);
+    src.start(0, Math.random() * 5);
+    return [g, f];
+  }
+
+  private tone(type: OscillatorType, to: AudioNode = this.flight): [OscillatorNode, GainNode] {
+    const osc = this.ctx!.createOscillator(), gain = this.ctx!.createGain();
+    osc.type = type; gain.gain.value = 0;
+    osc.connect(gain).connect(to);
+    osc.start();
+    return [osc, gain];
+  }
+
+  update(f: Flight, voice: Plane['sound'], active: boolean, outside: boolean) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const set = (p: AudioParam, v: number, k = 0.08) => p.setTargetAtTime(v, t, k);
+    set(this.out.gain, this.muted ? 0 : 1, 0.02);
+    set(this.flight.gain, active ? 0.65 : 0); // room under the limiter, so that the louder jet is louder
+    if (!active) return;
+
+    const ab = f.afterburner, thin = f.density / 1.225, running = f.fuel > 0 ? 1 : 0.06;
+    set(this.canopy.frequency, outside ? 14_000 : 1900);
+    // Thin air carries less sound. An engine without fuel winds down to a whisper.
+    set(this.engine.gain, (outside ? 1.35 : 1.05) * thin ** 0.6 * running, f.fuel > 0 ? 0.08 : 1.2);
+    set(this.cabin.gain, outside ? 0 : 0.06);
+    set(this.tyres.gain, f.onGround ? 0.7 * Math.min(f.speed / 75, 1) ** 1.3 : 0);
+    set(this.buffet.gain, f.onGround ? 0 : 1.2 * Math.min(1, Math.max(0, f.alpha - 0.2) / 0.12) * Math.min(1, thin * (f.speed / 120) ** 2));
+    // Lighting the burner is an event: a thump, then the roar.
+    if (ab > 0.02 && !this.lit) { this.lit = true; if (!this.muted) this.burst('lowpass', outside ? 1500 : 1000, (outside ? 2.2 : 1.8) * thin ** 0.6, 0.55); }
+    else if (ab < 0.005) this.lit = false;
+    set(this.rumble.gain, (0.3 + 0.5 * f.rpm + 0.5 * ab) * voice.roar);
+    set(this.roar.gain, (0.09 + voice.idle * (1 - f.rpm) + 0.3 * f.rpm + 0.35 * ab) * voice.roar);
+    set(this.roarTone.frequency, (520 + 500 * f.rpm) * voice.tone);
+    set(this.crackle.gain, ab * 0.45);
+    for (const w of this.whines) {
+      set(w.osc.frequency, (620 + 1300 * f.rpm) * w.pitch * voice.whine);
+      set(w.gain.gain, w.level * voice.fan * (1 - 0.45 * f.rpm));
+    }
+
+    const air = Math.min(thin / 0.93 * (f.speed / 260) ** 1.6, 1.5);
+    set(this.wind.gain, 0.55 * air + (f.airbrake * 0.18 + f.gear * 0.12) * Math.min(f.speed / 90, 1) * (f.onGround ? 0.4 : 1));
+    set(this.windTone.frequency, 900 + 1500 * air);
+
+    // Hydraulics while the gear or the flaps travel
+    const travel = Math.abs(f.gear - this.gear) + Math.abs(f.flaps - this.flaps) > 1e-5;
+    this.gear = f.gear; this.flaps = f.flaps;
+    set(this.motor.gain, travel ? 1.1 : 0);
+
+    // Stall: fast beeps. Ground ahead: a slower two-tone alarm.
+    const sinking = !f.onGround && f.vel.y < -12 && f.heightAboveGround / -f.vel.y < 9;
+    this.warnTone.frequency.setValueAtTime(f.stalling ? 880 : Math.floor(t * 4) % 2 ? 1150 : 760, t);
+    set(this.warn.gain, f.stalling ? (Math.floor(t * 8) % 2 ? 0.1 : 0) : sinking ? 0.1 : 0, 0.008);
+  }
+
+  private burst(type: BiquadFilterType, freq: number, volume: number, length: number, q = 0.7) {
+    const ctx = this.ctx!, t = ctx.currentTime;
+    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = this.noise; src.loop = true;
+    f.type = type; f.Q.value = q;
+    f.frequency.setValueAtTime(freq, t);
+    f.frequency.exponentialRampToValueAtTime(freq * 0.45, t + length);
+    g.gain.setValueAtTime(volume, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + length);
+    src.connect(f).connect(g).connect(this.out);
+    src.start(t, Math.random());
+    src.stop(t + length);
+  }
+
+  /** Tyres squeal, then the gear thumps. */
+  touchdown(sinkRate: number) {
+    if (!this.ctx) return;
+    this.burst('bandpass', 2300, 2.2, 0.4, 5);
+    this.burst('lowpass', 700, Math.min(0.5 + sinkRate * 0.25, 1.6), 0.35);
+  }
+
+  crash() {
+    if (!this.ctx) return;
+    this.burst('lowpass', 2600, 2, 2.4);
+    this.burst('bandpass', 1200, 1.6, 0.6);
+  }
+}

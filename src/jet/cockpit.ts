@@ -1,0 +1,112 @@
+import { Quaternion, Vector3 } from 'three';
+import { clamp, type Flight } from '../sim/flight';
+import { SUN_DIR } from '../world/air';
+
+/** Every cockpit picture is measured on a 1116 x 2000 grid; all positions below are on it. */
+const GRID = { w: 1116, h: 2000 };
+
+export interface PanelSpec {
+  /** Where straight ahead is, how low the windows reach, and the lower edge of the screens. */
+  boresight: { x: number; y: number };
+  windowBottom: number;
+  screensBottom: number;
+  /** Focal length as a share of the picture's width. */
+  focal: number;
+  /** Held sideways, only this part of the picture fits. */
+  wide: { top: number; bottom: number };
+  /** The part of the picture that has live instruments. */
+  dials: { top: number; bottom: number };
+  /** How far down the struts sit that carry the picture's sides on to the edge of a wide screen. */
+  rails: number;
+  /** The area where the green symbols may appear, and the box they are laid out in. */
+  symbols: { outline: [number, number][]; left: number; right: number; top: number; helmet: boolean };
+}
+
+/** Head-up display on a glass plate, round gauges and two small screens. */
+export const CLASSIC: PanelSpec = {
+  boresight: { x: 557, y: 700 }, windowBottom: 1235, screensBottom: 1738, focal: 1.2375, wide: { top: 470, bottom: 1432 }, dials: { top: 1110, bottom: 1890 }, rails: 0,
+  symbols: {
+    outline: [[452, 509], [668, 509], [774, 642], [750, 760], [735, 900], [722, 1044], [592, 1044], [586, 1010], [530, 1010], [524, 1044], [396, 1044], [382, 900], [364, 760], [342, 642]],
+    left: 368, right: 748, top: 505, helmet: false,
+  },
+};
+
+export interface View {
+  scale: number;
+  left: number;
+  top: number;
+  boresight: { x: number; y: number };
+  /** Pixels per unit of tangent now, and before the view widens with speed. */
+  focal: number;
+  lens: number;
+  /** Height of the part of the screen where the world can be seen. */
+  bottom: number;
+  symbols: PanelSpec['symbols'];
+}
+
+/** Draws the live instruments; the context is already scaled to the picture's grid. */
+export type DrawPanel = (g: CanvasRenderingContext2D, f: Flight) => void;
+
+export function createCockpit(url: string, spec: PanelSpec, drawPanel: DrawPanel) {
+  const root = document.getElementById('cockpit')!;
+  const image = document.getElementById('panel') as HTMLImageElement;
+  const shade = document.getElementById('shade')!, glow = document.getElementById('glow')!, sweep = document.getElementById('sweep')!;
+  const rails = document.getElementById('rails')!;
+  const canvas = document.getElementById('dials') as HTMLCanvasElement;
+  const g = canvas.getContext('2d')!;
+  let k = 1;
+  const inv = new Quaternion(), sun = new Vector3();
+  let lastShade = -1;
+
+  return {
+    show(on: boolean) {
+      root.hidden = !on;
+      if (!on || image.src === url) return;
+      image.src = url;
+      for (const e of [shade, glow]) e.style.maskImage = e.style.webkitMaskImage = `url("${url}")`;
+    },
+
+    /** Fits the picture so that its screens sit right above the touch controls. */
+    layout(width: number, height: number, controlsTop: number, ratio: number, wide: boolean): View {
+      // In a squarish computer window the width is what limits the picture: the screens must stay in sight.
+      const scale = wide ? Math.min(height / (spec.wide.bottom - spec.wide.top), width / 800) : width / GRID.w;
+      const top = wide ? height - spec.wide.bottom * scale : Math.min(controlsTop - spec.screensBottom * scale, 80);
+      const left = (width - GRID.w * scale) / 2;
+      root.classList.toggle('wide', wide);
+      root.classList.toggle('helmet', spec.symbols.helmet);
+      rails.style.display = wide ? 'block' : 'none';
+      rails.style.transform = `translateY(${spec.rails * scale}px)`;
+      root.style.left = `${left}px`;
+      root.style.width = `${GRID.w * scale}px`;
+      root.style.transform = `translateY(${top}px)`;
+      root.style.height = `${GRID.h * scale}px`;
+      canvas.style.top = `${spec.dials.top * scale}px`;
+      canvas.style.height = `${(spec.dials.bottom - spec.dials.top) * scale}px`;
+      k = scale * ratio;
+      canvas.width = Math.round(GRID.w * k);
+      canvas.height = Math.round((spec.dials.bottom - spec.dials.top) * k);
+      return {
+        scale, left, top, focal: spec.focal * GRID.w * scale, lens: spec.focal * GRID.w * scale, bottom: wide ? height : Math.ceil(top + spec.windowBottom * scale),
+        boresight: { x: left + spec.boresight.x * scale, y: top + spec.boresight.y * scale }, symbols: spec.symbols,
+      };
+    },
+
+    draw(f: Flight) {
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, canvas.width, canvas.height);
+      g.setTransform(k, 0, 0, k, 0, -spec.dials.top * k);
+
+      drawPanel(g, f);
+    },
+
+    /** The sun stands still in the world, so its light moves over the panel as the jet turns. */
+    light(quat: Quaternion) {
+      sun.copy(SUN_DIR).applyQuaternion(inv.copy(quat).invert());
+      const lit = clamp(sun.y * 0.9 + 0.15, 0, 1) * clamp(0.75 + sun.z * 0.45, 0.25, 1);
+      const dark = Math.round((0.34 - 0.34 * lit) * 100) / 100;
+      if (dark !== lastShade) { shade.style.opacity = String(dark); lastShade = dark; }
+      glow.style.opacity = (0.75 * lit).toFixed(2);
+      sweep.style.transform = `translate(${(-sun.x * 45).toFixed(1)}%,${(-sun.z * 12).toFixed(1)}%)`;
+    },
+  };
+}

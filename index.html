@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<title>Jet simulyator</title>
+<meta name="claude:search" content="A realistic jet flight simulator game played in the browser on a phone, in Uzbek. The player sits in a 3D fighter cockpit with a head-up display, takes off, flies over a photographic satellite landscape of the Shahrisabz valley in Uzbekistan and lands on a runway for a score. Similar to a small mobile flight simulator.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b0f13">
+</head>
+<body>
+<div id="stage">
+  <canvas id="view"></canvas>
+  <div id="cockpit" hidden>
+    <img id="panel" alt="">
+    <div id="shade"></div>
+    <div id="glow"><i id="sweep"></i></div>
+    <canvas id="dials"></canvas>
+    <svg id="rails" viewBox="0 0 1116 2000">
+      <defs><linearGradient id="rail" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b1d20"/><stop offset=".16" stop-color="#08090b"/><stop offset=".5" stop-color="#0b0d10"/><stop offset="1" stop-color="#1d2329"/></linearGradient><linearGradient id="blend"><stop offset="0" stop-color="#0b0d10"/><stop offset=".25" stop-color="#0b0d10" stop-opacity=".8"/><stop offset="1" stop-color="#0b0d10" stop-opacity="0"/></linearGradient></defs>
+      <path id="side" fill="url(#rail)" d="M4 1207C-60 1262-110 1300-190 1335C-330 1392-520 1420-900 1440V1500H4Z"/>
+      <path id="fade" fill="url(#blend)" d="M0 1207L130 1130V1500H0Z"/>
+      <use href="#fade" transform="matrix(-1 0 0 1 1116 0)"/>
+      <use href="#side" transform="matrix(-1 0 0 1 1116 0)"/>
+    </svg>
+  </div>
+  <canvas id="hud"></canvas>
+
+  <div id="flight" hidden>
+    <div id="top">
+      <button id="pause" aria-label="Pauza"><svg viewBox="0 0 24 24"><path d="M7 5v14M17 5v14"/></svg></button>
+      <p id="hint" role="status"></p>
+      <button class="turn" aria-label="Gorizontal yoki vertikal"><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M8 7a7 7 0 0 1 8-3M16 1v3.4h-3.4"/></svg></button>
+      <button id="full" aria-label="Butun ekran"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+      <button id="camera" aria-label="Kamera"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+    </div>
+    <div id="controls">
+      <div id="throttle" role="slider" tabindex="0" aria-label="Tortqi" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <i id="ab">Forsaj</i><b id="lever">Tortqi</b>
+      </div>
+      <div id="keys">
+        <button id="gear">Shassi<small></small><kbd>G</kbd></button>
+        <button id="flaps">Zakrilka<small></small><kbd>F</kbd></button>
+        <button id="brake">Tormoz<small></small><kbd>B</kbd></button>
+      </div>
+      <div id="stick" aria-label="Boshqaruv dastagi"><b id="knob"></b><span>Dastak</span></div>
+    </div>
+  </div>
+
+  <div id="grip" hidden><i></i></div>
+
+  <div id="loading"><h1>Jet simulyator</h1><p id="load-text">Shahrisabz vodiysi yuklanmoqda</p><div id="bar"><i></i></div><button id="retry" hidden>Qayta urinish</button></div>
+
+  <main id="menu" hidden>
+    <h1>Jet simulyator</h1>
+    <button class="turn"><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M8 7a7 7 0 0 1 8-3M16 1v3.4h-3.4"/></svg><span></span></button>
+    <div id="planes" role="group" aria-label="Samolyot">
+      <button data-plane="f16" aria-pressed="false"><b>F-16</b><small>Yengil va chaqqon</small></button>
+      <button data-plane="f35" aria-pressed="false"><b>F-35A</b><small>Radarga ko'rinmas</small></button>
+    </div>
+    <nav>
+      <button data-start="takeoff"><b>Uchish</b><small>Yo'lakdan ko'tarilish</small></button>
+      <button data-start="landing"><b>Qo'nish</b><small>Yo'lakkacha 7 km, natija ball bilan</small></button>
+      <button data-start="free"><b>Erkin parvoz</b><small>Tog'lar orasida, havoda</small></button>
+    </nav>
+    <dl id="help">
+      <dt>Burun va burilish</dt><dd><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> yoki strelkalar</dd>
+      <dt>Sichqoncha</dt><dd>bosib turib suring</dd>
+      <dt>Tortqi</dt><dd><kbd>Shift</kbd> oshirish, <kbd>Q</kbd> kamaytirish</dd>
+      <dt>Shassi, zakrilka, tormoz</dt><dd><kbd>G</kbd> <kbd>F</kbd> <kbd>B</kbd></dd>
+      <dt>Kamera, pauza</dt><dd><kbd>C</kbd> <kbd>Esc</kbd></dd>
+    </dl>
+    <p id="best"></p>
+    <p id="credit">Shahrisabz vodiysi. Yer rasmi: Copernicus Sentinel-2, 2025 (o'zgartirilgan). Relyef: AWS Terrain Tiles</p>
+  </main>
+
+  <section id="dialog" hidden>
+    <h2 id="title"></h2>
+    <div id="body"></div>
+    <div id="actions">
+      <button id="resume">Davom etish</button>
+      <button id="again">Qaytadan</button>
+      <button id="sound">Ovoz: yoniq</button>
+      <button id="quit">Bosh menyu</button>
+    </div>
+  </section>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
