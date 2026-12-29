@@ -64,7 +64,7 @@ sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 10, far: 70 });
 sun.shadow.normalBias = 0.04;
-world.add(sun, sun.target, new HemisphereLight(0xa9c6ee, 0x5c5238, 1.0));
+world.add(sun, sun.target, new HemisphereLight(0xa9c6ee, 0x68655c, 1.0));
 const sky = createSky(assets.detail), clouds = createClouds(assets.clouds), airport = createAirport(assets.detail);
 world.add(sky, createTerrain(assets), airport.group, clouds.mesh);
 
@@ -252,7 +252,7 @@ function placeCamera(dt: number) {
   eye.quaternion.copy(flight.quat);
   // The jet trembles on the runway, with the burner lit and close to the stall.
   const rough = shake + (flight.onGround ? Math.min(flight.speed / 90, 1) * 0.35 : 0)
-    + flight.afterburner * 0.15 + (flight.stalling ? 0.8 : 0);
+    + flight.afterburner * 0.15 + (flight.stalling ? 0.8 : 0) + Math.max(0, flight.load - 5) * 0.12;
   const s = rough * 0.0035;
   headTilt.set(Math.sin(clock * 47) * s, Math.sin(clock * 39 + 1) * s * 0.4, 0, 1).normalize();
   eye.quaternion.multiply(headTilt);

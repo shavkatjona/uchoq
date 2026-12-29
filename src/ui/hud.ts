@@ -35,7 +35,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       g.clearRect(0, 0, w, h);
       g.fillStyle = '#fff';
       g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 5;
-      const items = [['TEZLIK', `${Math.round(f.indicated * KNOTS)} kt`], ['BALANDLIK', `${Math.round(Math.max(0, f.heightAboveGround) * FEET)} ft`],
+      const items = [['TEZLIK', `${Math.round(f.indicated * KNOTS)} kt`], ['BALANDLIK', `${Math.round(f.altitude * FEET / 10) * 10} ft`],
         ['VERTIKAL', `${Math.round(f.vel.y * FEET * 60 / 50) * 50}`]];
       items.forEach(([label, value], i) => {
         // Sideways the hint sits on the left, so the numbers move a little to the right.
@@ -69,7 +69,8 @@ export function createHud(canvas: HTMLCanvasElement) {
 
       g.strokeStyle = g.fillStyle = COLOR;
       g.lineWidth = Math.max(1.4, 1.7 * u);
-      g.shadowColor = 'rgba(0,30,12,.8)'; g.shadowBlur = 2;
+      // Green on a white cloud needs a dark edge.
+      g.shadowColor = '#00240e'; g.shadowBlur = 4;
       const font = (size: number, weight = 600) => { g.font = `${weight} ${Math.round(size * u)}px Arial, sans-serif`; };
 
       const { pitch, bank, heading } = f.attitude();
@@ -80,7 +81,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       const at = (deg: number, side: number) =>
         project(dir.set(Math.sin(side * DEG), Math.tan(deg * DEG), -Math.cos(side * DEG)).applyQuaternion(flatHeading).normalize());
       const centre = Math.round(pitch / DEG / 5) * 5;
-      font(10);
+      font(11);
       for (let d = centre - 15; d <= centre + 15; d += 5) {
         if (Math.abs(d) > 85) continue;
         const inner = d === 0 ? 1.4 : 2, outer = d === 0 ? 9 : 5;
@@ -118,12 +119,12 @@ export function createHud(canvas: HTMLCanvasElement) {
 
       // Glide slope and centre line, when lined up for landing
       const togo = f.pos.z - RUNWAY.aimZ;
-      if (togo > 300 && togo < 16_000 && Math.abs(f.pos.x) < togo * 0.5 && Math.cos(heading) > 0.5 && !f.onGround) {
+      if (togo > 300 && togo < 16_000 && Math.abs(f.pos.x) < togo * 0.5 && Math.cos(heading) > 0.5 && !f.onGround && f.controls.gearDown) {
         const vertical = Math.atan2(f.pos.y - GEAR_LENGTH, togo) / DEG - 3;
         const lateral = Math.atan2(f.pos.x, togo + 1500) / DEG;
         const clip = (x: number, m: number) => Math.max(-m, Math.min(m, x));
         const span = 26 * u;
-        const gx = br.x - 50 * u, gy = nose.y;
+        const gx = br.x - 54 * u, gy = nose.y;
         const ly = tl.y + 42 * u;
         g.beginPath();
         for (const i of [-1, -0.5, 0.5, 1]) {
@@ -148,21 +149,22 @@ export function createHud(canvas: HTMLCanvasElement) {
         font(14, 700); text(value, x + bw / 2, boxY + 5 * u);
       };
       const lx = tl.x + 5 * u, rx = br.x - 47 * u;
-      const rolling = f.onGround || f.heightAboveGround < 450;
       box(lx, String(Math.round(f.indicated * KNOTS)), 34 * u);
-      box(rx + 2 * u, String(Math.round((rolling ? Math.max(0, f.heightAboveGround) : f.pos.y) * FEET / (rolling ? 1 : 10)) * (rolling ? 1 : 10)), 42 * u);
-      font(9.5);
+      box(rx + 2 * u, String(Math.round(f.altitude * FEET / 10) * 10), 42 * u);
+      font(11.5);
       text('kt', lx + 17 * u, boxY - 14 * u);
-      text(rolling ? 'R ft' : 'ft', rx + 23 * u, boxY - 14 * u);
+      text('ft', rx + 23 * u, boxY - 14 * u);
       text(`G ${f.load.toFixed(1)}`, lx, boxY + 25 * u, 'left');
-      text(`α ${(f.alpha / DEG).toFixed(0)}°`, lx, boxY + 37 * u, 'left');
-      text(`M ${f.mach.toFixed(2)}`, lx, boxY + 49 * u, 'left');
+      text(`α ${(f.alpha / DEG).toFixed(0)}°`, lx, boxY + 38 * u, 'left');
+      text(`M ${f.mach.toFixed(2)}`, lx, boxY + 51 * u, 'left');
       const vs = Math.round(f.vel.y * FEET * 60 / 50) * 50;
       text(`${vs > 0 ? '+' : ''}${vs}`, br.x - 5 * u, boxY + 25 * u, 'right');
+      // Radar height: straight down to the ground below, which is not always as low as the runway.
+      if (f.heightAboveGround < 450) text(`R ${Math.round(Math.max(0, f.heightAboveGround) * FEET)}`, br.x - 5 * u, boxY + 38 * u, 'right');
 
       // Heading tape
       const top = tl.y + 22 * u, deg = (heading + BEARING) / DEG;
-      font(9.5);
+      font(11.5);
       g.beginPath();
       for (let d = Math.ceil((deg - 14) / 5) * 5; d <= deg + 14; d += 5) {
         const x = cx + (d - deg) * 4.6 * u;

@@ -71,7 +71,7 @@ export function createMap(w: number, h: number) {
       b.fillStyle = '#fff'; b.font = '700 21px Arial, sans-serif';
       b.textAlign = 'left'; b.fillText(`${km.toFixed(1)} km`, 14, h - 12);
       b.textAlign = 'right';
-      b.fillText(`${Math.round(f.pos.y * FEET / 10) * 10} ft  ${Math.round(f.indicated * KNOTS)} kt`, w - 14, h - 12);
+      b.fillText(`${Math.round(f.altitude * FEET / 10) * 10} ft  ${Math.round(f.indicated * KNOTS)} kt`, w - 14, h - 12);
     },
   };
 }

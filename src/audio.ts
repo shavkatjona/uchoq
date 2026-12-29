@@ -130,7 +130,7 @@ export class Sound {
     const t = this.ctx.currentTime;
     const set = (p: AudioParam, v: number, k = 0.08) => p.setTargetAtTime(v, t, k);
     set(this.out.gain, this.muted ? 0 : 1, 0.02);
-    set(this.flight.gain, active ? 1 : 0);
+    set(this.flight.gain, active ? 0.65 : 0); // room under the limiter, so that the louder jet is louder
     if (!active) return;
 
     const ab = f.afterburner, thin = f.density / 1.225, running = f.fuel > 0 ? 1 : 0.06;
@@ -141,15 +141,15 @@ export class Sound {
     set(this.tyres.gain, f.onGround ? 0.7 * Math.min(f.speed / 75, 1) ** 1.3 : 0);
     set(this.buffet.gain, f.onGround ? 0 : 1.2 * Math.min(1, Math.max(0, f.alpha - 0.2) / 0.12) * Math.min(1, thin * (f.speed / 120) ** 2));
     // Lighting the burner is an event: a thump, then the roar.
-    if (ab > 0.02 && !this.lit) { this.lit = true; if (!this.muted) this.burst('lowpass', outside ? 1500 : 1000, outside ? 2.2 : 1.8, 0.55); }
+    if (ab > 0.02 && !this.lit) { this.lit = true; if (!this.muted) this.burst('lowpass', outside ? 1500 : 1000, (outside ? 2.2 : 1.8) * thin ** 0.6, 0.55); }
     else if (ab < 0.005) this.lit = false;
     set(this.rumble.gain, (0.3 + 0.5 * f.rpm + 0.5 * ab) * voice.roar);
-    set(this.roar.gain, (0.09 + 0.3 * f.rpm + 0.35 * ab) * voice.roar);
+    set(this.roar.gain, (0.09 + voice.idle * (1 - f.rpm) + 0.3 * f.rpm + 0.35 * ab) * voice.roar);
     set(this.roarTone.frequency, (520 + 500 * f.rpm) * voice.tone);
     set(this.crackle.gain, ab * 0.45);
     for (const w of this.whines) {
       set(w.osc.frequency, (620 + 1300 * f.rpm) * w.pitch * voice.whine);
-      set(w.gain.gain, w.level * (1 - 0.45 * f.rpm));
+      set(w.gain.gain, w.level * voice.fan * (1 - 0.45 * f.rpm));
     }
 
     const air = Math.min(thin / 0.93 * (f.speed / 260) ** 2, 1.4);

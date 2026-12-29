@@ -274,7 +274,7 @@ def rasterise():
 def both(names=None):
     V, Fc, o = [], [], 0
     for n, p in parts.items():
-        if n in ('glass', 'gun') or n.startswith(('gear', 'door')): continue
+        if n in ('glass', 'gun') or n.startswith(('gear', 'door', 'brace', 'well', 'tag')): continue
         V += [p['v'], p['v'] * [-1, 1, 1]]; Fc += [p['f'] + o, p['f'][:, ::-1] + o + len(p['v'])]; o += 2 * len(p['v'])
     return np.concatenate(V), np.concatenate(Fc)
 

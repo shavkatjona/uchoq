@@ -1,7 +1,7 @@
 import {
   AdditiveBlending, BufferGeometry, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group, InterleavedBuffer,
   InterleavedBufferAttribute, BufferAttribute, Mesh, MeshBasicMaterial, MeshStandardMaterial, OrthographicCamera, PlaneGeometry,
-  Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget, type Material, type Object3D, type WebGLRenderer,
+  CanvasTexture, Scene, ShaderMaterial, Sprite, SpriteMaterial, Vector2, Vector3, WebGLRenderTarget, type Material, type Object3D, type WebGLRenderer,
 } from 'three';
 import type { JetFiles } from '../assets';
 import type { LookSpec } from '../planes';
@@ -56,8 +56,23 @@ function plume() {
           gl_FragColor = vec4(c * face * flick * uPower, 1.0);
         }`,
     }));
+  // Seen from straight behind, a cone has no thickness. Soft discs along the middle give the plume its glow from there.
+  const disc = new CircleGeometry(1, 24), glows = [0.2, 0.6, 1, 1.4, 1.9, 2.4, 2.9, 3.4, 4].map((z, i) => {
+    const m = new Mesh(disc, new ShaderMaterial({
+      uniforms: { ...uniforms, uAt: { value: i / 8 } }, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide, vertexShader: `varying vec2 vUv; varying float vEnd;
+        void main(){ vUv = uv; vec4 p = modelViewMatrix * vec4(position, 1.0); vEnd = abs(dot(normalize(normalMatrix * vec3(0.0, 0.0, 1.0)), normalize(p.xyz))); gl_Position = projectionMatrix * p; }`,
+      fragmentShader: `uniform float uTime, uPower, uAt; varying vec2 vUv; varying float vEnd;
+        void main(){
+          float r = length(vUv - 0.5) * 2.0, soft = pow(max(0.0, 1.0 - r), 1.5);
+          vec3 c = mix(vec3(1.0, 0.80, 0.62), vec3(1.0, 0.38, 0.12), min(1.0, uAt + r * 0.7));
+          gl_FragColor = vec4(c * soft * smoothstep(0.7, 0.98, vEnd) * (0.40 - 0.26 * uAt) * (0.92 + 0.08 * sin(uTime * 53.0 + uAt * 9.0)) * uPower, 1.0);
+        }`,
+    }));
+    m.position.z = z; m.scale.setScalar(0.52 - 0.025 * i);
+    return m;
+  });
   const group = new Group();
-  group.add(layer(0.45, 0.16, 6.4, 0), layer(0.36, 0.07, 4.6, 1));
+  group.add(...glows, layer(0.45, 0.16, 6.4, 0), layer(0.36, 0.07, 4.6, 1));
   return { group, uniforms };
 }
 
@@ -121,6 +136,15 @@ function groundShadow() {
   };
 }
 
+/** A soft round spot for lamps. */
+function haloTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const g = c.getContext('2d')!, s = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  s.addColorStop(0, '#fff'); s.addColorStop(0.25, 'rgba(255,255,255,.35)'); s.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = s; g.fillRect(0, 0, 32, 32);
+  return new CanvasTexture(c);
+}
+
 export function createJet(assets: JetFiles, look: LookSpec) {
   const group = new Group();
   const skin = new MeshStandardMaterial({
@@ -162,15 +186,34 @@ export function createJet(assets: JetFiles, look: LookSpec) {
   group.add(core, fire.group);
 
   // Navigation lights: red on the left, green on the right, white on the tail
+  const halo = haloTexture();
   const lamp = (color: number, x: number, y: number, z: number) => {
     const m = new Mesh(new CircleGeometry(0.05, 8), new MeshBasicMaterial({ color, side: DoubleSide }));
     m.position.set(x, y, z - look.cg);
-    group.add(m);
+    const glow = new Sprite(new SpriteMaterial({ map: halo, color, transparent: true, depthWrite: false, blending: AdditiveBlending, opacity: 0.8 }));
+    glow.position.copy(m.position); glow.scale.setScalar(0.45);
+    group.add(m, glow);
   };
   const [lx, ly, lz] = look.lamps.red;
   lamp(0xff2a1c, -lx, ly, lz); lamp(0x2aff7a, lx, ly, lz);
   for (const p of look.lamps.white) lamp(0xfff4dd, ...p);
 
+  // The nozzle's petals hinge at the root: the further back a point lies, the more it moves in or out.
+  const petals = mesh('nozzle').geometry.getAttribute('position') as InterleavedBufferAttribute, rest = petals.data.array.slice() as Float32Array;
+  let front = Infinity, back = -Infinity, set = 1;
+  for (let i = 2; i < rest.length; i += 8) { front = Math.min(front, rest[i]); back = Math.max(back, rest[i]); }
+  const squeeze = (open: number) => {
+    if (Math.abs(open - set) < 0.002) return;
+    set = open;
+    for (let i = 0; i < rest.length; i += 8) {
+      const k = 1 + (open - 1) * clamp((rest[i + 2] - front) / (back - front) * 1.5 - 0.5, 0, 1);
+      petals.data.array[i] = rest[i] * k; petals.data.array[i + 1] = rest[i + 1] * k;
+    }
+    petals.data.needsUpdate = true;
+  };
+
+  /** Where one leg stands, 1 down and 0 folded, and when: the nose may go first and come last. */
+  const down = (gear: number, from: number, length: number) => { const g = clamp((gear - from) / length, 0, 1); return g * g * (3 - 2 * g); };
   const shadow = groundShadow();
   const heat = core.material.uniforms.uHeat.value as Color;
   return {
@@ -182,13 +225,13 @@ export function createJet(assets: JetFiles, look: LookSpec) {
         // Without a separate air brake the flaps rise and both rudders turn outwards.
         const splay = twoFins ? f.airbrake : 0;
         turn(`flap${side}`, s.flap - sign * s.aileron - splay * 0.45);
-        turn(`slat${side}`, -s.slat);
+        turn(`slat${side}`, -Math.min(0.42, s.slat + splay * 0.2));
         turn(`stab${side}`, s.elevator - sign * s.aileron * 0.35);
         turn(`brakeU${side}`, -f.airbrake * 0.95);
         turn(`brakeD${side}`, f.airbrake * 0.95);
         if (twoFins) turn(`rudder${side}`, sign * s.rudder + splay * 0.45);
         // Legs fold after the doors have opened.
-        const g = clamp((f.gear - 0.12) / 0.8, 0, 1), fold = 1 - g * g * (3 - 2 * g);
+        const fold = 1 - (wheels.noseFirst ? down(f.gear, 0.14, 0.42) : down(f.gear, 0.12, 0.8));
         const leg = parts.get(`gear${side}`)!;
         leg.mesh.rotation.x = fold * wheels.main;
         leg.mesh.position.copy(leg.home);
@@ -198,22 +241,27 @@ export function createJet(assets: JetFiles, look: LookSpec) {
         turn(`door${side}`, (clamp(f.gear / 0.14, 0, 1) - 1) * 1.05);
         turn(`doorN${side}`, (clamp(f.gear / 0.14, 0, 1) - 1) * 1.7);
         mesh(`door${side}`).visible = mesh(`doorN${side}`).visible = f.gear > 0.01;
+        const well = parts.get(`well${side}`);
+        if (well) well.mesh.visible = f.gear > 0.01;
       }
-      const g = clamp((f.gear - 0.12) / 0.8, 0, 1);
-      const nose = parts.get('gearN')!, noseFold = 1 - g * g * (3 - 2 * g);
+      const nose = parts.get('gearN')!, noseFold = 1 - (wheels.noseFirst ? down(f.gear, 0.55, 0.4) : down(f.gear, 0.12, 0.8));
       turn('gearN', noseFold * wheels.nose);
       nose.mesh.position.copy(nose.home);
-      nose.mesh.position.y += wheels.noseUp * noseFold + f.strut * 0.8;
-      mesh('gearN').visible = f.gear > 0.1;
+      nose.mesh.position.y += wheels.noseUp * noseFold + f.strut;
+      mesh('gearN').visible = f.gear > 0.1 && noseFold < 0.99;
+      const brace = parts.get('braceN'), hole = parts.get('wellN');
+      // The brace folds flat ahead of the leg, up against the roof of the well.
+      if (brace) { turn('braceN', -noseFold * 0.45); brace.mesh.position.y = brace.home.y + noseFold * 0.35 + f.strut; brace.mesh.visible = noseFold < 0.9; }
+      if (hole) hole.mesh.visible = f.gear > 0.01;
       turn('rudder', s.rudder);
       // The nozzle narrows at cruise power and opens wide for the burner.
       const open = 1 + pipe.swing * (0.09 * Math.max(ab, clamp(1 - f.rpm * 2.2, 0, 1)) - 0.07);
-      mesh('nozzle').scale.set(open, open, 1);
+      squeeze(open);
       fire.group.visible = ab > 0.03;
       fire.uniforms.uTime.value = time;
       fire.uniforms.uPower.value = clamp(ab * 1.3, 0, 1.2);
       fire.group.scale.set(0.95, 0.95, 0.45 + ab * 0.6);
-      heat.setRGB(0.02 + f.rpm ** 2 * 0.4 + ab * 0.8, 0.004 + f.rpm ** 3 * 0.09 + ab * 0.42, 0.002 + ab * 0.16);
+      heat.setRGB(0.02 + f.rpm ** 2 * 0.02 + ab * 0.95, 0.004 + f.rpm ** 3 * 0.005 + ab * 0.45, 0.002 + ab * 0.16);
     },
   };
 }

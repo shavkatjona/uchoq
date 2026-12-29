@@ -92,6 +92,8 @@ export class Flight {
   get mass() { return this.spec.dryMass + this.fuel; }
   get speed() { return this.vel.length(); }
   get heightAboveGround() { return this.pos.y - groundHeight(this.pos.x, this.pos.z) - GEAR_LENGTH; }
+  /** What every altimeter shows: metres above the runway. */
+  get altitude() { return Math.max(0, this.pos.y - GEAR_LENGTH); }
   get afterburner() { return Math.max(0, (this.rpm - AB_GATE) / (1 - AB_GATE)); }
   get stalling() { return !this.onGround && this.alpha > this.spec.maxAlpha - 0.06 && this.speed > 20; }
 
@@ -102,7 +104,7 @@ export class Flight {
     return { pitch: this.euler.x, bank: -this.euler.z, heading };
   }
 
-  private reset(controls: Controls, fuel = this.spec.fuel) {
+  private reset(controls: Controls, fuel = this.spec.startFuel) {
     this.controls = controls;
     this.rates = { pitch: 0, yaw: 0, roll: 0 };
     this.gear = controls.gearDown ? 1 : 0;
@@ -162,7 +164,6 @@ export class Flight {
     this.flaps = approach(this.flaps, c.flaps, dt / 3);
     this.airbrake = approach(this.airbrake, c.brake && V > 15 ? 1 : 0, dt / 0.8);
     this.rpm += ((this.fuel > 0 ? c.throttle : 0) - this.rpm) * dt / 1.3;
-    this.fuel = Math.max(0, this.fuel - (jet.burn[0] + jet.burn[1] * this.rpm + jet.burn[2] * this.afterburner) * dt);
 
     // Air data: standard atmosphere, with the airfield 669 m above the sea
     this.time += dt;
@@ -196,15 +197,17 @@ export class Flight {
     // Within a wing span of the ground the tip vortices are cut short: a cushion before touchdown.
     const near = (16 * Math.max(clearance + 1.9, 0.5) / jet.wingSpan) ** 2, cushion = near / (1 + near);
     // The sharp edges ahead of the wing hold a vortex that keeps lifting at high angles.
-    const strakes = jet.vortexLift * Math.max(0, this.alpha - 0.14);
-    let cl = 0.12 + (jet.liftSlope * squeeze * (1 + 0.1 * (1 - cushion))) * this.alpha + strakes + jet.flapLift * this.flaps + 0.10 * this.surfaces.slat / SLAT;
+    // Past about 26 degrees the flow lets go of the wing: no more lift, a great deal of drag.
+    const past = Math.max(0, this.alpha - 0.45), bent = this.alpha - past;
+    const strakes = jet.vortexLift * Math.max(0, bent - 0.14);
+    let cl = 0.12 + (jet.liftSlope * squeeze * (1 + 0.1 * (1 - cushion))) * bent + strakes + jet.flapLift * this.flaps + 0.10 * this.surfaces.slat / SLAT;
     const over = Math.max(0, Math.abs(this.alpha) - jet.maxAlpha);
-    cl *= Math.max(0.3, 1 - over * 4);
+    cl *= Math.max(0.3, 1 - over * 4) * (1 - 0.8 * past);
     cl = clamp(cl, -1.1, 1.9);
     const rise = clamp((this.mach - jet.dragRise) / 0.2, 0, 1);
     const waveDrag = jet.waveDrag * rise * rise * (3 - 2 * rise) / Math.max(1, 1 + (this.mach - 1.06) * 0.6);
     const cd = jet.drag + jet.liftDrag * cushion * cl * cl + 0.022 * this.gear + 0.035 * this.flaps
-      + jet.brakeDrag * this.airbrake + waveDrag + 1.6 * over;
+      + jet.brakeDrag * this.airbrake + waveDrag + 1.6 * over + 2.2 * past;
 
     this.force.set(0, 0, 0);
     if (moving) {
@@ -219,6 +222,8 @@ export class Flight {
     const ram = M < 1 ? M * M : 1 + 1.1 * (M - 1) - 0.9 * (M - 1) ** 2;
     const dryLapse = Math.pow(sigma, 1.15) * Math.max(0.2, 1 + (0.75 * thin - 0.05) * ram);
     const wetLapse = Math.pow(sigma, 1.05) * Math.max(0.2, 1 + (0.17 + 1.1 * thin) * ram);
+    // Less air through the engine, less fuel to burn with it.
+    this.fuel = Math.max(0, this.fuel - (jet.burn[0] + jet.burn[1] * this.rpm + jet.burn[2] * this.afterburner) * dryLapse * dt);
     const dry = Math.min(this.rpm / AB_GATE, 1);
     const military = ((this.fuel > 0 ? 2500 : 0) + (jet.dryThrust - 2500) * Math.pow(dry, 1.4)) * dryLapse;
     this.force.addScaledVector(this.fwd, military + (jet.burnerThrust * wetLapse - military) * this.afterburner);
@@ -307,7 +312,7 @@ export class Flight {
       qc = c.pitch * maxPitchRate * authority;
       if (qc > 0) qc *= clamp((jet.maxAlpha - 0.02 - this.alpha) / 0.08, 0, 1);
       if (qc < 0) qc *= clamp((this.alpha + 0.24) / 0.08, 0, 1);
-      pc = c.roll * (jet.roll[0] + jet.roll[1] * clamp((q - 4000) / 8000, 0, 1)) * authority * (1 - 0.5 * this.gear) * clamp(1.6 - this.alpha * 2.8, 0.5, 1);
+      pc = c.roll * (jet.roll[0] + jet.roll[1] * clamp((q - 4000) / 8000, 0, 1)) * authority * (1 - 0.5 * this.gear) * clamp(1.6 - 0.924 * this.alpha / jet.maxAlpha, 0.5, 1);
 
       // Turn coordination: a banked jet keeps turning level, as fly-by-wire jets do.
       const help = clamp((1.75 - Math.abs(bank)) / 0.5, 0, 1) * authority;
@@ -322,7 +327,7 @@ export class Flight {
 
       // The nose follows the air, and drops when the wing stops flying.
       // Rolling turns the jet about its path, not about its nose, so it does not slide sideways.
-      rc += (this.beta * 1.4 + this.rates.roll * Math.tan(clamp(this.alpha, -0.3, 0.4))) * authority;
+      rc += (this.beta * 1.4 + this.rates.roll * Math.tan(clamp(this.alpha, -0.3, 0.9))) * authority;
       if (this.alpha > jet.maxAlpha - 0.04) qc -= (this.alpha - jet.maxAlpha + 0.04) * 3;
       if (this.alpha < -0.26) qc += Math.min(1, (-0.26 - this.alpha) * 3);
       qc -= (1 - authority) * 0.3 * this.up.y;

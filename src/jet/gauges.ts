@@ -87,7 +87,7 @@ export function classicPanel(left: HTMLCanvasElement, right: HTMLCanvasElement):
   return (context: CanvasRenderingContext2D, f: Flight) => {
     g = context;
     const { pitch, bank, heading } = f.attitude();
-    const kt = f.indicated * KNOTS, ft = f.pos.y * FEET, fpm = f.vel.y * FEET * 60;
+    const kt = f.indicated * KNOTS, ft = f.altitude * FEET, fpm = f.vel.y * FEET * 60;
     const T = Math.PI;
     needle(136, 1356, 57, clamp(kt / 900, 0, 1) * T * 2 * 0.9); hub(136, 1356);
     needle(287, 1356, 40, (ft / 10_000) * T * 2, '#f2f0e4', 8); needle(287, 1356, 57, ((ft % 1000) / 1000) * T * 2, '#f2f0e4', 4); hub(287, 1356);

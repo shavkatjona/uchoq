@@ -19,7 +19,7 @@ const X0 = 202, X1 = 915, Y0 = 990, Y1 = 1309, BAR = 1028, MID = 540, THIRD = 72
 export function panoramaPanel(map: ReturnType<typeof createMap>): DrawPanel {
   return (g, f) => {
     const { pitch, bank, heading } = f.attitude();
-    const kt = f.indicated * KNOTS, ft = f.pos.y * FEET;
+    const kt = f.indicated * KNOTS, ft = f.altitude * FEET;
     const text = (s: string, x: number, y: number, size: number, color = WHITE, align: CanvasTextAlign = 'center') => {
       g.font = `600 ${size}px Arial, sans-serif`; g.fillStyle = color; g.textAlign = align; g.fillText(s, x, y);
     };
@@ -54,7 +54,7 @@ export function panoramaPanel(map: ReturnType<typeof createMap>): DrawPanel {
     const cx = (MID + THIRD) / 2, cy = (BAR + SUB) / 2 - 14;
     horizon(g, MID, BAR, THIRD - MID, SUB - BAR, cx, cy, pitch, bank, 3.1);
     g.fillStyle = 'rgba(4,8,11,.72)'; g.fillRect(MID, SUB - 34, THIRD - MID, 34);
-    text(`${Math.round(kt)} kt`, MID + 8, SUB - 17, 21, WHITE, 'left'); text(`${Math.round(ft / 10) * 10}`, THIRD - 8, SUB - 17, 21, WHITE, 'right');
+    text(`${Math.round(kt)} kt`, MID + 8, SUB - 17, 24, WHITE, 'left'); text(`${Math.round(ft / 10) * 10}`, THIRD - 8, SUB - 17, 24, WHITE, 'right');
 
     // Engine portal
     const ex = (THIRD + X1) / 2, ey = BAR + 88, r = 66, from = Math.PI * 0.75, sweep = Math.PI * 1.5;
@@ -63,8 +63,8 @@ export function panoramaPanel(map: ReturnType<typeof createMap>): DrawPanel {
     g.strokeStyle = thrust > 100 ? AMBER : GREEN; g.beginPath(); g.arc(ex, ey, r, from, from + sweep * thrust / 150 + 0.001); g.stroke();
     g.strokeStyle = WHITE; g.lineWidth = 3;
     const m = from + sweep * 2 / 3; g.beginPath(); g.moveTo(ex + Math.cos(m) * 57, ey + Math.sin(m) * 57); g.lineTo(ex + Math.cos(m) * 75, ey + Math.sin(m) * 75); g.stroke();
-    text(String(thrust), ex, ey - 2, 42); text('TORTQI %', ex, ey + 30, 14, DIM);
-    text('RPM', THIRD + 14, SUB - 22, 17, DIM, 'left'); text(`${Math.round(60 + 40 * f.rpm)}%`, X1 - 14, SUB - 22, 23, WHITE, 'right');
+    text(String(thrust), ex, ey - 2, 42); text('TORTQI %', ex, ey + 32, 19, DIM);
+    text('RPM', THIRD + 14, SUB - 22, 21, DIM, 'left'); text(`${Math.round(60 + 40 * f.rpm)}%`, X1 - 14, SUB - 22, 23, WHITE, 'right');
 
     // Four small portals
     const moving = f.gear > 0.01 && f.gear < 0.99, w = (X1 - MID) / 4;
@@ -74,7 +74,7 @@ export function panoramaPanel(map: ReturnType<typeof createMap>): DrawPanel {
       ['G', f.load.toFixed(1), Math.abs(f.load) > 7.5 ? AMBER : WHITE],
       ['MAX', f.mach.toFixed(2), f.mach > 1 ? CYAN : WHITE],
     ];
-    cells.forEach(([label, value, color], i) => { const x = MID + w * (i + 0.5); text(label, x, SUB + 22, 15, DIM); text(value, x, SUB + 53, value.length > 4 ? 21 : 27, color); });
+    cells.forEach(([label, value, color], i) => { const x = MID + w * (i + 0.5); text(label, x, SUB + 22, label.length > 7 ? 18 : 20, DIM); text(value, x, SUB + 55, value.length > 4 ? 25 : 31, color); });
 
     g.strokeStyle = LINE; g.lineWidth = 2.5;
     g.beginPath();
@@ -91,7 +91,7 @@ export function panoramaPanel(map: ReturnType<typeof createMap>): DrawPanel {
     g.beginPath(); g.rect(489, 1389, 135, 139); g.clip();
     horizon(g, 489, 1389, 135, 139, 557, 1452, pitch, bank, 2.2);
     g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(489, 1499, 135, 29);
-    text(String(Math.round(kt)), 495, 1514, 21, WHITE, 'left'); text(String(Math.round(ft / 10) * 10), 619, 1514, 21, WHITE, 'right');
+    text(String(Math.round(kt)), 495, 1514, 25, WHITE, 'left'); text(String(Math.round(ft / 10) * 10), 619, 1514, 25, WHITE, 'right');
     g.restore();
   };
 }
