@@ -1,0 +1,294 @@
+import './style.css';
+import {
+  ACESFilmicToneMapping, DirectionalLight, FogExp2, HemisphereLight, PerspectiveCamera, Quaternion, Scene,
+  Vector3, WebGLRenderer,
+} from 'three';
+import { Sound } from './audio';
+import { createCockpit } from './jet/cockpit';
+import { createJet } from './jet/model';
+import { FEET, Flight, KNOTS, clamp, scoreLanding, type CrashReason } from './sim/flight';
+import { groundHeight } from './sim/terrain-height';
+import { startTelegram, thump } from './telegram';
+import { hint, type Mission } from './ui/coach';
+import { createControls } from './ui/controls';
+import { createHud } from './ui/hud';
+import { createScreens } from './ui/mfd';
+import { createAirport } from './world/airport';
+import { FOG_DENSITY, HAZE, SUN_COLOR, SUN_DIR } from './world/palette';
+import { createClouds, createSky } from './world/sky';
+import { createTerrain } from './world/terrain';
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+startTelegram();
+
+const stage = $('stage');
+const renderer = new WebGLRenderer({ canvas: $<HTMLCanvasElement>('view'), antialias: true, powerPreference: 'high-performance' });
+renderer.toneMapping = ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.95;
+renderer.autoClear = false;
+
+const world = new Scene();
+world.fog = new FogExp2(HAZE.getHex(), FOG_DENSITY);
+(world.fog as FogExp2).color.copy(HAZE);
+const sun = new DirectionalLight(SUN_COLOR, 3.6);
+world.add(sun, sun.target, new HemisphereLight(0xb4d0f5, 0x6b5f45, 1.5));
+const sky = createSky(), airport = createAirport(), jet = createJet();
+world.add(sky, createTerrain(), airport.group, createClouds(), jet.group, jet.shadow);
+
+const FOV = 75;
+const eye = new PerspectiveCamera(FOV, 1, 3, 90_000);
+const pilot = new PerspectiveCamera(FOV, 1, 0.05, 10);
+const screens = createScreens();
+const cockpit = createCockpit(screens.left, screens.right);
+const hud = createHud($<HTMLCanvasElement>('hud'));
+const sound = new Sound();
+const flight = new Flight();
+
+type Mode = 'menu' | 'flying' | 'paused' | 'over';
+let mode: Mode = 'menu';
+let mission: Mission = 'takeoff';
+let outside = false;
+let elapsed = 0, clock = 0;
+let width = 0, height = 0;
+let ratio = Math.min(devicePixelRatio || 1, 2);
+let shake = 0;
+let wasOnGround = true;
+
+const controls = createControls(() => flight.controls, () => { outside = !outside; snap = true; }, () => {
+  if (mode === 'flying') pause(); else if (mode === 'paused') resume();
+});
+
+function resize() {
+  height = innerHeight;
+  // The cockpit is designed for a phone held upright. Wide screens get a phone-shaped view.
+  width = Math.min(innerWidth, Math.round(height * 0.62));
+  stage.style.width = `${width}px`;
+  renderer.setPixelRatio(ratio);
+  renderer.setSize(width, height, false);
+  hud.resize(width, height, Math.min(devicePixelRatio || 1, 2.5));
+  aim();
+}
+
+/** The pilot looks straight ahead at a point above the middle, which leaves room for the panel below. */
+function aim() {
+  const shift = mode !== 'menu' && !outside ? 0.14 : 0;
+  for (const c of [eye, pilot]) {
+    c.aspect = width / height;
+    c.setViewOffset(width, height, 0, height * shift, width, height);
+  }
+}
+addEventListener('resize', resize);
+
+// Cameras
+const camPos = new Vector3(), want = new Vector3(), look = new Vector3(), v = new Vector3();
+const headTilt = new Quaternion();
+let snap = true;
+
+function placeCamera(dt: number) {
+  if (mode === 'menu') {
+    const a = clock * 0.07 + 2.5;
+    camPos.set(flight.pos.x + Math.sin(a) * 15, 3.4 + Math.sin(clock * 0.1), flight.pos.z + Math.cos(a) * 15);
+    eye.position.copy(camPos);
+    eye.up.set(0, 1, 0);
+    eye.lookAt(flight.pos.x, flight.pos.y - 0.6, flight.pos.z);
+    return;
+  }
+  if (outside) {
+    want.set(0, 4.2, 19).applyQuaternion(flight.quat);
+    want.y = want.y * 0.6 + 2.2;
+    if (snap) camPos.copy(want); else camPos.lerp(want, 1 - Math.exp(-dt * 5));
+    snap = false;
+    eye.position.copy(flight.pos).add(camPos);
+    eye.position.y = Math.max(eye.position.y, groundHeight(eye.position.x, eye.position.z) + 2.5);
+    look.set(0, 1, -30).applyQuaternion(flight.quat).add(flight.pos);
+    eye.up.set(0, 1, 0).lerp(v.set(0, 1, 0).applyQuaternion(flight.quat), 0.35).normalize();
+    eye.lookAt(look);
+    return;
+  }
+  eye.position.set(0, 1.05, -3.6).applyQuaternion(flight.quat).add(flight.pos);
+  eye.quaternion.copy(flight.quat);
+  // The jet trembles on the runway, with the burner lit and close to the stall.
+  const rough = shake + (flight.onGround ? Math.min(flight.speed / 90, 1) * 0.35 : 0)
+    + flight.afterburner * 0.15 + (flight.stalling ? 0.8 : 0);
+  const s = rough * 0.0035;
+  headTilt.set(Math.sin(clock * 47) * s, Math.sin(clock * 39 + 1) * s * 0.4, 0, 1).normalize();
+  eye.quaternion.multiply(headTilt);
+}
+
+// Screens around the flight
+const store = {
+  get best() { try { return Number(localStorage.getItem('best-landing')) || 0; } catch { return 0; } },
+  set best(x: number) { try { localStorage.setItem('best-landing', String(x)); } catch { /* private mode */ } },
+};
+
+function start(m: Mission) {
+  mission = m;
+  if (m === 'takeoff') flight.startOnRunway(); else if (m === 'landing') flight.startOnFinal(); else flight.startInAir();
+  mode = 'flying';
+  elapsed = 0; shake = 0; snap = true; outside = false;
+  wasOnGround = flight.onGround;
+  $('menu').hidden = true; $('dialog').hidden = true; $('flight').hidden = false;
+  sound.start();
+  aim();
+}
+
+function menu() {
+  mode = 'menu';
+  flight.startOnRunway();
+  $('menu').hidden = false; $('dialog').hidden = true; $('flight').hidden = true;
+  $('best').textContent = store.best ? `Eng yaxshi qo'nish: ${store.best} ball` : '';
+  hud.clear();
+  aim();
+}
+
+function dialog(title: string, body: Node[], canResume: boolean) {
+  $('title').textContent = title;
+  $('body').replaceChildren(...body);
+  $('resume').hidden = !canResume;
+  $('dialog').hidden = false;
+  $('flight').hidden = true;
+  hud.clear();
+}
+
+function pause() { mode = 'paused'; dialog('Pauza', [], true); }
+function resume() { mode = 'flying'; $('dialog').hidden = true; $('flight').hidden = false; }
+
+const el = (tag: string, text: string, cls = '') => {
+  const e = document.createElement(tag);
+  e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+};
+
+const CRASH: Record<CrashReason, [string, string]> = {
+  terrain: ['Samolyot yerga urildi', "Balandlikni kuzating: HUD'da PULL UP chiqsa, dastakni darhol pastga torting."],
+  hard: ["Juda qattiq qo'nish", "Yerga yaqin burunni ohista ko'taring, shunda pasayish sekinlashadi."],
+  gear: ['Shassi ochilmagan', "Qo'nishdan oldin Shassi tugmasini bosing va uchta yashil chiroqni kuting."],
+  bank: ['Qanot yerga tegdi', "Yo'lakka tegishdan oldin samolyotni tekislang."],
+  nose: ["Burun g'ildiragi birinchi tegdi", "Oxirgi 10 metrda burunni biroz tepada ushlang."],
+  offRunway: ["Yo'lakdan chiqib ketdingiz", "Yerda dastakni kichik harakatlar bilan yonga suring."],
+};
+
+function crashed(reason: CrashReason) {
+  mode = 'over';
+  sound.burst(500, 1.6, 1.6);
+  thump('heavy');
+  dialog(CRASH[reason][0], [el('p', CRASH[reason][1])], false);
+}
+
+function landed() {
+  const t = flight.touchdown!;
+  const s = scoreLanding(t);
+  mode = 'over';
+  const record = s.total > store.best;
+  if (record) store.best = s.total;
+  const score = el('p', String(s.total), 'score');
+  score.append(el('small', ' / 100 ball'));
+  const dl = document.createElement('dl');
+  const row = (name: string, value: string, points: string) => dl.append(el('dt', name), el('dd', value), el('dd', points));
+  row("Yumshoqlik", `${Math.round(t.sinkRate * FEET * 60)} ft/min`, `${s.sink} / 50`);
+  row("O'rta chiziqdan", `${Math.abs(t.x).toFixed(1)} m`, `${s.centre} / 25`);
+  row("Mo'ljaldan", `${Math.round(Math.abs(t.z - 1100))} m`, `${s.zone} / 25`);
+  row('Tezlik', `${Math.round(t.speed * KNOTS)} kt`, '');
+  const title = s.total >= 85 ? "A'lo qo'nish!" : s.total >= 60 ? "Yaxshi qo'nish" : "Qo'ndingiz";
+  dialog(title, [score, ...(record ? [el('p', 'Yangi rekord')] : []), dl], false);
+}
+
+for (const b of document.querySelectorAll<HTMLElement>('[data-start]')) {
+  b.addEventListener('click', () => start(b.dataset.start as Mission));
+}
+$('resume').addEventListener('click', resume);
+$('again').addEventListener('click', () => start(mission));
+$('quit').addEventListener('click', menu);
+$('sound').addEventListener('click', () => {
+  sound.muted = !sound.muted;
+  $('sound').textContent = `Ovoz: ${sound.muted ? "o'chiq" : 'yoniq'}`;
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'flying') pause(); });
+
+// Slow phones get fewer pixels instead of fewer frames.
+let slow = 0, fast = 0;
+function adapt(dt: number) {
+  if (dt > 0.2) return;
+  slow = dt > 1 / 42 ? slow + 1 : Math.max(0, slow - 1);
+  fast = dt < 1 / 55 ? fast + 1 : 0;
+  const max = Math.min(devicePixelRatio || 1, 2);
+  let next = ratio;
+  if (slow > 40) { next = Math.max(0.75, ratio * 0.82); slow = 0; }
+  else if (fast > 900 && ratio < max) { next = Math.min(max, ratio * 1.1); fast = 0; }
+  if (next !== ratio) {
+    ratio = next;
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(width, height, false);
+  }
+}
+
+let last = performance.now(), nextPanel = 0, stopped = 0;
+
+function frame(now: number) {
+  requestAnimationFrame(frame);
+  const dt = Math.min((now - last) / 1000, 0.1);
+  adapt((now - last) / 1000);
+  last = now;
+  clock += dt;
+
+  if (mode === 'flying') {
+    elapsed += dt;
+    controls.update(dt);
+    flight.update(dt);
+    shake = Math.max(0, shake - dt * 2);
+    if (flight.onGround && !wasOnGround) {
+      const hit = flight.touchdown?.sinkRate ?? 1;
+      shake = Math.min(3, 0.8 + hit * 0.5);
+      sound.burst(1400, 0.7, 0.35);
+      thump(hit > 3 ? 'heavy' : 'medium');
+    }
+    wasOnGround = flight.onGround;
+    stopped = flight.touchdown && flight.onGround && flight.speed < 3 ? stopped + dt : 0;
+  }
+
+  jet.group.position.copy(flight.pos);
+  jet.group.quaternion.copy(flight.quat);
+  jet.shadow.position.copy(flight.pos).addScaledVector(SUN_DIR, -flight.heightAboveGround / SUN_DIR.y);
+  jet.shadow.position.y = groundHeight(jet.shadow.position.x, jet.shadow.position.z) + 0.12;
+  jet.shadow.rotation.y = -flight.attitude().heading;
+  jet.shadow.scale.x = Math.max(0.25, Math.abs(Math.cos(flight.attitude().bank)));
+  jet.update(flight, clock);
+
+  const inside = mode !== 'menu' && !outside;
+  jet.group.visible = !inside;
+  placeCamera(dt);
+  eye.updateMatrixWorld();
+  sun.position.copy(SUN_DIR).multiplyScalar(100);
+  airport.update(eye.position, ratio);
+
+  renderer.clear();
+  renderer.render(world, eye);
+  if (inside) {
+    cockpit.update(flight.quat, flight.gear, flight.controls.gearDown);
+    if (now > nextPanel) {
+      nextPanel = now + 90;
+      screens.draw(flight);
+      for (const s of cockpit.screens) s.needsUpdate = true;
+    }
+    renderer.clearDepth();
+    renderer.render(cockpit.scene, pilot);
+  }
+
+  if (mode === 'flying') {
+    controls.show();
+    if (inside) hud.draw(flight, eye, pilot);
+    else hud.drawOutside(flight, $('top').offsetTop + 54);
+    const text = hint(flight, mission, elapsed);
+    if ($('hint').textContent !== text) $('hint').textContent = text;
+    if (flight.crash) crashed(flight.crash);
+    else if (stopped > 0.6) landed();
+  }
+  sound.update(flight, mode === 'flying', outside);
+}
+
+resize();
+menu();
+requestAnimationFrame(frame);
+
+if (import.meta.env.DEV) Object.assign(window, { sim: { flight, start, clamp } });

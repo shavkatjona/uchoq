@@ -1,0 +1,100 @@
+import { clamp, type Controls } from '../sim/flight';
+
+const $ = (id: string) => document.getElementById(id)!;
+
+/** Touch controls and keyboard. Writes straight into the flight's controls. */
+export function createControls(get: () => Controls, onCamera: () => void, onPause: () => void) {
+  const throttle = $('throttle'), lever = $('lever'), stick = $('stick'), knob = $('knob');
+  const gear = $('gear'), flaps = $('flaps'), brake = $('brake');
+  const held = new Set<string>();
+  let drag: { id: number; x: number; y: number; r: number } | null = null;
+  const pad = { x: 0, y: 0 };
+
+  // Fine control near the centre, full deflection at the edge
+  const curve = (v: number) => Math.sign(v) * Math.abs(v) ** 1.6;
+
+  stick.addEventListener('pointerdown', (e) => {
+    stick.setPointerCapture(e.pointerId);
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, r: stick.clientWidth * 0.36 };
+  });
+  stick.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = (e.clientX - drag.x) / drag.r, dy = (e.clientY - drag.y) / drag.r;
+    const k = Math.max(1, Math.hypot(dx, dy));
+    pad.x = dx / k; pad.y = dy / k;
+  });
+  const release = (e: PointerEvent) => {
+    if (drag && e.pointerId === drag.id) { drag = null; pad.x = pad.y = 0; }
+  };
+  stick.addEventListener('pointerup', release);
+  stick.addEventListener('pointercancel', release);
+
+  const setThrottle = (e: PointerEvent) => {
+    const r = throttle.getBoundingClientRect();
+    get().throttle = clamp((r.bottom - 17 - e.clientY) / (r.height - 34), 0, 1);
+  };
+  throttle.addEventListener('pointerdown', (e) => { throttle.setPointerCapture(e.pointerId); setThrottle(e); });
+  throttle.addEventListener('pointermove', (e) => { if (throttle.hasPointerCapture(e.pointerId)) setThrottle(e); });
+
+  const act: Record<string, () => void> = {
+    gear: () => { get().gearDown = !get().gearDown; },
+    flaps: () => { const c = get(); c.flaps = c.flaps >= 1 ? 0 : c.flaps + 0.5; },
+    brake: () => { get().brake = !get().brake; },
+  };
+  gear.addEventListener('click', act.gear);
+  flaps.addEventListener('click', act.flaps);
+  brake.addEventListener('click', act.brake);
+  $('camera').addEventListener('click', onCamera);
+  $('pause').addEventListener('click', onPause);
+
+  const keys: Record<string, () => void> = {
+    KeyG: act.gear, KeyF: act.flaps, KeyB: act.brake, KeyC: onCamera, Escape: onPause, KeyP: onPause,
+  };
+  addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey) return;
+    if (!e.repeat) keys[e.code]?.();
+    held.add(e.code);
+    if (e.code.startsWith('Arrow')) e.preventDefault();
+  });
+  addEventListener('keyup', (e) => held.delete(e.code));
+  addEventListener('blur', () => held.clear());
+  // iOS shows a magnifier or scrolls on long touches without this.
+  document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+
+  const soft = { x: 0, y: 0 };
+  return {
+    update(dt: number) {
+      const c = get();
+      const axis = (plus: string[], minus: string[]) =>
+        Number(plus.some((k) => held.has(k))) - Number(minus.some((k) => held.has(k)));
+      const kx = axis(['ArrowRight', 'KeyD'], ['ArrowLeft', 'KeyA']);
+      const ky = axis(['ArrowDown', 'KeyS'], ['ArrowUp', 'KeyW']);
+      soft.x += (kx * 0.75 - soft.x) * Math.min(1, dt * 7);
+      soft.y += (ky * 0.75 - soft.y) * Math.min(1, dt * 7);
+      c.roll = clamp(curve(pad.x) + soft.x, -1, 1);
+      c.pitch = clamp(curve(pad.y) + soft.y, -1, 1);
+      c.throttle = clamp(c.throttle + axis(['ShiftLeft', 'Equal', 'KeyE'], ['KeyQ', 'Minus', 'KeyZ']) * dt * 0.5, 0, 1);
+    },
+    show() {
+      const c = get();
+      lever.style.transform = `translateY(${-c.throttle * (throttle.clientHeight - 34)}px)`;
+      throttle.setAttribute('aria-valuenow', String(Math.round(c.throttle * 100)));
+      const r = stick.clientWidth * 0.3;
+      knob.style.transform = `translate(${clamp(pad.x + soft.x, -1, 1) * r}px,${clamp(pad.y + soft.y, -1, 1) * r}px)`;
+      label(gear, 'Shassi', c.gearDown ? 'ochiq' : 'yopiq', c.gearDown);
+      label(flaps, 'Zakrilka', `${c.flaps * 100}%`, c.flaps > 0);
+      label(brake, 'Tormoz', c.brake ? 'yoniq' : "o'chiq", c.brake);
+    },
+  };
+}
+
+function label(el: HTMLElement, name: string, state: string, on: boolean) {
+  const key = name + state;
+  if (el.dataset.key === key) return;
+  el.dataset.key = key;
+  el.textContent = name;
+  const s = document.createElement('small');
+  s.textContent = state;
+  el.append(s);
+  el.classList.toggle('on', on);
+}

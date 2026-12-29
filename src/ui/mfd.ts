@@ -1,0 +1,107 @@
+import { FEET, KNOTS, type Flight } from '../sim/flight';
+import { RUNWAY, groundHeight } from '../sim/terrain-height';
+
+const S = 320;
+const GREEN = '#5dff8c', DIM = '#2b7a45', AMBER = '#ffc145', RED = '#ff5340', CYAN = '#6fd7ff';
+
+function screen() {
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  return c;
+}
+
+function relief() {
+  const n = 160, span = 48_000;
+  const c = document.createElement('canvas');
+  c.width = c.height = n;
+  const g = c.getContext('2d')!;
+  const img = g.createImageData(n, n);
+  for (let j = 0, k = 0; j < n; j++) {
+    for (let i = 0; i < n; i++, k += 4) {
+      const x = (i / n - 0.5) * span, z = (j / n - 0.5) * span;
+      const h = groundHeight(x, z);
+      const shade = (groundHeight(x - 150, z) - h) / 150;
+      const t = Math.min(h / 2400, 1);
+      const v = 1 + Math.max(-0.5, Math.min(0.6, shade * 1.4));
+      img.data[k] = (14 + 74 * t) * v; img.data[k + 1] = (36 + 40 * t) * v; img.data[k + 2] = (28 + 22 * t) * v;
+      img.data[k + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  return { canvas: c, span };
+}
+
+/** Left: engine and configuration. Right: moving map. */
+export function createScreens() {
+  const left = screen(), right = screen();
+  const a = left.getContext('2d')!, b = right.getContext('2d')!;
+  const map = relief();
+
+  function gauge(cx: number, value: number, text: string, label: string, redFrom: number) {
+    const cy = 84, r = 54, from = Math.PI * 0.75, sweep = Math.PI * 1.5;
+    a.lineWidth = 7;
+    a.strokeStyle = '#1b3a27'; a.beginPath(); a.arc(cx, cy, r, from, from + sweep * redFrom); a.stroke();
+    a.strokeStyle = '#5a2019'; a.beginPath(); a.arc(cx, cy, r, from + sweep * redFrom, from + sweep); a.stroke();
+    const v = Math.max(0, Math.min(1, value));
+    a.strokeStyle = v > redFrom ? AMBER : GREEN;
+    a.beginPath(); a.arc(cx, cy, r, from, from + sweep * v + 0.001); a.stroke();
+    a.fillStyle = '#fff'; a.font = '700 32px Arial, sans-serif'; a.textAlign = 'center';
+    a.fillText(text, cx, cy + 11);
+    a.fillStyle = GREEN; a.font = '600 17px Arial, sans-serif';
+    a.fillText(label, cx, cy + 50);
+  }
+
+  function row(y: number, label: string, value: string, color: string) {
+    a.textAlign = 'left'; a.fillStyle = GREEN; a.font = '600 21px Arial, sans-serif';
+    a.fillText(label, 20, y);
+    a.textAlign = 'right'; a.fillStyle = color; a.font = '700 24px Arial, sans-serif';
+    a.fillText(value, S - 20, y);
+  }
+
+  return {
+    left, right,
+    draw(f: Flight) {
+      a.fillStyle = '#050c08'; a.fillRect(0, 0, S, S);
+      gauge(86, f.rpm, String(Math.round(60 + 40 * f.rpm)), 'RPM %', 0.92);
+      gauge(234, f.load / 9, f.load.toFixed(1), 'G', 0.8);
+      a.strokeStyle = DIM; a.lineWidth = 1.5; a.strokeRect(10, 160, S - 20, 150);
+      const moving = f.gear > 0.01 && f.gear < 0.99;
+      row(190, 'SHASSI', moving ? '...' : f.controls.gearDown ? 'OCHIQ' : 'YOPIQ', moving ? AMBER : GREEN);
+      row(226, 'ZAKRILKA', `${Math.round(f.flaps * 100)}%`, GREEN);
+      row(262, "YOQILG'I", `${Math.round(f.fuel)} kg`, f.fuel < 500 ? RED : '#fff');
+      row(298, 'FORSAJ', f.afterburner > 0.05 ? 'YONIQ' : "O'CHIQ", f.afterburner > 0.05 ? AMBER : DIM);
+
+      const { heading } = f.attitude();
+      const scale = S / 17_000;
+      const cx = S / 2, cy = S * 0.62;
+      b.fillStyle = '#0e241c'; b.fillRect(0, 0, S, S);
+      b.save();
+      b.translate(cx, cy); b.rotate(-heading); b.scale(scale, scale); b.translate(-f.pos.x, -f.pos.z);
+      b.drawImage(map.canvas, -map.span / 2, -map.span / 2, map.span, map.span);
+      b.strokeStyle = CYAN; b.lineWidth = 40; b.setLineDash([260, 200]);
+      b.beginPath(); b.moveTo(0, RUNWAY.halfLength); b.lineTo(0, 12_000); b.moveTo(0, -RUNWAY.halfLength); b.lineTo(0, -12_000); b.stroke();
+      b.setLineDash([]);
+      b.strokeStyle = '#fff'; b.lineWidth = 230;
+      b.beginPath(); b.moveTo(0, RUNWAY.halfLength); b.lineTo(0, -RUNWAY.halfLength); b.stroke();
+      b.restore();
+
+      b.strokeStyle = 'rgba(93,255,140,.45)'; b.lineWidth = 1.5;
+      b.beginPath(); b.arc(cx, cy, 98, 0, 7); b.stroke();
+      b.fillStyle = GREEN; b.textAlign = 'center';
+      [['N', 0], ['E', 1], ['S', 2], ['W', 3]].forEach(([t, i]) => {
+        const r = (i as number) * Math.PI / 2 - heading;
+        b.font = '700 20px Arial, sans-serif';
+        b.fillText(t as string, cx + Math.sin(r) * 114, cy - Math.cos(r) * 114 + 7);
+      });
+      b.fillStyle = '#fff';
+      b.beginPath(); b.moveTo(cx, cy - 15); b.lineTo(cx + 11, cy + 12); b.lineTo(cx, cy + 5); b.lineTo(cx - 11, cy + 12); b.fill();
+
+      const km = Math.hypot(f.pos.x, f.pos.z) / 1000;
+      b.fillStyle = 'rgba(3,12,8,.75)'; b.fillRect(0, S - 38, S, 38);
+      b.fillStyle = '#fff'; b.font = '700 21px Arial, sans-serif';
+      b.textAlign = 'left'; b.fillText(`${km.toFixed(1)} km`, 14, S - 12);
+      b.textAlign = 'right';
+      b.fillText(`${Math.round(f.pos.y * FEET / 10) * 10} ft  ${Math.round(f.speed * KNOTS)} kt`, S - 14, S - 12);
+    },
+  };
+}

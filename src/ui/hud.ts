@@ -1,0 +1,184 @@
+import { Quaternion, Vector3, type PerspectiveCamera } from 'three';
+import { FEET, KNOTS, type Flight } from '../sim/flight';
+import { RUNWAY } from '../sim/terrain-height';
+import { HUD_GLASS } from '../jet/cockpit';
+
+const DEG = Math.PI / 180;
+const COLOR = '#6dff97';
+
+/**
+ * Symbols are conformal: the horizon line lies on the real horizon and the flight path marker
+ * shows where the jet is actually going, because both are projected through the pilot's camera.
+ */
+export function createHud(canvas: HTMLCanvasElement) {
+  const g = canvas.getContext('2d')!;
+  const v = new Vector3(), dir = new Vector3(), q = new Quaternion();
+  let w = 0, h = 0;
+
+  const text = (s: string, x: number, y: number, align: CanvasTextAlign = 'center') => {
+    g.textAlign = align;
+    g.fillText(s, x, y);
+  };
+
+  return {
+    resize(width: number, height: number, ratio: number) {
+      w = width; h = height;
+      canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio);
+      g.setTransform(ratio, 0, 0, ratio, 0, 0);
+    },
+
+    clear() { g.clearRect(0, 0, w, h); },
+
+    /** Plain numbers for the outside view. */
+    drawOutside(f: Flight, top: number) {
+      g.clearRect(0, 0, w, h);
+      g.fillStyle = '#fff';
+      g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 5;
+      const items = [['TEZLIK', `${Math.round(f.speed * KNOTS)} kt`], ['BALANDLIK', `${Math.round(Math.max(0, f.heightAboveGround) * FEET)} ft`],
+        ['VERTIKAL', `${Math.round(f.vel.y * FEET * 60 / 50) * 50}`]];
+      items.forEach(([label, value], i) => {
+        const x = w * (0.2 + 0.3 * i);
+        g.font = '600 11px Arial, sans-serif'; text(label, x, top + 14);
+        g.font = '700 20px Arial, sans-serif'; text(value, x, top + 36);
+      });
+      g.shadowBlur = 0;
+    },
+
+    draw(f: Flight, world: PerspectiveCamera, pilot: PerspectiveCamera) {
+      g.clearRect(0, 0, w, h);
+      const px = (p: Vector3) => ({ x: (p.x * 0.5 + 0.5) * w, y: (0.5 - p.y * 0.5) * h });
+      const project = (direction: Vector3) => {
+        v.copy(direction).multiplyScalar(1000).add(world.position).project(world);
+        return px(v);
+      };
+
+      g.save();
+      g.beginPath();
+      HUD_GLASS.corners.forEach(([x, y], i) => {
+        const p = px(v.set(x, y, HUD_GLASS.z).project(pilot));
+        if (i) g.lineTo(p.x, p.y); else g.moveTo(p.x, p.y);
+      });
+      g.clip();
+
+      const tl = px(v.set(-0.19, 0.235, HUD_GLASS.z).project(pilot));
+      const br = px(v.set(0.19, -0.2, HUD_GLASS.z).project(pilot));
+      const gw = br.x - tl.x, u = gw / 220;
+      const cx = (tl.x + br.x) / 2;
+
+      g.strokeStyle = g.fillStyle = COLOR;
+      g.lineWidth = Math.max(1.2, 1.5 * u);
+      g.shadowColor = 'rgba(0,30,12,.8)'; g.shadowBlur = 2;
+      const font = (size: number, weight = 600) => { g.font = `${weight} ${Math.round(size * u)}px Arial, sans-serif`; };
+
+      const { pitch, bank, heading } = f.attitude();
+      const nose = project(dir.set(0, 0, -1).applyQuaternion(f.quat));
+
+      // Pitch ladder
+      const flatHeading = q.setFromAxisAngle(v.set(0, 1, 0), -heading).clone();
+      const at = (deg: number, side: number) =>
+        project(dir.set(Math.sin(side * DEG), Math.tan(deg * DEG), -Math.cos(side * DEG)).applyQuaternion(flatHeading).normalize());
+      const centre = Math.round(pitch / DEG / 5) * 5;
+      font(10);
+      for (let d = centre - 15; d <= centre + 15; d += 5) {
+        if (Math.abs(d) > 85) continue;
+        const inner = d === 0 ? 1.4 : 2, outer = d === 0 ? 9 : 5;
+        for (const s of [1, -1]) {
+          const a = at(d, s * inner), b = at(d, s * outer);
+          if (Math.min(a.y, b.y) < tl.y + 52 * u) continue;
+          g.setLineDash(d < 0 ? [4 * u, 3 * u] : []);
+          g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y);
+          if (d) {
+            const down = Math.sign(d) * 5 * u;
+            g.lineTo(b.x - Math.sin(-bank) * down, b.y + Math.cos(bank) * down);
+          }
+          g.stroke();
+          if (d) text(String(Math.abs(d)), b.x + s * 8 * u, b.y + 4 * u);
+        }
+      }
+      g.setLineDash([]);
+
+      // Nose cross
+      g.beginPath();
+      g.moveTo(nose.x - 9 * u, nose.y); g.lineTo(nose.x - 4 * u, nose.y); g.lineTo(nose.x, nose.y + 4 * u);
+      g.lineTo(nose.x + 4 * u, nose.y); g.lineTo(nose.x + 9 * u, nose.y);
+      g.stroke();
+
+      // Flight path marker
+      if (f.speed > 15) {
+        const p = project(dir.copy(f.vel).normalize());
+        const r = 5.5 * u;
+        g.beginPath(); g.arc(p.x, p.y, r, 0, 7);
+        g.moveTo(p.x - r, p.y); g.lineTo(p.x - 2.6 * r, p.y);
+        g.moveTo(p.x + r, p.y); g.lineTo(p.x + 2.6 * r, p.y);
+        g.moveTo(p.x, p.y - r); g.lineTo(p.x, p.y - 2 * r);
+        g.stroke();
+      }
+
+      // Glide slope and centre line, when lined up for landing
+      const togo = f.pos.z - RUNWAY.aimZ;
+      if (togo > 300 && togo < 16_000 && Math.abs(f.pos.x) < togo * 0.5 && Math.cos(heading) > 0.5 && !f.onGround) {
+        const vertical = Math.atan2(f.heightAboveGround, togo) / DEG - 3;
+        const lateral = Math.atan2(f.pos.x, togo + 1500) / DEG;
+        const clip = (x: number, m: number) => Math.max(-m, Math.min(m, x));
+        const span = 26 * u;
+        const gx = br.x - 50 * u, gy = nose.y;
+        const ly = tl.y + 42 * u;
+        g.beginPath();
+        for (const i of [-1, -0.5, 0.5, 1]) {
+          g.moveTo(gx + 1.5 * u, gy + i * span); g.arc(gx, gy + i * span, 1.5 * u, 0, 7);
+          g.moveTo(cx + i * span + 1.5 * u, ly); g.arc(cx + i * span, ly, 1.5 * u, 0, 7);
+        }
+        g.moveTo(gx - 5 * u, gy); g.lineTo(gx + 5 * u, gy);
+        g.moveTo(cx, ly - 5 * u); g.lineTo(cx, ly + 5 * u);
+        g.stroke();
+        const diamond = (x: number, y: number) => {
+          g.beginPath(); g.moveTo(x, y - 5 * u); g.lineTo(x + 4 * u, y); g.lineTo(x, y + 5 * u); g.lineTo(x - 4 * u, y); g.closePath(); g.fill();
+        };
+        diamond(gx, gy + clip(vertical / 1.2, 1) * span);
+        diamond(cx - clip(lateral / 2.5, 1) * span, ly);
+      }
+
+      // Speed and height boxes
+      const boxY = nose.y;
+      const box = (x: number, value: string, bw: number) => {
+        g.clearRect(x, boxY - 10 * u, bw, 20 * u);
+        g.strokeRect(x, boxY - 10 * u, bw, 20 * u);
+        font(14, 700); text(value, x + bw / 2, boxY + 5 * u);
+      };
+      const lx = tl.x + 5 * u, rx = br.x - 47 * u;
+      const rolling = f.onGround || f.heightAboveGround < 450;
+      box(lx, String(Math.round(f.speed * KNOTS)), 34 * u);
+      box(rx + 2 * u, String(Math.round((rolling ? Math.max(0, f.heightAboveGround) : f.pos.y) * FEET / (rolling ? 1 : 10)) * (rolling ? 1 : 10)), 42 * u);
+      font(9.5);
+      text('kt', lx + 17 * u, boxY - 14 * u);
+      text(rolling ? 'R ft' : 'ft', rx + 23 * u, boxY - 14 * u);
+      text(`G ${f.load.toFixed(1)}`, lx, boxY + 25 * u, 'left');
+      text(`α ${(f.alpha / DEG).toFixed(0)}°`, lx, boxY + 37 * u, 'left');
+      text(`M ${f.mach.toFixed(2)}`, lx, boxY + 49 * u, 'left');
+      const vs = Math.round(f.vel.y * FEET * 60 / 50) * 50;
+      text(`${vs > 0 ? '+' : ''}${vs}`, br.x - 5 * u, boxY + 25 * u, 'right');
+
+      // Heading tape
+      const top = tl.y + 22 * u, deg = heading / DEG;
+      font(9.5);
+      g.beginPath();
+      for (let d = Math.ceil((deg - 14) / 5) * 5; d <= deg + 14; d += 5) {
+        const x = cx + (d - deg) * 4.6 * u;
+        const ten = d % 10 === 0;
+        g.moveTo(x, top); g.lineTo(x, top - (ten ? 6 : 3.5) * u);
+        if (ten) text(String(((d + 360) % 360) / 10).padStart(2, '0'), x, top - 8 * u);
+      }
+      g.moveTo(cx, top + 2 * u); g.lineTo(cx - 3.5 * u, top + 8 * u); g.lineTo(cx + 3.5 * u, top + 8 * u); g.closePath();
+      g.stroke();
+
+      if (f.stalling && Math.floor(performance.now() / 180) % 2) {
+        font(18, 700); text('STALL', cx, nose.y - 34 * u);
+      } else if (!f.onGround && !f.controls.gearDown && f.heightAboveGround < 200 && f.vel.y < -2 && f.speed < 110) {
+        font(15, 700); text('SHASSI!', cx, nose.y - 34 * u);
+      } else if (!f.onGround && f.vel.y < -12 && f.heightAboveGround / -f.vel.y < 9) {
+        font(18, 700); text('PULL UP', cx, nose.y - 34 * u);
+      }
+      g.restore();
+    },
+  };
+}
