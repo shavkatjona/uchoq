@@ -92,11 +92,11 @@ export const PLANES: Record<PlaneId, Plane> = {
       maxAlpha: 0.87, maxLoad: 9, minLoad: -3, roll: [1.9, 0.8], answer: [0.18, 0.24], approach: { speed: 80, pitch: 0.18, throttle: 0.45, fuel: 2500 },
     },
     look: {
-      cg: 8.1, nozzle: { y: -0.015, core: 13.2, flame: 14.35, radius: 0.5, swing: 1.4 },
-      lamps: { red: [5.32, 0.02, 9.3], white: [[1.27, 0, 15.03], [-1.27, 0, 15.03]] },
-      glass: { color: 0x1c1a14, opacity: 0.5, metalness: 0.6 },
+      cg: 8.8, nozzle: { y: -0.015, core: 12.65, flame: 13.75, radius: 0.51, swing: 1.4 },
+      lamps: { red: [5.32, 0.02, 10.35], white: [[1.14, 0, 15.53], [-1.14, 0, 15.53]] },
+      glass: { color: 0x4a3416, opacity: 0.6, metalness: 0.6 },
       gear: { mainIn: 1.0, mainUp: 0.55, main: 1.5, noseUp: 0.8, nose: 1.5, noseFirst: true },
-      eye: [0, 0.95, -3.45],
+      eye: [0, 0.95, -5.6],
     },
   },
 };
