@@ -113,9 +113,9 @@ export async function loadAssets(progress: (share: number) => void): Promise<Ass
 }
 
 /** Pictures that only the mountain mission needs. The textures exist from the start and stay blank until `loadWinter` fills them. */
-const blank = (repeat: boolean) => {
+const blank = (repeat: boolean): Texture => {
   const c = document.createElement('canvas'); c.width = c.height = 1;
-  const t = new Texture(c);
+  const t: Texture = new Texture(c);
   t.flipY = false; t.colorSpace = SRGBColorSpace; t.wrapS = t.wrapT = repeat ? RepeatWrapping : ClampToEdgeWrapping; t.anisotropy = 8;
   return t;
 };
