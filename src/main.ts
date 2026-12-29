@@ -286,7 +286,8 @@ function aim() {
     h = Math.min(height, ahead.bottom + (wide ? 0 : ahead.reach.up));
   } else {
     // Outside, the jet flies above the controls, not behind them.
-    if (mode !== 'menu') eye.setViewOffset(width, h, 0, h * (wide ? 0.05 : 0.12), width, h);
+    // A result covers the left of a wide screen, so the scene moves into the free part.
+    if (mode !== 'menu') eye.setViewOffset(width, h, wide && mode === 'over' && !$('dialog').hidden ? -width * 0.21 : 0, h * (wide ? 0.05 : 0.12), width, h);
     eye.aspect = width / h;
   }
   craft.cockpit.show(inside);
@@ -531,6 +532,7 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
   if (first) { $('extra').textContent = first.text; $('extra').onclick = first.go; }
   $('dialog').hidden = false;
   $('flight').hidden = true;
+  if (mode === 'over') aim();
   if (desk) (first ? $('extra') : canResume ? $('resume') : $('again')).focus({ preventScroll: true });
   hud.clear();
 }
