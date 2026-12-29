@@ -377,7 +377,7 @@ function start(m: Mission) {
   wasOnGround = flight.onGround;
   vapour.clear();
   balloons.clear(); balloons.group.visible = m === 'range';
-  if (m === 'range') { flight.startInAir(600, 190, 0.62); range.start(flight); }
+  if (m === 'range') { flight.startInAir(750, 200, 0.88); range.start(flight); }
   $('fire').hidden = m !== 'range';
   $('menu').hidden = true; $('dialog').hidden = true; $('flight').hidden = false;
   sound.start();
