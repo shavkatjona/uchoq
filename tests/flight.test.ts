@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Flight, KNOTS, clamp, scoreLanding } from '../src/sim/flight';
 import { readFileSync } from 'node:fs';
 import { PLANES } from '../src/planes';
+import { RANGE, Range } from '../src/sim/range';
 import { RUNWAY, groundHeight, setRelief } from '../src/sim/terrain-height';
 
 setRelief(JSON.parse(readFileSync('public/terrain.json', 'utf8')));
@@ -338,6 +339,52 @@ describe('relief', () => {
   it('has no step where the fine and the coarse squares meet', () => {
     for (let x = -10_000; x <= 10_000; x += 250) {
       expect(Math.abs(groundHeight(x, 10_239) - groundHeight(x, 10_241))).toBeLessThan(3);
+    }
+  });
+});
+
+describe('target practice', () => {
+  const fly = (dt: number) => {
+    const f = new Flight();
+    f.startInAir(600, 190, 0.62);
+    const r = new Range(groundHeight, () => 0.5);
+    r.start(f, PLANES.f16.gun);
+    return { f, r, dt };
+  };
+
+  it('bursts a balloon that the ring covers, at any frame rate', () => {
+    for (const dt of [1 / 60, 1 / 4]) {
+      const { f, r } = fly(dt);
+      r.aim(f, 500, r.balloons[0].at);
+      for (let t = 0; t < 1; t += dt) { f.update(dt); r.update(dt, f, true, () => {}, () => {}); }
+      expect(r.burst).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it('always hangs balloons ahead, clear of the ground, and stops when time is up', () => {
+    const { f, r } = fly(1 / 30);
+    for (let t = 0; t < RANGE.seconds + 1 && !f.crash; t += 1 / 30) {
+      f.update(1 / 30); r.update(1 / 30, f, false, () => {}, () => {});
+      for (const b of r.balloons) {
+        expect(b.at.y - groundHeight(b.at.x, b.at.z)).toBeGreaterThan(150);
+        expect(b.at.distanceTo(f.pos)).toBeLessThan(5600);
+      }
+    }
+    expect(r.left).toBe(0);
+    r.update(1 / 30, f, true, () => {}, () => {});
+    expect(r.shots).toBe(0);
+  });
+
+  it('sends a rocket to the marked balloon, six times in a round', () => {
+    for (const dt of [1 / 60, 1 / 4]) {
+      const { f, r } = fly(dt);
+      const target = r.marked(f), was = target.at.clone(), burst: number[] = [];
+      expect(r.launch(f)).toBe(true);
+      expect(r.marked(f)).not.toBe(target);
+      for (let t = 0; t < 8; t += dt) { f.update(dt); r.update(dt, f, false, () => {}, (at) => burst.push(at.distanceTo(was))); }
+      expect(burst).toEqual([0]);
+      for (let i = 1; i < RANGE.rockets; i++) expect(r.launch(f)).toBe(true);
+      expect(r.launch(f)).toBe(false);
     }
   });
 });

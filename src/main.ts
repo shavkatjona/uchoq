@@ -17,7 +17,11 @@ import { startTelegram, thump } from './telegram';
 import { hint, type Mission } from './ui/coach';
 import { createControls } from './ui/controls';
 import { createHud } from './ui/hud';
-import { createMap, createScreens } from './ui/mfd';
+import { createScreens } from './ui/mfd';
+import { createTactical } from './ui/tactical';
+import { Range } from './sim/range';
+import { createBalloons } from './world/balloons';
+import { createGunfire, createSmoke } from './world/gunfire';
 import { createAirport } from './world/airport';
 import { SUN_COLOR, SUN_DIR } from './world/air';
 import { createClouds, createSky } from './world/sky';
@@ -70,6 +74,9 @@ world.add(sun, sun.target, new HemisphereLight(0xa9c6ee, 0x68655c, 1.0));
 const sky = createSky(assets.detail), clouds = createClouds(assets.clouds), rush = createSpeed(assets.clouds), land = createTerrain(assets), airport = createAirport(assets, renderer);
 const vapour = createVapour(assets.detail, assets.clouds);
 world.add(sky, land.group, airport.group, clouds.mesh, rush.group, vapour.group);
+const range = new Range(groundHeight), smoke = createSmoke(), gunfire = createGunfire(smoke), balloons = createBalloons(smoke);
+balloons.group.add(smoke.points, gunfire.group);
+world.add(balloons.group);
 
 // The jet's metal mirrors the same sky.
 const mirror = new PMREMGenerator(renderer), skyOnly = new Scene();
@@ -90,7 +97,7 @@ function assemble(id: PlaneId, files: JetFiles) {
     if (m?.isMeshStandardMaterial) { m.envMap = reflections; m.envMapIntensity = 0.8; }
   });
   if (id === 'f35') {
-    const map = createMap(440, 366);
+    const map = createTactical();
     return { plane: PLANES[id], jet, screens: map, cockpit: createCockpit(files.cockpitUrl, PANORAMA, panoramaPanel(map)) };
   }
   const screens = createScreens();
@@ -154,7 +161,7 @@ let wasOnGround = true;
 
 const controls = createControls(() => flight.controls, () => turned, () => mode === 'flying', () => { outside = !outside; snap = true; aim(); }, () => {
   if (mode === 'flying') pause(); else if (mode === 'paused') resume();
-});
+}, () => mission === 'range');
 
 let sideways = saved('sideways') === '1';
 const bestKey = () => (craft.plane.id === 'f16' ? 'best-landing' : `best-landing-${craft.plane.id}`);
@@ -268,9 +275,53 @@ for (const b of document.querySelectorAll('.turn')) {
 }
 
 // Cameras
-const camPos = new Vector3(), want = new Vector3(), look = new Vector3(), v = new Vector3();
+const course = new Vector3(0, 0, -1), camPos = new Vector3(), want = new Vector3(), look = new Vector3(), v = new Vector3();
 const headTilt = new Quaternion();
 let snap = true;
+
+/** Nose, tail, wing tips and fins, in metres from the middle of the jet, and the same points on the screen */
+const outline = Array.from({ length: 9 }, () => new Vector3());
+const nudge = new Quaternion();
+
+/** Turns the outside camera, and moves it back if it must, until the whole jet is on the screen and above the controls. */
+function frameJet() {
+  const { cg, lamps: { red: [tip, y, z] } } = craft.plane.look;
+  const top = 1 - 2 * Math.min(0.12, 60 / canvasHeight), side = 0.94;
+  const bottom = wide ? -0.8 : 1 - 2 * Math.min(1, (controlsTop() - 8) / canvasHeight);
+  const tan = Math.tan(eye.fov * Math.PI / 360);
+  for (let i = 0; i < 7; i++) {
+    outline[0].set(0, 0, -cg);
+    for (const s of [0, 1]) {
+      const m = s ? 1 : -1;
+      outline[1 + s].set(m * (tip + 0.3), y, z - cg - 2.2);
+      outline[3 + s].set(m * (tip + 0.3), y, z - cg + 1.2);
+      outline[5 + s].set(m * 3.6, 0, 15.8 - cg);
+      outline[7 + s].set(m * 1.9, 3.5, 15.4 - cg);
+    }
+    eye.updateMatrixWorld();
+    let left = 9, right = -9, low = 9, high = -9;
+    for (const p of outline) {
+      p.applyQuaternion(flight.quat).add(flight.pos).applyMatrix4(eye.matrixWorldInverse);
+      // A point beside or behind the camera has no place on the screen: treat it as very near.
+      p.z = Math.min(p.z, -2);
+      p.applyMatrix4(eye.projectionMatrix);
+      left = Math.min(left, p.x); right = Math.max(right, p.x); low = Math.min(low, p.y); high = Math.max(high, p.y);
+    }
+    const big = Math.max((right - left) / (2 * side), (high - low) / (top - bottom));
+    if (big > 1) {
+      v.copy(eye.position).sub(flight.pos).multiplyScalar(big * 1.01);
+      eye.position.copy(flight.pos).add(v);
+      eye.position.y = Math.max(eye.position.y, groundHeight(eye.position.x, eye.position.z) + 2.5);
+      continue;
+    }
+    // Only as far as needed, so the picture never jumps.
+    const x = Math.max(0, right - side) + Math.min(0, left + side);
+    const up = Math.max(0, high - top) + Math.min(0, low - bottom);
+    if (Math.abs(x) < 0.002 && Math.abs(up) < 0.002) break;
+    nudge.set(Math.atan(up * tan) / 2, -Math.atan(x * tan * eye.aspect) / 2, 0, 1).normalize();
+    eye.quaternion.multiply(nudge);
+  }
+}
 
 function placeCamera(dt: number) {
   if (mode === 'menu') {
@@ -282,16 +333,30 @@ function placeCamera(dt: number) {
     return;
   }
   if (outside) {
-    // The camera is left behind a little when the jet speeds up.
-    want.set(0, 4.6 - 0.8 * widened, 24 - 4.5 * widened + 0.45 * pull).applyQuaternion(flight.quat);
-    want.y = want.y * 0.6 + 2.2;
-    if (snap) camPos.copy(want); else camPos.lerp(want, 1 - Math.exp(-dt * 5));
+    // The camera follows level behind the jet, however steeply it climbs or dives. Which way is behind comes from
+    // the flight over the ground; straight up or down there is no such way, so the last one holds.
+    want.copy(flight.vel).setY(0);
+    const level = clamp(want.length() / Math.max(flight.vel.length(), 1), 0, 1);
+    if (flight.speed < 15) want.set(0, 0, -1).applyQuaternion(flight.quat).setY(0);
+    want.normalize();
+    if (snap) course.copy(want);
+    else {
+      const turn = Math.atan2(course.z * want.x - course.x * want.z, course.dot(want));
+      // After a half loop the jet flies the other way: the camera walks round it instead of jumping.
+      course.applyAxisAngle(v.set(0, 1, 0), clamp(turn * (1 - Math.exp(-dt * 5 * level ** 2)), -1.5 * dt, 1.5 * dt));
+    }
+    // Left behind a little when the jet speeds up.
+    const far = 24 - 4.5 * widened + 0.45 * pull;
+    camPos.copy(course).multiplyScalar(-far).setY(4.6 - 0.8 * widened);
     snap = false;
     eye.position.copy(flight.pos).add(camPos);
     eye.position.y = Math.max(eye.position.y, groundHeight(eye.position.x, eye.position.z) + 2.5);
-    look.set(0, 1, -30).applyQuaternion(flight.quat).add(flight.pos);
-    eye.up.set(0, 1, 0).lerp(v.set(0, 1, 0).applyQuaternion(flight.quat), 0.35).normalize();
+    look.copy(course).multiplyScalar(30).add(flight.pos).setY(flight.pos.y + 1);
+    // It leans with the jet in turns, less so when the jet points up or down.
+    v.set(0, 1, 0).applyQuaternion(flight.quat).addScaledVector(course, -v.dot(course)).multiplyScalar(level);
+    eye.up.set(0, 1, 0).lerp(v, 0.35).normalize();
     eye.lookAt(look);
+    frameJet();
     return;
   }
   eye.position.set(...craft.plane.look.eye).applyQuaternion(flight.quat).add(flight.pos);
@@ -301,7 +366,9 @@ function placeCamera(dt: number) {
     + flight.afterburner * 0.15 + (flight.stalling ? 0.8 : 0) + Math.max(0, flight.load - 5) * 0.12
     + (flight.onGround ? 0 : haste() ** 2 * (0.25 + 0.5 * clamp(1 - flight.heightAboveGround / 500, 0, 1)));
   const s = rough * 0.0035;
-  headTilt.set(Math.sin(clock * 47) * s, Math.sin(clock * 39 + 1) * s * 0.4, 0, 1).normalize();
+  // The gun is a buzz through the whole seat, too fast for a swing.
+  const buzz = mission === 'range' && mode === 'flying' && range.firing ? 0.0011 : 0;
+  headTilt.set(Math.sin(clock * 47) * s + (Math.random() - 0.5) * buzz, Math.sin(clock * 39 + 1) * s * 0.4 + (Math.random() - 0.5) * buzz, 0, 1).normalize();
   eye.quaternion.multiply(headTilt);
 }
 
@@ -321,6 +388,9 @@ function start(m: Mission) {
   elapsed = 0; shake = 0; snap = true; outside = false;
   wasOnGround = flight.onGround;
   vapour.clear();
+  balloons.clear(); smoke.clear(); balloons.group.visible = m === 'range';
+  if (m === 'range') { flight.startInAir(750, 200, 0.88); range.start(flight, craft.plane.gun); }
+  $('fire').hidden = $('rocket').hidden = m !== 'range';
   $('menu').hidden = true; $('dialog').hidden = true; $('flight').hidden = false;
   sound.start();
   aim();
@@ -328,6 +398,7 @@ function start(m: Mission) {
 
 function menu() {
   mode = 'menu';
+  balloons.group.visible = false;
   flight.startOnRunway();
   $('menu').hidden = false; $('dialog').hidden = true; $('flight').hidden = true;
   $('best').textContent = store.best ? `Eng yaxshi qo'nish: ${store.best} ball` : '';
@@ -388,6 +459,21 @@ function landed() {
   dialog(title, [score, ...(record ? [el('p', 'Yangi rekord')] : []), dl], false);
 }
 
+/** The gun is felt in the hand as well, on phones that can. */
+let rattled = 0;
+function rattle() { if (clock - rattled > 0.09) { rattled = clock; thump('light'); } }
+
+function practised() {
+  mode = 'over';
+  const best = Number(saved('best-range')) || 0, record = range.burst > best;
+  if (record) save('best-range', String(range.burst));
+  const score = el('p', String(range.burst), 'score');
+  score.append(el('small', ' ta shar'));
+  const dl = document.createElement('dl');
+  dl.append(el('dt', 'Eng yaxshi natija'), el('dd', `${Math.max(best, range.burst)} ta`), el('dd', ''));
+  dialog('Vaqt tugadi', [score, ...(record ? [el('p', 'Yangi rekord')] : []), dl], false);
+}
+
 for (const b of document.querySelectorAll<HTMLElement>('[data-start]')) {
   b.addEventListener('click', () => start(b.dataset.start as Mission));
 }
@@ -442,6 +528,8 @@ function frame(now: number) {
     elapsed += dt;
     controls.update(dt);
     flight.update(dt);
+    if (controls.rocket() && range.launch(flight)) { sound.whoosh(); thump('light'); }
+    if (mission === 'range') range.update(dt, flight, controls.fire(), rattle, (at, colour) => { balloons.burst(at, colour); sound.pop(); thump('light'); });
     shake = Math.max(0, shake - dt * 2);
     if (flight.onGround && !wasOnGround) {
       const hit = flight.touchdown?.sinkRate ?? 1;
@@ -469,6 +557,7 @@ function frame(now: number) {
   eye.updateMatrixWorld();
   if (mode === 'flying') vapour.update(dt, flight, eye.position, clock);
   land.update(eye.position);
+  if (balloons.group.visible && mode !== 'paused') { balloons.update(dt, range, clock); if (mode !== 'flying') range.firing = false; gunfire.update(dt, range, flight, eye.position); smoke.update(dt, renderer.domElement.height / 2); };
   rush.group.visible = mode !== 'menu';
   rush.update(eye.position, flight.vel, width, canvasHeight);
   sun.position.copy(SUN_DIR).multiplyScalar(40).add(flight.pos);
@@ -489,12 +578,21 @@ function frame(now: number) {
     controls.show();
     if (inside) hud.draw(flight, eye, view);
     else hud.drawOutside(flight, $('top').offsetTop + (wide && !(desk && width < 1000) ? 0 : 54));
+    if (mission === 'range') {
+      hud.drawRange(range, flight, eye, canvasHeight, $('top').offsetTop);
+      const rounds = range.loading ? `${Math.ceil(range.loading)} s` : String(range.rounds);
+      if ($('fire-count').textContent !== rounds) $('fire-count').textContent = rounds;
+      const left = String(range.rockets), count = $('rocket-count');
+      if (count.textContent !== left) { count.textContent = left; ($('rocket') as HTMLButtonElement).disabled = !range.rockets; }
+    }
     const text = hint(flight, craft.plane, mission, elapsed, desk);
     if ($('hint').textContent !== text) $('hint').textContent = text;
     if (flight.crash) crashed(flight.crash);
+    else if (mission === 'range' && range.left === 0) practised();
     else if (stopped > 0.6) landed();
   }
   sound.update(flight, craft.plane.sound, mode === 'flying', outside);
+  sound.gun(mode === 'flying' && mission === 'range' && range.firing, craft.plane.gun.rate, outside);
 }
 
 $('loading').remove();
@@ -504,4 +602,4 @@ changeWind();
 menu();
 requestAnimationFrame(frame);
 
-if (import.meta.env.DEV) Object.assign(window, { sim: { get jet() { return craft.jet; }, flight, start, clamp, renderer, world, eye } });
+if (import.meta.env.DEV) Object.assign(window, { sim: { get jet() { return craft.jet; }, flight, start, clamp, renderer, world, eye, range } });

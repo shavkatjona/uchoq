@@ -7,7 +7,7 @@ Realistik jet simulyator. Telegram Mini App sifatida, telefonda tik ekranda ishl
 - Joy haqiqiy: Shahrisabz vodiysi, sun'iy yo'ldosh rasmi va relyefi bilan. Aerodromning o'zi o'ylab topilgan.
 - Kompyuterda butun oynada ochiladi. W A S D yoki strelkalar, sichqonchani bosib surish, Shift va Q (tortqi), G, F, B, C, Esc.
 - Ikki samolyot: F-16 uslubidagi yengil samolyot va F-35A. F-35A fayllari (1,3 MB) faqat tanlanganda yuklanadi.
-- Uchta rejim: uchish, qo'nish (100 ballik baho), erkin parvoz.
+- To'rt rejim: uchish, qo'nish (100 ballik baho), nishon mashqi (90 soniyada sharlarni yorish, 6 ta mushak raketa shargacha o'zi boradi), erkin parvoz.
 
 ```sh
 npm install
@@ -30,11 +30,13 @@ npm run build   # dist/
 
 ## Klaviatura
 
-Strelkalar yoki WASD: dastak. Shift / Q: tortqi. G: shassi, F: zakrilka, B: tormoz, C: kamera, V: asboblarga qarash, P: pauza. Atrofga qarash: sichqonchaning o'ng tugmasini bosib suring, telefonda oyna ustida barmoqni suring.
+Strelkalar yoki WASD: dastak. Shift / Q: tortqi. G: shassi, F: zakrilka, B: tormoz, C: kamera, V: asboblarga qarash, Probel: nishon mashqida otish, R: raketa, P: pauza. Atrofga qarash: sichqonchaning o'ng tugmasini bosib suring, telefonda oyna ustida barmoqni suring.
 
 ## Manbalar
 
 - Yer rasmi: Copernicus Sentinel-2 L2A, 2025-yil 3-may (o'zgartirilgan ma'lumot, [sentinel-cogs](https://registry.opendata.aws/sentinel-2-l2a-cogs/)). Manba o'yin menyusida ham ko'rsatilgan, uni olib tashlamang.
+- F-35A ekranining tuzilishi (yuqori yo'lakcha, 10×7 dyuymli xarita, ikkita 5×7 bo'lim, ranglar) [Flight International, 2007](https://flightglobal.com/flight-test-f-35-simulator-virtual-fighter/75335.article) tavsifidan. Yo'lakchadagi tartibi qisman [IndiaFoxtecho o'yin qo'llanmasidan](https://orbx-user-guides.storage.googleapis.com/indiafoxtecho-f35-msfs-user-guide-00f623.pdf), ichidagi ko'rsatkichlar o'yinga moslangan.
+- To'plar: F-16 da daqiqasiga 6000 o'q va 511 ta o'q ([General Dynamics](https://www.gdots.com/armaments/aircraft-guns-gun-systems/f-16/)), F-35A da 3300 va 180 ta ([The War Zone](https://www.twz.com/air/f-35as-beleaguered-25mm-cannon-is-finally-effective)). Ovozi, tarqalishi va 5 soniyada qayta to'lishi taxminiy.
 - Relyef: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), AWS Open Data.
 - Samolyot modellari, bo'yog'i va panel chiziqlari `tools/build_jet.py` va `tools/build_f35.py` da sonlardan yasalgan (umumiy qismi `tools/jetkit.py`). Begona model ishlatilmagan, shuning uchun litsenziya cheklovi yo'q.
 - Yaqindan ko'rinadigan yer (ko'chalar, hovlilar, ekin qatorlari) `tools/build_ground.py` da chizilgan: sun'iy yo'ldosh rasmi bir pikselda 10 metrni ko'radi, undan maydasi o'ylab topilgan.
