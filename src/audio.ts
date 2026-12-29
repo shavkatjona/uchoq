@@ -1,3 +1,4 @@
+import type { Plane } from './planes';
 import type { Flight } from './sim/flight';
 
 /** A silent looping clip. While it plays, an iPhone does not mute the game with the silent switch. */
@@ -124,7 +125,7 @@ export class Sound {
     return [osc, gain];
   }
 
-  update(f: Flight, active: boolean, outside: boolean) {
+  update(f: Flight, voice: Plane['sound'], active: boolean, outside: boolean) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     const set = (p: AudioParam, v: number, k = 0.08) => p.setTargetAtTime(v, t, k);
@@ -142,12 +143,12 @@ export class Sound {
     // Lighting the burner is an event: a thump, then the roar.
     if (ab > 0.02 && !this.lit) { this.lit = true; if (!this.muted) this.burst('lowpass', outside ? 1500 : 1000, outside ? 2.2 : 1.8, 0.55); }
     else if (ab < 0.005) this.lit = false;
-    set(this.rumble.gain, (0.3 + 0.5 * f.rpm + 0.5 * ab));
-    set(this.roar.gain, (0.09 + 0.3 * f.rpm + 0.35 * ab));
-    set(this.roarTone.frequency, 520 + 500 * f.rpm);
+    set(this.rumble.gain, (0.3 + 0.5 * f.rpm + 0.5 * ab) * voice.roar);
+    set(this.roar.gain, (0.09 + 0.3 * f.rpm + 0.35 * ab) * voice.roar);
+    set(this.roarTone.frequency, (520 + 500 * f.rpm) * voice.tone);
     set(this.crackle.gain, ab * 0.45);
     for (const w of this.whines) {
-      set(w.osc.frequency, (620 + 1300 * f.rpm) * w.pitch);
+      set(w.osc.frequency, (620 + 1300 * f.rpm) * w.pitch * voice.whine);
       set(w.gain.gain, w.level * (1 - 0.45 * f.rpm));
     }
 

@@ -48,7 +48,11 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #credit{margin-top:8px;font-size:13px;text-align:center;color:#c3ccd2}
 #menu{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:calc(var(--t) + 34px) 20px calc(var(--b) + 22px);background:linear-gradient(#0b0f1366,#0b0f1300 30%,#0b0f1300 48%,#0b0f13e6 82%)}
 h1{font-size:clamp(44px,14cqw,62px);line-height:.95;font-weight:700;letter-spacing:-.01em;text-shadow:0 2px 18px #0b0f1380;max-width:6em}
-nav{margin-top:auto;display:grid;gap:10px}
+#planes{margin-top:auto;margin-bottom:12px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#planes button{min-height:58px;padding:8px 14px;border-radius:12px;text-align:left;background:#0b0f13b8;box-shadow:inset 0 0 0 1.5px #5b6770}
+#planes button[aria-pressed=true]{background:#0b0f13e6;box-shadow:inset 0 0 0 2.5px #ffb53d}
+#planes b{display:block;font-size:20px;line-height:1.15}#planes small{display:block;font-size:14px;line-height:1.2;color:#d5dde2}
+nav{display:grid;gap:10px}
 nav button{display:flex;align-items:baseline;justify-content:space-between;gap:12px;text-align:left;padding:14px 16px;border-radius:12px;background:#f0f2f2;color:#10161a}
 nav button:first-child{background:#e2551b;color:#fff}
 nav b{font-size:21px;flex:none}nav small{font-size:15px;text-align:right}
@@ -70,9 +74,9 @@ h2{font-size:34px;line-height:1.05}
 #rails{top:0;height:100%;overflow:visible}
 /* Sideways the canopy is one clear bubble: the bow at the top of the picture is cut away. */
 #cockpit.wide>:is(#panel,#shade,#glow){clip-path:polygon(27.5% 23.6%,72.5% 23.6%,73% 29%,100% 29%,100% 100%,0 100%,0 29%,27% 29%)}
+#cockpit.wide.helmet>:is(#panel,#shade,#glow){clip-path:polygon(5.5% 39%,94.5% 39%,94.5% 53.5%,100% 53.5%,100% 100%,0 100%,0 53.5%,5.5% 53.5%)}
 #menu .turn{position:absolute;right:16px;top:calc(var(--t) + 16px);min-height:44px;padding:0 14px 0 10px;display:flex;align-items:center;gap:8px;border-radius:22px;background:#0b0f13b0;font-weight:600}
 #menu .turn svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-#menu .turn+nav{margin-top:auto}
 .wide #top{inset:calc(var(--t) + 8px) calc(var(--r) + 12px) auto calc(var(--l) + 12px)}
 .wide #hint{flex:0 1 auto;max-width:min(28cqw,300px);margin-right:auto;font-size:15px}
 .wide #controls{height:auto;inset:auto 0 0;padding:0 calc(var(--r) + 16px) calc(var(--b) + 12px) calc(var(--l) + 14px);grid-template-columns:62px 92px auto;justify-content:start;align-items:end;background:none;pointer-events:none}
@@ -84,6 +88,7 @@ h2{font-size:34px;line-height:1.05}
 .wide #menu{padding:calc(var(--t) + 18px) calc(var(--r) + 20px) calc(var(--b) + 14px) calc(var(--l) + 24px);background:linear-gradient(90deg,#0b0f13e6,#0b0f1399 36%,#0b0f1300 58%)}
 .wide #menu>*:not(.turn){width:min(46cqw,400px)}
 .wide h1{font-size:clamp(34px,11cqh,62px);max-width:none}
+.wide #planes{margin-bottom:8px;gap:8px}.wide #planes button{min-height:46px;padding:5px 12px}
 .wide nav{gap:8px}.wide nav button{padding:11px 16px}
 .wide #credit,.wide #best{text-align:left;margin-top:6px}
 .wide #credit{font-size:12px}

@@ -6,67 +6,14 @@ Writes jet.json (mesh with named moving parts), jet-color.webp, jet-normal.webp,
 
 Coordinates while building: s = metres behind the nose, x = right, y = up from the wing plane.
 """
-import base64, json, os, struct, sys
-import numpy as np
-from PIL import Image, ImageDraw, ImageFont
-from scipy.interpolate import PchipInterpolator
-from scipy.ndimage import distance_transform_edt, gaussian_filter, zoom
+import sys
+from jetkit import *
 
-OUT, SIZE, CG = sys.argv[1], 2048, 8.0
-rnd = np.random.default_rng(7)
-
-# Atlas: name -> x, y, w, h in pixels
-R = dict(body=(4, 4, 2040, 500), wingT=(4, 512, 640, 520), wingB=(652, 512, 640, 520), stab=(1300, 512, 360, 270),
+OUT, CG = sys.argv[1], 8.0
+R.update(body=(4, 4, 2040, 500), wingT=(4, 512, 640, 520), wingB=(652, 512, 640, 520), stab=(1300, 512, 360, 270),
          finR=(4, 1040, 700, 330), finL=(712, 1040, 700, 330), intake=(4, 1378, 1300, 260), nozzle=(1420, 1040, 420, 330),
          ventral=(1668, 512, 260, 130), brake=(1668, 650, 150, 90), base=(1312, 1378, 730, 100), store=(1312, 1486, 730, 60),
          duct=(1312, 1554, 500, 84))
-SW = ['white', 'rubber', 'steel', 'dark', 'frame', 'seat', 'helmet', 'suit', 'chrome', 'doorIn']
-for i, n in enumerate(SW): R[n] = (4 + i * 72, 1650, 64, 64)
-
-parts = {}   # name -> dict(v, n, uv, f lists, pivot, axis)
-
-
-def part(name, pivot=(0, 0, 8.0), axis=(1, 0, 0)):
-    return parts.setdefault(name, dict(v=[], n=[], uv=[], f=[], c=0, pivot=pivot, axis=axis))
-
-
-def rect(name, u, v):
-    x, y, w, h = R[name]
-    return np.stack([(x + np.clip(u, 0, 1) * w) / SIZE, (y + np.clip(v, 0, 1) * h) / SIZE], -1)
-
-
-def grid_normals(P):
-    du = np.gradient(P, axis=0); dv = np.gradient(P, axis=1)
-    n = np.cross(du, dv)
-    l = np.linalg.norm(n, axis=-1, keepdims=True)
-    # Collapsed rows (the tip of the nose) borrow the neighbour's normal.
-    bad = l[..., 0] < 1e-10
-    n = n / np.maximum(l, 1e-12)
-    if bad.any():
-        for i in np.argwhere(bad): n[tuple(i)] = n[min(i[0] + 1, P.shape[0] - 1), i[1]]
-    return n
-
-
-def add(name, P, uv, N=None, flip=False, **kw):
-    """Adds a grid of points (n, m, 3) in s, x, y order given as x, y, s."""
-    p = part(name, **kw)
-    N = grid_normals(P) if N is None else N
-    if flip: N = -N
-    n, m = P.shape[:2]
-    i = np.arange(n * m).reshape(n, m)
-    a, b, c, d = i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]
-    f = np.concatenate([np.stack([a, b, c], -1).reshape(-1, 3), np.stack([a, c, d], -1).reshape(-1, 3)])
-    if flip: f = f[:, ::-1]
-    v = P.reshape(-1, 3)
-    area = np.linalg.norm(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]), axis=1)
-    f = f[area > 1e-9]
-    p['v'].append(v); p['n'].append(N.reshape(-1, 3)); p['uv'].append(uv.reshape(-1, 2)); p['f'].append(f + p['c'])
-    p['c'] += n * m
-
-
-def curve(table):
-    t = np.array(table, float)
-    return [PchipInterpolator(t[:, 0], t[:, k]) for k in range(1, t.shape[1])]
 
 
 # ---------------------------------------------------------------- fuselage
@@ -94,14 +41,6 @@ SPINE_W, SPINE_T = curve([(4.9, .30, .30), (5.25, .335, .62), (5.55, .345, 1.06)
                           (8.5, .31, .92), (10.0, .27, .80), (11.5, .22, .68), (13.0, .16, .50), (13.9, .1, .3)])
 
 
-def smax(a, b, k): h = np.clip(.5 + .5 * (a - b) / k, 0, 1); return b + (a - b) * h + k * h * (1 - h)
-
-
-def hump(x, w, top, mid, n=2.25):
-    q = np.clip(x / w, 0, 1)
-    return np.where(x < w, mid + (top - mid) * (1 - q ** n) ** (1 / n), mid - 6 * (x - w))
-
-
 def section(s, m):
     w = float(WID(s)); x = w * np.sin(np.linspace(0, np.pi / 2, 900)); k = max(float(BLEND(s)), .001)
     mid = float(MID(s)); ch = float(EDGE(s)) + float(ROOT(s)) * (1 - x / w) ** 1.4
@@ -118,56 +57,9 @@ def section(s, m):
 
 
 ST = np.unique(np.r_[0, .03, .1, .2, np.linspace(.4, 13.5, 74), 13.58, 13.62, 13.66, 13.7, 13.8, 13.9, 5.35, 5.45])
-M = 26
-sec = [section(s, M) for s in ST]
-half = []
-for k in (0, 1):
-    P = np.array([[(x, y, s) for x, y in sc[k]] for s, sc in zip(ST, sec)])
-    half.append((P, grid_normals(P) * (1 if k == 0 else -1)))
-for k in (0, 1):
-    n = half[k][1]
-    n[:, 0, 0] = 0; n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-9)
-    if n[40, 5, 1] * (1 if k == 0 else -1) < 0: n *= -1
-tn, bn = half[0][1][:, -1], half[1][1][:, -1]
-soft = np.sum(tn * bn, -1) > .1
-avg = tn + bn; avg /= np.maximum(np.linalg.norm(avg, axis=-1, keepdims=True), 1e-9)
-tn[soft] = avg[soft]; bn[soft] = avg[soft]
-v = np.linspace(0, .5, M)
-for k in (0, 1):
-    P, N = half[k]
-    uv = rect('body', np.repeat(ST[:, None] / 14, M, 1), np.repeat((v if k == 0 else 1 - v)[None], len(ST), 0))
-    p0 = grid_normals(P)[40, 5, 1]
-    want_up = k == 0
-    fl = (p0 > 0) != want_up
-    add('body', P, uv, -N if fl else N, flip=fl)
 
+hull('body', 'body', ST, section, 26, 14)
 
-# ---------------------------------------------------------------- round lofts
-def ring(stations, m, n=2.0, start=-90, end=90):
-    """stations: s, half width, half height, centre y. Right half, from bottom to top."""
-    a = np.radians(np.linspace(start, end, m)); c, sn = np.cos(a), np.sin(a)
-    P = []
-    for st in stations:
-        s, w, h, y = st[:4]; e = st[4] if len(st) > 4 else n
-        P.append(np.stack([np.abs(c) ** (2 / e) * w, y + np.sign(sn) * np.abs(sn) ** (2 / e) * h, np.full(m, s)], -1))
-    return np.array(P)
-
-
-def loft(name, chart, stations, m=20, steps=4, span=None, inward=False, shear=0, **kw):
-    t = np.array(stations, float); q = np.arange(len(t))
-    f = PchipInterpolator(q, t); fine = f(np.linspace(0, len(t) - 1, (len(t) - 1) * steps + 1))
-    P = ring(fine, m)
-    if shear:
-        fade = np.clip(1 - (P[..., 2] - fine[0, 0]) / 1.2, 0, 1)
-        P[..., 2] += shear * (P[:, :, 1] - fine[:, 3:4]) * fade
-    s0, s1 = span or (fine[:, 0].min(), fine[:, 0].max())
-    u = (P[..., 2] - s0) / (s1 - s0) if s1 > s0 else np.zeros(P.shape[:2])
-    uv = rect(chart, u, np.repeat(np.linspace(1, 0, m)[None], len(P), 0))
-    N = grid_normals(P)
-    mid = len(P) // 2
-    out = np.sum(N[mid, m // 2] * [1, 0, 0]) > 0
-    N[:, 0, 0] = N[:, -1, 0] = 0; N /= np.maximum(np.linalg.norm(N, axis=-1, keepdims=True), 1e-9)
-    add(name, P, uv, N, flip=(out == inward), **kw)
 
 
 # Air intake: a thin lip under the cockpit, its duct, and the belly behind it.
@@ -185,51 +77,13 @@ loft('body', 'steel', [(-.62, .004, .004, -.12), (-.6, .009, .009, -.12), (-.25,
 
 
 # ---------------------------------------------------------------- wings, tails, fin
-def thick(c, t): return 5 * t * (.2969 * np.sqrt(c) - .126 * c - .3516 * c ** 2 + .2843 * c ** 3 - .1015 * c ** 4) + .0012
-
-
-def blade(name, plan, chart, t, s0, s1, c0, c1, place, ns=10, nc=14, camber=0.0, nose=True, two=None, **kw):
-    """One closed piece of an aerofoil. plan(s) -> leading edge, chord; place(span, s, y) -> xyz."""
-    sp = np.linspace(s0, s1, ns)
-    q = np.linspace(0, 1, nc)
-    c = c0 + (c1 - c0) * (q ** 2 if c0 == 0 else q)
-    le, ch = plan(sp)
-    S = le[:, None] + c[None] * ch[:, None]
-    X = np.repeat(sp[:, None], nc, 1)
-    H = thick(c, t)[None] * ch[:, None]
-    C = camber * 4 * c * (1 - c) * ch[:, None]
-    charts = two or (chart, chart)
-    faces = []
-    for sign, name2 in ((1, charts[0]), (-1, charts[1])):
-        P = place(X, S, C + sign * H)
-        uv = rect(name2, *CHART[chart](S, X))
-        N = grid_normals(P)
-        up = place(X * 0, S * 0, np.ones_like(S)) - place(X * 0, S * 0, np.zeros_like(S))
-        good = np.sum(N * up, -1).mean() * sign > 0
-        add(name, P, uv, flip=not good, **kw)
-        faces.append(P)
-    T, B = faces
-    centre = (T.mean((0, 1)) + B.mean((0, 1))) / 2
-    walls = [(T[0], B[0]), (T[-1], B[-1]), (T[:, -1], B[:, -1])] + ([(T[:, 0], B[:, 0])] if c0 > 0 else [])
-    for a, b in walls:
-        W = np.stack([a, b]); n = np.cross(a[-1] - a[0], b[len(b) // 2] - a[len(a) // 2]); l = np.linalg.norm(n)
-        if l < 1e-9: continue
-        n /= l
-        if np.dot(n, W.mean((0, 1)) - centre) < 0: n = -n
-        g = grid_normals(W).mean((0, 1))
-        add(name, W, rect('frame', np.full(W.shape[:2], .5), np.full(W.shape[:2], .5)), np.broadcast_to(n, W.shape).copy() * (1 if np.dot(g, n) > 0 else -1), flip=np.dot(g, n) < 0, **kw)
-
-
-CHART = dict(wingT=lambda s, x: ((s - 6.35) / 4.5, (x - .95) / 3.75), stab=lambda s, x: ((s - 11.9) / 2.8, (x - 1.0) / 2.0),
+CHART.update(wingT=lambda s, x: ((s - 6.35) / 4.5, (x - .95) / 3.75), stab=lambda s, x: ((s - 11.9) / 2.8, (x - 1.0) / 2.0),
              finR=lambda s, y: ((s - 8.8) / 5.6, 1 - (y - .55) / 2.65), ventral=lambda s, y: ((s - 10.8) / 1.8, y / .65))
 flat = lambda x, s, y: np.stack([x, y, s], -1)
 wing = lambda x: (6.55 + (x - 1.05) * .839, 10.76 - (6.55 + (x - 1.05) * .839))
 W = dict(plan=wing, chart='wingT', two=('wingT', 'wingB'), t=.042, place=flat, camber=.008)
 TIP, FL0, FL1, HL = 4.62, 1.18, 3.45, .79
 hinge = lambda x, c: np.array([x, 0, wing(x)[0] + c * wing(x)[1]])
-
-
-def axis(a, b): d = b - a; return tuple(d / np.linalg.norm(d))
 
 
 blade('body', s0=.95, s1=FL0, c0=0, c1=1, ns=3, nc=20, **W)
@@ -286,32 +140,7 @@ def pipe(st, name, flip):
 pipe([(13.72, .585, 0), (13.9, .592, .003), (14.15, .582, .008), (14.45, .548, .012), (14.72, .505, .014), (14.88, .472, .014)], 'nozzle', False)
 pipe([(14.88, .472, .014), (14.87, .455, .014), (14.5, .47, .010), (14.1, .43, .004), (13.3, .50, 0)], 'dark', True)
 
-# ---------------------------------------------------------------- small round things
-def rod(name, chart, p0, p1, r0, r1=None, m=10, cap=True, **kw):
-    p0, p1 = np.array(p0, float), np.array(p1, float); d = p1 - p0; L = np.linalg.norm(d); d /= L
-    u = np.cross(d, [0, 1, 0] if abs(d[1]) < .9 else [1, 0, 0]); u /= np.linalg.norm(u); w = np.cross(d, u)
-    a = np.linspace(0, 2 * np.pi, m + 1); r1 = r0 if r1 is None else r1
-    prof = ([(0, 0), (0, r0), (L, r1), (L, 0)] if cap else [(0, r0), (L, r1)])
-    C = np.cos(a)[:, None] * u + np.sin(a)[:, None] * w
-    for (l0, q0), (l1, q1) in zip(prof, prof[1:]):
-        P = np.stack([p0 + d * l0 + C * q0, p0 + d * l1 + C * q1])
-        N = grid_normals(P); ref = C if l1 > l0 else np.broadcast_to(d * (-1 if l0 == 0 else 1), C.shape)
-        if l1 == l0: N = np.broadcast_to(ref, P.shape).copy()
-        g = grid_normals(P[:, :2] + 0)[:, 0].sum(0); fl = np.dot(np.cross(P[1, 0] - P[0, 0] if l1 > l0 else (P[1, 0] - P[0, 0]), P[int(q0 < q1), 1] - P[int(q0 < q1), 0]), ref[0]) < 0
-        N = N if np.sum(N[0, 0] * ref[0]) > 0 else -N
-        add(name, P, rect(chart, np.array([[l0 / L], [l1 / L]]).repeat(m + 1, 1), (a / 2 / np.pi)[None].repeat(2, 0)), -N if fl else N, flip=fl, **kw)
-
-
-def plate(name, chart, pts, t, **kw):
-    """A thin flat quad from four corners."""
-    p = np.array(pts, float); n = np.cross(p[1] - p[0], p[3] - p[0]); n /= np.linalg.norm(n)
-    for sg in (1, -1):
-        P = np.array([[p[0], p[3]], [p[1], p[2]]]) + n * t * sg / 2
-        u, w = np.meshgrid([.05, .95], [.05, .95], indexing='ij')
-        N = np.broadcast_to(n * sg, P.shape).copy(); fl = sg < 0
-        add(name, P, rect(chart, u, w), -N if fl else N, flip=fl, **kw)
-
-
+# ---------------------------------------------------------------- small things
 # Wing tip launcher with a slim training round
 rod('body', 'frame', (4.66, 0, 9.05), (4.66, 0, 11.05), .045, m=6)
 for l0, l1, r0, r1 in ((8.55, 8.72, .004, .045), (8.72, 8.9, .045, .064), (8.9, 11.3, .064, .064), (11.3, 11.38, .064, .05)):
@@ -326,12 +155,6 @@ plate('body', 'frame', [(0, 1.04, 6.9), (0, 1.0, 7.35), (0, 1.26, 7.4), (0, 1.26
 plate('body', 'frame', [(0, -1.12, 5.6), (0, -1.12, 6.0), (0, -1.33, 6.03), (0, -1.33, 5.85)], .03)
 
 # Landing gear. Ground is at y = -2 with the legs at full length.
-def wheel(name, x, s, r, w, **kw):
-    for x0, x1, q0, q1 in ((-w, -w * .7, .80, .95), (-w * .7, -w * .35, .95, 1), (-w * .35, w * .35, 1, 1), (w * .35, w * .7, 1, .95), (w * .7, w, .95, .80)):
-        rod(name, 'rubber', (x + x0, -2 + r, s), (x + x1, -2 + r, s), r * q0, r * q1, 22, cap=False, **kw)
-    rod(name, 'rubber', (x - w * .97, -2 + r, s), (x + w * .97, -2 + r, s), r * .82, m=22, **kw)
-    rod(name, 'white', (x - w * 1.04, -2 + r, s), (x + w * 1.04, -2 + r, s), r * .56, m=18, **kw)
-    rod(name, 'steel', (x - w * 1.2, -2 + r, s), (x + w * 1.2, -2 + r, s), r * .2, m=8, **kw)
 N0 = dict(pivot=(0, -1.0, 6.35), axis=(1, 0, 0))
 rod('gearN', 'white', (0, -1.0, 6.35), (0, -1.45, 6.2), .062, **N0)
 rod('gearN', 'chrome', (0, -1.45, 6.2), (0, -1.66, 6.13), .04)
@@ -366,86 +189,9 @@ uvh = np.where(visor[..., None], rect('dark', th * 0 + .5, th * 0 + .5), rect('h
 add('body', P, uvh, flip=grid_normals(P)[6, 6, 0] < 0)
 
 # ================================================================ texture
-print('mesh', sum(p['c'] for p in parts.values()), 'points on the right side')
-for p in parts.values():
-    for k in ('v', 'n', 'uv', 'f'): p[k] = np.concatenate(p[k])
-
-pos = np.zeros((SIZE, SIZE, 3), np.float32); nor = np.zeros((SIZE, SIZE, 3), np.float32); hit = np.zeros((SIZE, SIZE), bool)
-sw_top = R['white'][1]
-for name, p in parts.items():
-    if name == 'glass': continue
-    T = p['uv'][p['f']] * SIZE
-    for t, f in zip(T, p['f']):
-        if t[:, 1].min() >= sw_top: continue
-        x0, y0 = np.floor(t.min(0)).astype(int); x1, y1 = np.ceil(t.max(0)).astype(int) + 1
-        X, Y = np.meshgrid(np.arange(x0, x1) + .5, np.arange(y0, y1) + .5)
-        d = (t[1, 1] - t[2, 1]) * (t[0, 0] - t[2, 0]) + (t[2, 0] - t[1, 0]) * (t[0, 1] - t[2, 1])
-        if abs(d) < 1e-9: continue
-        a = ((t[1, 1] - t[2, 1]) * (X - t[2, 0]) + (t[2, 0] - t[1, 0]) * (Y - t[2, 1])) / d
-        b = ((t[2, 1] - t[0, 1]) * (X - t[2, 0]) + (t[0, 0] - t[2, 0]) * (Y - t[2, 1])) / d
-        c = 1 - a - b; ok = (a >= -.02) & (b >= -.02) & (c >= -.02)
-        if not ok.any(): continue
-        w = np.stack([a, b, c], -1)[ok]; yy, xx = Y[ok].astype(int), X[ok].astype(int)
-        yy, xx = np.clip(yy, 0, SIZE - 1), np.clip(xx, 0, SIZE - 1)
-        pos[yy, xx] = w @ p['v'][f]; nor[yy, xx] = w @ p['n'][f]; hit[yy, xx] = True
-
-
-def both(names=None):
-    V, Fc, o = [], [], 0
-    for n, p in parts.items():
-        if n == 'glass' or n.startswith(('gear', 'door')): continue
-        V += [p['v'], p['v'] * [-1, 1, 1]]; Fc += [p['f'] + o, p['f'][:, ::-1] + o + len(p['v'])]; o += 2 * len(p['v'])
-    return np.concatenate(V), np.concatenate(Fc)
-
-
-# Contact shadow: how much of the sky each spot sees
-import trimesh
-from trimesh.ray.ray_pyembree import RayMeshIntersector
-V, Fc = both(); rays = RayMeshIntersector(trimesh.Trimesh(V, Fc, process=False))
-Q = 4; hs = hit[2::Q, 2::Q]; ps, ns = pos[2::Q, 2::Q][hs], nor[2::Q, 2::Q][hs]
-ns = ns / np.maximum(np.linalg.norm(ns, axis=1, keepdims=True), 1e-6)
-seen = np.zeros(len(ps)); K = 72
-for k in range(K):
-    u1, u2 = (k + .5) / K, (k * .618034) % 1
-    r, ph = np.sqrt(u1), 2 * np.pi * (u2 + rnd.random(len(ps)))
-    t = np.cross(ns, np.where(np.abs(ns[:, 1:2]) < .9, [[0, 1, 0]], [[1, 0, 0]])); t /= np.linalg.norm(t, axis=1, keepdims=True); b = np.cross(ns, t)
-    d = t * (r * np.cos(ph))[:, None] + b * (r * np.sin(ph))[:, None] + ns * np.sqrt(1 - u1)
-    tri = rays.intersects_any(ps + ns * .012, d)
-    seen += ~tri
-ao = np.ones(hs.shape); ao[hs] = seen / K
-i = distance_transform_edt(~hs, return_indices=True)[1]; ao = ao[i[0], i[1]]
-ao = zoom(gaussian_filter(ao, .8), Q, order=1)
-print('ao', ao[hit].mean().round(3))
-i = distance_transform_edt(~hit, return_indices=True)[1]
-pos, nor = pos[i[0], i[1]], nor[i[0], i[1]]
+pos, nor, hit = rasterise()
+pos, nor, ao = ambient(pos, nor, hit)
 X, Y, S = pos[..., 0], pos[..., 1], pos[..., 2]
-
-# Panel lines and rivets, drawn at double size in atlas pixels
-Z = 2
-line_im, rivet_im, tone_im = Image.new('L', (SIZE * Z,) * 2, 0), Image.new('L', (SIZE * Z,) * 2, 0), Image.new('L', (SIZE, SIZE), 128)
-L, V_, T = ImageDraw.Draw(line_im), ImageDraw.Draw(rivet_im), ImageDraw.Draw(tone_im)
-
-
-def px(chart, u, v): x, y, w, h = R[chart]; return x + u * w, y + v * h
-
-
-def seam(chart, pts, rivets=True, w=2, val=255, step=5.2):
-    q = [px(chart, *p) for p in pts]
-    L.line([(x * Z, y * Z) for x, y in q], fill=val, width=w)
-    if not rivets: return
-    for (x0, y0), (x1, y1) in zip(q, q[1:]):
-        d = np.hypot(x1 - x0, y1 - y0); nx, ny = -(y1 - y0) / max(d, 1e-6), (x1 - x0) / max(d, 1e-6)
-        for k in np.arange(step / 2, d, step):
-            for sg in (-1, 1):
-                cx, cy = (x0 + (x1 - x0) * k / d + nx * 3.2 * sg) * Z, (y0 + (y1 - y0) * k / d + ny * 3.2 * sg) * Z
-                V_.ellipse([cx - .9, cy - .9, cx + .9, cy + .9], fill=200)
-
-
-def tile(chart, u0, v0, u1, v1, d): (x0, y0), (x1, y1) = px(chart, u0, v0), px(chart, u1, v1); T.rectangle([x0, y0, x1, y1], fill=int(128 + d))
-
-
-def hatch(chart, u0, v0, u1, v1, rivets=True): seam(chart, [(u0, v0), (u1, v0), (u1, v1), (u0, v1), (u0, v0)], rivets, step=4)
-
 
 s = lambda m: m / 14
 frames = [1.72, 2.3, 3.0, 3.9, 4.75, 5.5, 6.3, 7.05, 7.8, 8.6, 9.4, 10.2, 11.0, 11.8, 12.6, 13.3]
@@ -486,24 +232,8 @@ hatch('intake', .18, .86, .35, .998, False); hatch('intake', .54, .62, .72, .82,
 for u0 in (.2, .45, .7, .9): seam('base', [(u0, 0), (u0, 1)])
 hatch('brake', .04, .05, .96, .95)
 for u0 in (.12, .3, .62, .8): seam('store', [(u0, 0), (u0, 1)], False)
+line, rivet, tone = drawn()
 
-line = np.asarray(line_im.resize((SIZE, SIZE), Image.BOX), float) / 255
-rivet = np.asarray(rivet_im.resize((SIZE, SIZE), Image.BOX), float) / 255
-tone = gaussian_filter((np.asarray(tone_im, float) - 128) / 128, .7)
-
-
-def noise(sx, sy):
-    n = gaussian_filter(rnd.standard_normal((SIZE, SIZE)), (sy, sx), mode='wrap'); return n / n.std()
-
-
-def chart_mask(*names):
-    m = np.zeros((SIZE, SIZE), bool)
-    for n in names: x, y, w, h = R[n]; m[y - 3:y + h + 3, x - 3:x + w + 3] = True
-    return m
-
-
-lin = lambda c: (np.array(c) / 255.0) ** 2.2
-step_ = lambda a, b, x: np.clip((x - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((x - a) / (b - a), 0, 1))
 wob = noise(38, 38) * .05
 DARK, MIDG, LIGHT = lin((84, 90, 97)), lin((124, 131, 136)), lin((152, 160, 166))
 col = np.empty((SIZE, SIZE, 3)); col[:] = MIDG
@@ -522,11 +252,7 @@ col[sill] = lin((26, 27, 29))
 
 rough = np.full((SIZE, SIZE), .56); metal = np.zeros((SIZE, SIZE))
 col *= (1 + tone * .55 + noise(60, 60) * .025 + noise(3, 3) * .012 + noise(26, 1.2) * .03)[..., None]
-# Dirt gathers in the seams and is dragged back by the wind.
-trail = np.zeros_like(line); acc = np.zeros(SIZE)
-seep = line * np.clip(noise(2, 5) - .7, 0, 2)
-for x in range(SIZE): acc = np.maximum(acc * .965, seep[:, x]); trail[:, x] = acc
-trail = gaussian_filter(trail, (1.0, 2))
+trail = seep(line)
 grime = np.clip(gaussian_filter(line, 3.2) * 1.0 + trail * .55 + .10 * np.clip(noise(30, 14), 0, 3), 0, .75)
 aft = step_(11.2, 14.2, S) * .28 * chart_mask('body', 'stab', 'finR', 'finL', 'base', 'brake')
 grime = np.clip(grime + aft, 0, .8) * (~chart_mask('nozzle', 'store', 'duct'))
@@ -555,7 +281,6 @@ rough[radome] = .66
 
 # Low-visibility marks: a number and the word on the fin, warning triangles, walkway lines
 marks = Image.new('L', (SIZE * 2,) * 2, 0); G = ImageDraw.Draw(marks)
-font = lambda k: ImageFont.truetype('/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf', k)
 for chart, mir in (('finR', False), ('finL', True)):
     tag = Image.new('L', (360, 130), 0); g = ImageDraw.Draw(tag); g.text((180, 65), 'JG 07', font=font(104), fill=255, anchor='mm')
     # The right side is seen with the nose to the right, so its picture runs backwards in the atlas.
@@ -575,41 +300,5 @@ for n, c, ro, me in (('white', (205, 207, 205), .45, 0), ('rubber', (28, 28, 29)
                      ('seat', (38, 40, 38), .8, 0), ('helmet', (176, 178, 176), .35, 0), ('suit', (72, 78, 60), .9, 0), ('chrome', (210, 212, 215), .12, 1), ('doorIn', (196, 198, 194), .6, 0)):
     m = chart_mask(n); col[m] = lin(c); rough[m] = ro; metal[m] = me; ao[m] = 1
 
-rgb = np.clip(col, 0, 1) ** (1 / 2.2) * 255
-Image.fromarray(rgb.round().astype(np.uint8)).save(f'{OUT}/jet-color.webp', quality=84, method=6)
-
-# Depth of seams, rivets and slightly buckled skin -> normals
-hgt = -gaussian_filter(line, .7) * 1.5 - gaussian_filter(rivet, .5) * .5 + noise(16, 16) * .10 * (~chart_mask('nozzle', *SW))
-gy, gx = np.gradient(hgt); k = 1.1
-n3 = np.stack([-gx * k, gy * k, np.ones_like(gx)], -1); n3 /= np.linalg.norm(n3, axis=-1, keepdims=True)
-n3[chart_mask(*SW)] = [0, 0, 1]
-Image.fromarray(((n3 * .5 + .5) * 255).round().astype(np.uint8)).save(f'{OUT}/jet-normal.webp', quality=88, method=6)
-orm = Image.fromarray((np.clip(np.stack([ao, rough, metal], -1), 0, 1) * 255).round().astype(np.uint8)).resize((1024, 1024), Image.BOX)
-orm.save(f'{OUT}/jet-orm.webp', quality=84, method=6)
-
-# ================================================================ mesh file
-head, vb, ib, vo, io = [], [], [], 0, 0
-SCALE = 9.0
-for name, p in parts.items():
-    lone = name.endswith('R')
-    variants = [(name, 1), (name[:-1] + 'L', -1)] if lone else [(name, 0)]
-    for nm, side in variants:
-        v, n, uv, f = p['v'], p['n'], p['uv'], p['f']
-        mirror = side == 0 and name not in ('gearN', 'rudder', 'fin')
-        if side == -1 or mirror:
-            v2, n2, f2 = v * [-1, 1, 1], n * [-1, 1, 1], f[:, ::-1]
-            if mirror:
-                v, n, uv, f = np.concatenate([v, v2]), np.concatenate([n, n2]), np.concatenate([uv, uv]), np.concatenate([f, f2 + len(v)])
-            else: v, n, f = v2, n2, f2
-        piv = np.array(p['pivot'], float) * [side or 1, 1, 1]; # The same angle moves both sides like a mirror image.
-        ax = np.array(p['axis'], float) * [1, side or 1, side or 1]
-        q = v - piv
-        assert np.abs(q).max() < SCALE and len(v) < 65536, (nm, np.abs(q).max(), len(v))
-        a = np.zeros(len(v), dtype=[('p', '<i2', 4), ('n', 'i1', 4), ('t', '<u2', 2)])
-        a['p'][:, :3] = np.round(q / SCALE * 32767); a['n'][:, :3] = np.round(n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9) * 127); a['t'] = np.round(np.clip(uv, 0, 1) * 65535)
-        head.append(dict(name=nm, v=[vo, len(v)], i=[io, f.size], pivot=[round(float(c), 4) for c in piv - [0, 0, CG]], axis=[round(float(c), 5) for c in ax]))
-        vb.append(a); ib.append(f.astype('<u2').ravel()); vo += len(v); io += f.size
-js = json.dumps(dict(scale=SCALE, vertices=vo, indices=io, parts=head)).encode(); js += b' ' * (-len(js) % 4)
-raw = b''.join([struct.pack('<I', len(js)), js] + [a.tobytes() for a in vb + ib])
-with open(f'{OUT}/jet.json', 'w') as fh: json.dump(dict(mesh=base64.b64encode(raw).decode()), fh)
-print(vo, 'vertices', io // 3, 'triangles', {f: os.path.getsize(f'{OUT}/{f}') // 1024 for f in ('jet.json', 'jet-color.webp', 'jet-normal.webp', 'jet-orm.webp')})
+save_textures(f'{OUT}/jet', col, line, rivet, ao, rough, metal, ['nozzle'])
+save_mesh(f'{OUT}/jet', CG, ('gearN', 'rudder', 'fin'))

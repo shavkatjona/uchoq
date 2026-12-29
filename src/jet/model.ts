@@ -3,13 +3,14 @@ import {
   InterleavedBufferAttribute, BufferAttribute, Mesh, MeshBasicMaterial, MeshStandardMaterial, OrthographicCamera, PlaneGeometry,
   Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget, type Material, type Object3D, type WebGLRenderer,
 } from 'three';
-import type { Assets } from '../assets';
+import type { JetFiles } from '../assets';
+import type { LookSpec } from '../planes';
 import { clamp, type Flight } from '../sim/flight';
 import { SUN_DIR } from '../world/air';
 
 interface Part { name: string; v: [number, number]; i: [number, number]; pivot: [number, number, number]; axis: [number, number, number] }
 
-/** Reads the mesh written by tools/build_jet.py: 16 bytes a point, one buffer for all parts. */
+/** Reads the mesh written by tools/jetkit.py: 16 bytes a point, one buffer for all parts. */
 function read(file: ArrayBuffer) {
   const size = new DataView(file).getUint32(0, true);
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, size))) as { scale: number; vertices: number; indices: number; parts: Part[] };
@@ -120,15 +121,15 @@ function groundShadow() {
   };
 }
 
-export function createJet(assets: Assets) {
+export function createJet(assets: JetFiles, look: LookSpec) {
   const group = new Group();
   const skin = new MeshStandardMaterial({
-    map: assets.jetColor, normalMap: assets.jetNormal, normalScale: new Vector2(0.8, 0.8),
-    roughnessMap: assets.jetOrm, metalnessMap: assets.jetOrm, aoMap: assets.jetOrm, roughness: 1, metalness: 1, aoMapIntensity: 1,
+    map: assets.color, normalMap: assets.normal, normalScale: new Vector2(0.8, 0.8),
+    roughnessMap: assets.orm, metalnessMap: assets.orm, aoMap: assets.orm, roughness: 1, metalness: 1, aoMapIntensity: 1,
   });
-  const glass = new MeshStandardMaterial({ color: 0x2a2410, roughness: 0.04, metalness: 0.55, transparent: true, opacity: 0.42, depthWrite: false });
+  const glass = new MeshStandardMaterial({ ...look.glass, roughness: 0.04, transparent: true, depthWrite: false });
   const parts = new Map<string, { mesh: Mesh; axis: Vector3; home: Vector3 }>();
-  for (const p of read(assets.jet)) {
+  for (const p of read(assets.mesh)) {
     const mesh = new Mesh(p.geometry, (p.name === 'glass' ? glass : skin) as Material);
     mesh.position.fromArray(p.pivot);
     mesh.castShadow = p.name !== 'glass';
@@ -137,11 +138,13 @@ export function createJet(assets: Assets) {
     parts.set(p.name, { mesh, axis: new Vector3().fromArray(p.axis), home: mesh.position.clone() });
     group.add(mesh);
   }
-  const turn = (name: string, angle: number) => { const p = parts.get(name)!; p.mesh.quaternion.setFromAxisAngle(p.axis, angle); };
+  // A part that one jet has and another lacks is simply not there.
+  const turn = (name: string, angle: number) => { const p = parts.get(name); p?.mesh.quaternion.setFromAxisAngle(p.axis, angle); };
+  const pipe = look.nozzle, wheels = look.gear, twoFins = parts.has('rudderR');
   const mesh = (name: string) => parts.get(name)!.mesh;
 
   // Turbine face deep in the pipe
-  const core = new Mesh(new CircleGeometry(0.47, 32), new ShaderMaterial({
+  const core = new Mesh(new CircleGeometry(pipe.radius, 32), new ShaderMaterial({
     uniforms: { uHeat: { value: new Color() } },
     vertexShader: FLAME_VERTEX,
     fragmentShader: `uniform vec3 uHeat; varying vec2 vUv;
@@ -153,18 +156,20 @@ export function createJet(assets: Assets) {
         #include <colorspace_fragment>
       }`,
   }));
-  core.position.set(0, -0.035, 13.45 - 8);
+  core.position.set(0, pipe.y, pipe.core - look.cg);
   const fire = plume();
-  fire.group.position.set(0, -0.035, 14.6 - 8);
+  fire.group.position.set(0, pipe.y, pipe.flame - look.cg);
   group.add(core, fire.group);
 
   // Navigation lights: red on the left, green on the right, white on the tail
   const lamp = (color: number, x: number, y: number, z: number) => {
     const m = new Mesh(new CircleGeometry(0.05, 8), new MeshBasicMaterial({ color, side: DoubleSide }));
-    m.position.set(x, y, z);
+    m.position.set(x, y, z - look.cg);
     group.add(m);
   };
-  lamp(0xff2a1c, -4.63, 0.03, 9.6 - 8); lamp(0x2aff7a, 4.63, 0.03, 9.6 - 8); lamp(0xfff4dd, 0, 0.72, 14.39 - 8);
+  const [lx, ly, lz] = look.lamps.red;
+  lamp(0xff2a1c, -lx, ly, lz); lamp(0x2aff7a, lx, ly, lz);
+  for (const p of look.lamps.white) lamp(0xfff4dd, ...p);
 
   const shadow = groundShadow();
   const heat = core.material.uniforms.uHeat.value as Color;
@@ -174,18 +179,21 @@ export function createJet(assets: Assets) {
       const s = f.surfaces, ab = f.afterburner;
       // Positive angles turn a trailing edge down on both sides.
       for (const [side, sign] of [['R', 1], ['L', -1]] as const) {
-        turn(`flap${side}`, s.flap - sign * s.aileron);
+        // Without a separate air brake the flaps rise and both rudders turn outwards.
+        const splay = twoFins ? f.airbrake : 0;
+        turn(`flap${side}`, s.flap - sign * s.aileron - splay * 0.45);
         turn(`slat${side}`, -s.slat);
         turn(`stab${side}`, s.elevator - sign * s.aileron * 0.35);
         turn(`brakeU${side}`, -f.airbrake * 0.95);
         turn(`brakeD${side}`, f.airbrake * 0.95);
+        if (twoFins) turn(`rudder${side}`, sign * s.rudder + splay * 0.45);
         // Legs fold after the doors have opened.
         const g = clamp((f.gear - 0.12) / 0.8, 0, 1), fold = 1 - g * g * (3 - 2 * g);
         const leg = parts.get(`gear${side}`)!;
-        leg.mesh.rotation.x = fold * 1.5;
+        leg.mesh.rotation.x = fold * wheels.main;
         leg.mesh.position.copy(leg.home);
-        leg.mesh.position.x -= sign * 0.42 * fold;
-        leg.mesh.position.y += 0.2 * fold + f.strut;
+        leg.mesh.position.x -= sign * wheels.mainIn * fold;
+        leg.mesh.position.y += wheels.mainUp * fold + f.strut;
         mesh(`gear${side}`).visible = f.gear > 0.1;
         turn(`door${side}`, (clamp(f.gear / 0.14, 0, 1) - 1) * 1.05);
         turn(`doorN${side}`, (clamp(f.gear / 0.14, 0, 1) - 1) * 1.7);
@@ -193,13 +201,13 @@ export function createJet(assets: Assets) {
       }
       const g = clamp((f.gear - 0.12) / 0.8, 0, 1);
       const nose = parts.get('gearN')!, noseFold = 1 - g * g * (3 - 2 * g);
-      turn('gearN', -noseFold * 1.5);
+      turn('gearN', noseFold * wheels.nose);
       nose.mesh.position.copy(nose.home);
-      nose.mesh.position.y += 0.3 * noseFold + f.strut * 0.8;
+      nose.mesh.position.y += wheels.noseUp * noseFold + f.strut * 0.8;
       mesh('gearN').visible = f.gear > 0.1;
       turn('rudder', s.rudder);
       // The nozzle narrows at cruise power and opens wide for the burner.
-      const open = 0.93 + 0.09 * Math.max(ab, clamp(1 - f.rpm * 2.2, 0, 1));
+      const open = 1 + pipe.swing * (0.09 * Math.max(ab, clamp(1 - f.rpm * 2.2, 0, 1)) - 0.07);
       mesh('nozzle').scale.set(open, open, 1);
       fire.group.visible = ab > 0.03;
       fire.uniforms.uTime.value = time;

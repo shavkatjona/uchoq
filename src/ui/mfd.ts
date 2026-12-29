@@ -5,9 +5,9 @@ import { RUNWAY, groundHeight } from '../sim/terrain-height';
 const S = 320;
 const GREEN = '#5dff8c', DIM = '#2b7a45', AMBER = '#ffc145', RED = '#ff5340', CYAN = '#6fd7ff';
 
-function screen() {
+function screen(width = S, height = S) {
   const c = document.createElement('canvas');
-  c.width = c.height = S;
+  c.width = width; c.height = height;
   return c;
 }
 
@@ -32,11 +32,54 @@ function relief() {
   return { canvas: c, span };
 }
 
+let shared: ReturnType<typeof relief> | undefined;
+
+/** Moving map: the valley, the runway and its centre line, always with the nose up. */
+export function createMap(w: number, h: number) {
+  const canvas = screen(w, h), b = canvas.getContext('2d')!;
+  const land = shared ??= relief();
+  return {
+    canvas,
+    draw(f: Flight) {
+      const { heading } = f.attitude();
+      const scale = Math.max(w, h) / 17_000;
+      const cx = w / 2, cy = h * 0.6;
+      b.fillStyle = '#0e241c'; b.fillRect(0, 0, w, h);
+      b.save();
+      b.translate(cx, cy); b.rotate(-heading); b.scale(scale, scale); b.translate(-f.pos.x, -f.pos.z);
+      b.drawImage(land.canvas, -land.span / 2, -land.span / 2, land.span, land.span);
+      b.strokeStyle = CYAN; b.lineWidth = 40; b.setLineDash([260, 200]);
+      b.beginPath(); b.moveTo(0, RUNWAY.halfLength); b.lineTo(0, 12_000); b.moveTo(0, -RUNWAY.halfLength); b.lineTo(0, -12_000); b.stroke();
+      b.setLineDash([]);
+      b.strokeStyle = '#fff'; b.lineWidth = 230;
+      b.beginPath(); b.moveTo(0, RUNWAY.halfLength); b.lineTo(0, -RUNWAY.halfLength); b.stroke();
+      b.restore();
+
+      b.strokeStyle = 'rgba(93,255,140,.45)'; b.lineWidth = 1.5;
+      b.beginPath(); b.arc(cx, cy, 98, 0, 7); b.stroke();
+      b.fillStyle = GREEN; b.textAlign = 'center';
+      [['N', 0], ['E', 1], ['S', 2], ['W', 3]].forEach(([t, i]) => {
+        const r = (i as number) * Math.PI / 2 - heading - BEARING;
+        b.font = '700 20px Arial, sans-serif';
+        b.fillText(t as string, cx + Math.sin(r) * 114, cy - Math.cos(r) * 114 + 7);
+      });
+      b.fillStyle = '#fff';
+      b.beginPath(); b.moveTo(cx, cy - 15); b.lineTo(cx + 11, cy + 12); b.lineTo(cx, cy + 5); b.lineTo(cx - 11, cy + 12); b.fill();
+
+      const km = Math.hypot(f.pos.x, f.pos.z) / 1000;
+      b.fillStyle = 'rgba(3,12,8,.75)'; b.fillRect(0, h - 38, w, 38);
+      b.fillStyle = '#fff'; b.font = '700 21px Arial, sans-serif';
+      b.textAlign = 'left'; b.fillText(`${km.toFixed(1)} km`, 14, h - 12);
+      b.textAlign = 'right';
+      b.fillText(`${Math.round(f.pos.y * FEET / 10) * 10} ft  ${Math.round(f.indicated * KNOTS)} kt`, w - 14, h - 12);
+    },
+  };
+}
+
 /** Left: engine and configuration. Right: moving map. */
 export function createScreens() {
-  const left = screen(), right = screen();
-  const a = left.getContext('2d')!, b = right.getContext('2d')!;
-  const map = relief();
+  const left = screen(), map = createMap(S, S);
+  const a = left.getContext('2d')!;
 
   function gauge(cx: number, value: number, text: string, label: string, redFrom: number) {
     const cy = 84, r = 54, from = Math.PI * 0.75, sweep = Math.PI * 1.5;
@@ -60,7 +103,7 @@ export function createScreens() {
   }
 
   return {
-    left, right,
+    left, right: map.canvas,
     draw(f: Flight) {
       a.fillStyle = '#050c08'; a.fillRect(0, 0, S, S);
       gauge(86, f.rpm, String(Math.round(60 + 40 * f.rpm)), 'RPM %', 0.92);
@@ -71,38 +114,7 @@ export function createScreens() {
       row(226, 'ZAKRILKA', `${Math.round(f.flaps * 100)}%`, GREEN);
       row(262, "YOQILG'I", `${Math.round(f.fuel)} kg`, f.fuel < 500 ? RED : '#fff');
       row(298, 'FORSAJ', f.afterburner > 0.05 ? 'YONIQ' : "O'CHIQ", f.afterburner > 0.05 ? AMBER : DIM);
-
-      const { heading } = f.attitude();
-      const scale = S / 17_000;
-      const cx = S / 2, cy = S * 0.62;
-      b.fillStyle = '#0e241c'; b.fillRect(0, 0, S, S);
-      b.save();
-      b.translate(cx, cy); b.rotate(-heading); b.scale(scale, scale); b.translate(-f.pos.x, -f.pos.z);
-      b.drawImage(map.canvas, -map.span / 2, -map.span / 2, map.span, map.span);
-      b.strokeStyle = CYAN; b.lineWidth = 40; b.setLineDash([260, 200]);
-      b.beginPath(); b.moveTo(0, RUNWAY.halfLength); b.lineTo(0, 12_000); b.moveTo(0, -RUNWAY.halfLength); b.lineTo(0, -12_000); b.stroke();
-      b.setLineDash([]);
-      b.strokeStyle = '#fff'; b.lineWidth = 230;
-      b.beginPath(); b.moveTo(0, RUNWAY.halfLength); b.lineTo(0, -RUNWAY.halfLength); b.stroke();
-      b.restore();
-
-      b.strokeStyle = 'rgba(93,255,140,.45)'; b.lineWidth = 1.5;
-      b.beginPath(); b.arc(cx, cy, 98, 0, 7); b.stroke();
-      b.fillStyle = GREEN; b.textAlign = 'center';
-      [['N', 0], ['E', 1], ['S', 2], ['W', 3]].forEach(([t, i]) => {
-        const r = (i as number) * Math.PI / 2 - heading - BEARING;
-        b.font = '700 20px Arial, sans-serif';
-        b.fillText(t as string, cx + Math.sin(r) * 114, cy - Math.cos(r) * 114 + 7);
-      });
-      b.fillStyle = '#fff';
-      b.beginPath(); b.moveTo(cx, cy - 15); b.lineTo(cx + 11, cy + 12); b.lineTo(cx, cy + 5); b.lineTo(cx - 11, cy + 12); b.fill();
-
-      const km = Math.hypot(f.pos.x, f.pos.z) / 1000;
-      b.fillStyle = 'rgba(3,12,8,.75)'; b.fillRect(0, S - 38, S, 38);
-      b.fillStyle = '#fff'; b.font = '700 21px Arial, sans-serif';
-      b.textAlign = 'left'; b.fillText(`${km.toFixed(1)} km`, 14, S - 12);
-      b.textAlign = 'right';
-      b.fillText(`${Math.round(f.pos.y * FEET / 10) * 10} ft  ${Math.round(f.indicated * KNOTS)} kt`, S - 14, S - 12);
+      map.draw(f);
     },
   };
 }

@@ -1,10 +1,11 @@
 import { FEET, GEAR_LENGTH, KNOTS, type Flight } from '../sim/flight';
+import type { Plane } from '../planes';
 import { RUNWAY } from '../sim/terrain-height';
 
 export type Mission = 'takeoff' | 'landing' | 'free';
 
 /** One short instruction for the moment, for people who have never flown a simulator. */
-export function hint(f: Flight, mission: Mission, elapsed: number): string {
+export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number): string {
   const c = f.controls;
   const kt = f.indicated * KNOTS, ft = f.heightAboveGround * FEET;
   const { heading } = f.attitude();
@@ -18,7 +19,7 @@ export function hint(f: Flight, mission: Mission, elapsed: number): string {
     if (f.touchdown) return c.throttle > 0.05 ? "Tortqini to'liq tushiring" : c.brake ? "Yo'lak o'rtasida ushlab turing" : 'Tormozni bosing';
     if (c.throttle < 0.6) return "Tortqini tepaga suring";
     if (c.brake) return "Tormozni qo'yib yuboring";
-    return kt < 135 ? `Tezlik yig'ilyapti: ${Math.round(kt)} / 140 kt` : 'Dastakni ohista pastga torting';
+    return kt < plane.rotate ? `Tezlik yig'ilyapti: ${Math.round(kt)} / ${plane.rotate + 5} kt` : 'Dastakni ohista pastga torting';
   }
 
   if (mission === 'takeoff' && !f.touchdown) {
@@ -33,8 +34,8 @@ export function hint(f: Flight, mission: Mission, elapsed: number): string {
     if (!c.gearDown) return 'Shassini oching';
     if (ft < 45) return "Tortqini tushiring, burunni ohista ko'taring";
     if (c.flaps < 1) return "Zakrilkani 100% qiling";
-    if (kt > 180) return 'Tezlik baland: tortqini kamaytiring';
-    if (kt < 146) return "Tezlik past: tortqini oshiring";
+    if (kt > plane.approach[1]) return 'Tezlik baland: tortqini kamaytiring';
+    if (kt < plane.approach[0]) return "Tezlik past: tortqini oshiring";
     const slope = Math.atan2(f.pos.y - GEAR_LENGTH, togo) * 180 / Math.PI;
     if (slope > 3.8) return "Balandsiz: burunni biroz tushiring";
     if (slope < 2.3) return "Pastsiz: burunni biroz ko'taring";

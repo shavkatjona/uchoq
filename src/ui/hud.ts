@@ -1,7 +1,7 @@
 import { Quaternion, Vector3, type PerspectiveCamera } from 'three';
 import { FEET, GEAR_LENGTH, KNOTS, type Flight } from '../sim/flight';
 import { RUNWAY } from '../sim/terrain-height';
-import { GLASS, type View } from '../jet/cockpit';
+import type { View } from '../jet/cockpit';
 import { BEARING } from '../world/air';
 
 const DEG = Math.PI / 180;
@@ -56,14 +56,15 @@ export function createHud(canvas: HTMLCanvasElement) {
 
       g.save();
       g.beginPath();
-      GLASS.forEach(([x, y], i) => {
+      const glass = view.symbols;
+      glass.outline.forEach(([x, y], i) => {
         if (i) g.lineTo(view.left + x * view.scale, view.top + y * view.scale); else g.moveTo(view.left + x * view.scale, view.top + y * view.scale);
       });
       g.clip();
 
-      const tl = { x: view.left + 368 * view.scale, y: view.top + 505 * view.scale };
-      const br = { x: view.left + 748 * view.scale, y: view.top + 1044 * view.scale };
-      const gw = br.x - tl.x, u = gw / 182;
+      const tl = { x: view.left + glass.left * view.scale, y: view.top + glass.top * view.scale };
+      const br = { x: view.left + glass.right * view.scale };
+      const gw = br.x - tl.x, u = gw / (glass.helmet ? 220 : 182);
       const cx = (tl.x + br.x) / 2;
 
       g.strokeStyle = g.fillStyle = COLOR;

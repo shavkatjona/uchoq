@@ -5,6 +5,7 @@ Realistik jet simulyator. Telegram Mini App sifatida, telefonda tik ekranda ishl
 - Three.js + TypeScript + Vite. Natija `dist/` papkasi: `index.html` va yonidagi rasmlar, jami 6 MB atrofida.
 - Vertikal ham, gorizontal ham o'ynaladi. Telefon ekrani burilmasa, menyudagi tugma o'yinning o'zini 90 gradusga aylantiradi.
 - Joy haqiqiy: Shahrisabz vodiysi, sun'iy yo'ldosh rasmi va relyefi bilan. Aerodromning o'zi o'ylab topilgan.
+- Ikki samolyot: F-16 uslubidagi yengil samolyot va F-35A. F-35A fayllari (1,3 MB) faqat tanlanganda yuklanadi.
 - Uchta rejim: uchish, qo'nish (100 ballik baho), erkin parvoz.
 
 ```sh
@@ -34,5 +35,6 @@ Strelkalar yoki WASD: dastak. Shift / Q: tortqi. G: shassi, F: zakrilka, B: torm
 
 - Yer rasmi: Copernicus Sentinel-2 L2A, 2025-yil 3-may (o'zgartirilgan ma'lumot, [sentinel-cogs](https://registry.opendata.aws/sentinel-2-l2a-cogs/)). Manba o'yin menyusida ham ko'rsatilgan, uni olib tashlamang.
 - Relyef: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), AWS Open Data.
-- Samolyot modeli, bo'yog'i va panel chiziqlari `tools/build_jet.py` da sonlardan yasalgan. Begona model ishlatilmagan, shuning uchun litsenziya cheklovi yo'q.
-- Kabina rasmi Kie AI (nano-banana-pro) bilan yaratilgan, asboblar o'yinda jonli chiziladi.
+- Samolyot modellari, bo'yog'i va panel chiziqlari `tools/build_jet.py` va `tools/build_f35.py` da sonlardan yasalgan (umumiy qismi `tools/jetkit.py`). Begona model ishlatilmagan, shuning uchun litsenziya cheklovi yo'q.
+- F-35A raqamlari: o'lcham, vazn, dvigatel, 9 g va 1,6 Max [Lockheed Martin Fast Facts, 2020](https://www.lockheedmartin.com/content/dam/lockheed-martin/aero/documents/F-35/FastFacts%20_June_2020.pdf); qanot burchaklari [Virginia Tech, 2011](https://archive.aoe.vt.edu/mason/Mason_f/F35ASpr11.pdf); 4,6 g barqaror burilish [DOT&E hisoboti, 2012](https://www.dote.osd.mil/Portals/97/pub/reports/FY2012/dod/2012f35jsf.pdf). Burilish balandligi u yerda aytilmagan: 15 000 fut va 0,8 Max deb olindi. Aylanish tezligi, qo'nish tezligi, eng katta hujum burchagi va korpus kesimlari taxminiy.
+- Kabina rasmlari Kie AI (nano-banana-pro) bilan yaratilgan, asboblar o'yinda jonli chiziladi.
