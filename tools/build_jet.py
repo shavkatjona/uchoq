@@ -180,7 +180,7 @@ M0 = dict(pivot=(.55, -.92, 9.55), axis=(0, 0, 1))
 rod('gearR', 'white', (.55, -.92, 9.55), (1.08, -1.60, 9.62), .068, **M0)
 rod('gearR', 'chrome', (.70, -.80, 9.15), (1.05, -1.52, 9.58), .036)
 rod('gearR', 'white', (.35, -.98, 9.9), (.98, -1.52, 9.66), .036)
-wheel('gearR', 1.18, 9.62, .345, .11)
+wheel('gearR', 1.18, 9.62, .345, .11, -1)
 rod('gearR', 'dark', (.60, -.90, 9.62), (1.06, -1.52, 9.70), .012, m=5); rod('gearR', 'dark', (.62, -.93, 9.50), (1.07, -1.55, 9.54), .010, m=5)
 rod('gearR', 'steel', (.98, -1.66, 9.62), (1.10, -1.66, 9.62), .19, .19, 16)
 # Doors: hinged along the belly
@@ -283,7 +283,7 @@ for chart, edge in (('wingT', wing), ('wingB', wing)):
     m = chart_mask(chart); le, ch = edge(np.clip(X, 1.05, 4.62)); q = (S - le) / ch
     e = m * step_(.022, .004, q + np.clip(noise(4, 4), -1, 2) * .004); col = col * (1 - e[..., None] * .5) + lin((178, 182, 186)) * e[..., None] * .5; metal = np.maximum(metal, e * .4)
 col *= (1 - line * .42 - rivet * .13)[..., None]
-col *= (.55 + .45 * ao)[..., None]
+col *= (.8 + .2 * ao)[..., None]
 
 # Hot metal: blue, straw and grey bands along the petals
 m = chart_mask('nozzle'); x, y, w, h = R['nozzle']; u = np.clip((np.arange(SIZE) - x) / w, 0, 1)
@@ -332,4 +332,4 @@ for n, c, ro, me in (('lume', (176, 184, 138), .6, 0), ('strap', (96, 92, 74), .
     m = chart_mask(n); col[m] = lin(c); rough[m] = ro; metal[m] = me; ao[m] = 1
 
 save_textures(f'{OUT}/jet', col, line, rivet, ao, rough, metal, ['nozzle'])
-save_mesh(f'{OUT}/jet', CG, ('gearN', 'rudder', 'fin'))
+save_mesh(f'{OUT}/jet', CG, ('gearN', 'wheelN', 'rudder', 'fin'))

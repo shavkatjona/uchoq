@@ -55,7 +55,7 @@ def section(s, m):
     # Two weapon bays swell the belly on either side of a flatter middle.
     low[:, 1] -= .075 * np.exp(-((low[:, 0] - .70) / .27) ** 2) * step_(5.0, 6.2, s) * step_(10.4, 9.0, s)
     # The swelling ahead of each intake pushes slow air aside; it is part of the skin, without an edge.
-    low[:, 0] += .15 * np.exp(-((low[:, 1] + .34) / .23) ** 2) * step_(3.0, 4.5, s) * step_(5.4, 4.8, s) * np.clip(low[:, 0] / .5, 0, 1)
+    low[:, 0] += .15 * np.exp(-((low[:, 1] + .34) / .23) ** 2) * step_(3.0, 4.5, s) * step_(5.4, 4.8, s) * np.clip(low[:, 0] / .5, 0, 1) * np.clip((f(YE) - low[:, 1]) / .12, 0, 1)
     out = []
     for P in (top, low):
         P[:, 1] -= .12 * max(1 - s / 2.2, 0) ** 2       # the nose points a little down
@@ -165,22 +165,30 @@ pipe([(14.05, .540, .012, .17), (14.04, .525, .012, .17), (13.75, .515, .010, .0
 
 # ---------------------------------------------------------------- landing gear, ground at y = -2
 N0 = dict(pivot=(0, -.80, 3.98), axis=(1, 0, 0))
-rod('gearN', 'white', (0, -.70, 3.98), (0, -1.38, 4.05), .07, **N0)
-rod('gearN', 'chrome', (0, -1.38, 4.05), (0, -1.60, 4.07), .045)
+oleo('gearN', (0, -.70, 3.98), (0, -1.62, 4.07), .078, .66, **N0)
 B0_ = dict(pivot=(0, -.80, 4.73), axis=(1, 0, 0))
-rod('braceN', 'white', (0, -1.15, 4.03), (0, -.80, 4.73), .035, **B0_)
-rod('gearN', 'white', (-.14, -1.40, 4.05), (.14, -1.40, 4.05), .045)
-for x in (-.15, .15): rod('gearN', 'white', (x, -1.38, 4.05), (x, -1.70, 4.1), .028, m=8)
+for x in (-.07, .07): rod('braceN', 'white', (x * .6, -1.12, 4.04), (x * 1.6, -.80, 4.73), .026, **B0_)
+rod('braceN', 'white', (-.10, -.90, 4.53), (.10, -.90, 4.53), .018)
+rod('gearN', 'white', (-.175, -1.40, 4.06), (.175, -1.40, 4.06), .050, m=12)          # fork over the single wheel
+for x in (-.165, .165): rod('gearN', 'white', (x, -1.37, 4.06), (x, -1.72, 4.1), .036, .028, m=10); rod('gearN', 'steel', (x * .95, -1.70, 4.10), (x * 1.12, -1.70, 4.10), .034, m=10)
 wheel('gearN', 0, 4.10, .30, .095)
-for x in (-.085, .085): rod('gearN', 'steel', (x, -1.16, 3.93), (x, -1.16, 3.85), .06, .07, m=14)
+scissors('gearN', (0, -1.10, 4.10), (0, -1.38, 4.13), (0, -1.24, 4.30), .06)
+rod('gearN', 'white', (-.13, -1.02, 3.93), (.13, -1.02, 3.93), .034)                   # steering motors
+for x in (-.085, .085): rod('gearN', 'alloy', (x, -1.20, 3.93), (x, -1.20, 3.845), .058, .066, m=16); rod('gearN', 'chrome', (x, -1.20, 3.85), (x, -1.20, 3.838), .055, m=16)
+hose('gearN', [(.05, -.78, 3.92), (.085, -.98, 3.95), (.07, -1.22, 4.0), (.13, -1.42, 4.0)], .010)
+hose('gearN', [(-.06, -.80, 4.05), (-.09, -1.0, 4.07), (-.075, -1.25, 4.09)], .008)
 M0 = dict(pivot=(1.16, -.80, 9.82), axis=(0, 0, 1))
-rod('gearR', 'white', (1.16, -.70, 9.82), (1.84, -1.46, 9.97), .085, **M0)
-rod('gearR', 'chrome', (1.56, -1.15, 9.79), (1.92, -1.58, 9.97), .045)
-rod('gearR', 'white', (1.11, -.80, 10.47), (1.76, -1.40, 9.99), .042)
-rod('gearR', 'white', (1.36, -.55, 9.92), (1.74, -1.36, 9.96), .036)
-wheel('gearR', 2.04, 9.97, .42, .135)
-plate('doorNR', 'doors', [(.26, -.70, 2.40), (.26, -.84, 4.20), (.44, -1.24, 4.05), (.44, -1.10, 2.62)], .03, pivot=(.26, -.77, 3.3), axis=(0, 0, 1))
-plate('doorR', 'doors', [(1.48, -.36, 8.95), (1.48, -.36, 10.70), (2.10, -.84, 10.40), (2.10, -.84, 9.20)], .035, pivot=(1.48, -.36, 9.8), axis=(0, 0, 1))
+oleo('gearR', (1.16, -.70, 9.82), (1.84, -1.50, 9.97), .100, .64, **M0)
+rod('gearR', 'white', (1.77, -1.42, 9.955), (1.86, -1.60, 9.97), .072, .066, m=14)      # axle block
+rod('gearR', 'alloy', (1.80, -1.58, 9.97), (1.97, -1.58, 9.97), .062, m=12)
+rod('gearR', 'white', (.98, -.64, 10.47), (1.62, -1.22, 10.0), .046, .038, m=12); rod('gearR', 'alloy', (1.34, -.98, 10.26), (1.40, -1.03, 10.205), .058, m=12)
+rod('gearR', 'white', (1.38, -.50, 9.90), (1.58, -1.12, 9.93), .040, m=12); rod('gearR', 'chrome', (1.36, -.62, 9.70), (1.60, -1.16, 9.88), .024)
+scissors('gearR', (1.55, -1.24, 10.04), (1.81, -1.50, 10.06), (1.74, -1.32, 10.26), .055)
+hose('gearR', [(1.20, -.66, 9.74), (1.36, -.96, 9.72), (1.58, -1.24, 9.80), (1.72, -1.34, 9.78), (1.86, -1.44, 9.83)], .012)
+hose('gearR', [(1.30, -.72, 10.0), (1.46, -.98, 10.04), (1.66, -1.24, 10.07), (1.86, -1.40, 10.12)], .010)
+wheel('gearR', 2.04, 9.97, .42, .135, -1)
+door('doorNR', 'doors', [(.26, -.70, 2.40), (.26, -.84, 4.20), (.40, -1.26, 4.12), (.40, -1.14, 2.50)], .025, 3, 'frame', pivot=(.26, -.77, 3.3), axis=(0, 0, 1))
+door('doorR', 'doors', [(1.50, -.34, 8.95), (1.50, -.34, 10.70), (1.80, -1.02, 10.50), (1.80, -1.02, 9.15)], .03, 4, 'frame', 4, pivot=(1.50, -.34, 9.8), axis=(0, 0, 1))
 
 # Open wheel wells: dark sheets that lie just outside the skin and show only while the doors are open
 def well(name, x0, x1, s0, s1):
@@ -200,15 +208,10 @@ loft('glass', 'frame', GL, 26, 5)
 gt = np.array(GL); wid, hei = PchipInterpolator(gt[:, 0], gt[:, 1]), PchipInterpolator(gt[:, 0], gt[:, 2])
 P = ring([(s, float(wid(s)) + o, float(hei(s)) + o, .375) for s, o in ((2.76, -.004), (2.765, .010), (2.86, .010), (2.865, -.004))], 24, start=0)
 add('body', P, rect('dark', np.full(P.shape[:2], .5), np.full(P.shape[:2], .5)), flip=grid_normals(P)[1, 3, 0] < 0)
-rod('body', 'seat', (0, .42, 3.60), (0, .92, 3.75), .20, .18, 8)
-rod('body', 'seat', (0, .90, 3.69), (0, 1.07, 3.73), .16, .12, 8)
-rod('body', 'suit', (0, .35, 3.31), (0, .70, 3.41), .24, .18, 12)
-rod('body', 'suit', (.22, .64, 3.37), (.32, .40, 3.05), .075, .06, 8)
-rod('body', 'dark', (0, .36, 2.35), (0, .52, 2.60), .30, .26, 12)
-th, ph = np.meshgrid(np.linspace(0, np.pi, 12), np.linspace(0, np.pi, 12), indexing='ij')
-P = np.stack([.145 * np.sin(th) * np.sin(ph), .875 + .155 * np.cos(th), 3.32 - .18 * np.sin(th) * np.cos(ph)], -1)
-visor = (P[..., 2] < 3.28) & (P[..., 1] < .95)
-add('body', P, np.where(visor[..., None], rect('dark', th * 0 + .5, th * 0 + .5), rect('helmet', th * 0 + .5, th * 0 + .5)), flip=grid_normals(P)[6, 6, 0] < 0)
+pilot(.865, 3.32)
+# Shroud over the screens, and the sticks at the pilot's sides
+rod('body', 'dark', (0, .30, 2.30), (0, .47, 2.74), .30, .30, 18); rod('body', 'hole', (-.24, .56, 2.78), (.24, .56, 2.78), .012, m=6)
+for x in (-.33, .33): rod('body', 'frame', (x, .34, 3.1), (x, .34, 3.62), .055, m=8)
 
 # ================================================================ coating
 pos, nor, hit = rasterise()
@@ -279,11 +282,11 @@ line, rivet, tone = drawn()
 strip = gaussian_filter(np.asarray(edges.resize((SIZE, SIZE), Image.BOX), float) / 255, .5)
 
 # One grey all over, belly included
-GREY, PALE = lin((82, 85, 87)), lin((108, 111, 112))
+GREY, PALE = lin((102, 105, 107)), lin((127, 130, 131))
 col = np.empty((SIZE, SIZE, 3)); col[:] = GREY
 col *= (1 + tone * .5 + noise(70, 50) * .030 + noise(2, 2) * .014 + noise(30, 2) * .018)[..., None]
 col = col * (1 - strip[..., None] * .42) + PALE * strip[..., None] * .42
-radome = chart_mask('body') & (S < 1.45); col[radome] = (col * .35 + lin((94, 96, 97)) * .65)[radome]
+radome = chart_mask('body') & (S < 1.45); col[radome] = (col * .35 + lin((113, 115, 116)) * .65)[radome]
 # Leading edges of wings and tails wear a lighter absorbent strip.
 for chart, plan, lo, hi in (('wingT', wing, 1.4, 5.3), ('wingB', wing, 1.4, 5.3), ('stab', stab, 1.4, 3.2)):
     le, ch = plan(np.clip(X, lo, hi)); e = chart_mask(chart) * step_(.060, .052, (S - le) / ch)
@@ -299,7 +302,7 @@ grime = np.clip(gaussian_filter(line, 2.6) * .8 + seep(line, .95) * .35 + .08 * 
 grime = np.clip(grime + step_(11.0, 14.6, S) * .16 * chart_mask('body', 'stab', 'finR', 'finL', 'boom'), 0, .7) * (~chart_mask('nozzle', 'duct'))
 col = col * (1 - grime[..., None] * .5) + lin((44, 42, 39)) * grime[..., None] * .14
 col *= (1 - line * .55)[..., None]
-col *= (.5 + .5 * ao)[..., None]
+col *= (.8 + .2 * ao)[..., None]      # the game applies the rest, to the light of the sky only
 rough = np.clip(rough + grime * .22 + strip * .10 + noise(18, 10) * .03, .3, .95); metal *= 1 - strip * .6
 rough[radome] = .55; metal[radome] = .1
 
@@ -321,4 +324,4 @@ for name, c, ro, me in (('white', (196, 199, 198), .45, 0), ('rubber', (28, 28, 
     m = chart_mask(name); col[m] = lin(c); rough[m] = ro; metal[m] = me; ao[m] = 1
 
 save_textures(f'{OUT}/f35', col, line, rivet, ao, rough, metal, ['nozzle'])
-save_mesh(f'{OUT}/f35', CG, ('gearN', 'braceN', 'gun', 'tag'))
+save_mesh(f'{OUT}/f35', CG, ('gearN', 'wheelN', 'braceN', 'gun', 'tag'))

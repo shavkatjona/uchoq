@@ -203,21 +203,31 @@ plate('pod', 'frame', [(-1.34, -.70, 9.1), (-1.34, -.70, 10.6), (-1.36, -.92, 10
 
 # ---------------------------------------------------------------- landing gear, ground at y = -2
 N0 = dict(pivot=(0, -.62, 5.95), axis=(1, 0, 0))
-rod('gearN', 'white', (0, -.55, 5.95), (0, -1.40, 6.02), .085, **N0)
-rod('gearN', 'chrome', (0, -1.40, 6.02), (0, -1.68, 6.04), .055)
-rod('gearN', 'white', (0, -1.62, 5.95), (0, -1.50, 5.20), .035, m=8)              # catapult bar
-rod('gearN', 'white', (0, -1.10, 6.0), (0, -.62, 6.9), .045)
-rod('gearN', 'steel', (-.22, -1.70, 6.05), (.22, -1.70, 6.05), .045)
+oleo('gearN', (0, -.55, 5.95), (0, -1.70, 6.04), .095, .70, **N0)
+for x in (-.045, .045): rod('gearN', 'white', (x * 1.5, -1.62, 5.98), (x, -1.50, 5.24), .022, m=8)      # catapult bar and its head
+rod('gearN', 'red', (-.075, -1.50, 5.22), (.075, -1.50, 5.22), .030, m=9)
+for x in (-.06, .06): rod('gearN', 'white', (x, -1.12, 6.03), (x * 2.4, -.62, 6.9), .036, m=10)
+rod('gearN', 'white', (-.11, -.80, 6.58), (.11, -.80, 6.58), .02)
+rod('gearN', 'alloy', (-.25, -1.715, 6.05), (.25, -1.715, 6.05), .042, m=12)
 for x in (-.17, .17): wheel('gearN', x, 6.05, .285, .085)
-rod('gearN', 'steel', (0, -1.05, 5.90), (0, -1.05, 5.80), .06, .075, m=14)
+scissors('gearN', (0, -1.28, 6.10), (0, -1.62, 6.11), (0, -1.45, 6.30), .055)
+rod('gearN', 'white', (-.13, -1.16, 5.98), (.13, -1.16, 5.98), .040)
+for x in (-.085, .085): rod('gearN', 'alloy', (x, -.98, 5.90), (x, -.98, 5.80), .062, .072, m=16); rod('gearN', 'chrome', (x, -.98, 5.805), (x, -.98, 5.793), .060, m=16)
+hose('gearN', [(.07, -.60, 5.88), (.115, -.85, 5.92), (.10, -1.2, 5.93), (.07, -1.55, 5.98)], .010)
+hose('gearN', [(-.07, -.60, 6.02), (-.12, -.9, 6.04), (-.10, -1.25, 6.05)], .009)
 M0 = dict(pivot=(1.02, -.62, 11.05), axis=(0, 0, 1))
-rod('gearR', 'white', (1.02, -.55, 11.05), (1.36, -1.30, 11.25), .10, **M0)
-rod('gearR', 'white', (1.36, -1.30, 11.25), (1.36, -1.62, 11.75), .085)            # the trailing arm of a carrier jet
-rod('gearR', 'chrome', (1.10, -.70, 11.60), (1.36, -1.48, 11.55), .045)
-rod('gearR', 'white', (.80, -.62, 11.35), (1.32, -1.24, 11.25), .045)
-wheel('gearR', 1.56, 11.75, .385, .14)
-plate('doorNR', 'doors', [(.27, -.74, 4.65), (.27, -.76, 5.85), (.42, -1.18, 5.75), (.42, -1.16, 4.85)], .03, pivot=(.27, -.75, 5.2), axis=(0, 0, 1))
-plate('doorR', 'doors', [(1.22, -.76, 10.75), (1.22, -.74, 12.5), (1.62, -1.24, 12.3), (1.62, -1.26, 10.95)], .035, pivot=(1.22, -.75, 11.6), axis=(0, 0, 1))
+rod('gearR', 'white', (1.02, -.55, 11.05), (1.34, -1.32, 11.24), .115, .105, m=16, **M0); rod('gearR', 'alloy', (1.12, -.79, 11.11), (1.145, -.85, 11.125), .128, m=16)
+rod('gearR', 'white', (1.24, -1.33, 11.24), (1.45, -1.33, 11.24), .085, m=14)                              # knee
+for x in (1.30, 1.39): rod('gearR', 'white', (x, -1.32, 11.25), (x + .01, -1.60, 11.74), .058, .062, m=12)      # the trailing arm of a carrier jet
+rod('gearR', 'white', (1.06, -.60, 11.62), (1.24, -1.14, 11.62), .070, m=14); rod('gearR', 'chrome', (1.24, -1.14, 11.62), (1.35, -1.48, 11.62), .044, m=12)
+rod('gearR', 'alloy', (1.225, -1.10, 11.62), (1.24, -1.145, 11.62), .080, m=14)
+rod('gearR', 'white', (.80, -.62, 11.35), (1.30, -1.24, 11.24), .045, m=10); rod('gearR', 'white', (1.05, -.60, 10.55), (1.30, -1.22, 11.16), .034, m=10)
+rod('gearR', 'alloy', (1.30, -1.615, 11.75), (1.50, -1.615, 11.75), .055, m=12)
+hose('gearR', [(1.10, -.62, 10.94), (1.24, -.92, 11.02), (1.42, -1.25, 11.14), (1.45, -1.40, 11.36), (1.44, -1.52, 11.6)], .012)
+hose('gearR', [(1.0, -.70, 11.18), (1.14, -1.05, 11.28), (1.24, -1.38, 11.42), (1.36, -1.50, 11.66)], .010)
+wheel('gearR', 1.56, 11.75, .385, .14, -1)
+door('doorNR', 'doors', [(.27, -.74, 4.65), (.27, -.76, 5.85), (.42, -1.18, 5.75), (.42, -1.16, 4.85)], .035, edge='red', pivot=(.27, -.75, 5.2), axis=(0, 0, 1))
+door('doorR', 'doors', [(1.33, -.62, 10.75), (1.33, -.60, 12.5), (1.60, -1.12, 12.4), (1.60, -1.14, 10.85)], .04, edge='red', pivot=(1.33, -.61, 11.6), axis=(0, 0, 1))
 
 
 def well(name, x0, x1, s0, s1):
@@ -237,14 +247,9 @@ gt = np.array(GL); wid, hei = PchipInterpolator(gt[:, 0], gt[:, 1]), PchipInterp
 for a0 in (4.02, 6.28):
     P = ring([(s, float(wid(s)) + o, float(hei(s)) + o, float(cen(s))) for s, o in ((a0, -.004), (a0 + .005, .010), (a0 + .10, .010), (a0 + .105, -.004))], 24, start=0)
     add('body', P, rect('frame', np.full(P.shape[:2], .5), np.full(P.shape[:2], .5)), flip=grid_normals(P)[1, 3, 0] < 0)
-rod('body', 'seat', (0, .60, 5.02), (0, 1.12, 5.20), .20, .18, 8); rod('body', 'seat', (0, 1.08, 5.16), (0, 1.27, 5.20), .16, .12, 8)
-rod('body', 'suit', (0, .50, 4.76), (0, .88, 4.86), .24, .18, 12); rod('body', 'suit', (.22, .82, 4.80), (.32, .60, 4.48), .075, .06, 8)
+pilot(1.045, 4.78)
 rod('body', 'dark', (0, .55, 3.75), (0, .70, 3.98), .30, .26, 12)
 rod('body', 'dark', (.09, .82, 3.98), (.10, 1.00, 4.02), .012, .010, 6)
-th, ph = np.meshgrid(np.linspace(0, np.pi, 12), np.linspace(0, np.pi, 12), indexing='ij')
-P = np.stack([.145 * np.sin(th) * np.sin(ph), 1.055 + .155 * np.cos(th), 4.78 - .18 * np.sin(th) * np.cos(ph)], -1)
-visor = (P[..., 2] < 4.74) & (P[..., 1] < 1.13)
-add('body', P, np.where(visor[..., None], rect('dark', th * 0 + .5, th * 0 + .5), rect('helmet', th * 0 + .5, th * 0 + .5)), flip=grid_normals(P)[6, 6, 0] < 0)
 
 # ================================================================ paint
 pos, nor, hit = rasterise()
@@ -310,7 +315,7 @@ grime = np.clip(gaussian_filter(line, 2.6) * .9 + seep(line, .965) * .55 + .10 *
 grime = np.clip(grime + step_(12.6, 16.4, S) * .18 * chart_mask('body', 'stab') * (Y < .5), 0, .8) * (~chart_mask('nozzle', 'duct'))
 col = col * (1 - grime[..., None] * .45) + lin((58, 54, 48)) * grime[..., None] * .13
 col *= (1 - line * .60)[..., None]
-col *= (.5 + .5 * ao)[..., None]
+col *= (.8 + .2 * ao)[..., None]      # the game applies the rest, to the light of the sky only
 rough = np.clip(rough + grime * .25 + noise(18, 10) * .03, .3, .95); rough[radome] = .45
 # The strips along the engines take the heat bare: brown-grey metal
 hot = chart_mask('body') * step_(15.75, 15.9, S); col = col * (1 - hot[..., None] * .6) + lin((104, 102, 98)) * hot[..., None] * .6 * (1 + noise(20, 4) * .12)[..., None]; metal += hot * .35
@@ -328,4 +333,4 @@ for name, c, ro, me in (('white', (204, 206, 204), .45, 0), ('rubber', (28, 28, 
     m = chart_mask(name); col[m] = lin(c); rough[m] = ro; metal[m] = me; ao[m] = 1
 
 save_textures(f'{OUT}/f18', col, line, rivet, ao, rough, metal, ['nozzle'])
-save_mesh(f'{OUT}/f18', CG, ('gearN', 'tag', 'tankN', 'pod'))
+save_mesh(f'{OUT}/f18', CG, ('gearN', 'wheelN', 'tag', 'tankN', 'pod'))
