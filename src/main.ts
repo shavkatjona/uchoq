@@ -414,7 +414,7 @@ function start(m: Mission) {
   if (m === 'range') { flight.startInAir(750, 200, 0.88); range.start(flight, craft.plane.gun); }
   $('fire').hidden = $('rocket').hidden = m !== 'range' && m !== 'strike';
   $('menu').hidden = true; $('dialog').hidden = true; $('flight').hidden = false;
-  sound.start(); void sound.tune(); radio.start();
+  sound.start(); void sound.tune(); radio.start(); $('hint').textContent = '';
   aim();
 }
 
@@ -671,7 +671,7 @@ function frame(now: number) {
   if (mode === 'flying') {
     controls.show();
     if (inside) hud.draw(flight, eye, view, mission === 'range' && craft.plane.id === 'f35' ? range : undefined);
-    else hud.drawOutside(flight, $('top').offsetTop + (wide && !(desk && width < 1000) ? 0 : 54));
+    else hud.drawOutside(flight, $('top').offsetTop + (wide && !(desk && width < 1000) ? 0 : wide ? 54 : 84));
     if (mission === 'range') {
       hud.drawRange(range, flight, eye, canvasHeight, $('top').offsetTop, craft.plane.id === 'f35', inside);
       const rounds = range.loading ? `${Math.ceil(range.loading)} s` : String(range.rounds);
@@ -688,7 +688,7 @@ function frame(now: number) {
       ($('rocket') as HTMLButtonElement).disabled = !strike.carried;
     }
     const text = (mission === 'strike' && !flight.stalling && strike.hint(flight, desk, elapsed)) || hint(flight, craft.plane, mission, elapsed, desk);
-    if ($('hint').textContent !== text) $('hint').textContent = text;
+    if ($('hint').textContent !== text) { $('hint').textContent = text; $('radio').style.top = `${$('top').offsetTop + Math.max(44, $('hint').offsetHeight) + 6}px`; }
     radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike });
     if (flight.crash) crashed(flight.crash);
     else if (mission === 'range' && range.left === 0) practised();
@@ -707,5 +707,7 @@ board(craft);
 resize();
 menu();
 requestAnimationFrame(frame);
+// The voices come last. If a flight has begun meanwhile, the line on the air is heard from where it is.
+void sound.tune().then(() => { if (mode === 'flying') radio.resume(); });
 
 if (import.meta.env.DEV) Object.assign(window, { sim: { get jet() { return craft.jet; }, flight, start, clamp, radio, sound, renderer, world, eye, range, strike } });
