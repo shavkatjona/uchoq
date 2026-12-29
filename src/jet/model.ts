@@ -232,10 +232,12 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
         #include <colorspace_fragment>
       }`,
   }));
-  core.position.set(0, pipe.y, pipe.core - look.cg);
-  const fire = plume();
-  fire.group.position.set(0, pipe.y, pipe.flame - look.cg);
-  group.add(core, fire.group);
+  const fire = plume(), apart = pipe.x ?? 0, fires = apart ? [fire.group, fire.group.clone()] : [fire.group];
+  fires.forEach((one, i) => {
+    const x = apart * (i ? -1 : 1), face = i ? core.clone() : core;
+    face.position.set(x, pipe.y, pipe.core - look.cg); one.position.set(x, pipe.y, pipe.flame - look.cg);
+    group.add(face, one);
+  });
 
   // Navigation lights: red on the left, green on the right, white on the tail
   const halo = haloTexture();
@@ -259,7 +261,8 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
     set = open;
     for (let i = 0; i < rest.length; i += 8) {
       const k = 1 + (open - 1) * clamp((rest[i + 2] - front) / (back - front) * 1.5 - 0.5, 0, 1);
-      petals.data.array[i] = rest[i] * k; petals.data.array[i + 1] = rest[i + 1] * k;
+      const middle = Math.sign(rest[i]) * apart;
+      petals.data.array[i] = middle + (rest[i] - middle) * k; petals.data.array[i + 1] = rest[i + 1] * k;
     }
     petals.data.needsUpdate = true;
   };
@@ -272,6 +275,8 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
     group, shadow,
     /** Opens the lid of the gun while it fires */
     gun(dt: number, firing: boolean) { port?.update(dt, firing); },
+    /** How many bombs still hang under the wings: the right one goes first */
+    bombs(left: number) { for (const [side, least] of [['R', 2], ['L', 1]] as const) { const b = parts.get(`bomb${side}`); if (b) b.mesh.visible = left >= least; } },
     update(f: Flight, time: number) {
       const s = f.surfaces, ab = f.afterburner;
       // Positive angles turn a trailing edge down on both sides.
@@ -311,10 +316,9 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
       // The nozzle narrows at cruise power and opens wide for the burner.
       const open = 1 + pipe.swing * (0.09 * Math.max(ab, clamp(1 - f.rpm * 2.2, 0, 1)) - 0.07);
       squeeze(open);
-      fire.group.visible = ab > 0.03;
       fire.uniforms.uTime.value = time;
       fire.uniforms.uPower.value = clamp(ab * 1.3, 0, 1.2);
-      fire.group.scale.set(0.95, 0.95, 0.45 + ab * 0.6);
+      for (const one of fires) { one.visible = ab > 0.03; one.scale.set(0.95, 0.95, 0.45 + ab * 0.6); }
       heat.setRGB(0.02 + f.rpm ** 2 * 0.02 + ab * 0.95, 0.004 + f.rpm ** 3 * 0.005 + ab * 0.45, 0.002 + ab * 0.16);
     },
   };

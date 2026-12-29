@@ -77,6 +77,7 @@ export interface JetFiles { mesh: ArrayBuffer; color: Texture; normal: Texture; 
 const JET_FILES: Record<PlaneId, { file: string; cockpit: string }> = {
   f16: { file: 'jet', cockpit: 'cockpit.webp' },
   f35: { file: 'f35', cockpit: 'f35-cockpit.webp' },
+  f18: { file: 'f18', cockpit: 'f18-cockpit.webp' },
 };
 
 /** Each aircraft is about 1.2 MB and is fetched only when it is chosen. */

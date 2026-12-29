@@ -3,7 +3,7 @@ import {
   ACESFilmicToneMapping, CircleGeometry, DirectionalLight, HemisphereLight, Mesh, MeshBasicMaterial, PCFShadowMap, PMREMGenerator, PerspectiveCamera, Quaternion,
   Scene, Vector3, WebGLRenderer, type MeshStandardMaterial,
 } from 'three';
-import { loadAssets, loadJet, type Assets, type JetFiles } from './assets';
+import { loadAssets, loadJet, loadWinter, type Assets, type JetFiles } from './assets';
 import { Sound } from './audio';
 import { CLASSIC, createCockpit, type View } from './jet/cockpit';
 import { classicPanel } from './jet/gauges';
@@ -44,7 +44,7 @@ renderer.shadowMap.type = PCFShadowMap;
 
 const saved = (key: string) => { try { return localStorage.getItem(key); } catch { return null; /* private mode */ } };
 const save = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private mode */ } };
-const first: PlaneId = saved('plane') === 'f35' ? 'f35' : 'f16';
+const chosen = saved('plane'), first: PlaneId = chosen === 'f35' || chosen === 'f18' ? chosen : 'f16';
 
 async function load(): Promise<[Assets, JetFiles]> {
   const bar = $('bar').firstElementChild as HTMLElement;
@@ -104,7 +104,7 @@ function assemble(id: PlaneId, files: JetFiles) {
     return { plane: PLANES[id], jet, files, screens: map, cockpit: createCockpit(files.cockpitUrl, PANORAMA, panoramaPanel(map)) };
   }
   const screens = createScreens();
-  return { plane: PLANES[id], jet, files, screens, cockpit: createCockpit(files.cockpitUrl, CLASSIC, classicPanel(screens.left, screens.right)) };
+  return { plane: PLANES[id], jet, files, screens, cockpit: createCockpit(files.cockpitUrl, CLASSIC, classicPanel(screens.left, screens.right, id === 'f18' ? 6000 : undefined)) };
 }
 /** The jet that leads the way in the gorge mission: the same shape, moved along its path instead of flown */
 let leader: ReturnType<typeof createJet> | null = null;
@@ -529,10 +529,15 @@ function praise() {
 for (const b of document.querySelectorAll<HTMLElement>('[data-start]')) {
   b.addEventListener('click', async () => {
     const m = b.dataset.start as Mission;
-    // The mission is made for the F-35, so it is brought out first if need be.
-    if (m === 'strike' && craft.plane.id !== 'f35') {
-      await choose(document.querySelector<HTMLElement>('[data-plane=f35]')!);
-      if (mode !== 'menu' || craft !== hangar.get('f35')) return;
+    // The mission is flown in the F/A-18E, so it is brought out first if need be, together with the pictures of winter.
+    if (m === 'strike') {
+      const note = b.querySelector('small')!, text = b.dataset.note ??= note.textContent!;
+      if (b.ariaBusy === 'true') return;
+      b.ariaBusy = 'true'; note.textContent = 'Yuklanmoqda...';
+      const ready = await Promise.all([loadWinter(), craft.plane.id === 'f18' || choose(document.querySelector<HTMLElement>('[data-plane=f18]')!)]).then(() => hangar.has('f18'), (e) => { console.error(e); return false; });
+      b.ariaBusy = 'false'; note.textContent = ready ? text : "Yuklab bo'lmadi, yana bosing";
+      if (!ready) setTimeout(() => { note.textContent = text; }, 4000);
+      if (!ready || mode !== 'menu' || craft !== hangar.get('f18')) return;
     }
     start(m);
   });
@@ -622,7 +627,7 @@ function frame(now: number) {
   const { jet, cockpit, screens } = craft;
   jet.group.position.copy(flight.pos);
   jet.group.quaternion.copy(flight.quat);
-  jet.update(flight, clock); jet.gun(dt, mission === 'range' && mode === 'flying' && range.firing);
+  jet.update(flight, clock); jet.bombs(mission === 'strike' && mode !== 'menu' ? strike.carried : 2); jet.gun(dt, mission === 'range' && mode === 'flying' && range.firing);
 
   const inside = mode !== 'menu' && !outside;
   jet.group.visible = !inside;
@@ -640,7 +645,7 @@ function frame(now: number) {
     if (leader) {
       if (replay > 0) leader.group.visible = false;
       leader.group.position.copy(strike.lead.pos); leader.group.quaternion.copy(strike.lead.quat);
-      leader.update(leading, clock);
+      leader.update(leading, clock); leader.bombs(strike.lead.dropped ? 1 : 2);
     }
   }
   smoke.points.visible = balloons.group.visible || ground.group.visible;

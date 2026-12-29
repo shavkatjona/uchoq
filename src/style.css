@@ -48,8 +48,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #credit{margin-top:8px;font-size:13px;text-align:center;color:#c3ccd2}
 #menu{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:calc(var(--t) + 34px) 20px calc(var(--b) + 22px);background:linear-gradient(#0b0f1366,#0b0f1300 30%,#0b0f1300 48%,#0b0f13e6 82%)}
 h1{font-size:clamp(44px,14cqw,62px);line-height:.95;font-weight:700;letter-spacing:-.01em;text-shadow:0 2px 18px #0b0f1380;max-width:6em}
-#planes{margin-top:auto;margin-bottom:12px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
-#planes button{min-height:58px;padding:8px 14px;border-radius:12px;text-align:left;background:#0b0f13b8;box-shadow:inset 0 0 0 1.5px #5b6770}
+#planes{margin-top:auto;margin-bottom:12px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#planes button{min-height:58px;padding:8px 11px;border-radius:12px;text-align:left;background:#0b0f13b8;box-shadow:inset 0 0 0 1.5px #5b6770}
 #planes button[aria-pressed=true]{background:#0b0f13e6;box-shadow:inset 0 0 0 2.5px #ffb53d}
 #planes b{display:block;font-size:20px;line-height:1.15}#planes small{display:block;font-size:14px;line-height:1.2;color:#d5dde2}
 nav{display:grid;gap:10px}
