@@ -14,7 +14,7 @@ const COLOR = '#62ff9c';
  */
 export function createHud(canvas: HTMLCanvasElement) {
   const g = canvas.getContext('2d')!;
-  const v = new Vector3(), dir = new Vector3(), q = new Quaternion();
+  const v = new Vector3(), dir = new Vector3(), q = new Quaternion(), back = new Quaternion();
   let w = 0, h = 0;
 
   const text = (s: string, x: number, y: number, align: CanvasTextAlign = 'center') => {
@@ -47,8 +47,62 @@ export function createHud(canvas: HTMLCanvasElement) {
       g.shadowBlur = 0;
     },
 
+    /**
+     * The F-35 has no head-up display: these symbols are in the pilot's helmet, all green. The square with a dashed one around it
+     * and the weapon's lines follow pictures of that helmet. The gun's own symbols are not published for it, so they are those
+     * of the family of sights it comes from: a cross where the gun points, a funnel along the path of the rounds, and a ring with
+     * a dot at the balloon's distance, whose thick arc shortens as the balloon comes nearer.
+     */
+    drawHelmet(r: Range, f: Flight, place: (p: Vector3) => { x: number; y: number; behind: boolean }, high: number, top: number, zoom: number, inside: boolean) {
+      const near = r.marked(f), far = near.at.distanceTo(f.pos), t = place(near.at), m = 34, low = Math.min(high, h) - m;
+      const ready = r.rounds > 0, good = ready && r.onTarget(near, f);
+      g.strokeStyle = g.fillStyle = COLOR; g.lineWidth = 1.8; g.shadowColor = '#00240e';
+      // Funnel: as wide at every distance as a balloon would look there
+      const left: [number, number][] = [], right: [number, number][] = [];
+      for (let s = 0.14; s < 0.9; s += 0.05) {
+        if (!r.trace(s, dir)) break;
+        const p = place(dir), half = RANGE.radius / dir.distanceTo(f.pos) * high / 2 * zoom;
+        if (p.behind) continue;
+        left.push([p.x - half, p.y]); right.push([p.x + half, p.y]);
+      }
+      // In straight flight it shrinks behind the ring and says nothing.
+      const from = left[0], to = left[left.length - 1];
+      if (inside && from && Math.hypot(from[0] + right[0][0] - to[0] - right[right.length - 1][0], from[1] + right[0][1] - to[1] - right[right.length - 1][1]) > 60) for (const side of [left, right]) {
+        g.beginPath(); side.forEach(([x, y], i) => { if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke();
+      }
+      // Gun cross
+      const c = place(dir.set(0, 0, -2000).applyQuaternion(f.quat).add(f.pos));
+      g.beginPath(); g.moveTo(c.x - 8, c.y); g.lineTo(c.x + 8, c.y); g.moveTo(c.x, c.y - 8); g.lineTo(c.x, c.y + 8); g.stroke();
+      // Ring, dot and distance arc
+      r.aim(f, clamp(far, 200, 1500), dir);
+      const a = place(dir), ring = 23;
+      g.beginPath(); g.arc(a.x, a.y, ring, 0, 7); g.stroke();
+      g.beginPath(); g.arc(a.x, a.y, 2.2, 0, 7); g.fill();
+      const part = clamp(far / 1500, 0, 1) * Math.PI * 2;
+      g.lineWidth = 4; g.beginPath(); g.arc(a.x, a.y, ring - 4, -Math.PI / 2, -Math.PI / 2 + part); g.stroke();
+      g.lineWidth = 1.8; g.beginPath();
+      for (let i = 0; i < 4; i++) { const q = i * Math.PI / 2; g.moveTo(a.x + Math.cos(q) * ring, a.y + Math.sin(q) * ring); g.lineTo(a.x + Math.cos(q) * (ring + 5), a.y + Math.sin(q) * (ring + 5)); }
+      g.stroke();
+
+      if (!t.behind && t.x > m && t.x < w - m && t.y > top + 16 && t.y < low) {
+        const s = Math.max(12, RANGE.radius * 1.25 / far * high / 2 * zoom);
+        g.lineWidth = good ? 3.4 : 2.2; g.strokeRect(t.x - s, t.y - s, s * 2, s * 2);
+        g.lineWidth = 1.6; g.setLineDash([7, 5]); g.strokeRect(t.x - s * 1.7, t.y - s * 1.7, s * 3.4, s * 3.4); g.setLineDash([]);
+        g.font = '700 14px Arial, sans-serif'; text(far > 950 ? `${(far / 1000).toFixed(1)} km` : `${Math.round(far / 10) * 10} m`, t.x, t.y + s * 1.7 + 17);
+      } else {
+        // Out of sight: a line from the cross towards it, and by how many degrees to turn
+        const q = v.copy(near.at).sub(f.pos).applyQuaternion(back.copy(f.quat).invert()), off = Math.acos(clamp(-q.z / q.length(), -1, 1)) / DEG;
+        const way = Math.atan2(-q.y, q.x), sx = Math.cos(way), sy = Math.sin(way), tip = 92;
+        g.lineWidth = 2.2; g.beginPath(); g.moveTo(c.x + sx * 34, c.y + sy * 34); g.lineTo(c.x + sx * tip, c.y + sy * tip); g.stroke();
+        g.save(); g.translate(c.x + sx * tip, c.y + sy * tip); g.rotate(way);
+        g.beginPath(); g.moveTo(12, 0); g.lineTo(-5, -7); g.lineTo(-5, 7); g.closePath(); g.fill(); g.restore();
+        g.font = '700 15px Arial, sans-serif'; text(`${Math.round(off)}°`, c.x + sx * (tip + 28), c.y + sy * (tip + 28) + 5);
+      }
+      if (good && Math.floor(performance.now() / 120) % 3) { g.font = '700 19px Arial, sans-serif'; text('OTING', a.x, a.y - ring - 12); }
+    },
+
     /** Target practice: a ring where the balls go, a mark on the nearest balloon, time and score. Drawn over either view. */
-    drawRange(r: Range, f: Flight, eye: PerspectiveCamera, high: number, top: number) {
+    drawRange(r: Range, f: Flight, eye: PerspectiveCamera, high: number, top: number, helmet = false, inside = false) {
       const place = (p: Vector3) => {
         v.copy(p).applyMatrix4(eye.matrixWorldInverse);
         const behind = v.z > -1;
@@ -58,6 +112,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       };
       g.save();
       g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 5;
+      if (helmet) this.drawHelmet(r, f, place, high, top, eye.projectionMatrix.elements[5], inside); else {
       const near = r.marked(f), far = near.at.distanceTo(f.pos);
       const t = place(near.at), m = 34, low = Math.min(high, h) - m;
       g.strokeStyle = g.fillStyle = '#ffb53d'; g.lineWidth = 2;
@@ -82,12 +137,13 @@ export function createHud(canvas: HTMLCanvasElement) {
       g.strokeStyle = g.fillStyle = COLOR;
       g.beginPath(); g.arc(a.x, a.y, 17, 0, 7); g.stroke();
       g.beginPath(); g.arc(a.x, a.y, 2, 0, 7); g.fill();
+      }
       g.fillStyle = '#fff';
       g.font = '700 26px Arial, sans-serif'; text(`${r.burst} ta shar   ${Math.floor(Math.ceil(r.left) / 60)}:${String(Math.ceil(r.left) % 60).padStart(2, '0')}`, w > h ? w - 18 : w / 2, w > h ? top + 80 : top + 122, w > h ? 'right' : 'center');
       g.restore();
     },
 
-    draw(f: Flight, eye: PerspectiveCamera, view: View) {
+    draw(f: Flight, eye: PerspectiveCamera, view: View, range?: Range) {
       g.clearRect(0, 0, w, h);
       const project = (direction: Vector3) => {
         v.copy(direction).applyQuaternion(q.copy(eye.quaternion).invert());
@@ -123,9 +179,10 @@ export function createHud(canvas: HTMLCanvasElement) {
         project(dir.set(Math.sin(side * DEG), Math.tan(deg * DEG), -Math.cos(side * DEG)).applyQuaternion(flatHeading).normalize());
       const centre = Math.round(pitch / DEG / 5) * 5;
       font(11);
-      for (let d = centre - 15; d <= centre + 15; d += 5) {
+      const span = glass.helmet ? 10 : 15;
+      for (let d = centre - span; d <= centre + span; d += 5) {
         if (Math.abs(d) > 85) continue;
-        const inner = d === 0 ? 1.4 : glass.helmet ? 2 : 1.5, outer = d === 0 ? 9 : glass.helmet ? 5 : 3.4;
+        const inner = d === 0 ? 1.4 : glass.helmet ? 2 : 1.5, outer = d === 0 ? glass.helmet ? 15 : 9 : glass.helmet ? 5 : 3.4;
         for (const s of [1, -1]) {
           const a = at(d, s * inner), b = at(d, s * outer);
           if (Math.min(a.y, b.y) < tl.y + 52 * u) continue;
@@ -141,11 +198,13 @@ export function createHud(canvas: HTMLCanvasElement) {
       }
       g.setLineDash([]);
 
-      // Nose cross
+      // Nose cross; the gun has one of its own
+      if (!range) {
       g.beginPath();
       g.moveTo(nose.x - 9 * u, nose.y); g.lineTo(nose.x - 4 * u, nose.y); g.lineTo(nose.x, nose.y + 4 * u);
       g.lineTo(nose.x + 4 * u, nose.y); g.lineTo(nose.x + 9 * u, nose.y);
       g.stroke();
+      }
 
       // Flight path marker
       if (f.speed > 15) {
@@ -198,6 +257,21 @@ export function createHud(canvas: HTMLCanvasElement) {
       text(`G ${f.load.toFixed(1)}`, lx, boxY + 25 * u, 'left');
       text(`α ${(f.alpha / DEG).toFixed(0)}°`, lx, boxY + 38 * u, 'left');
       text(`M ${f.mach.toFixed(2)}`, lx, boxY + 51 * u, 'left');
+      if (glass.helmet) {
+        text(`GS ${Math.round(Math.hypot(f.vel.x, f.vel.z) * KNOTS)}`, lx, boxY + 64 * u, 'left');
+        // Weapon, rounds, and whether it may fire
+        if (range) [['A-A'], [`TO'P ${range.rounds}`], [range.loading ? `KUTING ${Math.ceil(range.loading)}` : 'TAYYOR']].forEach(([s], i) => text(s, lx, boxY + (84 + i * 13) * u, 'left'));
+        // Bank scale below, with a pointer
+        const by = nose.y + 30 * u, br_ = 66 * u;
+        g.beginPath();
+        for (const d of [-45, -30, -20, -10, 0, 10, 20, 30, 45]) {
+          const a = Math.PI / 2 + d * DEG, l = d % 30 ? 4 * u : 7 * u;
+          g.moveTo(nose.x + Math.cos(a) * br_, by + Math.sin(a) * br_); g.lineTo(nose.x + Math.cos(a) * (br_ + l), by + Math.sin(a) * (br_ + l));
+        }
+        const a = Math.PI / 2 + clamp(bank, -50 * DEG, 50 * DEG), px = nose.x + Math.cos(a) * (br_ - 2 * u), py = by + Math.sin(a) * (br_ - 2 * u);
+        g.moveTo(px, py); g.lineTo(px - Math.cos(a - 0.5) * 8 * u, py - Math.sin(a - 0.5) * 8 * u); g.lineTo(px - Math.cos(a + 0.5) * 8 * u, py - Math.sin(a + 0.5) * 8 * u); g.closePath();
+        g.stroke();
+      }
       const vs = Math.round(f.vel.y * FEET * 60 / 50) * 50;
       text(`${vs > 0 ? '+' : ''}${vs}`, br.x - 5 * u, boxY + 25 * u, 'right');
       // Radar height: straight down to the ground below, which is not always as low as the runway.

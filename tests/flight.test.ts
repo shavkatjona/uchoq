@@ -305,6 +305,23 @@ describe('target practice', () => {
     expect(r.shots).toBe(0);
   });
 
+  it('gives the shoot cue only for a balloon that the rounds would burst', () => {
+    const { f, r } = fly(1 / 60), b = r.balloons[0];
+    r.aim(f, 500, b.at); expect(r.onTarget(b, f)).toBe(true);
+    b.at.y += 40; expect(r.onTarget(b, f)).toBe(false);
+    r.aim(f, 1500, b.at); expect(r.onTarget(b, f)).toBe(false);
+  });
+
+  it('draws the trail of the gun where the rounds really are, in a turn too', () => {
+    const { f, r } = fly(1 / 60), at = f.pos.clone();
+    f.controls.pitch = 0.75;
+    for (const b of r.balloons) b.at.set(0, 5000, 0);
+    for (let t = 0; t < 1; t += 1 / 60) { f.update(1 / 60); r.update(1 / 60, f, true, () => {}, () => {}); }
+    const old = r.balls.filter((b) => b.age > 0.3 && b.age < 0.7);
+    expect(old.length).toBeGreaterThan(5);
+    for (const b of old) { expect(r.trace(b.age, at)).toBe(true); expect(at.distanceTo(b.at)).toBeLessThan(12); }
+  });
+
   it('sends a rocket to the marked balloon, six times in a round', () => {
     for (const dt of [1 / 60, 1 / 4]) {
       const { f, r } = fly(dt);

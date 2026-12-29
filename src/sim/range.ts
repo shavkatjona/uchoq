@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import type { Plane } from '../planes';
 import type { Flight } from './flight';
 
@@ -7,6 +7,8 @@ export const RANGE = { seconds: 90, balloons: 6, radius: 11, rockets: 6 };
 const LIFE = 2.2, SPIN = 0.3, LOAD = 5;
 /** How much a metre of air slows a round, and how far from the line it may stray, radians */
 const AIR = 0.0006, SPREAD = 0.004, GRAVITY = 9.81;
+/** Metres within which it is worth firing */
+export const REACH = 1100;
 /** A party rocket: this much faster than the jet, and it always gets to its balloon */
 const ROCKET = 260;
 
@@ -29,14 +31,16 @@ export class Range {
   firing = false;
   readonly life = LIFE;
   private gun!: Plane['gun'];
+  /** Where the jet was and which way it pointed over the last second and a half, newest first */
+  private readonly past: { age: number; pos: Vector3; quat: Quaternion; vel: Vector3 }[] = [];
   private spin = 0; private due = 0;
-  private readonly ahead = new Vector3(); private readonly step = new Vector3(); private readonly to = new Vector3();
+  private readonly ahead = new Vector3(); private readonly step = new Vector3(); private readonly to = new Vector3(); private readonly turn = new Quaternion();
 
   constructor(private readonly ground: (x: number, z: number) => number, private readonly random: () => number = Math.random) {}
 
   start(f: Flight, gun: Plane['gun']) {
     this.gun = gun; this.rounds = gun.rounds; this.loading = this.spin = this.due = 0; this.firing = false;
-    this.left = RANGE.seconds; this.burst = this.shots = 0; this.balls.length = this.flying.length = 0; this.rockets = RANGE.rockets;
+    this.left = RANGE.seconds; this.burst = this.shots = 0; this.balls.length = this.flying.length = this.past.length = 0; this.rockets = RANGE.rockets;
     this.balloons.forEach((b, i) => this.hang(b, f, 900 + i * 420));
   }
 
@@ -50,6 +54,25 @@ export class Range {
     out.multiplyScalar(far / v).add(f.pos);
     out.y -= GRAVITY * t * t / 2;
     return out;
+  }
+
+  /** Where a round fired this many seconds ago is now. In a turn these points trail behind the nose, like water from a hose. */
+  trace(t: number, out: Vector3) {
+    const i = this.past.findIndex((p) => p.age >= t);
+    if (i < 0) return false;
+    const a = this.past[Math.max(0, i - 1)], b = this.past[i], k = b.age > a.age ? (t - a.age) / (b.age - a.age) : 0;
+    this.turn.copy(a.quat).slerp(b.quat, k);
+    out.set(0, 0, -this.gun.speed).applyQuaternion(this.turn).add(this.step.copy(a.vel).lerp(b.vel, k));
+    const v = out.length();
+    out.multiplyScalar(Math.log(1 + AIR * v * t) / (AIR * v)).add(this.step.fromArray(this.gun.port).applyQuaternion(this.turn)).add(this.step.copy(a.pos).lerp(b.pos, k));
+    out.y -= GRAVITY * t * t / 2;
+    return true;
+  }
+
+  /** True when a round fired now would burst this balloon */
+  onTarget(b: Balloon, f: Flight) {
+    const far = b.at.distanceTo(f.pos);
+    return far < REACH && this.aim(f, far, this.step).distanceTo(b.at) < RANGE.radius;
   }
 
   /** The balloon in the frame: the nearest one ahead that no rocket is already on its way to */
@@ -75,6 +98,9 @@ export class Range {
 
   update(dt: number, f: Flight, fire: boolean, onShot: () => void, onBurst: (at: Vector3, colour: number) => void) {
     this.left = Math.max(0, this.left - dt);
+    for (const p of this.past) p.age += dt;
+    while (this.past.length > 2 && this.past[this.past.length - 2].age > 1.5) this.past.pop();
+    this.past.unshift({ age: 0, pos: f.pos.clone(), quat: f.quat.clone(), vel: f.vel.clone() });
     for (const b of this.balls) this.fly(b, dt);
     if (this.loading > 0 && (this.loading -= dt) <= 0) { this.loading = 0; this.rounds = this.gun.rounds; }
     this.firing = fire && this.rounds > 0 && this.left > 0;

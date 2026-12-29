@@ -91,7 +91,7 @@ const flight = new Flight();
 
 /** Outside shape, cockpit and screens of one aircraft. */
 function assemble(id: PlaneId, files: JetFiles) {
-  const jet = createJet(files, PLANES[id].look);
+  const jet = createJet(files, PLANES[id].look, PLANES[id].gun);
   jet.group.traverse((o) => {
     const m = (o as Mesh).material as MeshStandardMaterial | undefined;
     if (m?.isMeshStandardMaterial) { m.envMap = reflections; m.envMapIntensity = 0.8; }
@@ -538,7 +538,7 @@ function frame(now: number) {
   const { jet, cockpit, screens } = craft;
   jet.group.position.copy(flight.pos);
   jet.group.quaternion.copy(flight.quat);
-  jet.update(flight, clock);
+  jet.update(flight, clock); jet.gun(dt, mission === 'range' && mode === 'flying' && range.firing);
 
   const inside = mode !== 'menu' && !outside;
   jet.group.visible = !inside;
@@ -569,10 +569,10 @@ function frame(now: number) {
 
   if (mode === 'flying') {
     controls.show();
-    if (inside) hud.draw(flight, eye, view);
+    if (inside) hud.draw(flight, eye, view, mission === 'range' && craft.plane.id === 'f35' ? range : undefined);
     else hud.drawOutside(flight, $('top').offsetTop + (wide && !(desk && width < 1000) ? 0 : 54));
     if (mission === 'range') {
-      hud.drawRange(range, flight, eye, canvasHeight, $('top').offsetTop);
+      hud.drawRange(range, flight, eye, canvasHeight, $('top').offsetTop, craft.plane.id === 'f35', inside);
       const rounds = range.loading ? `${Math.ceil(range.loading)} s` : String(range.rounds);
       if ($('fire-count').textContent !== rounds) $('fire-count').textContent = rounds;
       const left = String(range.rockets), count = $('rocket-count');
