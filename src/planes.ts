@@ -61,16 +61,14 @@ export interface Plane {
   /** Against the first jet: pitch of the turbine's whine, pitch of the roar, loudness of the roar,
    * extra roar when idling, loudness of the whine */
   sound: { whine: number; tone: number; roar: number; idle: number; fan: number };
-  /** Rounds a second, how many it holds, their speed in m/s, and where they leave the jet, in its own axes */
-  gun: { rate: number; rounds: number; speed: number; port: [number, number, number] };
   flight: FlightSpec;
   look: LookSpec;
+  /** Rounds a second, how many it holds, their speed in m/s, and where they leave the jet, in its own axes */
+  gun: { rate: number; rounds: number; speed: number; port: [number, number, number] };
 }
 
 export const PLANES: Record<PlaneId, Plane> = {
   f16: {
-    // 6,000 a minute and 511 rounds (General Dynamics)
-    gun: { rate: 100, rounds: 511, speed: 1050, port: [-1.05, 0.38, -2.9] },
     id: 'f16', name: 'F-16', approach: [146, 180], rotate: 135, sound: { whine: 1, tone: 1, roar: 1, idle: 0, fan: 1 },
     flight: {
       dryMass: 9200, fuel: 3000, startFuel: 3000, wingArea: 28, wingSpan: 9.6, dryThrust: 76_000, burnerThrust: 125_000, burn: [0.1, 0.9, 3.5],
@@ -104,5 +102,7 @@ export const PLANES: Record<PlaneId, Plane> = {
       gear: { mainIn: 1.0, mainUp: 0.55, main: 1.5, noseUp: 0.8, nose: 1.5, noseFirst: true },
       eye: [0, 0.95, -5.6],
     },
+    // 6,000 a minute and 511 rounds (General Dynamics)
+    gun: { rate: 100, rounds: 511, speed: 1050, port: [-1.05, 0.38, -2.9] },
   },
 };
