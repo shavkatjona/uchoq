@@ -20,6 +20,7 @@ import { createMap, createScreens } from './ui/mfd';
 import { createAirport } from './world/airport';
 import { SUN_COLOR, SUN_DIR } from './world/air';
 import { createClouds, createSky } from './world/sky';
+import { createSpeed } from './world/speed';
 import { createTerrain } from './world/terrain';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -65,8 +66,8 @@ sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 10, far: 70 });
 sun.shadow.normalBias = 0.04;
 world.add(sun, sun.target, new HemisphereLight(0xa9c6ee, 0x68655c, 1.0));
-const sky = createSky(assets.detail), clouds = createClouds(assets.clouds), airport = createAirport(assets.detail);
-world.add(sky, createTerrain(assets), airport.group, clouds.mesh);
+const sky = createSky(assets.detail), clouds = createClouds(assets.clouds), rush = createSpeed(assets.clouds), land = createTerrain(assets), airport = createAirport(assets.detail);
+world.add(sky, land.group, airport.group, clouds.mesh, rush.group);
 
 // The jet's metal mirrors the same sky.
 const mirror = new PMREMGenerator(renderer), skyOnly = new Scene();
@@ -183,6 +184,35 @@ function resize() {
   aim();
 }
 
+/** 0 when slow, 1 near the speed of sound. */
+const haste = () => clamp((flight.speed - 60) / 240, 0, 1);
+let widened = 0, pull = 0, lastSpeed = 0;
+
+/** The faster the jet, the wider the view: the edges, where the ground streams past, come into sight. */
+function widen(dt: number) {
+  if (mode !== 'flying') return;
+  const push = clamp((flight.speed - lastSpeed) / Math.max(dt, 0.001), -12, 14);
+  lastSpeed = flight.speed;
+  if (snap) pull = 0; else pull += (push - pull) * Math.min(1, dt * 1.5);
+  if (snap || Math.abs(haste() - widened) > 0.004) { widened = snap ? haste() : widened + (haste() - widened) * Math.min(1, dt * 1.2); lens(); }
+}
+
+/** Sets the camera's angle. The symbols use the same focal length, so they stay on the horizon. */
+function lens() {
+  const inside = mode !== 'menu' && !outside;
+  if (inside) {
+    view.focal = view.lens * (0.92 - 0.17 * widened);
+    const { x, y } = view.boresight, h = canvasHeight;
+    const full = 2 * Math.max(y, h - y), across = 2 * Math.max(x, width - x);
+    eye.fov = 2 * Math.atan(full / 2 / view.focal) * 180 / Math.PI;
+    eye.aspect = across / full;
+    eye.setViewOffset(across, full, across / 2 - x, full / 2 - y, width, h);
+  } else {
+    eye.fov = mode === 'menu' ? (wide ? 30 : 52) : (wide ? 44 : 62) + 16 * widened;
+    eye.updateProjectionMatrix();
+  }
+}
+
 /** Inside, only the part of the world above the instrument panel is drawn. */
 function aim() {
   const inside = mode !== 'menu' && !outside;
@@ -190,21 +220,15 @@ function aim() {
   if (inside) {
     view = craft.cockpit.layout(width, height, controlsTop(), Math.min(devicePixelRatio || 1, 2.5), wide);
     h = Math.min(height, view.bottom);
-    const { x, y } = view.boresight;
-    const full = 2 * Math.max(y, h - y), across = 2 * Math.max(x, width - x);
-    eye.fov = 2 * Math.atan(full / 2 / view.focal) * 180 / Math.PI;
-    eye.aspect = across / full;
-    eye.setViewOffset(across, full, across / 2 - x, full / 2 - y, width, h);
   } else {
     // Outside, the jet flies above the controls, not behind them.
     if (mode === 'menu') eye.setViewOffset(width, h, wide ? -width * 0.2 : 0, wide ? 0 : h * 0.05, width, h);
     else eye.setViewOffset(width, h, 0, h * (wide ? 0.05 : 0.12), width, h);
-    eye.fov = wide ? (mode === 'menu' ? 30 : 42) : mode === 'menu' ? 52 : 62;
     eye.aspect = width / h;
-    eye.updateProjectionMatrix();
   }
   craft.cockpit.show(inside);
   canvasHeight = h;
+  lens();
   renderer.setPixelRatio(ratio);
   renderer.setSize(width, h, false);
   renderer.domElement.style.height = `${h}px`;
@@ -237,7 +261,8 @@ function placeCamera(dt: number) {
     return;
   }
   if (outside) {
-    want.set(0, 4.6, 23.5).applyQuaternion(flight.quat);
+    // The camera is left behind a little when the jet speeds up.
+    want.set(0, 4.6 - 0.8 * widened, 24 - 4.5 * widened + 0.45 * pull).applyQuaternion(flight.quat);
     want.y = want.y * 0.6 + 2.2;
     if (snap) camPos.copy(want); else camPos.lerp(want, 1 - Math.exp(-dt * 5));
     snap = false;
@@ -252,7 +277,8 @@ function placeCamera(dt: number) {
   eye.quaternion.copy(flight.quat);
   // The jet trembles on the runway, with the burner lit and close to the stall.
   const rough = shake + (flight.onGround ? Math.min(flight.speed / 90, 1) * 0.35 : 0)
-    + flight.afterburner * 0.15 + (flight.stalling ? 0.8 : 0) + Math.max(0, flight.load - 5) * 0.12;
+    + flight.afterburner * 0.15 + (flight.stalling ? 0.8 : 0) + Math.max(0, flight.load - 5) * 0.12
+    + (flight.onGround ? 0 : haste() ** 2 * (0.25 + 0.5 * clamp(1 - flight.heightAboveGround / 500, 0, 1)));
   const s = rough * 0.0035;
   headTilt.set(Math.sin(clock * 47) * s, Math.sin(clock * 39 + 1) * s * 0.4, 0, 1).normalize();
   eye.quaternion.multiply(headTilt);
@@ -262,7 +288,7 @@ function placeCamera(dt: number) {
 
 function start(m: Mission) {
   mission = m;
-  if (m === 'takeoff') flight.startOnRunway(); else if (m === 'landing') flight.startOnFinal(); else flight.startInAir();
+  if (m === 'takeoff') flight.startOnRunway(); else if (m === 'landing') flight.startOnFinal(); else flight.startInAir(420, 235, 0.75); // low and fast, where speed is seen
   mode = 'flying';
   elapsed = 0; shake = 0; snap = true; outside = false;
   wasOnGround = flight.onGround;
@@ -407,8 +433,12 @@ function frame(now: number) {
   // From the cockpit the shadow is only in sight close to the ground.
   if (!inside || flight.heightAboveGround < 150) jet.shadow.render(renderer, jet.group, world, Math.max(0, flight.heightAboveGround), groundHeight);
   else jet.shadow.quad.visible = false;
+  widen(dt);
   placeCamera(dt);
   eye.updateMatrixWorld();
+  land.update(eye.position);
+  rush.group.visible = mode !== 'menu';
+  rush.update(eye.position, flight.vel, width, canvasHeight);
   sun.position.copy(SUN_DIR).multiplyScalar(40).add(flight.pos);
   sun.target.position.copy(flight.pos);
   clouds.sort(eye.position, now);

@@ -36,7 +36,9 @@ export interface View {
   left: number;
   top: number;
   boresight: { x: number; y: number };
+  /** Pixels per unit of tangent now, and before the view widens with speed. */
   focal: number;
+  lens: number;
   /** Height of the part of the screen where the world can be seen. */
   bottom: number;
   symbols: PanelSpec['symbols'];
@@ -84,7 +86,7 @@ export function createCockpit(url: string, spec: PanelSpec, drawPanel: DrawPanel
       canvas.width = Math.round(GRID.w * k);
       canvas.height = Math.round((spec.dials.bottom - spec.dials.top) * k);
       return {
-        scale, left, top, focal: spec.focal * GRID.w * scale, bottom: wide ? height : Math.ceil(top + spec.windowBottom * scale),
+        scale, left, top, focal: spec.focal * GRID.w * scale, lens: spec.focal * GRID.w * scale, bottom: wide ? height : Math.ceil(top + spec.windowBottom * scale),
         boresight: { x: left + spec.boresight.x * scale, y: top + spec.boresight.y * scale }, symbols: spec.symbols,
       };
     },

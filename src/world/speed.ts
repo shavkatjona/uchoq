@@ -1,0 +1,88 @@
+import {
+  BufferAttribute, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, Vector2, Vector3, type Texture,
+} from 'three';
+import { clamp } from '../sim/flight';
+import { AIR } from './air';
+
+const DUST = 110, MIST = new Vector3(3200, 700, 3200);
+
+function sheet(count: number, corners: number[], seeds: number) {
+  const g = new InstancedBufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(corners), 3));
+  g.setIndex([0, 1, 2, 2, 1, 3]);
+  const seed = new Float32Array(count * seeds);
+  for (let i = 0; i < seed.length; i++) seed[i] = Math.random();
+  g.setAttribute('seed', new InstancedBufferAttribute(seed, seeds));
+  g.instanceCount = count;
+  return g;
+}
+
+/**
+ * High up the ground hardly seems to move, however fast the jet is. The eye needs things close by:
+ * specks in the air that streak past, and torn shreds of cloud. Both stand still in the world;
+ * those left behind come back in front.
+ */
+export function createSpeed(clouds: Texture) {
+  const shared = { uVel: { value: new Vector3() }, uSize: { value: new Vector2(1, 1) }, uShow: { value: 0 } };
+  const dust = new Mesh(sheet(260, [0, -1, 0, 1, -1, 0, 0, 1, 0, 1, 1, 0], 3), new ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { ...shared, uAt: { value: new Vector3() } },
+    vertexShader: `attribute vec3 seed; uniform vec3 uAt, uVel; uniform vec2 uSize; uniform float uShow; varying float a, side;
+      void main(){
+        vec3 p = mod(seed * ${DUST.toFixed(1)} - uAt, ${DUST.toFixed(1)}) - ${(DUST / 2).toFixed(1)};
+        // As long as the way it goes past during one fiftieth of a second, like a film camera sees it
+        vec4 v0 = vec4(mat3(viewMatrix) * p, 1.0), v1 = vec4(mat3(viewMatrix) * (p - uVel * 0.02), 1.0);
+        float d = length(p);
+        a = uShow * smoothstep(5.0, 16.0, d) * (1.0 - smoothstep(34.0, 54.0, d));
+        side = position.y;
+        if (max(v0.z, v1.z) > -3.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+        vec4 c0 = projectionMatrix * v0, c1 = projectionMatrix * v1;
+        vec2 along = (c1.xy / c1.w - c0.xy / c0.w) * uSize;
+        vec2 n = length(along) > 0.01 ? normalize(vec2(-along.y, along.x)) : vec2(0.0, 1.0);
+        gl_Position = mix(c0, c1, position.x);
+        gl_Position.xy += n * position.y * clamp(26.0 / d, 0.7, 1.8) * 2.0 / uSize * gl_Position.w;
+      }`,
+    fragmentShader: `varying float a, side; void main(){ gl_FragColor = vec4(vec3(0.93, 0.96, 1.0), a * (1.0 - side * side)); }`,
+  }));
+  const mist = new Mesh(sheet(90, [-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 4), new ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { sheet: { value: clouds }, uAt: { value: new Vector3() } },
+    vertexShader: `attribute vec4 seed; uniform vec3 uAt; varying vec2 u; varying vec3 ray; varying float a;
+      const vec3 B = vec3(${MIST.x.toFixed(1)}, ${MIST.y.toFixed(1)}, ${MIST.z.toFixed(1)});
+      void main(){
+        vec3 p = mod(seed.xyz * B - uAt, B) - B * 0.5;
+        float size = 45.0 + 110.0 * seed.w, d = length(p), k = floor(fract(seed.w * 7.0) * 8.0);
+        vec3 r = normalize(cross(vec3(0.0, 1.0, 0.0), p)), up = normalize(cross(p, r));
+        up *= sign(up.y);
+        ray = p + r * position.x * size * 1.5 + up * position.y * size * 0.55;
+        u = vec2((mod(k, 4.0) + position.x * 0.49 + 0.5) * 0.25, (floor(k / 4.0) + 0.5 - position.y * 0.49) * 0.5);
+        // Only between the warm air near the ground and the tops of the big clouds
+        float y = cameraPosition.y + p.y;
+        a = (1.0 - smoothstep(900.0, 1500.0, d)) * smoothstep(size * 0.3, size * 1.3, d) * smoothstep(350.0, 750.0, y) * (1.0 - smoothstep(2500.0, 3300.0, y));
+        gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * ray, 1.0);
+      }`,
+    fragmentShader: `varying vec2 u; varying vec3 ray; varying float a; uniform sampler2D sheet;
+      ${AIR}
+      void main(){
+        vec4 t = texture2D(sheet, u);
+        gl_FragColor = vec4(air(vec3(0.72, 0.76, 0.82), ray, cameraPosition.y), t.a * t.a * a * 0.42);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }));
+  const group = new Group();
+  for (const m of [mist, dust]) { m.frustumCulled = false; m.renderOrder = 7; group.add(m); }
+  const wrap = (x: number, n: number) => ((x % n) + n) % n;
+  return {
+    group,
+    update(eye: Vector3, velocity: Vector3, width: number, height: number) {
+      // Small numbers for the graphics chip: only the place within one box matters.
+      dust.material.uniforms.uAt.value.set(wrap(eye.x, DUST), wrap(eye.y, DUST), wrap(eye.z, DUST));
+      mist.material.uniforms.uAt.value.set(wrap(eye.x, MIST.x), wrap(eye.y, MIST.y), wrap(eye.z, MIST.z));
+      shared.uVel.value.copy(velocity).negate();
+      shared.uSize.value.set(width, height);
+      shared.uShow.value = 0.42 * clamp((velocity.length() - 45) / 170, 0, 1);
+      dust.visible = shared.uShow.value > 0.01;
+    },
+  };
+}

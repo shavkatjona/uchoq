@@ -6,21 +6,23 @@ export interface WorldData extends ReliefData {
   bearing: number;
   /** x, z, colour triples */
   trees: number[];
-  houses: number[];
 }
 
 const FILES = {
   relief: 'terrain.json', near: 'ground-near.webp', mid: 'ground-mid.webp', far: 'ground-far.webp',
-  detail: 'detail.webp', clouds: 'clouds.webp', trees: 'trees.webp', 
+  detail: 'detail.webp', clouds: 'clouds.webp', trees: 'trees.webp',
+  land: 'land.webp', town: 'town.webp', field: 'field.webp',
 };
 // Sizes in KB, only for an honest progress bar.
 const WEIGHT: Record<string, number> = {
-  relief: 924, near: 1096, mid: 1316, far: 1463, detail: 55, clouds: 130, trees: 30,
+  relief: 924, near: 1096, mid: 1316, far: 1463, detail: 55, clouds: 130, trees: 30, land: 60, town: 108, field: 272,
 };
 
 export interface Assets {
   world: WorldData;
   near: Texture; mid: Texture; far: Texture; detail: Texture; clouds: Texture; trees: Texture;
+  /** Where the towns are, and what a town and a field look like from close by */
+  land: Texture; town: Texture; field: Texture;
 }
 
 async function texture(url: string, repeat = false, color = true) {
@@ -71,11 +73,12 @@ export async function loadAssets(progress: (share: number) => void): Promise<Ass
     return blob;
   };
   const picture = async (key: keyof typeof FILES) => URL.createObjectURL(await get(key));
-  const [world, near, mid, far, detail, clouds, trees] = await Promise.all([
+  const [world, near, mid, far, detail, clouds, trees, land, town, field] = await Promise.all([
     get('relief').then(async (b) => JSON.parse(await b.text()) as WorldData),
     picture('near').then((u) => texture(u)), picture('mid').then((u) => texture(u)), picture('far').then((u) => texture(u)),
     picture('detail').then((u) => texture(u, true, false)),
     picture('clouds').then((u) => texture(u, false, false)), picture('trees').then((u) => texture(u)),
+    picture('land').then((u) => texture(u, false, false)), picture('town').then((u) => texture(u, true)), picture('field').then((u) => texture(u, true, false)),
   ]);
-  return { world, near, mid, far, detail, clouds, trees };
+  return { world, near, mid, far, detail, clouds, trees, land, town, field };
 }

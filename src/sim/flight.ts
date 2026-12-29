@@ -140,10 +140,10 @@ export class Flight {
     this.airTime = 10;
   }
 
-  startInAir() {
-    this.reset({ pitch: 0, roll: 0, throttle: 0.6, gearDown: false, flaps: 0, brake: false });
-    this.pos.set(-2500, 1500, 9000);
-    this.vel.set(0, 0, -190);
+  startInAir(height = 1500, speed = 190, throttle = 0.6) {
+    this.reset({ pitch: 0, roll: 0, throttle, gearDown: false, flaps: 0, brake: false });
+    this.pos.set(-2500, height, 9000);
+    this.vel.set(0, 0, -speed);
     this.quat.setFromAxisAngle(new Vector3(1, 0, 0), 0.02);
     this.onGround = false;
     this.airTime = 10;

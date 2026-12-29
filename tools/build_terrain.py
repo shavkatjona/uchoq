@@ -131,7 +131,7 @@ for name, span in LAYERS:
     out = np.clip((lum + (im - lum) * 1.06 - 6) * 1.02, 0, 255).astype(np.uint8)
     Image.fromarray(out).save(f'{OUT}/ground-{name}.webp', quality=80 if name == 'near' else 76, method=6)
 
-# Trees and houses stand where the picture shows them.
+# Trees stand where the picture shows them.
 im = images['near']
 px = LAYERS[0][1] / SIZE
 r, g, b = im[..., 0], im[..., 1], im[..., 2]
@@ -146,7 +146,6 @@ clear = (abs(gx) > 520) | (abs(gz) > 3400)
 rng = np.random.default_rng(4)
 near = np.exp(-dist / 3600)
 built = gaussian_filter(((sat < .22) & (lum > 85) & (rough > 9)).astype(np.float32), 2)
-p_house = np.where(clear & (built > .35) & (dist < 9000), built * near, 0)
 p_tree = np.where(clear & (dist < 9000), (np.clip((green - 4) / 14, 0, 1) * np.clip((85 - lum) / 35, 0, 1) * (rough > 5) + .35 * (built > .3)) * near, 0)
 
 
@@ -158,7 +157,7 @@ def pick(p, count):
     return [v for q in zip(x, z, im[j, k]) for v in (round(q[0]), round(q[1]), int(q[2][0]) << 16 | int(q[2][1]) << 8 | int(q[2][2]))]
 
 
-json.dump({'bearing': 120, 'elevation': round(float(base)), 'grids': grids, 'trees': pick(p_tree, 9000), 'houses': pick(p_house, 2600)},
+json.dump({'bearing': 120, 'elevation': round(float(base)), 'grids': grids, 'trees': pick(p_tree, 9000)},
           open(f'{OUT}/terrain.json', 'w'), separators=(',', ':'))
 cv2.imwrite(CACHE + '/near.jpg', cv2.cvtColor(cv2.resize(images['near'].astype(np.uint8), (900, 900), interpolation=cv2.INTER_AREA), cv2.COLOR_RGB2BGR))
 cv2.imwrite(CACHE + '/mid.jpg', cv2.cvtColor(cv2.resize(images['mid'].astype(np.uint8), (900, 900), interpolation=cv2.INTER_AREA), cv2.COLOR_RGB2BGR))

@@ -35,11 +35,11 @@ export function createHud(canvas: HTMLCanvasElement) {
       g.clearRect(0, 0, w, h);
       g.fillStyle = '#fff';
       g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 5;
-      const items = [['TEZLIK', `${Math.round(f.indicated * KNOTS)} kt`], ['BALANDLIK', `${Math.round(f.altitude * FEET / 10) * 10} ft`],
+      const items = [['TEZLIK', `${Math.round(f.speed * 3.6)} km/soat`], ['BALANDLIK', `${Math.round(f.altitude * FEET / 10) * 10} ft`],
         ['VERTIKAL', `${Math.round(f.vel.y * FEET * 60 / 50) * 50}`]];
       items.forEach(([label, value], i) => {
         // Sideways the hint sits on the left, so the numbers move a little to the right.
-        const x = w > h ? w * 0.58 + (i - 1) * 100 : w * (0.2 + 0.3 * i);
+        const x = w > h ? w * 0.58 + (i - 1) * (w > 1000 ? 135 : 112) : w * (0.2 + 0.3 * i);
         g.font = '600 11px Arial, sans-serif'; text(label, x, top + 14);
         g.font = '700 20px Arial, sans-serif'; text(value, x, top + 36);
       });

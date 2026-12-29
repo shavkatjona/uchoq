@@ -152,8 +152,8 @@ export class Sound {
       set(w.gain.gain, w.level * voice.fan * (1 - 0.45 * f.rpm));
     }
 
-    const air = Math.min(thin / 0.93 * (f.speed / 260) ** 2, 1.4);
-    set(this.wind.gain, 0.28 * air + (f.airbrake * 0.18 + f.gear * 0.12) * Math.min(f.speed / 90, 1) * (f.onGround ? 0.4 : 1));
+    const air = Math.min(thin / 0.93 * (f.speed / 260) ** 1.6, 1.5);
+    set(this.wind.gain, 0.55 * air + (f.airbrake * 0.18 + f.gear * 0.12) * Math.min(f.speed / 90, 1) * (f.onGround ? 0.4 : 1));
     set(this.windTone.frequency, 900 + 1500 * air);
 
     // Hydraulics while the gear or the flaps travel
