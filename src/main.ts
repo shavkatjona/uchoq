@@ -272,6 +272,50 @@ const camPos = new Vector3(), want = new Vector3(), look = new Vector3(), v = ne
 const headTilt = new Quaternion();
 let snap = true;
 
+/** Nose, tail, wing tips and fins, in metres from the middle of the jet, and the same points on the screen */
+const outline = Array.from({ length: 9 }, () => new Vector3());
+const nudge = new Quaternion();
+
+/** Turns the outside camera, and moves it back if it must, until the whole jet is on the screen and above the controls. */
+function frameJet() {
+  const { cg, lamps: { red: [tip, y, z] } } = craft.plane.look;
+  const top = 1 - 2 * Math.min(0.12, 60 / canvasHeight), side = 0.94;
+  const bottom = wide ? -0.8 : 1 - 2 * Math.min(1, (controlsTop() - 8) / canvasHeight);
+  const tan = Math.tan(eye.fov * Math.PI / 360);
+  for (let i = 0; i < 7; i++) {
+    outline[0].set(0, 0, -cg);
+    for (const s of [0, 1]) {
+      const m = s ? 1 : -1;
+      outline[1 + s].set(m * (tip + 0.3), y, z - cg - 2.2);
+      outline[3 + s].set(m * (tip + 0.3), y, z - cg + 1.2);
+      outline[5 + s].set(m * 3.6, 0, 15.8 - cg);
+      outline[7 + s].set(m * 1.9, 3.5, 15.4 - cg);
+    }
+    eye.updateMatrixWorld();
+    let left = 9, right = -9, low = 9, high = -9;
+    for (const p of outline) {
+      p.applyQuaternion(flight.quat).add(flight.pos).applyMatrix4(eye.matrixWorldInverse);
+      // A point beside or behind the camera has no place on the screen: treat it as very near.
+      p.z = Math.min(p.z, -2);
+      p.applyMatrix4(eye.projectionMatrix);
+      left = Math.min(left, p.x); right = Math.max(right, p.x); low = Math.min(low, p.y); high = Math.max(high, p.y);
+    }
+    const big = Math.max((right - left) / (2 * side), (high - low) / (top - bottom));
+    if (big > 1) {
+      v.copy(eye.position).sub(flight.pos).multiplyScalar(big * 1.01);
+      eye.position.copy(flight.pos).add(v);
+      eye.position.y = Math.max(eye.position.y, groundHeight(eye.position.x, eye.position.z) + 2.5);
+      continue;
+    }
+    // Only as far as needed, so the picture never jumps.
+    const x = Math.max(0, right - side) + Math.min(0, left + side);
+    const up = Math.max(0, high - top) + Math.min(0, low - bottom);
+    if (Math.abs(x) < 0.002 && Math.abs(up) < 0.002) break;
+    nudge.set(Math.atan(up * tan) / 2, -Math.atan(x * tan * eye.aspect) / 2, 0, 1).normalize();
+    eye.quaternion.multiply(nudge);
+  }
+}
+
 function placeCamera(dt: number) {
   if (mode === 'menu') {
     const a = clock * 0.07 + 2.5;
@@ -284,14 +328,19 @@ function placeCamera(dt: number) {
   if (outside) {
     // The camera is left behind a little when the jet speeds up.
     want.set(0, 4.6 - 0.8 * widened, 24 - 4.5 * widened + 0.45 * pull).applyQuaternion(flight.quat);
-    want.y = want.y * 0.6 + 2.2;
-    if (snap) camPos.copy(want); else camPos.lerp(want, 1 - Math.exp(-dt * 5));
+    // In level flight it stays a little above and swings less than the jet; in a steep climb or dive it is right behind.
+    const far = want.length(), steep = (want.y / far) ** 2;
+    want.y = want.y * (0.6 + 0.4 * steep) + 2.2 * (1 - steep);
+    want.setLength(far);
+    const back = snap ? far : camPos.length() + (far - camPos.length()) * (1 - Math.exp(-dt * 5));
+    if (snap) camPos.copy(want); else camPos.lerp(want, 1 - Math.exp(-dt * 5)).setLength(back);
     snap = false;
     eye.position.copy(flight.pos).add(camPos);
     eye.position.y = Math.max(eye.position.y, groundHeight(eye.position.x, eye.position.z) + 2.5);
     look.set(0, 1, -30).applyQuaternion(flight.quat).add(flight.pos);
     eye.up.set(0, 1, 0).lerp(v.set(0, 1, 0).applyQuaternion(flight.quat), 0.35).normalize();
     eye.lookAt(look);
+    frameJet();
     return;
   }
   eye.position.set(...craft.plane.look.eye).applyQuaternion(flight.quat).add(flight.pos);
