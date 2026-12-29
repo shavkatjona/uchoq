@@ -177,7 +177,7 @@ export class Sound {
     const ab = f.afterburner, thin = f.density / 1.225, running = f.fuel > 0 ? 1 : 0.06;
     // From the ground: higher while it comes, lower once it has gone; the fan is heard ahead of the jet, the roar behind it.
     const doppler = pass ? Math.min(2, 340 / (340 - Math.min(pass.coming, 200))) : 1, ahead = pass ? pass.coming / Math.max(f.speed, 30) : 0;
-    const near = pass ? Math.min(1.5, (70 / Math.max(pass.far, 20)) ** 0.9) : 1;
+    const near = pass ? Math.min(1.5, (70 / Math.max(pass.far, 20)) ** 0.7) : 1;
     set(this.canopy.frequency, pass ? 1500 + 12_000 * Math.min(1, 60 / pass.far) : outside ? 14_000 : 1900);
     // Thin air carries less sound. An engine without fuel winds down to a whisper.
     set(this.engine.gain, (outside ? 1.35 : 1.05) * thin ** 0.6 * running * near, f.fuel > 0 ? 0.08 : 1.2);
@@ -244,7 +244,7 @@ export class Sound {
   joint(force: number, outside: boolean) {
     if (!this.ctx) return;
     const k = outside ? 0.35 : 1;
-    this.burst('lowpass', 620, 1.5 * force * k, 0.12, 1.1); this.burst('bandpass', 1050, 0.5 * force * k, 0.05, 1);
+    this.burst('lowpass', 620, 2.4 * force * k, 0.12, 1.1); this.burst('bandpass', 1050, 0.9 * force * k, 0.05, 1);
   }
 
   private burst(type: BiquadFilterType, freq: number, volume: number, length: number, q = 0.7, late = 0) {

@@ -123,8 +123,8 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
       const kx = axis(['ArrowRight', 'KeyD'], ['ArrowLeft', 'KeyA']);
       const ky = axis(['ArrowDown', 'KeyS'], ['ArrowUp', 'KeyW']);
       // A tap is a small correction; holding a key moves the stick all the way in about a second.
-      soft.x += (kx - soft.x) * Math.min(1, dt * (kx ? 2.6 : 9));
-      soft.y += (ky - soft.y) * Math.min(1, dt * (ky ? 2.6 : 9));
+      soft.x += (kx - soft.x) * (1 - Math.exp(-dt * (kx ? 2.6 : 9)));
+      soft.y += (ky - soft.y) * (1 - Math.exp(-dt * (ky ? 2.6 : 9)));
       // A finger or a mouse moves in small steps; the stick has some weight.
       const k = 1 - Math.exp(-dt * 24);
       hand.x += (pad.x - hand.x) * k; hand.y += (pad.y - hand.y) * k;

@@ -20,7 +20,7 @@ describe('the pilot', () => {
     for (const dt of [1 / 60, 0.5]) {
       const p = new Pilot(), f = new Flight(); f.startInAir(); f.load = 1;
       p.knock(2); p.update(dt === 0.5 ? dt : 0.06, f);
-      expect(Math.abs(p.jolt)).toBeLessThan(40);
+      expect(Math.abs(p.jolt)).toBeLessThan(60);
       for (let i = 0; i < 6 / dt; i++) p.update(dt, f);
       expect(Math.abs(p.jolt)).toBeLessThan(0.05);
     }

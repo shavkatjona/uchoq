@@ -31,7 +31,7 @@ export class Pilot {
   }
 
   /** A blow from below, in m/s */
-  knock(hit: number) { this.knocked += 45 + 85 * Math.min(hit, 6); }
+  knock(hit: number) { this.knocked += 70 + 135 * Math.min(hit, 6); }
 
   /** `felt` hears of each knock of the wheels: 0..1, and whether it was the front wheel coming down */
   update(dt: number, f: Flight, felt: (force: number, nose: boolean) => void = () => {}) {
