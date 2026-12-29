@@ -1,10 +1,12 @@
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, LinearFilter, Mesh, OrthographicCamera, PlaneGeometry,
-  Points, RedFormat, Scene, ShaderMaterial, UnsignedByteType, Vector3, WebGLRenderTarget, type WebGLRenderer,
+  Points, Quaternion, RedFormat, Scene, ShaderMaterial, UnsignedByteType, Vector3, Vector4, WebGLRenderTarget, type WebGLRenderer,
 } from 'three';
 import type { Assets, ParkedJet } from '../assets';
+import type { PlaneId } from '../planes';
 import { RUNWAY } from '../sim/terrain-height';
 import { AIR, SUN_DIR } from './air';
+import { grit } from './grit';
 import { Builder, M, solidMaterial, type Skin } from './solid';
 
 const L = RUNWAY.halfLength, W = RUNWAY.halfWidth;
@@ -64,11 +66,11 @@ function paving(a: Assets) {
   g.setAttribute('position', f(p)); g.setAttribute('side', f(side)); g.setAttribute('size', f(size)); g.setIndex(index);
   const m = new ShaderMaterial({
     transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -80,
-    uniforms: { sheet: { value: a.materials }, grain: { value: a.detail } },
+    uniforms: { sheet: { value: a.materials }, grain: { value: a.detail }, stones: { value: grit() }, jet: { value: new Vector4() }, wheel: { value: new Vector3() } },
     vertexShader: `attribute vec3 side, size; varying vec3 w, vSide, vSize;
       void main(){ w = position; vSide = side; vSize = size; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `precision highp sampler2DArray;
-      varying vec3 w, vSide, vSize; uniform sampler2DArray sheet; uniform sampler2D grain;
+      varying vec3 w, vSide, vSize; uniform sampler2DArray sheet; uniform sampler2D grain, stones; uniform vec4 jet; uniform vec3 wheel;
       ${AIR}
       vec3 photo(float layer, vec2 p){ return texture(sheet, vec3(p, layer)).rgb; }
       /** The same picture at two sizes and turns, so the eye finds no repeat. */
@@ -76,27 +78,40 @@ function paving(a: Assets) {
         vec2 q = mat2(0.80, -0.60, 0.60, 0.80) * p;
         return mix(photo(layer, p / size), photo(layer, q / (size * 1.37) + 0.37), smoothstep(0.35, 0.65, n));
       }
+      /** A thin line of true width: from afar it fades instead of growing to a whole pixel. */
+      float seam(float away, float half_, float pixel){ return smoothstep(half_ + 0.6 * pixel + 0.004, max(half_ - 0.6 * pixel, 0.0), away) * min(1.0, 2.0 * half_ / pixel); }
       void main(){
         vec3 ray = w - cameraPosition; float d = length(ray); vec2 p = w.xz;
         vec3 g1 = texture2D(grain, p / 1.7).rgb - 0.5, g2 = texture2D(grain, p.yx / 13.0 + 0.2).rgb - 0.5, g3 = texture2D(grain, p / 97.0).rgb - 0.5, g4 = texture2D(grain, p.yx / 410.0).rgb - 0.5;
         float kind = floor(vSide.z + 0.5), rim = min(vSize.x - abs(vSide.x), vSize.y - abs(vSide.y));
         float n = clamp(0.5 + 1.8 * g3.g, 0.0, 1.0);
+        vec2 px = fwidth(p) + 1e-4;
+        // Stones at their true size, 5 to 15 mm, and once more four times larger and turned for the roughness seen from further off
+        vec3 s1 = texture2D(stones, p / 1.7).rgb - vec3(0.5, 0.5, 0.72), s2 = texture2D(stones, mat2(0.80, -0.60, 0.60, 0.80) * p / 7.3).rgb - vec3(0.5, 0.5, 0.72);
+        float rough = s1.r * 0.75 + s1.g * 0.55 + s1.b * 0.45 + s2.r * 0.26 + s2.g * 0.16 + s2.b * 0.10;
         vec3 c;
         if (kind == 0.0 || kind == 1.0 || kind == 3.0) {
-          c = broken(9.0, p, kind == 0.0 ? 8.0 : 7.0, n);
-          c = mix(c, vec3(dot(c, vec3(0.333))), 0.5) * (kind == 0.0 ? 1.5 : kind == 1.0 ? 1.75 : 1.35);
-          // Laid in lanes, with a tar seam between them and squares of newer asphalt
-          float lane = abs(fract(p.x / 7.5 + 0.5) - 0.5) * 7.5, joint = abs(fract(p.y / 45.0) - 0.5) * 45.0;
-          vec2 patchCell = floor(p / vec2(7.5, 22.0)); float pick = fract(sin(dot(patchCell, vec2(12.9, 78.2))) * 4375.5);
+          c = kind == 0.0 ? vec3(0.150, 0.146, 0.139) : kind == 1.0 ? vec3(0.176, 0.170, 0.158) : vec3(0.138, 0.133, 0.124);
+          // Laid in lanes 7.5 m wide, each of its own batch, with a thin tar seam between them; a few squares were cut out and laid anew
+          vec2 lane = floor(p / vec2(7.5, 233.0)), cut = floor(p / vec2(7.5, 22.0)); float batch = fract(sin(dot(lane, vec2(12.9, 78.2))) * 4375.5), pick = fract(sin(dot(cut, vec2(12.9, 78.2))) * 4375.5);
+          vec2 to = abs(fract(p / vec2(7.5, 45.0) + 0.5) - 0.5) * vec2(7.5, 45.0) + vec2(g1.g, g1.r) * 0.02;
           if (kind == 0.0) {
-            c *= 1.0 + (pick - 0.5) * 0.14 - 0.18 * step(0.965, pick);
-            c *= 1.0 - 0.45 * smoothstep(0.11, 0.05, lane + g2.r * 0.10) * exp(-d / 260.0) - 0.4 * smoothstep(0.10, 0.05, joint + g2.g * 0.15) * exp(-d / 260.0);
-            vec3 s1 = texture2D(grain, vec2(p.x / 3.1, p.y / 420.0)).rgb, s2 = texture2D(grain, vec2(p.x / 1.3 + 0.4, p.y / 260.0)).rgb;
+            float fresh = step(0.972, pick); vec2 in_ = abs(fract(p / vec2(7.5, 22.0)) - 0.5) * vec2(7.5, 22.0), hem = vec2(3.75, 11.0) - in_;
+            c *= 1.0 + (batch - 0.5) * 0.13 - 0.20 * fresh;
+            c *= 1.0 - 0.55 * max(seam(to.x, 0.018, px.x), seam(to.y, 0.014, px.y) * 0.8) - 0.4 * fresh * seam(hem.y, 0.03, px.y);
+            // Hair cracks, only here and there, mended with tar
+            float worn = smoothstep(0.60, 0.85, n + 0.35 * g2.b);
+            if (worn > 0.0 && d < 160.0) c *= 1.0 - worn * 0.55 * smoothstep(0.085, 0.045, dot(photo(9.0, p / 3.3), vec3(0.333))) * exp(-d / 60.0);
             // Rubber from thousands of landings, thickest where the wheels first touch; two tracks, not one
-            float wheels = exp(-pow((abs(p.x) - 1.9) / 2.1, 2.0)) + 0.35 * exp(-pow(p.x / 7.0, 2.0));
-            float zone = exp(-pow((abs(p.y) - 1010.0) / 260.0, 2.0)) + 0.16;
-            c *= 1.0 - 0.80 * clamp((s1.g + s2.r - 0.62) * 1.7, 0.0, 1.0) * min(wheels * zone, 1.0);
-          } else c *= 1.0 - 0.18 * exp(-pow(vSide.x / 2.5, 2.0)) * step(kind, 1.5);
+            vec3 t1 = texture2D(grain, vec2(p.x / 2.3, p.y / 390.0)).rgb, t2 = texture2D(grain, vec2(p.x / 0.9 + 0.4, p.y / 210.0)).rgb;
+            float wheels = exp(-pow((abs(p.x) - 2.0) / 2.0, 2.0)) + 0.35 * exp(-pow(p.x / 6.5, 2.0));
+            float zone = exp(-pow((abs(p.y) - 990.0) / 175.0, 2.0)) + 0.13;
+            c *= 1.0 - 0.80 * clamp((t1.g + 0.55 * t2.r + 0.45 * t2.g - 0.62) * 1.5, 0.0, 1.0) * min(wheels * zone, 1.0);
+          } else c *= (1.0 + (batch - 0.5) * 0.08 - 0.4 * seam(to.y, 0.014, px.y)) * (1.0 - 0.16 * exp(-pow(vSide.x / 2.5, 2.0)) * step(kind, 1.5));
+          c *= 1.0 + rough * 1.15;
+          // Old drips of oil and scuffs, a few in every lane
+          vec2 spot = floor(p / 3.1); float chance = fract(sin(dot(spot, vec2(41.3, 289.1))) * 733.1); vec2 off = (fract(p / 3.1) - 0.5 - (vec2(fract(chance * 91.7), fract(chance * 371.3)) - 0.5) * 0.7) * 3.1;
+          c *= 1.0 - 0.32 * step(chance, 0.22) * smoothstep(0.10 + 1.6 * chance, 0.0, length(off + g1.rg * 0.35)) * exp(-d / 140.0);
         } else if (kind == 2.0) {
           // Concrete poured in 5 m squares, each a little different, four to a picture; stains shift from square to square
           vec2 cell = floor(p / 10.0); float pick = fract(sin(dot(cell, vec2(12.7, 311.7))) * 437.5), turn = floor(pick * 4.0);
@@ -106,15 +121,25 @@ function paving(a: Assets) {
           float plain = dot(c, vec3(0.333));
           vec2 slab = floor(p / 5.0); float tone = fract(sin(dot(slab, vec2(41.3, 17.9))) * 917.3);
           // Most squares are clean: heavy stains only on some
-          vec3 bare = vec3(0.40, 0.375, 0.33) * (0.82 + 0.4 * plain);
-          c = mix(c, bare, 0.35 + 0.65 * step(0.16, fract(pick * 7.0)) * smoothstep(0.42, 0.26, plain));
-          c *= 0.70 * (0.86 + 0.28 * tone);
-          vec2 seam = abs(fract(p / 5.0 + 0.5) - 0.5) * 5.0;
-          c *= 1.0 - 0.5 * smoothstep(0.09, 0.04, min(seam.x, seam.y)) * exp(-d / 220.0);
+          vec3 bare = vec3(0.40, 0.380, 0.342) * (0.90 + 0.22 * plain);
+          c = mix(c, bare, 0.45 + 0.55 * step(0.12, fract(pick * 7.0)) * smoothstep(0.42, 0.26, plain));
+          c *= 0.70 * (0.90 + 0.20 * tone);
+          vec2 gap = abs(fract(p / 5.0 + 0.5) - 0.5) * 5.0;
+          c *= 1.0 - 0.62 * max(seam(gap.x, 0.022, px.x), seam(gap.y, 0.022, px.y));
+          c *= 1.0 + rough * 0.55;
         } else {
-          c = mix(broken(11.0, p, 3.4, n) * vec3(1.02, 0.95, 0.82), vec3(0.20, 0.17, 0.12), 0.45);
+          c = mix(broken(11.0, p, 3.4, n) * vec3(1.02, 0.95, 0.82), vec3(0.20, 0.17, 0.12), 0.45) * (1.0 + s2.r * 0.5 + s2.g * 0.5);
         }
-        c *= clamp(1.0 + g1.r * 0.5 * exp(-d / 45.0) + g2.g * 0.45 * exp(-d / 300.0) + g3.b * 0.42 + g4.r * 0.35, 0.45, 1.6);
+        c *= clamp(1.0 + g2.g * 0.16 * exp(-d / 300.0) + g3.b * 0.26 + g4.r * 0.24, 0.45, 1.6);
+        // The sky mirrored in worn stone, seen only at a flat angle
+        if (kind < 3.5) c += skyColor(normalize(vec3(ray.x, 0.25 * d, ray.z))) * 0.055 * pow(1.0 - min(abs(ray.y) / d, 1.0), 6.0);
+        // Under the jet little of the sky is seen: a soft shade below the body and wings, a dark one where each tyre stands
+        if (jet.w > 0.0) {
+          vec2 off = p - jet.xy, q = vec2(dot(off, vec2(cos(jet.z), -sin(jet.z))), dot(off, vec2(sin(jet.z), cos(jet.z))));
+          float under = 0.42 * exp(-pow(q.x / 1.5, 2.0) - pow(q.y / 5.2, 4.0)) + 0.26 * exp(-pow(q.x / 4.2, 2.0) - pow((q.y - 1.0) / 2.6, 2.0));
+          float tyres = 0.0; for (int i = 0; i < 3; i++) { vec2 t = q - (i == 0 ? vec2(0.0, wheel.z) : vec2(i == 1 ? wheel.x : -wheel.x, wheel.y)); tyres += exp(-dot(t * vec2(1.35, 1.0), t * vec2(1.35, 1.0)) / 0.16) ; }
+          c *= (1.0 - under * jet.w) * (1.0 - 0.72 * min(tyres, 1.0) * jet.w * jet.w);
+        }
         float soft = vSize.z, alpha = smoothstep(0.0, soft, rim + (kind == 4.0 ? (g2.g * 7.0 + g3.g * 6.0) : g1.g * 0.5) * min(soft, 1.0));
         if (kind == 4.0) alpha *= 0.85;
         // The same sun as on the grass around it
@@ -486,7 +511,7 @@ function lights(points: number[], colors: number[], size: number) {
     vertexShader: `attribute vec3 tint; varying vec3 c; uniform float size, scale; varying float f;
       void main(){ c = tint; vec4 mv = modelViewMatrix * vec4(position, 1.0);
         float d = -mv.z; f = exp(-d / 16000.0);
-        gl_PointSize = clamp(size * scale * 900.0 / d, 1.6 * scale, 11.0 * scale);
+        gl_PointSize = clamp(size * scale * 900.0 / d, 1.9 * scale, 9.0 * scale);
         gl_Position = projectionMatrix * mv; gl_Position.z -= 0.0002 * gl_Position.w; }`,
     fragmentShader: `varying vec3 c; varying float f;
       void main(){ float r = length(gl_PointCoord - .5) * 2.0;
@@ -498,10 +523,14 @@ function lights(points: number[], colors: number[], size: number) {
   return p;
 }
 
+/** Where the tyres stand, measured on the models from the middle of the jet: main ones to the side and back, nose one back */
+const WHEELS: Record<PlaneId, number[]> = { f16: [1.18, 1.62, -1.90], f35: [2.04, 1.16, -4.70], f18: [1.55, 1.12, -4.55] };
+
 export function createAirport(a: Assets, renderer: WebGLRenderer) {
   const group = new Group(), solid = lay(a), wind = sock();
   const halls = new Mesh(solid, solidMaterial(a.materials));
-  group.add(paving(a), markings(a), halls, shadows(renderer, solid), ...wind.meshes);
+  const paved = paving(a), under = (paved.material as ShaderMaterial).uniforms;
+  group.add(paved, markings(a), halls, shadows(renderer, solid), ...wind.meshes);
 
   // Edge, threshold and approach lights
   const p: number[] = [], c: number[] = [];
@@ -512,7 +541,7 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
   for (let x = -15; x <= 15; x += 2.5) add(x, L + 300, 1, 0.95, 0.85, 1.2);
   // Blue lamps along the taxiways and round the apron
   for (let z = -L + 60; z <= L - 60; z += 40) { add(139, z, 0.1, 0.25, 1); if (Math.abs(z) > 360) add(161, z, 0.1, 0.25, 1); }
-  const lamps = lights(p, c, 1.7);
+  const lamps = lights(p, c, 0.6);
   group.add(lamps);
 
   // PAPI: four lamps left of the runway that turn from white to red below the 3 degree slope.
@@ -523,8 +552,11 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
 
   return {
     group,
-    update(eye: Vector3, pixelRatio: number, time: number) {
+    update(eye: Vector3, pixelRatio: number, time: number, jet: { pos: Vector3; quat: Quaternion; heightAboveGround: number }, plane: PlaneId) {
       wind.time.value = time;
+      const { x, y, z, w } = jet.quat;
+      (under.jet.value as Vector4).set(jet.pos.x, jet.pos.z, Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)), Math.max(0, 1 - jet.heightAboveGround / 6));
+      (under.wheel.value as Vector3).fromArray(WHEELS[plane]);
       // From 25 km the buildings are smaller than a pixel.
       halls.visible = eye.x * eye.x + eye.z * eye.z < 25_000 ** 2;
       const angle = Math.atan2(eye.y, Math.max(eye.z - RUNWAY.aimZ, 1)) * 180 / Math.PI;

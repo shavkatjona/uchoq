@@ -657,7 +657,7 @@ function frame(now: number) {
   sun.position.copy(SUN_DIR).multiplyScalar(40).add(flight.pos);
   sun.target.position.copy(flight.pos);
   clouds.sort(eye.position, now);
-  airport.update(eye.position, ratio, clock);
+  airport.update(eye.position, ratio, clock, flight, craft.plane.id);
 
   renderer.clear();
   renderer.render(world, eye);
