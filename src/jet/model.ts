@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, BufferGeometry, CircleGeometry, Color, CylinderGeometry, DoubleSide, FrontSide, Group, InterleavedBuffer,
+  AdditiveBlending, BufferGeometry, CircleGeometry, Color, CylinderGeometry, DoubleSide, FramebufferTexture, FrontSide, Group, InterleavedBuffer,
   InterleavedBufferAttribute, BufferAttribute, Mesh, MeshBasicMaterial, MeshStandardMaterial, OrthographicCamera, PlaneGeometry,
   CanvasTexture, Scene, ShaderMaterial, Sprite, SpriteMaterial, Vector2, Vector3, WebGLRenderTarget, type Material, type Object3D, type WebGLRenderer,
 } from 'three';
@@ -87,11 +87,11 @@ function plume(radius: number) {
           float core = smoothstep(edge, edge * 0.25, r);
           float hot = floor(knot + 0.5) < 0.0 ? 0.0 : exp(-pow((fract(knot + 0.5) - 0.5) * 3.6, 2.0)) * exp(-pow(r / 0.27, 2.0)) * exp(-s * 2.6);
           float rim = exp(-pow((r - edge * 0.92) / 0.10, 2.0));
-          sum += mix(vec3(0.40, 0.36, 0.80), vec3(0.80, 0.40, 0.18), smoothstep(0.0, 0.7, s)) * core * fade * 0.75
-            + vec3(1.0, 0.80, 0.60) * hot * 3.6 + vec3(1.0, 0.40, 0.12) * rim * fade * 0.6;
+          sum += mix(mix(vec3(1.35, 0.84, 0.50), vec3(0.36, 0.32, 0.62), smoothstep(-0.02, 0.10, p.z)), vec3(0.80, 0.40, 0.18), smoothstep(0.1, 0.7, s)) * core * fade * 0.45
+            + vec3(1.0, 0.80, 0.60) * hot * 2.6 + vec3(1.0, 0.40, 0.12) * rim * fade * 0.28 * step(0.0, p.z);
         }
         float flick = 0.94 + 0.06 * sin(uTime * 53.0) * sin(uTime * 37.0);
-        gl_FragColor = vec4(1.0 - exp(-sum * go * uPower * flick * 1.5), 1.0);
+        gl_FragColor = vec4(1.0 - exp(-sum * go * uPower * flick), 1.0);
       }`,
   }));
   mesh.scale.set(radius, radius, 1);
@@ -99,6 +99,43 @@ function plume(radius: number) {
   mesh.renderOrder = 5.2;
   group.add(mesh);
   return { group, uniforms };
+}
+
+/**
+ * Hot air behind the engine bends the light: the picture drawn so far trembles there. It takes a copy of a small piece
+ * of the screen, which is cheap on a computer but not on a phone's chip, so phones go without it.
+ */
+const SHIMMER = 384;
+function shimmer(root: number, x: number, y: number) {
+  const copy = new FramebufferTexture(SHIMMER, SHIMMER), corner = new Vector2(), size = new Vector2(), middle = new Vector3();
+  const uniforms = { uMap: { value: copy }, uCorner: { value: corner }, uTime: { value: 0 }, uPower: { value: 0 }, uFocal: { value: 1 } };
+  const mesh = new Mesh(new CylinderGeometry(1, 1, 1, 16).rotateX(Math.PI / 2).translate(0, 0, 0.5), new ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, toneMapped: false,
+    vertexShader: 'varying vec3 vAt, vEye; varying float vFar; void main(){ vAt = position; vEye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz; vec4 p = modelViewMatrix * vec4(position, 1.0); vFar = -p.z; gl_Position = projectionMatrix * p; }',
+    fragmentShader: `uniform sampler2D uMap; uniform vec2 uCorner; uniform float uTime, uPower, uFocal; varying vec3 vAt, vEye; varying float vFar;
+      void main(){
+        // Where the line of sight comes closest to the middle of the stream. It starts behind the tail, which stays still.
+        vec3 v = vAt - vEye;
+        vec3 p = vAt + v * clamp(-dot(vAt.xy, v.xy) / max(dot(v.xy, v.xy), 1e-5), 0.0, 1.0 / max(abs(v.z), 0.05));
+        float s = clamp(p.z, 0.0, 1.0), k = smoothstep(1.0, 0.35, length(p.xy) / mix(0.55, 1.0, s)) * (1.0 - s) * smoothstep(0.09, 0.24, s);
+        vec2 q = vec2(p.z * 58.0 - uTime * 41.0, (p.x + p.y) * 7.0);
+        vec2 bend = vec2(sin(q.x + q.y * 1.7) + 0.6 * sin(q.x * 2.3 - q.y * 2.9 + uTime * 5.0), cos(q.x * 1.3 - q.y * 2.1) + 0.6 * sin(q.x * 2.9 + q.y * 3.7));
+        vec2 at = gl_FragCoord.xy - uCorner;
+        float inside = smoothstep(0.0, 24.0, min(min(at.x, at.y), min(${SHIMMER}.0 - at.x, ${SHIMMER}.0 - at.y)));
+        gl_FragColor = vec4(texture2D(uMap, (at + bend * k * uPower * 0.013 * uFocal / vFar) / ${SHIMMER}.0).rgb, min(1.0, k * 4.0) * inside);
+      }`,
+  }));
+  mesh.position.set(x, y, root); mesh.scale.set(1.15, 1.15, 13); mesh.renderOrder = 5.1; mesh.name = 'shimmer';
+  mesh.onBeforeRender = (renderer, _, camera) => {
+    if (renderer.getRenderTarget()) return;
+    renderer.getDrawingBufferSize(size);
+    middle.set(0, 0, 0.12).applyMatrix4(mesh.matrixWorld).project(camera);
+    corner.set((middle.x * 0.5 + 0.5) * size.x, (middle.y * 0.5 + 0.5) * size.y).addScalar(-SHIMMER / 2).round();
+    corner.x = clamp(corner.x, 0, Math.max(0, size.x - SHIMMER)); corner.y = clamp(corner.y, 0, Math.max(0, size.y - SHIMMER));
+    uniforms.uFocal.value = camera.projectionMatrix.elements[5] * size.y / 2;
+    renderer.copyFramebufferToTexture(copy, corner);
+  };
+  return { mesh, uniforms };
 }
 
 /**
@@ -334,6 +371,9 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
     group.add(face); glow.add(one);
   });
 
+  const hot = matchMedia('(hover: hover) and (pointer: fine)').matches ? shimmer(pipe.flame - look.cg + 0.1, 0, pipe.y) : null;
+  if (hot) { if (apart) hot.mesh.scale.x *= 1.7; glow.add(hot.mesh); }
+
   // Navigation lights: red on the left, green on the right, white on the tail
   const halo = haloTexture(), lamps = new Group(); glow.add(lamps);
   const lamp = (color: number, x: number, y: number, z: number) => {
@@ -430,6 +470,7 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
       fire.uniforms.uTime.value = time % 97; fire.uniforms.uLong.value = long / (pipe.radius * 1.18);
       fire.uniforms.uPower.value = clamp(ab * 1.4, 0, 1);
       for (const one of fires) { one.visible = ab > 0.03; one.scale.z = long; }
+      if (hot) { hot.uniforms.uTime.value = time % 97; hot.uniforms.uPower.value = clamp((f.rpm - 0.15) * 1.3, 0, 1); hot.mesh.visible = f.rpm > 0.2; }
       heat.setRGB(0.02 + f.rpm ** 2 * 0.02 + ab * 0.95, 0.004 + f.rpm ** 3 * 0.005 + ab * 0.45, 0.002 + ab * 0.16);
     },
   };

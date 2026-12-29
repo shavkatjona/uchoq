@@ -79,7 +79,7 @@ export const PLANES: Record<PlaneId, Plane> = {
       maxAlpha: 0.33, maxLoad: 9, minLoad: -3, roll: [2.2, 1.1], answer: [0.14, 0.2], approach: { speed: 82, pitch: 0.14, throttle: 0.4, fuel: 3000 },
     },
     look: {
-      cg: 8, nozzle: { y: -0.035, core: 13.45, flame: 14.55, radius: 0.47, swing: 1.5 },
+      cg: 8, nozzle: { y: -0.035, core: 13.45, flame: 14.88, radius: 0.47, swing: 1.5 },
       lamps: { red: [4.63, 0.03, 9.6], white: [[0, 0.72, 14.39]] },
       glass: { color: 0x2a2410, opacity: 0.42, metalness: 0.55 },
       gear: { mainIn: 0.42, mainUp: 0.2, main: 1.5, noseUp: 0.3, nose: -1.5, noseFirst: false },
@@ -99,7 +99,7 @@ export const PLANES: Record<PlaneId, Plane> = {
       maxAlpha: 0.87, maxLoad: 9, minLoad: -3, roll: [1.9, 0.8], answer: [0.18, 0.24], approach: { speed: 80, pitch: 0.18, throttle: 0.45, fuel: 2500 },
     },
     look: {
-      cg: 8.8, nozzle: { y: -0.015, core: 12.65, flame: 14.0, radius: 0.51, swing: 1.4 },
+      cg: 8.8, nozzle: { y: -0.015, core: 12.65, flame: 14.06, radius: 0.51, swing: 1.4 },
       lamps: { red: [5.32, 0.02, 10.35], white: [[1.14, 0, 15.53], [-1.14, 0, 15.53]] },
       glass: { color: 0x4a3416, opacity: 0.6, metalness: 0.6 },
       gear: { mainIn: 1.0, mainUp: 0.55, main: 1.5, noseUp: 0.8, nose: 1.5, noseFirst: true },
@@ -119,7 +119,7 @@ export const PLANES: Record<PlaneId, Plane> = {
       maxAlpha: 0.61, maxLoad: 7.5, minLoad: -3, roll: [1.7, 0.92], answer: [0.18, 0.2], approach: { speed: 68, pitch: 0.09, throttle: 0.5, fuel: 2200 },
     },
     look: {
-      cg: 10.6, nozzle: { x: 0.575, y: -0.03, core: 15.62, flame: 17.2, radius: 0.44, swing: 1.6 },
+      cg: 10.6, nozzle: { x: 0.575, y: -0.03, core: 15.62, flame: 17.27, radius: 0.44, swing: 1.6 },
       lamps: { red: [6.62, 0.16, 11.9], white: [[1.41, 1.35, 15.1]] },
       glass: { color: 0x20262a, opacity: 0.38, metalness: 0.5 },
       gear: { mainIn: 0.55, mainUp: 0.35, main: -1.5, noseUp: 0.35, nose: 1.5, noseFirst: false },

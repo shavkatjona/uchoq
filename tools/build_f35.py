@@ -181,7 +181,7 @@ M0 = dict(pivot=(1.16, -.80, 9.82), axis=(0, 0, 1))
 oleo('gearR', (1.16, -.70, 9.82), (1.84, -1.50, 9.97), .100, .64, **M0)
 rod('gearR', 'white', (1.77, -1.42, 9.955), (1.86, -1.60, 9.97), .072, .066, m=14)      # axle block
 rod('gearR', 'alloy', (1.80, -1.58, 9.97), (1.97, -1.58, 9.97), .062, m=12)
-rod('gearR', 'white', (.98, -.64, 10.47), (1.62, -1.22, 10.0), .046, .038, m=12); rod('gearR', 'alloy', (1.34, -.98, 10.26), (1.40, -1.03, 10.205), .058, m=12)
+rod('gearR', 'white', (.98, -.64, 10.47), (1.62, -1.22, 10.0), .046, .038, m=12)
 rod('gearR', 'white', (1.38, -.50, 9.90), (1.58, -1.12, 9.93), .040, m=12); rod('gearR', 'chrome', (1.36, -.62, 9.70), (1.60, -1.16, 9.88), .024)
 scissors('gearR', (1.55, -1.24, 10.04), (1.81, -1.50, 10.06), (1.74, -1.32, 10.26), .055)
 hose('gearR', [(1.20, -.66, 9.74), (1.36, -.96, 9.72), (1.58, -1.24, 9.80), (1.72, -1.34, 9.78), (1.86, -1.44, 9.83)], .012)
@@ -285,7 +285,7 @@ strip = gaussian_filter(np.asarray(edges.resize((SIZE, SIZE), Image.BOX), float)
 GREY, PALE = lin((102, 105, 107)), lin((127, 130, 131))
 col = np.empty((SIZE, SIZE, 3)); col[:] = GREY
 col *= (1 + tone * .5 + noise(70, 50) * .030 + noise(2, 2) * .014 + noise(30, 2) * .018)[..., None]
-col = col * (1 - strip[..., None] * .42) + PALE * strip[..., None] * .42
+col = col * (1 - strip[..., None] * .55) + PALE * strip[..., None] * .55
 radome = chart_mask('body') & (S < 1.45); col[radome] = (col * .35 + lin((113, 115, 116)) * .65)[radome]
 # Leading edges of wings and tails wear a lighter absorbent strip.
 for chart, plan, lo, hi in (('wingT', wing, 1.4, 5.3), ('wingB', wing, 1.4, 5.3), ('stab', stab, 1.4, 3.2)):
