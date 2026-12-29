@@ -268,7 +268,7 @@ for (const b of document.querySelectorAll('.turn')) {
 }
 
 // Cameras
-const camPos = new Vector3(), want = new Vector3(), look = new Vector3(), v = new Vector3();
+const course = new Vector3(0, 0, -1), camPos = new Vector3(), want = new Vector3(), look = new Vector3(), v = new Vector3();
 const headTilt = new Quaternion();
 let snap = true;
 
@@ -326,19 +326,28 @@ function placeCamera(dt: number) {
     return;
   }
   if (outside) {
-    // The camera is left behind a little when the jet speeds up.
-    want.set(0, 4.6 - 0.8 * widened, 24 - 4.5 * widened + 0.45 * pull).applyQuaternion(flight.quat);
-    // In level flight it stays a little above and swings less than the jet; in a steep climb or dive it is right behind.
-    const far = want.length(), steep = (want.y / far) ** 2;
-    want.y = want.y * (0.6 + 0.4 * steep) + 2.2 * (1 - steep);
-    want.setLength(far);
-    const back = snap ? far : camPos.length() + (far - camPos.length()) * (1 - Math.exp(-dt * 5));
-    if (snap) camPos.copy(want); else camPos.lerp(want, 1 - Math.exp(-dt * 5)).setLength(back);
+    // The camera follows level behind the jet, however steeply it climbs or dives. Which way is behind comes from
+    // the flight over the ground; straight up or down there is no such way, so the last one holds.
+    want.copy(flight.vel).setY(0);
+    const level = clamp(want.length() / Math.max(flight.vel.length(), 1), 0, 1);
+    if (flight.speed < 15) want.set(0, 0, -1).applyQuaternion(flight.quat).setY(0);
+    want.normalize();
+    if (snap) course.copy(want);
+    else {
+      const turn = Math.atan2(course.z * want.x - course.x * want.z, course.dot(want));
+      // After a half loop the jet flies the other way: the camera walks round it instead of jumping.
+      course.applyAxisAngle(v.set(0, 1, 0), clamp(turn * (1 - Math.exp(-dt * 5 * level ** 2)), -1.5 * dt, 1.5 * dt));
+    }
+    // Left behind a little when the jet speeds up.
+    const far = 24 - 4.5 * widened + 0.45 * pull;
+    camPos.copy(course).multiplyScalar(-far).setY(4.6 - 0.8 * widened);
     snap = false;
     eye.position.copy(flight.pos).add(camPos);
     eye.position.y = Math.max(eye.position.y, groundHeight(eye.position.x, eye.position.z) + 2.5);
-    look.set(0, 1, -30).applyQuaternion(flight.quat).add(flight.pos);
-    eye.up.set(0, 1, 0).lerp(v.set(0, 1, 0).applyQuaternion(flight.quat), 0.35).normalize();
+    look.copy(course).multiplyScalar(30).add(flight.pos).setY(flight.pos.y + 1);
+    // It leans with the jet in turns, less so when the jet points up or down.
+    v.set(0, 1, 0).applyQuaternion(flight.quat).addScaledVector(course, -v.dot(course)).multiplyScalar(level);
+    eye.up.set(0, 1, 0).lerp(v, 0.35).normalize();
     eye.lookAt(look);
     frameJet();
     return;
