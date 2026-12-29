@@ -1,10 +1,12 @@
 import {
   BufferAttribute, BufferGeometry, Color, Group, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh,
-  Matrix4, Mesh, MeshLambertMaterial, Quaternion, ShaderMaterial, Vector3,
+  DoubleSide, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshLambertMaterial, Quaternion, ShaderMaterial, Vector3,
 } from 'three';
 import type { Assets } from '../assets';
 import { groundHeight } from '../sim/terrain-height';
-import { AIR, withAir } from './air';
+import { AIR, SUN_DIR, withAir } from './air';
+import { paved } from './airport';
+import { Builder, M } from './solid';
 import town from './town.json';
 
 const NEAR = 20_480, MID = 49_152, FAR = 102_400;
@@ -54,12 +56,23 @@ function ground(span: number, cells: number, blocks: number, hole: number, mater
 
 function groundMaterial(a: Assets) {
   return new ShaderMaterial({
-    uniforms: { near: { value: a.near }, mid: { value: a.mid }, far: { value: a.far }, detail: { value: a.detail }, land: { value: a.land }, town: { value: a.town }, field: { value: a.field } },
+    uniforms: { near: { value: a.near }, mid: { value: a.mid }, far: { value: a.far }, detail: { value: a.detail }, land: { value: a.land }, town: { value: a.town }, field: { value: a.field }, sheet: { value: a.materials } },
     vertexShader: `varying vec3 w, nrm;
       void main(){ w = position; nrm = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `varying vec3 w, nrm;
+    fragmentShader: `precision highp sampler2DArray;
+      varying vec3 w, nrm; uniform sampler2DArray sheet;
       uniform sampler2D near, mid, far, detail, land, town, field;
       ${AIR}
+      /** Bushes strewn over a slope: x how much of this spot is leaf, y how much is their shadow. Too small to see, they melt into an even tone. */
+      vec2 scrub(vec2 p, float size, float share, float pixel){
+        vec2 cell = floor(p / size), q = p / size - cell;
+        float h = fract(sin(dot(cell, vec2(127.1, 311.7))) * 4375.85), h2 = fract(h * 57.31), h3 = fract(h * 311.7);
+        float r = 0.13 + 0.15 * h3, on = step(h2, share), blur = clamp(pixel / size, 0.03, 1.0);
+        vec2 at = vec2(0.36 + 0.2 * h, 0.36 + 0.2 * fract(h * 91.7)), away = at - normalize(SUN.xz) * r * 1.1;
+        float leaf = on * smoothstep(r + blur, r - blur, length(q - at)), shade = on * smoothstep(r + blur, r - blur, length((q - away) * vec2(1.0, 1.0)));
+        float gone = smoothstep(0.25, 0.7, pixel / size);
+        return mix(vec2(leaf, shade * (1.0 - leaf)), vec2(share * 0.13, share * 0.11), gone);
+      }
       void main(){
         vec2 p = w.xz;
         vec3 ray = w - cameraPosition;
@@ -82,6 +95,10 @@ function groundMaterial(a: Assets) {
         vec2 q = max(abs(p) - vec2(330.0, 1750.0), 0.0);
         float lawn = 1.0 - smoothstep(0.0, 140.0, length(q) + 190.0 * a3.g + 90.0 * a2.g);
         vec3 grass = mix(vec3(0.105,0.125,0.036), vec3(0.19,0.165,0.075), clamp(0.42 + 1.5 * a3.g + 1.0 * a2.b, 0.0, 1.0));
+        // From close by, real blades of dry steppe grass
+        vec3 blades = mix(texture(sheet, vec3(p / 4.2, 10.0)).rgb, texture(sheet, vec3(p.yx / 11.7 + 0.3, 10.0)).rgb, 0.45);
+        float blade = dot(blades, vec3(0.333)) / 0.135;
+        grass = mix(grass, blades * mix(vec3(0.62, 0.80, 0.50), vec3(1.0, 0.90, 0.74), clamp(0.45 + 1.5 * a3.g, 0.0, 1.0)), 0.75 * exp(-d / 500.0));
         c = mix(c, grass, lawn * 0.92);
 
         float slope = 1.0 - normalize(nrm).y;
@@ -116,6 +133,14 @@ function groundMaterial(a: Assets) {
         farm = mix(farm, vec3(0.075, 0.095, 0.035) * (0.6 + crop.g), verge * flat_ * 0.7);
         c = mix(c, farm, (1.0 - built) * plain * smoothstep(0.1, 0.6, exp(-d / 3200.0)));
         c = mix(c, street, built * smoothstep(0.12, 0.5, close));
+        // Unfarmed slopes: tufts of dry grass, thorn bushes and lone trees, sharp enough to judge height and speed by
+        float wild = (1.0 - flat_) * (1.0 - lawn) * (1.0 - built);
+        c *= mix(1.0, clamp(blade, 0.45, 1.7), 0.55 * wild * exp(-d / 900.0));
+        float pixel = max(length(dFdx(p)), length(dFdy(p))), thick = clamp(0.32 + 1.6 * a3.r + 0.8 * a4.g, 0.04, 0.85);
+        vec2 b1 = scrub(p + a2.rg * 3.0, 9.0, thick * 0.75, pixel), b2 = scrub(p.yx + a3.rg * 9.0, 31.0, thick * 0.55, pixel), bush = max(b1, b2) * wild * exp(-d / 9000.0);
+        c = mix(c, vec3(0.055, 0.068, 0.028) * (0.8 + 0.5 * blade), bush.x * 0.85);
+        c *= 1.0 - 0.55 * bush.y;
+        f2 *= 1.0 - 0.6 * wild;
         float grain = a1.r * 1.3 * f1 + (a1.g * 0.5) * f1 + (a2.g + a2.r) * 0.95 * f2 + a3.b * 0.55 * f3;
         grain += a4.b * 0.5 * smoothstep(0.02, 0.2, slope) + a3.b * 0.8 * smoothstep(0.03, 0.2, slope) * exp(-d / 20000.0);
         c *= clamp(1.0 + grain * (1.0 - 0.75 * built * smoothstep(0.12, 0.5, close)), 0.3, 2.0);
@@ -136,44 +161,114 @@ function random(seed: number) {
   return () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
 }
 
-/** Lone trees and bushes round the viewer. Flying low, they are what rushes past. */
+/** Lone trees round the viewer. Flying low, they are what rushes past. */
 function bushes(a: Assets, townAt: (x: number, z: number) => number) {
   // Whole numbers of fields fit in the box, so that rows of poplars always stand along a track.
-  const count = 2200, reach = 1300, wide = 13 * 200, long = 8 * 320;
+  const count = 6000, reach = 2300, wide = 23 * 200, long = 14 * 320;
   const rnd = random(17), home = Array.from({ length: count }, (_, i) => {
     if (i % 5 > 2) return [rnd() * wide, rnd() * long, 0];
     const row = Math.floor(i / 5 / 13), step = (Math.floor(i / 5) % 13) * 3 + i % 5;
-    return row % 2 ? [(row * 5 % 13) * 200 + 5, (row * 3 % 8) * 320 + 20 + step * 7.4, 1] : [(row * 7 % 13) * 200 + 8 + step * 4.9, (row * 5 % 8) * 320 + 5, 1];
+    return row % 2 ? [(row * 5 % 23) * 200 + 5, (row * 3 % 14) * 320 + 20 + step * 7.4, 1] : [(row * 7 % 23) * 200 + 8 + step * 4.9, (row * 5 % 14) * 320 + 5, 1];
   });
+  return scattered(a, home, wide, long, reach, reach, (i) => (home[i][2] ? (i % 4 ? 3 : 5) : [0, 1, 4, 6, 2][i % 5]), (x, z, i) => {
+    const poplar = home[i][2], bare = (Math.abs(x) < 640 && Math.abs(z) < 2600) || townAt(x, z) > 0.35 || (poplar && Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) > 2.5);
+    return bare ? 0 : (poplar ? 11 : 4) + (i * 7919 % 100) / 100 * (poplar ? 8 : 6);
+  });
+}
+
+/** Thorn bushes on the slopes, and knee-high grass beside the runway */
+function scrub(a: Assets, townAt: (x: number, z: number) => number) {
+  const rnd = random(29), spread = (n: number, size: number) => Array.from({ length: n }, () => [rnd() * size, rnd() * size]);
+  const slopes = scattered(a, spread(4200, 1800), 1800, 1800, 900, 900, (i) => (i % 3 ? 6 : 7), (x, z, i) =>
+    (Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) + Math.abs(groundHeight(x, z + 40) - groundHeight(x, z)) < 1.6 || townAt(x, z) > 0.2 ? 0 : 1.6 + (i * 7919 % 100) / 100 * 2.6));
+  const tufts = scattered(a, spread(3600, 230), 230, 230, 115, 60, () => 7, (x, z, i) =>
+    (Math.abs(x) > 700 || Math.abs(z) > 2200 || paved(x, z, 3) ? 0 : 0.25 + (i * 7919 % 100) / 100 * 0.55), false);
+  return [slopes, tufts];
+}
+
+/** Plants that stand still in the world while those left behind come back in front. Seen from higher than `top` they are not drawn. */
+function scattered(a: Assets, home: number[][], wide: number, long: number, reach: number, top: number, kind: (i: number) => number, size: (x: number, z: number, i: number) => number, shade = true) {
+  const count = home.length, rnd = random(5);
   const at = new Float32Array(count * 4).fill(1e6), look = new Float32Array(count * 4);
   for (let i = 0; i < count; i++) {
-    const k = 0.75 + 0.35 * rnd();
-    look.set([k * 0.95, k, k * 0.8, (home[i][2] ? 3 : Math.floor(rnd() * 3)) + (rnd() < 0.5 ? 0 : 10)], i * 4);
+    const k = 0.8 + 0.35 * rnd();
+    look.set([k * (0.95 + 0.12 * rnd()), k, k * 0.88, kind(i) + (rnd() < 0.5 ? 0 : 10)], i * 4);
   }
-  const mesh = plants(a, at, look, reach), places = mesh.geometry.getAttribute('at');
+  const mesh = plants(a, at, look, reach, shade), places = mesh.userData.at as InstancedBufferAttribute;
   const spot = new Float64Array(count).fill(NaN);
   return {
     mesh,
     update(eye: Vector3) {
-      mesh.visible = eye.y - groundHeight(eye.x, eye.z) < reach;
+      mesh.visible = eye.y - groundHeight(eye.x, eye.z) < top;
       if (!mesh.visible) return;
       const [eu, ev] = local(eye.x, eye.z);
       let moved = false;
       for (let i = 0; i < count; i++) {
-        const [hu, hv, poplar] = home[i];
+        const hu = home[i][0], hv = home[i][1];
         const nu = Math.round((eu - hu) / wide), nv = Math.round((ev - hv) / long), key = nu * 1000 + nv;
         if (spot[i] === key) continue;
         spot[i] = key;
         const [x, z] = world(hu + nu * wide, hv + nv * long);
-        const bare = (Math.abs(x) < 460 && Math.abs(z) < 2600) || townAt(x, z) > 0.35 || (poplar && Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) > 2.5);
-        at[i * 4] = x; at[i * 4 + 2] = z; at[i * 4 + 3] = bare ? 0 : (poplar ? 10 : 4) + (i * 7919 % 100) / 100 * 7;
-        at[i * 4 + 1] = groundHeight(x, z) - 0.3;
+        at[i * 4] = x; at[i * 4 + 2] = z; at[i * 4 + 3] = size(x, z, i);
+        at[i * 4 + 1] = groundHeight(x, z) - 0.02 * at[i * 4 + 3];
         moved = true;
       }
       if (moved) places.needsUpdate = true;
     },
   };
 }
+
+/** Lines of steel masts with wires, 300 m apart: at the speed of sound more than one goes by every second. */
+function powerLines(townAt: (x: number, z: number) => number) {
+  const b = new Builder(), steel = { layer: M.PLAIN, tint: [0.30, 0.31, 0.32] as [number, number, number] };
+  const w = (y: number) => 3.4 - 2.6 * Math.min(y / 24, 1);
+  for (const s of [-1, 1]) for (const t of [-1, 1]) { b.bar([s * w(0), 0, t * w(0)], [s * w(24), 24, t * w(24)], 0.3, steel); b.bar([s * w(24), 24, t * w(24)], [s * 0.2, 36, t * 0.2], 0.24, steel); }
+  for (let y = 0; y < 34; y += 6) for (const s of [-1, 1]) {
+    const c = w(y), d = w(y + 6);
+    b.bar([s * c, y, -c], [s * d, y + 6, d], 0.14, steel); b.bar([-c, y, s * c], [d, y + 6, s * d], 0.14, steel);
+  }
+  for (const [y, r] of ARMS) for (const s of [-1, 1]) { b.bar([0, y + 1.2, 0], [0, y, s * r], 0.22, steel); b.bar([0, y, 0], [0, y, s * r], 0.22, steel); b.bar([0, y, s * r], [0, y - 1.8, s * r], 0.16, { ...steel, tint: [0.1, 0.16, 0.15] }); }
+  const g = b.geometry();
+  g.setAttribute('color', g.getAttribute('tint'));
+  const near = 16, rows = 2, count = (near * 2 + 1) * (rows * 2 + 1);
+  const mesh = new InstancedMesh(g, withAir(new MeshLambertMaterial({ vertexColors: true })), count);
+  mesh.frustumCulled = false;
+  const parts = 6, wire = new Float32Array(count * ARMS.length * 2 * parts * 6), wg = new BufferGeometry(), wa = new BufferAttribute(wire, 3);
+  wg.setAttribute('position', wa);
+  const wires = new LineSegments(wg, withAir(new LineBasicMaterial({ color: 0x24282b, transparent: true, opacity: 0.55 })));
+  wires.frustumCulled = false;
+  const group = new Group(); group.add(mesh, wires);
+  const m = new Matrix4(), q = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), TURN), p = new Vector3(), one = new Vector3(1, 1, 1);
+  const STEP = 300, ROW = 2560;
+  let last = NaN;
+  const spot = (i: number, j: number) => {
+    const [x, z] = world(i * STEP + 40, j * ROW + 1290);
+    // None near the airfield, and none under the way in to the runway
+    return Math.abs(x) < 1100 && Math.abs(z) < 9000 || townAt(x, z) > 0.5 ? null : [x, groundHeight(x, z), z];
+  };
+  return {
+    group,
+    update(eye: Vector3) {
+      group.visible = eye.y - groundHeight(eye.x, eye.z) < 2200;
+      if (!group.visible) return;
+      const [u, v] = local(eye.x, eye.z), ci = Math.round(u / STEP), cj = Math.round((v - 1290) / ROW);
+      if (last === ci * 10_000 + cj) return;
+      last = ci * 10_000 + cj;
+      let n = 0, k = 0;
+      for (let j = cj - rows; j <= cj + rows; j++) for (let i = ci - near; i <= ci + near; i++) {
+        const a = spot(i, j); if (!a) continue;
+        mesh.setMatrixAt(n++, m.compose(p.set(a[0], a[1], a[2]), q, one));
+        const c = i < ci + near ? spot(i + 1, j) : null; if (!c) continue;
+        for (const [y, r] of ARMS) for (const s of [-1, 1]) for (let e = 0; e < parts; e++) for (const t of [e / parts, (e + 1) / parts]) {
+          wire[k++] = a[0] + (c[0] - a[0]) * t + SIN * s * r; wire[k++] = a[1] + (c[1] - a[1]) * t + y - 1.8 - 26 * t * (1 - t); wire[k++] = a[2] + (c[2] - a[2]) * t + COS * s * r;
+        }
+      }
+      mesh.count = n; mesh.instanceMatrix.needsUpdate = true;
+      wg.setDrawRange(0, k / 3); wa.needsUpdate = true;
+    },
+  };
+}
+const ARMS = [[22, 5], [27, 6], [32, 4]];
 
 function trees(a: Assets) {
   const list = a.world.trees, count = list.length / 3;
@@ -182,19 +277,19 @@ function trees(a: Assets) {
   const c = new Color();
   for (let i = 0; i < count; i++) {
     const [x, z, rgb] = [list[i * 3], list[i * 3 + 1], list[i * 3 + 2]];
-    const kind = Math.floor(rnd() * 4);
-    const h = kind === 3 ? 14 + rnd() * 9 : 7 + rnd() * 7;
+    const kind = [0, 1, 4, 3, 0, 5, 2, 1][Math.floor(rnd() * 8)];
+    const h = kind === 3 || kind === 5 ? 14 + rnd() * 9 : 7 + rnd() * 7;
     at.set([x, groundHeight(x, z) - 0.3, z, h], i * 4);
     c.setHex(rgb);
     const lum = (c.r + c.g + c.b) / 3 + 0.004;
     const k = (0.75 + 0.45 * rnd()) / lum;
-    look.set([0.6 + 0.4 * c.r * k, 0.62 + 0.38 * c.g * k, 0.6 + 0.4 * c.b * k, kind + (rnd() < 0.5 ? 0 : 10)], i * 4);
+    look.set([0.75 + 0.25 * c.r * k, 0.75 + 0.25 * c.g * k, 0.7 + 0.25 * c.b * k, kind + (rnd() < 0.5 ? 0 : 10)], i * 4);
   }
-  return plants(a, at, look, 5200);
+  return plants(a, at, look, 5200, true);
 }
 
-/** Every tree is a picture that turns to the viewer; all of them are one draw call. */
-function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number) {
+/** Every tree is a picture that turns to the viewer; all of them are one draw call, and their shadows another. */
+function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, shade: boolean) {
   const count = at.length / 4;
   const g = new InstancedBufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, -0.5, 1, 0, 0.5, 1, 0]), 3));
@@ -208,7 +303,7 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number) 
       void main(){
         vec2 to = normalize(cameraPosition.xz - at.xz);
         float kind = mod(look.w, 10.0), x = look.w >= 10.0 ? -position.x : position.x;
-        u = vec2((kind + x + 0.5) * 0.25, 1.0 - position.y);
+        u = vec2((mod(kind, 4.0) + x * 0.985 + 0.5) * 0.25, (floor(kind / 4.0) + 0.995 - position.y * 0.985) * 0.5);
         tint = look.rgb;
         float away = distance(cameraPosition, at.xyz), size = at.w * (1.0 - smoothstep(reach * 0.8, reach, away));
         w = at.xyz + vec3(to.y, 0.0, -to.x) * position.x * size + vec3(0.0, position.y * size, 0.0);
@@ -219,17 +314,41 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number) 
       ${AIR}
       void main(){
         vec4 t = texture2D(sheet, u);
-        if (t.a < 0.42) discard;
-        vec3 c = t.rgb * tint * 0.95 * vec3(1.0, 1.02, 0.9);
+        // Shrunken copies of a tree get thinner; a lower bar far away keeps the crowns full.
+        if (t.a < mix(0.45, 0.22, smoothstep(150.0, 1500.0, distance(w, cameraPosition)))) discard;
+        vec3 c = t.rgb * tint * 1.12 * vec3(1.0, 1.0, 0.92);
         c = mix(c, vec3(0.075, 0.095, 0.045), smoothstep(1500.0, 4500.0, distance(w, cameraPosition)) * 0.8);
         gl_FragColor = vec4(air(c, w - cameraPosition, cameraPosition.y), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   });
-  const mesh = new Mesh(g, m);
+  const mesh = new Mesh(g, m), group = new Group();
   mesh.frustumCulled = false;
-  return mesh;
+  group.add(mesh);
+  group.userData.at = g.getAttribute('at');
+  if (!shade) return group;
+  // The same picture laid flat along the sun's rays
+  const lean = Math.hypot(SUN_DIR.x, SUN_DIR.z), far = Math.min(reach, 1800);
+  const dark = new Mesh(g, new ShaderMaterial({
+    transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -300,
+    uniforms: { sheet: { value: a.trees } },
+    vertexShader: `attribute vec4 at, look; varying vec2 u; varying float fade;
+      void main(){
+        float kind = mod(look.w, 10.0), x = look.w >= 10.0 ? -position.x : position.x, away = distance(cameraPosition, at.xyz);
+        u = vec2((mod(kind, 4.0) + x * 0.985 + 0.5) * 0.25, (floor(kind / 4.0) + 0.995 - position.y * 0.985) * 0.5);
+        fade = 1.0 - smoothstep(${(far * 0.6).toFixed(1)}, ${far.toFixed(1)}, away);
+        vec2 s = vec2(${(-SUN_DIR.x / lean).toFixed(5)}, ${(-SUN_DIR.z / lean).toFixed(5)});
+        vec2 q = at.xz + (vec2(s.y, -s.x) * position.x + s * position.y * ${(lean / SUN_DIR.y).toFixed(4)}) * at.w;
+        gl_Position = projectionMatrix * viewMatrix * vec4(q.x, at.y + 0.03 * at.w + 0.05, q.y, 1.0);
+        if (away > ${far.toFixed(1)} || at.w < 0.1) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      }`,
+    fragmentShader: `varying vec2 u; varying float fade; uniform sampler2D sheet;
+      void main(){ gl_FragColor = vec4(0.012, 0.018, 0.030, smoothstep(0.1, 0.7, texture2D(sheet, u).a) * 0.6 * fade); }`,
+  }));
+  dark.frustumCulled = false; dark.renderOrder = 2;
+  group.add(dark);
+  return group;
 }
 
 /** Walls with a pitched roof, one unit in size. */
@@ -309,7 +428,7 @@ function townMap(a: Assets) {
 export function createTerrain(a: Assets) {
   const group = new Group();
   const material = groundMaterial(a);
-  const townAt = townMap(a), close = bushes(a, townAt), homes = houses(townAt);
-  group.add(ground(FAR, 512, 16, NEAR / 2, material), ground(NEAR, 256, 8, 0, material), trees(a), homes.mesh, close.mesh);
-  return { group, update(eye: Vector3) { close.update(eye); homes.update(eye); } };
+  const townAt = townMap(a), close = bushes(a, townAt), homes = houses(townAt), low = scrub(a, townAt), masts = powerLines(townAt);
+  group.add(ground(FAR, 512, 16, NEAR / 2, material), ground(NEAR, 256, 8, 0, material), trees(a), homes.mesh, close.mesh, ...low.map((l) => l.mesh), masts.group);
+  return { group, update(eye: Vector3) { for (const l of [close, homes, masts, ...low]) l.update(eye); } };
 }

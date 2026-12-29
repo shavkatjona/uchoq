@@ -151,7 +151,7 @@ export class Flight {
 
   update(dt: number) {
     // Equal steps that fill the frame exactly, so the motion is as even as the frames are.
-    const time = Math.min(dt, 0.1), n = Math.max(1, Math.ceil(time / STEP - 0.05));
+    const time = Math.min(dt, 0.5), n = Math.max(1, Math.ceil(time / STEP - 0.05));
     for (let i = 0; i < n && !this.crash; i++) this.step(time / n);
   }
 

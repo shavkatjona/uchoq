@@ -1,86 +1,480 @@
 import {
-  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, Group,
-  InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, Points,
-  Quaternion, RepeatWrapping, SRGBColorSpace, type Texture, ShaderMaterial, Vector3, type Material,
+  AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, LinearFilter, Mesh, OrthographicCamera, PlaneGeometry,
+  Points, RedFormat, Scene, ShaderMaterial, UnsignedByteType, Vector3, WebGLRenderTarget, type WebGLRenderer,
 } from 'three';
+import type { Assets, ParkedJet } from '../assets';
 import { RUNWAY } from '../sim/terrain-height';
-import { withAir } from './air';
+import { AIR, SUN_DIR } from './air';
+import { Builder, M, solidMaterial, type Skin } from './solid';
 
 const L = RUNWAY.halfLength, W = RUNWAY.halfWidth;
 
-/** Flat decals share one height and are pulled forward by polygon offset, so they never flicker. */
-let grain: Texture;
+/** Where taxiways leave the runway, jets park, shelters stand and wind socks hang */
+const EXITS = [-L + 70, -420, 420, L - 70], STANDS = [-120, -96, -72, -48, 60, 84, 108], SHELTERS = [440, 570, 700, 830], SOCKS = [[60, 960], [-60, -960]];
 
-/** Paving seen close: stones, patches, cracks, and tyre marks that drift along the runway. */
-const PAVING = `#include <color_fragment>
-  vec3 at = (vec4(vAir, 0.0) * viewMatrix).xyz + cameraPosition;
-  float away = length(vAir);
-  vec3 g1 = texture2D(grain, at.xz / 1.7).rgb - 0.5, g2 = texture2D(grain, at.zx / 13.0 + 0.2).rgb - 0.5, g3 = texture2D(grain, at.xz / 97.0).rgb - 0.5;
-  float wear = 1.0 + g1.r * 1.5 * exp(-away / 45.0) + g2.g * 0.75 * exp(-away / 300.0) + g3.b * 0.7;
-  float crack = smoothstep(0.03, 0.0, abs(texture2D(grain, at.xz / 41.0 + g2.rg * 0.05).g - 0.5)) * smoothstep(0.02, 0.10, g3.r) * exp(-away / 160.0);
-  vec3 s1 = texture2D(grain, vec2(at.x / 3.1, at.z / 420.0)).rgb, s2 = texture2D(grain, vec2(at.x / 1.3 + 0.4, at.z / 260.0)).rgb;
-  float zone = exp(-pow((abs(at.z) - 1050.0) / 330.0, 2.0)) * exp(-pow(at.x / 7.0, 2.0)) * step(abs(at.x), 25.0);
-  float skid = clamp((s1.g + s2.r - 0.78) * 2.2, 0.0, 1.0) * zone;
-  diffuseColor.rgb *= 1.25 * clamp(wear, 0.4, 1.7) * (1.0 - 0.45 * crack) * (1.0 - 0.72 * skid);`;
+// ---------------------------------------------------------------- paving
 
-function decal<T extends Material>(m: T, level: number) {
-  withAir(m, (s) => {
-    s.uniforms.grain = { value: grain };
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D grain;')
-      .replace('#include <color_fragment>', PAVING);
+/** What a strip is made of */
+const RUN = 0, TAXI = 1, SLABS = 2, ROAD = 3, DIRT = 4;
+
+interface Strip { x: number; z: number; w: number; l: number; kind: number; soft?: number }
+
+/** Every paved strip. Later ones lie on top. */
+const PAVED: Strip[] = (() => {
+  const s: Strip[] = [], road = (x: number, z: number, w: number, l: number) => s.push({ x, z, w, l, kind: ROAD, soft: 0.4 });
+  const add = (x: number, z: number, w: number, l: number, kind: number) => {
+    s.push({ x, z, w, l, kind, soft: kind === RUN ? 0.15 : 0.3 });
+  };
+  road(500, 330, 7, 1500); road(440, 215, 120, 7); road(440, -345, 120, 7); road(388, 120, 26, 150);
+  add(150, 0, 20, L * 2 - 60, TAXI);
+  for (const z of EXITS) add(85, z, 150, 22, TAXI);
+  add(259, 690, 20, 700, TAXI); add(204, 1030, 128, 20, TAXI);
+  add(265, 0, 220, 700, SLABS); add(383, -222, 24, 230, SLABS);
+  for (const z of SHELTERS) { add(236, z, 30, 26, SLABS); add(282, z, 30, 26, SLABS); }
+  add(0, 0, W * 2 + 6, L * 2 + 120, RUN);
+  // Bare earth and gravel run out from under every edge into the grass.
+  return [...s.map((p) => ({ ...p, w: p.w + 9, l: p.l + 9, kind: DIRT, soft: 6 })), ...s];
+})();
+
+/** Whether a spot is paved, or so close to paving that nothing grows there. */
+export const paved = (x: number, z: number, margin = 2) => PAVED.some((p) => p.kind !== DIRT && Math.abs(x - p.x) < p.w / 2 + margin && Math.abs(z - p.z) < p.l / 2 + margin);
+
+function paving(a: Assets) {
+  const p: number[] = [], side: number[] = [], size: number[] = [], index: number[] = [];
+  const corner = (x: number, z: number, dx: number, dz: number, w: number, l: number, kind: number, soft: number) => { p.push(x + dx, 0.02, z + dz); side.push(dx, dz, kind); size.push(w / 2, l / 2, soft); return p.length / 3 - 1; };
+  const lay = ({ x, z, w, l, kind, soft }: Strip) => {
+    // Cut lengthwise, so that no triangle is thinner than the depth buffer can hold.
+    const cuts = Math.max(1, Math.round(l / 200));
+    for (let i = 0; i < cuts; i++) {
+      const z0 = -l / 2 + l * i / cuts, z1 = -l / 2 + l * (i + 1) / cuts;
+      const [q0, q1, q2, q3] = [[-w / 2, z1], [w / 2, z1], [w / 2, z0], [-w / 2, z0]].map(([dx, dz]) => corner(x, z, dx, dz, w, l, kind, soft ?? 0));
+      index.push(q0, q1, q2, q0, q2, q3);
+    }
+  };
+  PAVED.forEach(lay);
+  // Rounded inside corners where strips meet
+  const fillet = (x: number, z: number, sx: number, sz: number, r: number, kind = TAXI) => {
+    const c = corner(x, z, 0, 0, 1e4, 1e4, kind, 0.1), arc = Array.from({ length: 9 }, (_, i) => { const t = i / 8 * Math.PI / 2; return corner(x + sx * r * (1 - Math.sin(t)), z + sz * r * (1 - Math.cos(t)), 0, 0, 1e4, 1e4, kind, 0.1); });
+    for (let i = 0; i < 8; i++) index.push(...(sx * sz > 0 ? [c, arc[i], arc[i + 1]] : [c, arc[i + 1], arc[i]]));
+  };
+  for (const z of EXITS) for (const s of [1, -1]) { fillet(W + 2, z + s * 10.5, 1, s, 26); fillet(140.5, z + s * 10.5, -1, s, 22); }
+  for (const s of [1, -1]) { fillet(159.5, 1030 + s * 9.5, 1, s, 20); }
+  fillet(249.5, 1020.5, -1, -1, 20);
+  const g = new BufferGeometry(), f = (q: number[]) => new BufferAttribute(new Float32Array(q), 3);
+  g.setAttribute('position', f(p)); g.setAttribute('side', f(side)); g.setAttribute('size', f(size)); g.setIndex(index);
+  const m = new ShaderMaterial({
+    transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -80,
+    uniforms: { sheet: { value: a.materials }, grain: { value: a.detail } },
+    vertexShader: `attribute vec3 side, size; varying vec3 w, vSide, vSize;
+      void main(){ w = position; vSide = side; vSize = size; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `precision highp sampler2DArray;
+      varying vec3 w, vSide, vSize; uniform sampler2DArray sheet; uniform sampler2D grain;
+      ${AIR}
+      vec3 photo(float layer, vec2 p){ return texture(sheet, vec3(p, layer)).rgb; }
+      /** The same picture at two sizes and turns, so the eye finds no repeat. */
+      vec3 broken(float layer, vec2 p, float size, float n){
+        vec2 q = mat2(0.80, -0.60, 0.60, 0.80) * p;
+        return mix(photo(layer, p / size), photo(layer, q / (size * 1.37) + 0.37), smoothstep(0.35, 0.65, n));
+      }
+      void main(){
+        vec3 ray = w - cameraPosition; float d = length(ray); vec2 p = w.xz;
+        vec3 g1 = texture2D(grain, p / 1.7).rgb - 0.5, g2 = texture2D(grain, p.yx / 13.0 + 0.2).rgb - 0.5, g3 = texture2D(grain, p / 97.0).rgb - 0.5, g4 = texture2D(grain, p.yx / 410.0).rgb - 0.5;
+        float kind = floor(vSide.z + 0.5), rim = min(vSize.x - abs(vSide.x), vSize.y - abs(vSide.y));
+        float n = clamp(0.5 + 1.8 * g3.g, 0.0, 1.0);
+        vec3 c;
+        if (kind == 0.0 || kind == 1.0 || kind == 3.0) {
+          c = broken(9.0, p, kind == 0.0 ? 8.0 : 7.0, n);
+          c = mix(c, vec3(dot(c, vec3(0.333))), 0.5) * (kind == 0.0 ? 1.5 : kind == 1.0 ? 1.75 : 1.35);
+          // Laid in lanes, with a tar seam between them and squares of newer asphalt
+          float lane = abs(fract(p.x / 7.5 + 0.5) - 0.5) * 7.5, joint = abs(fract(p.y / 45.0) - 0.5) * 45.0;
+          vec2 patchCell = floor(p / vec2(7.5, 22.0)); float pick = fract(sin(dot(patchCell, vec2(12.9, 78.2))) * 4375.5);
+          if (kind == 0.0) {
+            c *= 1.0 + (pick - 0.5) * 0.14 - 0.18 * step(0.965, pick);
+            c *= 1.0 - 0.45 * smoothstep(0.11, 0.05, lane + g2.r * 0.10) * exp(-d / 260.0) - 0.4 * smoothstep(0.10, 0.05, joint + g2.g * 0.15) * exp(-d / 260.0);
+            vec3 s1 = texture2D(grain, vec2(p.x / 3.1, p.y / 420.0)).rgb, s2 = texture2D(grain, vec2(p.x / 1.3 + 0.4, p.y / 260.0)).rgb;
+            // Rubber from thousands of landings, thickest where the wheels first touch; two tracks, not one
+            float wheels = exp(-pow((abs(p.x) - 1.9) / 2.1, 2.0)) + 0.35 * exp(-pow(p.x / 7.0, 2.0));
+            float zone = exp(-pow((abs(p.y) - 1010.0) / 260.0, 2.0)) + 0.16;
+            c *= 1.0 - 0.80 * clamp((s1.g + s2.r - 0.62) * 1.7, 0.0, 1.0) * min(wheels * zone, 1.0);
+          } else c *= 1.0 - 0.18 * exp(-pow(vSide.x / 2.5, 2.0)) * step(kind, 1.5);
+        } else if (kind == 2.0) {
+          // Concrete poured in 5 m squares, each a little different, four to a picture; stains shift from square to square
+          vec2 cell = floor(p / 10.0); float pick = fract(sin(dot(cell, vec2(12.7, 311.7))) * 437.5), turn = floor(pick * 4.0);
+          vec2 q = fract(p / 10.0) - 0.5;
+          q = turn < 1.0 ? q : turn < 2.0 ? vec2(-q.y, q.x) : turn < 3.0 ? -q : vec2(q.y, -q.x);
+          c = textureGrad(sheet, vec3(q + 0.5, 8.0), dFdx(p / 10.0), dFdy(p / 10.0)).rgb;
+          float plain = dot(c, vec3(0.333));
+          vec2 slab = floor(p / 5.0); float tone = fract(sin(dot(slab, vec2(41.3, 17.9))) * 917.3);
+          // Most squares are clean: heavy stains only on some
+          vec3 bare = vec3(0.40, 0.375, 0.33) * (0.82 + 0.4 * plain);
+          c = mix(c, bare, 0.35 + 0.65 * step(0.16, fract(pick * 7.0)) * smoothstep(0.42, 0.26, plain));
+          c *= 0.70 * (0.86 + 0.28 * tone);
+          vec2 seam = abs(fract(p / 5.0 + 0.5) - 0.5) * 5.0;
+          c *= 1.0 - 0.5 * smoothstep(0.09, 0.04, min(seam.x, seam.y)) * exp(-d / 220.0);
+        } else {
+          c = mix(broken(11.0, p, 3.4, n) * vec3(1.02, 0.95, 0.82), vec3(0.20, 0.17, 0.12), 0.45);
+        }
+        c *= clamp(1.0 + g1.r * 0.5 * exp(-d / 45.0) + g2.g * 0.45 * exp(-d / 300.0) + g3.b * 0.42 + g4.r * 0.35, 0.45, 1.6);
+        float soft = vSize.z, alpha = smoothstep(0.0, soft, rim + (kind == 4.0 ? (g2.g * 7.0 + g3.g * 6.0) : g1.g * 0.5) * min(soft, 1.0));
+        if (kind == 4.0) alpha *= 0.85;
+        // The same sun as on the grass around it
+        c *= vec3(1.0, 0.93, 0.82) * 1.18;
+        gl_FragColor = vec4(air(c, ray, cameraPosition.y), alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
   });
-  m.polygonOffset = true;
-  m.polygonOffsetFactor = -level;
-  m.polygonOffsetUnits = -level * 40;
-  return m;
-}
-
-function flat(w: number, l: number, material: Material, x: number, z: number, level: number) {
-  const mesh = new Mesh(new PlaneGeometry(w, l).rotateX(-Math.PI / 2), material);
-  mesh.position.set(x, 0.02 * level, z);
-  mesh.renderOrder = level;
+  const mesh = new Mesh(g, m);
+  mesh.renderOrder = 1;
   return mesh;
 }
 
-function asphalt(repeatX: number, repeatY: number, tone: number, rubber: boolean) {
-  const c = document.createElement('canvas');
-  c.width = 128; c.height = 512;
-  const g = c.getContext('2d')!;
-  g.fillStyle = `rgb(${tone},${tone},${tone + 3})`;
-  g.fillRect(0, 0, 128, 512);
-  for (let i = 0; i < 5200; i++) {
-    const v = tone - 14 + Math.random() * 28;
-    g.fillStyle = `rgba(${v},${v},${v},.5)`;
-    g.fillRect(Math.random() * 128, Math.random() * 512, 1 + Math.random() * 1.6, 1 + Math.random() * 3);
+// ---------------------------------------------------------------- paint on the paving
+
+const WHITE: [number, number, number] = [0.72, 0.71, 0.66], YELLOW: [number, number, number] = [0.72, 0.47, 0.05], RED: [number, number, number] = [0.5, 0.05, 0.03];
+
+function markings(a: Assets) {
+  const p: number[] = [], tint: number[] = [], index: number[] = [];
+  const quad = (pts: [number, number][], c: number[]) => { const i = p.length / 3; for (const [x, z] of pts) { p.push(x, 0.03, z); tint.push(...c); } index.push(i, i + 1, i + 2, i, i + 2, i + 3); };
+  const bar = (x: number, z: number, w: number, l: number, c: number[]) => quad([[x - w / 2, z + l / 2], [x + w / 2, z + l / 2], [x + w / 2, z - l / 2], [x - w / 2, z - l / 2]], c);
+  /** A painted line through points, of constant width. */
+  const line = (q: [number, number][], w: number, c: number[]) => {
+    for (let i = 0; i + 1 < q.length; i++) {
+      const [x0, z0] = q[i], [x1, z1] = q[i + 1], l = Math.hypot(x1 - x0, z1 - z0) || 1, nx = -(z1 - z0) / l * w / 2, nz = (x1 - x0) / l * w / 2;
+      quad([[x0 + nx, z0 + nz], [x1 + nx, z1 + nz], [x1 - nx, z1 - nz], [x0 - nx, z0 - nz]], c);
+    }
+  };
+  /** Quarter turn from (x, z), leaving along one axis and arriving along the other. */
+  const bend = (x: number, z: number, dx: number, dz: number, alongX: boolean): [number, number][] =>
+    Array.from({ length: 13 }, (_, i) => { const t = i / 12 * Math.PI / 2, s = Math.sin(t), c = 1 - Math.cos(t); return alongX ? [x + dx * s, z + dz * c] : [x + dx * c, z + dz * s]; });
+
+  for (let z = -L + 230; z <= L - 230; z += 50) bar(0, z, 0.9, 30, WHITE);
+  for (const end of [1, -1]) {
+    for (let i = 0; i < 6; i++) for (const s of [1, -1]) bar(s * (3 + i * 3.4), end * (L - 24), 1.8, 32, WHITE);
+    bar(0, end * (L + 1), W * 2, 1.8, WHITE);
+    // Yellow chevrons on the overrun, where nobody may land
+    for (let i = 0; i < 2; i++) for (const s of [1, -1]) line([[0, end * (L + 14 + i * 26)], [s * 20, end * (L + 34 + i * 26)]], 0.9, YELLOW);
+    for (const s of [1, -1]) {
+      bar(s * 9, end * RUNWAY.aimZ, 7, 48, WHITE);
+      for (const [off, n] of [[-150, 3], [150, 2], [300, 1]]) for (let i = 0; i < n; i++) bar(s * (7 + i * 3), end * (RUNWAY.aimZ - off), 1.8, 22, WHITE);
+    }
   }
-  g.strokeStyle = 'rgba(18,18,20,.55)';
-  for (let y = 0; y <= 512; y += 128) { g.beginPath(); g.moveTo(0, y); g.lineTo(128, y + 2); g.stroke(); }
-  if (rubber) {
-    const s = g.createLinearGradient(0, 0, 128, 0);
-    s.addColorStop(0.3, 'rgba(12,12,12,0)'); s.addColorStop(0.5, 'rgba(12,12,12,.38)'); s.addColorStop(0.7, 'rgba(12,12,12,0)');
-    g.fillStyle = s; g.fillRect(0, 0, 128, 512);
+  for (const s of [1, -1]) bar(s * (W - 0.6), 0, 0.9, L * 2, WHITE);
+  // Taxiways: a yellow line to follow, a double one at the edge, and the stop line before the runway
+  line([[150, -L + 60], [150, L - 60]], 0.3, YELLOW);
+  for (const s of [1, -1]) for (const k of [8.9, 9.4]) line([[150 + s * k, -L + 95], [150 + s * k, -372]], 0.15, YELLOW);
+  for (const z of EXITS) {
+    line([[26, z], [124, z]], 0.3, YELLOW);
+    for (const s of [1, -1]) line(bend(124, z, 26, s * 26, true), 0.3, YELLOW);
+    for (const s of [1, -1]) line(bend(26, z, -25.4, s * 30, true), 0.3, YELLOW);
+    for (const k of [0, 0.6]) line([[68 + k, z - 10.4], [68 + k, z + 10.4]], 0.3, YELLOW);
+    for (const k of [-0.6, -1.2]) for (let q = -10; q < 10; q += 1.8) line([[68 + k, z + q], [68 + k, z + q + 0.9]], 0.3, YELLOW);
   }
-  const t = new CanvasTexture(c);
-  t.colorSpace = SRGBColorSpace;
-  t.wrapS = t.wrapT = RepeatWrapping;
-  t.repeat.set(repeatX, repeatY);
-  t.anisotropy = 8;
-  return t;
+  // Parking: one line along the apron, a curve and a stop bar for every jet, and red lines nobody may cross
+  line([[205, -340], [205, 340]], 0.3, YELLOW);
+  for (const z of [-300, 0, 300]) line([[150, z], [205, z]], 0.3, YELLOW);
+  for (const z of STANDS) { line(bend(205, z + 16, 16, -16, false), 0.25, YELLOW); line([[221, z], [345, z]], 0.25, YELLOW); line([[325, z - 3], [325, z + 3]], 0.3, WHITE); }
+  line([[366, -345], [366, 345]], 0.35, RED);
+  line([[259, 342], [259, 1010]], 0.3, YELLOW);
+  line([...bend(259, 1010, -20, 20, false), [170, 1030]], 0.3, YELLOW);
+  line(bend(170, 1030, -20, -20, true), 0.3, YELLOW);
+  for (const z of SHELTERS) for (const s of [1, -1]) line(bend(259, z + 12, s * 12, -12, false).concat([[259 + s * 40, z]]), 0.25, YELLOW);
+  for (let z = -410; z < 1060; z += 12) bar(500, z, 0.15, 5, WHITE);
+
+  // Runway numbers, drawn as strokes 20 m tall like the real ones
+  const digits: Record<string, [number, number][][]> = {
+    1: [[[0.5, 0], [0.5, 1]], [[0.5, 0], [0.25, 0.2]]],
+    2: [[[0.05, 0.22], [0.12, 0.06], [0.3, 0], [0.7, 0], [0.88, 0.06], [0.95, 0.25], [0.88, 0.45], [0.1, 1], [1, 1]]],
+    3: [[[0.05, 0.06], [0.25, 0], [0.75, 0], [0.95, 0.12], [0.95, 0.36], [0.75, 0.48], [0.4, 0.48]], [[0.75, 0.48], [0.95, 0.62], [0.95, 0.88], [0.75, 1], [0.25, 1], [0.05, 0.94]]],
+    0: [[[0.25, 0], [0.75, 0], [0.95, 0.15], [0.95, 0.85], [0.75, 1], [0.25, 1], [0.05, 0.85], [0.05, 0.15], [0.25, 0]]],
+  };
+  for (const [text, end] of [['12', 1], ['30', -1]] as const) {
+    [...text].forEach((ch, i) => { for (const s of digits[ch]) line(s.map(([u, v]): [number, number] => [end * ((i - 0.5) * 9 - 3 + u * 6), end * (L - 72 + v * 18)]), 1.5, WHITE); });
+  }
+
+  const g = new BufferGeometry(), f = (q: number[]) => new BufferAttribute(new Float32Array(q), 3);
+  g.setAttribute('position', f(p)); g.setAttribute('tint', f(tint)); g.setIndex(index);
+  const m = new ShaderMaterial({
+    transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -160,
+    uniforms: { grain: { value: a.detail } },
+    vertexShader: 'attribute vec3 tint; varying vec3 w, c0; void main(){ w = position; c0 = tint; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec3 w, c0; uniform sampler2D grain;
+      ${AIR}
+      void main(){
+        vec3 ray = w - cameraPosition; vec2 p = w.xz;
+        float g1 = texture2D(grain, p / 1.1).r - 0.5, g2 = texture2D(grain, p / 9.0).g - 0.5, g3 = texture2D(grain, p.yx / 61.0).b - 0.5, s = texture2D(grain, vec2(p.x / 2.3, p.y / 300.0)).g;
+        // Paint wears off where the stones stand up, and tyres blacken it.
+        float worn = smoothstep(0.02, 0.30, g1 * 0.8 + g2 * 0.6 + g3 * 0.5 + 0.02), zone = exp(-pow((abs(p.y) - 1010.0) / 300.0, 2.0)) * step(abs(p.x), 14.0) + 0.12;
+        vec3 c = c0 * (1.05 + g2 * 0.5) * (1.0 - 0.62 * clamp((s - 0.36) * 2.6, 0.0, 1.0) * zone);
+        gl_FragColor = vec4(air(c * vec3(1.0, 0.95, 0.86), ray, cameraPosition.y), 0.94 - 0.62 * worn);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new Mesh(g, m);
+  mesh.renderOrder = 3; mesh.frustumCulled = false;
+  return mesh;
 }
 
-function numberTexture(text: string) {
-  const c = document.createElement('canvas');
-  c.width = 256; c.height = 256;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#e9e9e4';
-  g.font = '700 230px "Arial Narrow", Arial, sans-serif';
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(text, 128, 140, 230);
-  const t = new CanvasTexture(c);
-  t.colorSpace = SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
+// ---------------------------------------------------------------- buildings, vehicles and parked jets
+
+const plain = (r: number, g: number, b: number, gloss = 0): Skin => ({ layer: M.PLAIN, tint: [r, g, b], gloss });
+const steel: Skin = { layer: M.STEEL, size: [8, 8] }, ribs: Skin = { layer: M.RIBS, size: [6, 12], gloss: 0.15 }, stucco: Skin = { layer: M.STUCCO, size: [9, 9], tint: [1.05, 1.02, 0.98] };
+const panels: Skin = { layer: M.PANELS, size: [7, 7] }, bitumen: Skin = { layer: M.BITUMEN, size: [26, 26] }, olive: Skin = { layer: M.OLIVE, size: [6, 6] };
+const black = plain(0.012, 0.013, 0.015), grey = plain(0.22, 0.23, 0.24), white = plain(0.62, 0.62, 0.6), glass = plain(0.02, 0.028, 0.035, 0.9);
+
+/** A hangar whose big doors face the apron (towards -x). */
+function hangar(b: Builder, x: number, z: number, open: number) {
+  const w = 30, deep = 52, eave = 11.5, rise = 5.5, n = 12;
+  b.at(x, z);
+  const roof = (k: number): [number, number] => { const t = k / n * 2 - 1; return [t * w, eave + rise * (1 - t * t)]; };
+  b.quad([deep, 0, w], [deep, 0, -w], [deep, eave, -w], [deep, eave, w], steel, [0.72, 1]);
+  b.quad([0, 0, w], [deep, 0, w], [deep, eave, w], [0, eave, w], steel, [0.72, 1]);
+  b.quad([deep, 0, -w], [0, 0, -w], [0, eave, -w], [deep, eave, -w], steel, [0.72, 1]);
+  for (let k = 0; k < n; k++) {
+    const [z0, y0] = roof(k), [z1, y1] = roof(k + 1);
+    b.quad([-0.8, y1, z1], [deep + 0.6, y1, z1], [deep + 0.6, y0, z0], [-0.8, y0, z0], ribs);
+    b.quad([0, eave - 1.5, z0], [0, eave - 1.5, z1], [0, y1, z1], [0, y0, z0], steel, [0.8, 1]);
+    b.quad([deep, eave, z1], [deep, eave, z0], [deep, y0, z0], [deep, y1, z1], steel);
+    b.quad([-0.8, y0 - 0.5, z0], [-0.8, y1 - 0.5, z1], [-0.8, y1, z1], [-0.8, y0, z0], grey);
+  }
+  b.box(-0.4, eave - 1.6, 0, 1.4, 1.2, w * 2, grey);
+  // Six leaves; the open ones are stacked at the sides and show a dark hall with lamps.
+  const leaf = w * 2 / 6, door: Skin = { layer: M.DOOR, tint: [0.95, 1, 1.05] };
+  for (let i = 0; i < 6; i++) {
+    const c = -w + leaf * (i + 0.5), shut = Math.abs(c) > open * leaf;
+    if (shut) b.quad([i % 2 ? 0.3 : 0, 0, c - leaf / 2], [i % 2 ? 0.3 : 0, 0, c + leaf / 2], [i % 2 ? 0.3 : 0, eave - 1.5, c + leaf / 2], [i % 2 ? 0.3 : 0, eave - 1.5, c - leaf / 2], door, [0.78, 1]);
+  }
+  if (open) {
+    const o = open * leaf, dim = (k: number): Skin => ({ ...steel, tint: [k, k, k * 1.05] }), h = eave - 1.5;
+    b.quad([28, 0, -o], [28, 0, o], [28, h, o], [28, h, -o], dim(0.09));
+    b.quad([0, 0, -o], [28, 0, -o], [28, h, -o], [0, h, -o], dim(0.22), [0.8, 0.4]);
+    b.quad([28, 0, o], [0, 0, o], [0, h, o], [28, h, o], dim(0.22), [0.8, 0.4]);
+    b.quad([0, 0.06, o], [28, 0.06, o], [28, 0.06, -o], [0, 0.06, -o], { layer: M.SLABS, size: [10, 10], tint: [0.28, 0.28, 0.3] });
+    for (const q of [-0.5, 0.5]) b.box(27.5, 6.5, q * o, 0.3, 0.4, 3, plain(2.2, 2.1, 1.8));
+  }
+  // Workshops along the side, with doors, and pipes on the wall
+  b.box(26, 0, w + 3.2, 34, 4.2, 6.4, stucco, bitumen);
+  for (let i = 0; i < 5; i++) b.quad([13 + i * 6, 1.2, w + 6.43], [15.4 + i * 6, 1.2, w + 6.43], [15.4 + i * 6, 2.7, w + 6.43], [13 + i * 6, 2.7, w + 6.43], glass);
+  for (const q of [-0.62, 0, 0.62]) b.lathe(deep * 0.5, q * w, [[0.8, eave + rise * (1 - q * q)], [0.8, eave + rise * (1 - q * q) + 1.4], [1.1, eave + rise * (1 - q * q) + 1.5], [0, eave + rise * (1 - q * q) + 2.1]], grey, 10);
 }
+
+function tower(b: Builder, x: number, z: number) {
+  b.at(x, z);
+  b.box(0, 0, 0, 24, 7.5, 22, stucco, bitumen);
+  b.quad([-12.05, 2, -9], [-12.05, 2, 9], [-12.05, 5.6, 9], [-12.05, 5.6, -9], { layer: M.OFFICE, size: [12, 7.2] });
+  b.box(0, 7.5, 0, 8, 22, 8, { ...panels, tint: [1.25, 1.22, 1.15] });
+  for (let i = 0; i < 6; i++) for (const s of [-1, 1]) b.quad(s < 0 ? [-4.04, 10 + i * 3.2, -0.6] : [0.6, 10 + i * 3.2, 4.04 - 8.08], s < 0 ? [-4.04, 10 + i * 3.2, 0.6] : [-0.6, 10 + i * 3.2, -4.04], s < 0 ? [-4.04, 11.8 + i * 3.2, 0.6] : [-0.6, 11.8 + i * 3.2, -4.04], s < 0 ? [-4.04, 11.8 + i * 3.2, -0.6] : [0.6, 11.8 + i * 3.2, -4.04], glass);
+  b.lathe(0, 0, [[5.4, 28], [7.6, 29.8], [7.6, 30.6], [6.2, 30.6]], white, 8, 8);
+  b.lathe(0, 0, [[6.1, 30.6], [7.5, 34.6]], { layer: M.CAB, tint: [1.1, 1.15, 1.2], gloss: 0.8 }, 8, 8);
+  b.lathe(0, 0, [[8.2, 34.6], [8.2, 35.3], [7.6, 35.6], [0, 36]], white, 8, 8);
+  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; b.bar([Math.cos(a) * 7.5, 30.6, Math.sin(a) * 7.5], [Math.cos(a) * 7.5, 31.7, Math.sin(a) * 7.5], 0.07, grey); }
+  for (const [px, pz, h] of [[1.5, 1, 7], [-2, -1, 5], [0, -3, 3.5]]) b.bar([px, 35.8, pz], [px, 35.8 + h, pz], 0.12, plain(0.5, 0.08, 0.05));
+}
+
+/** Half-buried concrete shelter; its mouth faces +x before turning. */
+function shelter(b: Builder, x: number, z: number, turn: number) {
+  b.at(x, z, turn);
+  const n = 14, r = 11, h = 8.6, deep = 34, skin: Skin = { layer: M.PANELS, size: [9, 9], tint: [0.92, 0.88, 0.76] };
+  const on = (k: number, q: number): [number, number] => { const t = k / n * Math.PI; return [-Math.cos(t) * q, Math.sin(t) ** 0.8 * h * q / r]; };
+  for (let k = 0; k < n; k++) {
+    const [z0, y0] = on(k, r), [z1, y1] = on(k + 1, r), [a0, c0] = on(k, r - 1.1), [a1, c1] = on(k + 1, r - 1.1);
+    b.quad([0, y0, z0], [-deep, y0, z0], [-deep, y1, z1], [0, y1, z1], skin);
+    b.quad([0, c0, a0], [0, y0, z0], [0, y1, z1], [0, c1, a1], { ...skin, tint: [1, 0.97, 0.88] });
+    b.quad([-9, c0, a0], [0, c0, a0], [0, c1, a1], [-9, c1, a1], { ...skin, tint: [0.34, 0.33, 0.31] });
+    b.quad([-9, 0, a0], [-9, 0, a1], [-9, c1, a1], [-9, c0, a0], { ...skin, tint: [0.05, 0.05, 0.05] });
+    b.quad([-9, 0, a1], [-9, 0, a0], [-9, c0, a0], [-9, c1, a1], black);
+    b.quad([-deep, 0, z1], [-deep, 0, z0], [-deep, y0, z0], [-deep, y1, z1], skin);
+  }
+  // Earth piled against the sides
+  for (const s of [-1, 1]) for (const [q0, y0, q1, y1] of [[17, 0, 9.6, 4.6]]) {
+    const A: [number, number, number] = [-deep, y0, s * q0], B: [number, number, number] = [-1.5, y0, s * q0], C: [number, number, number] = [-1.5, y1, s * q1], D: [number, number, number] = [-deep, y1, s * q1], soil: Skin = { layer: M.GRASS, size: [5, 5], tint: [0.8, 0.78, 0.7] };
+    if (s > 0) b.quad(A, B, C, D, soil); else b.quad(B, A, D, C, soil);
+  }
+}
+
+const dark = plain(0.02, 0.02, 0.022);
+function wheels(b: Builder, xs: number[], half: number, r: number) {
+  for (const x of xs) for (const s of [-1, 1]) for (let i = 0; i < 8; i++) {
+    const p = (k: number): [number, number] => [x + Math.cos(k / 8 * 6.2832) * r, r + Math.sin(k / 8 * 6.2832) * r], [x0, y0] = p(i), [x1, y1] = p(i + 1), z = s * half;
+    b.quad([x1, y1, z - 0.18], [x0, y0, z - 0.18], [x0, y0, z + 0.18], [x1, y1, z + 0.18], dark);
+    if (s > 0) b.quad([x, r, z + 0.18], [x0, y0, z + 0.18], [x1, y1, z + 0.18], [x, r, z + 0.18], i % 2 ? grey : dark); else b.quad([x, r, z - 0.18], [x1, y1, z - 0.18], [x0, y0, z - 0.18], [x, r, z - 0.18], i % 2 ? grey : dark);
+  }
+}
+
+/** Trucks look towards -x before turning. */
+function truck(b: Builder, x: number, z: number, turn: number, paint: Skin, load: 'tank' | 'box' | 'fire') {
+  b.at(x, z, turn);
+  b.box(0, 0.75, 0, 8.6, 0.35, 2.3, dark);
+  b.box(-3.2, 1.0, 0, 2.1, 1.0, 2.45, paint);
+  b.box(-3.05, 2.0, 0, 1.8, 0.85, 2.3, glass, paint, glass);
+  b.box(-4.32, 0.7, 0, 0.2, 0.45, 2.4, grey);
+  for (const s of [-1, 1]) b.box(-4.36, 1.2, s * 0.85, 0.12, 0.22, 0.35, plain(0.8, 0.8, 0.75, 0.5));
+  wheels(b, [-3, 1.6, 3], 1.1, 0.52);
+  if (load === 'tank') {
+    const n = 12, r = 1.15, y = 2.3, on = (k: number): [number, number] => [y + Math.sin(k / n * 6.2832) * r, Math.cos(k / n * 6.2832) * r * 1.05];
+    for (let k = 0; k < n; k++) {
+      const [y0, z0] = on(k), [y1, z1] = on(k + 1);
+      b.quad([-1.8, y0, z0], [4.3, y0, z0], [4.3, y1, z1], [-1.8, y1, z1], { ...paint, gloss: 0.3 });
+      b.quad([4.3, y, 0], [4.3, y0, z0], [4.3, y1, z1], [4.3, y, 0], paint); b.quad([-1.8, y, 0], [-1.8, y1, z1], [-1.8, y0, z0], [-1.8, y, 0], paint);
+    }
+    b.box(1.2, 3.4, 0, 4.4, 0.12, 0.8, grey);
+  } else {
+    b.box(1.3, 1.1, 0, 6, load === 'fire' ? 1.9 : 2.3, 2.45, load === 'fire' ? { ...paint, gloss: 0.3 } : olive, load === 'fire' ? grey : paint);
+    if (load === 'fire') { b.box(1.3, 1.9, 0, 6.02, 0.25, 2.5, plain(0.7, 0.7, 0.66)); b.box(-3, 2.85, 0, 0.4, 0.2, 1.6, plain(0.1, 0.2, 0.9, 0.6)); b.bar([-1, 3.2, 0.4], [4.4, 3.4, 0.4], 0.35, white); }
+  }
+}
+
+function car(b: Builder, x: number, z: number, turn: number, paint: Skin) {
+  b.at(x, z, turn);
+  b.box(0, 0.35, 0, 4.3, 0.6, 1.75, paint); b.box(0.2, 0.95, 0, 2.2, 0.55, 1.55, glass, paint);
+  wheels(b, [-1.35, 1.35], 0.82, 0.33);
+}
+
+function parkedJets(b: Builder, j: ParkedJet) {
+  const bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  const raw = bytes(j.mesh), pad = (j.points * 6) % 4 ? 2 : 0, points = Float32Array.from(new Int16Array(raw.buffer, 0, j.points * 3), (v) => v / 32767 * j.scale);
+  const faces = new Uint16Array(raw.buffer, j.points * 6 + pad), paint = bytes(j.paint);
+  const place = (x: number, z: number, turn: number) => { b.at(x, z, turn, 2); b.shape(points, faces, paint); };
+  STANDS.forEach((z, i) => { if (i !== 2) place(334, z, Math.PI / 2 + (i % 3 - 1) * 0.012); });
+  place(230, SHELTERS[1], -Math.PI / 2);
+}
+
+function lay(a: Assets) {
+  const b = new Builder();
+  [-300, -222, -144].forEach((z, i) => hangar(b, 392, z, i === 1 ? 2 : 0));
+  tower(b, 404, -66);
+  // Headquarters: two storeys, an entrance and air conditioners on the roof
+  b.at(410, 60);
+  b.box(0, 0, 0, 16, 8.4, 84, { layer: M.OFFICE, size: [10.5, 8.4], gloss: 0.12 }, bitumen);
+  b.box(0, 8.4, 0, 16.4, 0.7, 84.4, white, bitumen);
+  b.box(-10, 0, 0, 5, 3.6, 12, { ...glass }, white); b.box(-10.2, 3.5, 0, 6, 0.4, 13, white);
+  for (const z of [-30, -14, 9, 26]) b.box(2, 9.1, z, 3, 1.6, 2.4, grey);
+  // Fire station
+  b.at(404, 160);
+  b.box(0, 0, 0, 20, 6.6, 34, { ...stucco, tint: [0.95, 0.9, 0.85] }, bitumen);
+  for (let i = 0; i < 4; i++) b.quad([-10.06, 0, -14.5 + i * 7.6], [-10.06, 0, -8.9 + i * 7.6], [-10.06, 4.9, -8.9 + i * 7.6], [-10.06, 4.9, -14.5 + i * 7.6], { layer: M.SHUTTER }, [0.8, 1]);
+  b.box(4, 6.6, -12, 5, 7, 5, { ...stucco, tint: [0.95, 0.9, 0.85] }, bitumen);
+  // Fuel store behind a low wall
+  for (const [x, z] of [[415, 262], [440, 262], [415, 290], [440, 290]]) {
+    b.at(x, z); b.lathe(0, 0, [[8.5, 0], [8.5, 9.5], [8.2, 9.8], [0, 11]], { layer: M.TANK, gloss: 0.12, tint: [0.92, 0.92, 0.9] }, 28, 3);
+    b.bar([-8.7, 0, 1], [-8.7, 10.6, 1], 0.12, grey); b.bar([-8.7, 0, 1.6], [-8.7, 10.6, 1.6], 0.12, grey);
+  }
+  b.at(427, 276);
+  for (const s of [-1, 1]) { b.box(0, 0, s * 29, 56, 1.3, 0.4, panels); b.box(s * 28, 0, 0, 0.4, 1.3, 58, panels); }
+  for (const z of [-1, 0, 1]) b.bar([-34, 0.7, z * 0.6], [22, 0.7, z * 0.6], 0.3, white);
+  b.box(-34, 0, 0, 4, 2.8, 5, stucco, ribs);
+  // Stores, barracks and workshops behind the first row
+  for (const [x, z, w, h, d, skin, lid] of [[470, -290, 26, 7, 44, olive, ribs], [470, -225, 26, 7, 44, steel, ribs], [468, -150, 20, 6, 60, stucco, ribs], [470, 40, 18, 8.4, 70, { layer: M.OFFICE, size: [11, 8.4] }, bitumen], [468, 150, 22, 6, 40, panels, ribs],
+    [530, -200, 24, 8, 70, panels, ribs], [532, -60, 22, 6, 46, olive, ribs], [530, 60, 16, 11, 60, { layer: M.OFFICE, size: [11, 8.4] }, bitumen], [530, 250, 24, 7, 60, steel, ribs]] as [number, number, number, number, number, Skin, Skin][]) {
+    b.at(x, z); b.box(0, 0, 0, w, h, d, skin, bitumen);
+    // Pitched metal roof
+    if (lid === ribs) {
+      b.quad([-w / 2 - 0.6, h - 0.1, -d / 2 - 0.6], [-w / 2 - 0.6, h - 0.1, d / 2 + 0.6], [0, h + w * 0.16, d / 2 + 0.6], [0, h + w * 0.16, -d / 2 - 0.6], ribs);
+      b.quad([w / 2 + 0.6, h - 0.1, d / 2 + 0.6], [w / 2 + 0.6, h - 0.1, -d / 2 - 0.6], [0, h + w * 0.16, -d / 2 - 0.6], [0, h + w * 0.16, d / 2 + 0.6], ribs);
+      for (const s of [-1, 1]) b.quad([-s * w / 2, h, s * d / 2], [s * w / 2, h, s * d / 2], [0, h + w * 0.16, s * d / 2], [0, h + w * 0.16, s * d / 2], skin);
+    }
+    b.quad([-w / 2 - 0.05, 0, -2.4], [-w / 2 - 0.05, 0, 2.4], [-w / 2 - 0.05, 3.8, 2.4], [-w / 2 - 0.05, 3.8, -2.4], { layer: M.DOOR }, [0.8, 1]);
+  }
+  // Radar ball on its legs, and a water tower
+  b.at(455, -40);
+  for (const [s, t] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { b.bar([s * 5, 0, t * 5], [s * 3, 17, t * 3], 0.45, grey); b.bar([s * 5, 0, t * 5], [s * 3.9, 9, -t * 3.9], 0.2, grey); b.bar([s * 3.9, 9, t * 3.9], [s * 3, 17, -t * 3], 0.2, grey); }
+  b.box(0, 17, 0, 9, 0.6, 9, grey);
+  b.lathe(0, 0, Array.from({ length: 10 }, (_, i): [number, number] => { const t = -0.9 + i / 9 * (Math.PI / 2 + 0.9); return [Math.max(0, Math.cos(t) * 5.6), 21.8 + Math.sin(t) * 5.6]; }), plain(0.7, 0.71, 0.7, 0.08), 20);
+  b.at(485, 215);
+  for (const [s, t] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) b.bar([s * 3.4, 0, t * 3.4], [s * 2.4, 18, t * 2.4], 0.35, { layer: M.RUST });
+  b.lathe(0, 0, [[0.5, 0], [0.5, 17], [4, 18], [4, 24], [0, 26]], { layer: M.TANK, tint: [0.8, 0.86, 0.92] }, 16, 2);
+  for (const z of SHELTERS) { shelter(b, 221, z, 0); shelter(b, 297, z, Math.PI); }
+  // Floodlights over the apron
+  for (let z = -330; z <= 330; z += 110) {
+    b.at(378, z); b.lathe(0, 0, [[0.42, 0], [0.2, 26]], grey, 6);
+    b.box(0, 25.6, 0, 0.5, 0.4, 5, grey);
+    for (const k of [-2, -0.7, 0.7, 2]) b.box(-0.5, 25, k, 0.5, 0.8, 1, plain(0.65, 0.65, 0.62, 0.6));
+  }
+  // Wall round the base
+  b.at(0, 0);
+  for (let z = -440; z < 1100; z += 40) b.quad([562, 0, z], [562, 0, z + 40], [562, 2.6, z + 40], [562, 2.6, z], { ...panels, size: [10, 5] }, [0.75, 1]);
+  for (let x = 382; x < 562; x += 36) b.quad([x, 0, -440], [x + 36, 0, -440], [x + 36, 2.6, -440], [x, 2.6, -440], { ...panels, size: [9, 5] }, [0.75, 1]);
+  // Vehicles
+  const sand = plain(0.24, 0.23, 0.14), red = plain(0.42, 0.03, 0.02, 0.2);
+  truck(b, 318, STANDS[1] + 13, 0.1, sand, 'tank'); truck(b, 372, 60, Math.PI / 2, sand, 'box'); truck(b, 380, 250, 0, plain(0.55, 0.55, 0.5), 'tank'); truck(b, 379, 268, 0, sand, 'tank');
+  truck(b, 384, 155, 0, red, 'fire'); truck(b, 384, 163, 0, red, 'fire'); truck(b, 498, 130, Math.PI / 2, sand, 'box');
+  car(b, 312, STANDS[4] + 9, 0.9, plain(0.6, 0.6, 0.56, 0.3)); car(b, 370, -40, Math.PI / 2, plain(0.6, 0.42, 0.05, 0.3));
+  [0.5, 0.06, 0.3, 0.6, 0.12, 0.55].forEach((k, i) => car(b, 391, 26 + i * 3.1 + (i > 3 ? 40 : 0), 0.02 * i, plain(k, k * 0.98, k * (i % 2 ? 1.2 : 0.95), 0.4)));
+  // Ground crew's trolleys, ladders and chocks beside every parked jet
+  for (const z of STANDS) {
+    b.at(331, z);
+    b.box(-3, 0.3, 5.5, 2.2, 1.1, 1.3, plain(0.55, 0.36, 0.03)); b.box(3.5, 0.3, -5, 1.6, 0.8, 1.1, olive); b.bar([-4.6, 0, 1.6], [-4.0, 2.9, 1.0], 0.12, plain(0.55, 0.36, 0.03)); b.bar([-4.6, 0, 2.1], [-4.0, 2.9, 1.5], 0.12, plain(0.55, 0.36, 0.03));
+    for (const s of [-1.2, 1.2]) for (const k of [1.1, 2.1]) b.box(k, 0, s, 0.18, 0.18, 0.5, plain(0.6, 0.4, 0.04));
+  }
+  parkedJets(b, a.parked);
+  // Beside the runway: boards with the exits' names, wind socks, the lamps' stands and the landing beam's aerials
+  for (const z of EXITS) for (const s of [-1, 1]) { b.at(38, z + s * 17); b.box(0, 0.25, 0, 0.35, 1.1, 2.6, plain(0.6, 0.4, 0.03), dark); }
+  for (let i = 1; i < 9; i++) for (const s of [-1, 1]) { b.at(s * 36, L - i * 305); b.box(0, 0.2, 0, 0.3, 1.3, 1.2, dark); }
+  for (const x of [-46, -40, -34, -28]) { b.at(x, RUNWAY.aimZ); b.box(0, 0.4, 0, 1.3, 0.5, 1.6, plain(0.6, 0.3, 0.03)); }
+  for (let i = 1; i <= 24; i++) { b.at(0, L + 30 * i); b.bar([-3, 1.1, 0], [3, 1.1, 0], 0.14, plain(0.6, 0.3, 0.03)); for (const s of [-1, 1]) b.bar([s * 2, 0, 0], [s * 2, 1.1, 0], 0.12, grey); }
+  for (const e of [-1, 1]) { b.at(0, e * (L + (e > 0 ? 780 : 260))); for (let i = -7; i <= 7; i++) { b.box(i * 2.6, 0, 0, 0.25, 2.6, 0.25, i % 2 ? white : plain(0.6, 0.12, 0.03)); b.box(i * 2.6, 2.3, 0, 1.6, 0.12, 0.12, white); } b.box(0, 1.2, 0, 37, 0.15, 0.15, grey); }
+  b.at(-120, RUNWAY.aimZ); b.box(0, 0, 0, 3, 2.6, 4, white); b.bar([4, 0, 0], [4, 14, 0], 0.4, plain(0.6, 0.12, 0.03));
+  for (const [x, z] of SOCKS) { b.at(x, z); b.bar([0, 0, 0], [0, 7, 0], 0.16, white); }
+  return b.geometry();
+}
+
+/** The sun stands still, so the buildings' shadows are drawn once from above and laid over the ground. */
+function shadows(renderer: WebGLRenderer, solid: BufferGeometry) {
+  const box = { x: 330, z: 330, w: 470, l: 1620 };
+  const target = new WebGLRenderTarget(1024, 2560, { depthBuffer: false, format: RedFormat, type: UnsignedByteType, minFilter: LinearFilter, magFilter: LinearFilter });
+  const flat = new Mesh(solid, new ShaderMaterial({
+    side: DoubleSide, depthTest: false, uniforms: { sun: { value: SUN_DIR } },
+    vertexShader: 'uniform vec3 sun; void main(){ vec3 p = position - sun * max(position.y, 0.0) / sun.y; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
+    fragmentShader: 'void main(){ gl_FragColor = vec4(1.0); }',
+  }));
+  flat.frustumCulled = false;
+  const scene = new Scene(); scene.background = new Color(0); scene.add(flat);
+  const eye = new OrthographicCamera(-box.w / 2, box.w / 2, box.l / 2, -box.l / 2, 1, 400);
+  eye.position.set(box.x, 200, box.z); eye.up.set(0, 0, -1); eye.lookAt(box.x, 0, box.z); eye.updateMatrixWorld();
+  renderer.setRenderTarget(target); renderer.render(scene, eye); renderer.setRenderTarget(null);
+  const quad = new Mesh(new PlaneGeometry(box.w, box.l, 1, 8).rotateX(-Math.PI / 2), new ShaderMaterial({
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -200,
+    uniforms: { map: { value: target.texture } },
+    vertexShader: 'varying vec2 u; varying vec3 w; void main(){ u = uv; w = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }',
+    fragmentShader: `varying vec2 u; varying vec3 w; uniform sampler2D map;
+      void main(){
+        float s = 0.0; const vec2 px = vec2(${(0.45 / box.w).toFixed(6)}, ${(0.45 / box.l).toFixed(6)});
+        for (int i = 0; i < 8; i++) { float k = float(i); s += texture2D(map, u + px * sqrt((k + 0.5) / 8.0) * vec2(cos(k * 2.4), sin(k * 2.4))).r; }
+        gl_FragColor = vec4(0.012, 0.018, 0.032, s / 8.0 * 0.62 * exp(-distance(w, cameraPosition) / 14000.0));
+      }`,
+  }));
+  quad.position.set(box.x, 0.04, box.z);
+  quad.renderOrder = 4;
+  return quad;
+}
+
+/** A striped sleeve that swings in a light wind. */
+function sock() {
+  const p: number[] = [], c: number[] = [], index: number[] = [], rings = 10, sides = 8;
+  for (let r = 0; r <= rings; r++) for (let i = 0; i <= sides; i++) {
+    const a = i / sides * Math.PI * 2, q = 0.55 - 0.3 * r / rings;
+    p.push(Math.cos(a) * q, Math.sin(a) * q, r / rings * 4); const red = Math.floor(r / 2) % 2 === 0; c.push(red ? 0.75 : 0.7, red ? 0.13 : 0.7, red ? 0.03 : 0.66);
+    if (r < rings && i < sides) { const k = r * (sides + 1) + i; index.push(k, k + 1, k + sides + 1, k + 1, k + sides + 2, k + sides + 1); }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('tint', new BufferAttribute(new Float32Array(c), 3)); g.setIndex(index);
+  const time = { value: 0 };
+  const m = new ShaderMaterial({
+    side: DoubleSide, uniforms: { time },
+    vertexShader: `attribute vec3 tint; varying vec3 c, w; uniform float time;
+      void main(){ vec3 p = position; float k = p.z / 4.0; p.y -= k * k * (1.5 + 0.3 * sin(time * 1.7)) - 0.08 * k * sin(time * 6.0 - k * 6.0); p.x += k * k * (0.7 * sin(time * 0.6) + 0.15 * sin(time * 4.0 - k * 5.0)); c = tint; vec4 q = modelMatrix * vec4(p, 1.0); w = q.xyz; gl_Position = projectionMatrix * viewMatrix * q; }`,
+    fragmentShader: `varying vec3 c, w;
+      ${AIR}
+      void main(){ gl_FragColor = vec4(air(c * 1.1, w - cameraPosition, cameraPosition.y), 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  return { meshes: SOCKS.map(([x, z]) => { const s = new Mesh(g, m); s.position.set(x, 6.8, z); s.rotation.y = 0.7; return s; }), time };
+}
+
+// ---------------------------------------------------------------- lamps
 
 function lights(points: number[], colors: number[], size: number) {
   const g = new BufferGeometry();
@@ -104,69 +498,9 @@ function lights(points: number[], colors: number[], size: number) {
   return p;
 }
 
-export function createAirport(detail: Texture) {
-  grain = detail;
-  const group = new Group();
-  const lambert = (color: number) => withAir(new MeshLambertMaterial({ color }));
-
-  const base = decal(new MeshLambertMaterial({ map: asphalt(3, 44, 118, true) }), 2);
-  const taxi = decal(new MeshLambertMaterial({ map: asphalt(2, 30, 128, false) }), 1);
-  const apron = decal(new MeshLambertMaterial({ map: asphalt(8, 5, 150, false) }), 1);
-  group.add(flat(W * 2 + 6, L * 2 + 120, base, 0, 0, 2));
-  group.add(flat(20, L * 2 - 100, taxi, 150, 0, 1));
-  for (const z of [-L + 70, -420, 420, L - 70]) group.add(flat(150, 22, taxi, 85, z, 1));
-  group.add(flat(220, 700, apron, 265, 0, 1));
-
-  // Painted markings
-  const marks: [number, number, number, number][] = [];
-  for (let z = -L + 230; z <= L - 230; z += 50) marks.push([0, z, 0.9, 30]);
-  for (const end of [1, -1]) {
-    for (let i = 0; i < 6; i++) for (const s of [1, -1]) marks.push([s * (3 + i * 3.4), end * (L - 24), 1.8, 32]);
-    for (const s of [1, -1]) {
-      marks.push([s * 9, end * RUNWAY.aimZ, 7, 48]);
-      for (const [off, n] of [[-150, 3], [150, 2], [300, 1]]) {
-        for (let i = 0; i < n; i++) marks.push([s * (7 + i * 3), end * (RUNWAY.aimZ - off), 1.8, 22]);
-      }
-    }
-  }
-  for (const s of [1, -1]) marks.push([s * (W - 0.6), 0, 0.9, L * 2]);
-  const paint = new InstancedMesh(
-    new PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
-    decal(new MeshLambertMaterial({ color: 0xdedcd2 }), 4), marks.length);
-  const m = new Matrix4(), q = new Quaternion();
-  marks.forEach(([x, z, w, l], i) => paint.setMatrixAt(i, m.compose(new Vector3(x, 0.08, z), q, new Vector3(w, 1, l))));
-  paint.frustumCulled = false;
-  paint.renderOrder = 4;
-  group.add(paint);
-  for (const [text, end] of [['12', 1], ['30', -1]] as const) {
-    const n = flat(15, 20, decal(new MeshLambertMaterial({ map: numberTexture(text), transparent: true }), 4), 0, end * (L - 66), 4);
-    if (end < 0) n.rotation.y = Math.PI;
-    group.add(n);
-  }
-
-  // Hangars, tower and terminal
-  const roof = lambert(0x8d9499), wall = lambert(0xb9b4a6), dark = lambert(0x2c3136);
-  for (let i = 0; i < 5; i++) {
-    const z = -270 + i * 95;
-    const arch = new Mesh(new CylinderGeometry(24, 24, 62, 20, 1, false, 0, Math.PI), roof);
-    arch.rotation.z = Math.PI / 2; arch.rotation.y = 0;
-    arch.scale.set(0.62, 1, 1);
-    arch.position.set(420, 0, z);
-    const door = new Mesh(new BoxGeometry(1, 11, 34), dark);
-    door.position.set(389, 5.5, z);
-    group.add(arch, door);
-  }
-  const shaft = new Mesh(new CylinderGeometry(3.4, 4.4, 30, 12), wall);
-  shaft.position.set(395, 15, 235);
-  const cab = new Mesh(new CylinderGeometry(7.4, 5.6, 5.5, 12), dark);
-  cab.position.set(395, 32.5, 235);
-  const cap = new Mesh(new CylinderGeometry(7.8, 7.8, 0.9, 12), wall);
-  cap.position.set(395, 35.6, 235);
-  const terminal = new Mesh(new BoxGeometry(30, 11, 110), wall);
-  terminal.position.set(420, 5.5, 320);
-  const glass = new Mesh(new BoxGeometry(1, 5, 104), withAir(new MeshBasicMaterial({ color: 0x33485a })));
-  glass.position.set(404.6, 6, 320);
-  group.add(shaft, cab, cap, terminal, glass);
+export function createAirport(a: Assets, renderer: WebGLRenderer) {
+  const group = new Group(), solid = lay(a), wind = sock();
+  group.add(paving(a), markings(a), new Mesh(solid, solidMaterial(a.materials)), shadows(renderer, solid), ...wind.meshes);
 
   // Edge, threshold and approach lights
   const p: number[] = [], c: number[] = [];
@@ -175,6 +509,8 @@ export function createAirport(detail: Texture) {
   for (let x = -W; x <= W; x += 4) { add(x, L + 3, 0.1, 1, 0.35); add(x, -L - 3, 1, 0.12, 0.08); }
   for (let i = 1; i <= 24; i++) for (let k = -2; k <= 2; k++) add(k * 1.4, L + 30 * i, 1, 0.95, 0.85, 1.2);
   for (let x = -15; x <= 15; x += 2.5) add(x, L + 300, 1, 0.95, 0.85, 1.2);
+  // Blue lamps along the taxiways and round the apron
+  for (let z = -L + 60; z <= L - 60; z += 40) { add(139, z, 0.1, 0.25, 1); if (Math.abs(z) > 360) add(161, z, 0.1, 0.25, 1); }
   const lamps = lights(p, c, 1.7);
   group.add(lamps);
 
@@ -186,7 +522,8 @@ export function createAirport(detail: Texture) {
 
   return {
     group,
-    update(eye: Vector3, pixelRatio: number) {
+    update(eye: Vector3, pixelRatio: number, time: number) {
+      wind.time.value = time;
       const angle = Math.atan2(eye.y, Math.max(eye.z - RUNWAY.aimZ, 1)) * 180 / Math.PI;
       slopes.forEach((s, i) => (angle > s ? papiTint.setXYZ(i, 1, 0.97, 0.9) : papiTint.setXYZ(i, 1, 0.06, 0.03)));
       papiTint.needsUpdate = true;

@@ -66,7 +66,7 @@ sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 10, far: 70 });
 sun.shadow.normalBias = 0.04;
 world.add(sun, sun.target, new HemisphereLight(0xa9c6ee, 0x68655c, 1.0));
-const sky = createSky(assets.detail), clouds = createClouds(assets.clouds), rush = createSpeed(assets.clouds), land = createTerrain(assets), airport = createAirport(assets.detail);
+const sky = createSky(assets.detail), clouds = createClouds(assets.clouds), rush = createSpeed(assets.clouds), land = createTerrain(assets), airport = createAirport(assets, renderer);
 world.add(sky, land.group, airport.group, clouds.mesh, rush.group);
 
 // The jet's metal mirrors the same sky.
@@ -385,7 +385,7 @@ document.addEventListener('pointerup', () => { if (mode !== 'menu') sound.start(
 // Slow phones get fewer pixels instead of fewer frames.
 let slow = 0, fast = 0;
 function adapt(dt: number) {
-  if (dt > 0.2) return;
+  if (dt > 1) return;
   slow = dt > 1 / 42 ? slow + 1 : Math.max(0, slow - 1);
   fast = dt < 1 / 55 ? fast + 1 : 0;
   const max = sharpest();
@@ -403,7 +403,8 @@ let last = performance.now(), nextPanel = 0, nextDials = 0, stopped = 0;
 
 function frame(now: number) {
   requestAnimationFrame(frame);
-  const dt = Math.min((now - last) / 1000, 0.1);
+  // Even at a few frames a second the jet must cover its true distance; only a frozen page is skipped.
+  const dt = Math.min((now - last) / 1000, 0.5);
   adapt((now - last) / 1000);
   last = now;
   clock += dt;
@@ -442,7 +443,7 @@ function frame(now: number) {
   sun.position.copy(SUN_DIR).multiplyScalar(40).add(flight.pos);
   sun.target.position.copy(flight.pos);
   clouds.sort(eye.position, now);
-  airport.update(eye.position, ratio);
+  airport.update(eye.position, ratio, clock);
 
   renderer.clear();
   renderer.render(world, eye);

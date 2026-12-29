@@ -1,0 +1,133 @@
+import { BufferAttribute, BufferGeometry, ShaderMaterial, type DataArrayTexture } from 'three';
+import { AIR } from './air';
+
+/** Layers of materials.webp, in the order they lie in the sheet. PLAIN has no picture, only its tint. */
+export const M = {
+  PLAIN: -1, STEEL: 0, DOOR: 1, STUCCO: 2, OLIVE: 3, OFFICE: 4, CAB: 5, SHUTTER: 6, TANK: 7, SLABS: 8, ASPHALT: 9,
+  GRASS: 10, GRAVEL: 11, BITUMEN: 12, RIBS: 13, PANELS: 14, RUST: 15,
+} as const;
+
+type P3 = [number, number, number];
+export interface Skin {
+  layer: number;
+  /** Metres that one picture covers, across and up; 0 stretches it once over the face */
+  size?: [number, number];
+  tint?: P3;
+  /** 0 dull, 1 glass */
+  gloss?: number;
+}
+
+/** Collects walls, roofs, pipes and vehicles into one mesh, so that a whole airfield is one draw call. */
+export class Builder {
+  private p: number[] = []; private n: number[] = []; private u: number[] = []; private t: number[] = []; private k: number[] = [];
+  private index: number[] = [];
+  /** Everything added is turned round the vertical by this angle and moved here. */
+  private ox = 0; private oy = 0; private oz = 0; private cos = 1; private sin = 0;
+
+  at(x: number, z: number, turn = 0, y = 0) { this.ox = x; this.oy = y; this.oz = z; this.cos = Math.cos(turn); this.sin = Math.sin(turn); return this; }
+
+  point(p: P3, n: P3, u: number, v: number, s: Skin, shade = 1) {
+    const { cos: c, sin: k } = this, t = s.tint ?? [1, 1, 1];
+    this.p.push(this.ox + c * p[0] + k * p[2], this.oy + p[1], this.oz - k * p[0] + c * p[2]);
+    this.n.push(c * n[0] + k * n[2], n[1], -k * n[0] + c * n[2]);
+    this.u.push(u, v);
+    this.t.push(t[0] * shade, t[1] * shade, t[2] * shade);
+    this.k.push(s.layer, s.gloss ?? 0);
+    return this.p.length / 3 - 1;
+  }
+
+  /** a, b along the bottom, c, d back along the top; seen from outside this runs anticlockwise. */
+  quad(a: P3, b: P3, c: P3, d: P3, s: Skin, shade: [number, number] = [1, 1]) {
+    const e: P3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], f: P3 = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+    const n: P3 = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
+    const l = Math.hypot(...n) || 1; n[0] /= l; n[1] /= l; n[2] /= l;
+    const w = s.size ? Math.max(1, Math.round(Math.hypot(...e) / s.size[0])) : 1, h = s.size ? Math.hypot(...f) / s.size[1] : 1;
+    const i = this.point(a, n, 0, 1, s, shade[0]); this.point(b, n, w, 1, s, shade[0]); this.point(c, n, w, 1 - h, s, shade[1]); this.point(d, n, 0, 1 - h, s, shade[1]);
+    this.index.push(i, i + 1, i + 2, i, i + 2, i + 3);
+  }
+
+  /** A box standing at height y; walls and lid may differ. */
+  box(x: number, y: number, z: number, w: number, h: number, d: number, side: Skin, lid: Skin = side, front: Skin = side) {
+    const a = x - w / 2, b = x + w / 2, c = z - d / 2, e = z + d / 2, t = y + h, foot: [number, number] = [y < 0.3 ? 0.72 : 0.95, 1];
+    this.quad([a, y, e], [b, y, e], [b, t, e], [a, t, e], side, foot);
+    this.quad([b, y, c], [a, y, c], [a, t, c], [b, t, c], side, foot);
+    this.quad([b, y, e], [b, y, c], [b, t, c], [b, t, e], side, foot);
+    this.quad([a, y, c], [a, y, e], [a, t, e], [a, t, c], front, foot);
+    this.quad([a, t, e], [b, t, e], [b, t, c], [a, t, c], lid);
+    if (y > 0.2) this.quad([a, y, c], [b, y, c], [b, y, e], [a, y, e], side, [0.45, 0.45]);
+  }
+
+  /** An upright round body through (radius, height) pairs. */
+  lathe(x: number, z: number, rings: [number, number][], s: Skin, sides = 16, repeat = 4) {
+    for (let r = 0; r + 1 < rings.length; r++) {
+      const [r0, y0] = rings[r], [r1, y1] = rings[r + 1], l = Math.hypot(r1 - r0, y1 - y0) || 1, ny = (r0 - r1) / l, nr = (y1 - y0) / l;
+      const start = this.p.length / 3;
+      for (let i = 0; i <= sides; i++) {
+        const a = i / sides * Math.PI * 2, c = Math.cos(a), k = Math.sin(a), n: P3 = [c * nr, ny, k * nr];
+        this.point([x + c * r0, y0, z + k * r0], n, i / sides * repeat, 1 - r / (rings.length - 1), s, y0 < 0.3 ? 0.75 : 1);
+        this.point([x + c * r1, y1, z + k * r1], n, i / sides * repeat, 1 - (r + 1) / (rings.length - 1), s);
+      }
+      for (let i = 0; i < sides; i++) { const q = start + i * 2; this.index.push(q, q + 1, q + 2, q + 2, q + 1, q + 3); }
+    }
+  }
+
+  /** A thin straight bar between two points. */
+  bar(a: P3, b: P3, w: number, s: Skin) {
+    const d: P3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1;
+    const u: P3 = Math.abs(d[1]) / l > 0.9 ? [1, 0, 0] : [-d[2] / Math.hypot(d[0], d[2]), 0, d[0] / Math.hypot(d[0], d[2])];
+    const v: P3 = [(d[1] * u[2] - d[2] * u[1]) / l, (d[2] * u[0] - d[0] * u[2]) / l, (d[0] * u[1] - d[1] * u[0]) / l];
+    const c = [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([p, q]) => [u[0] * p + v[0] * q, u[1] * p + v[1] * q, u[2] * p + v[2] * q].map((k) => k * w / 2));
+    const on = (e: P3, i: number): P3 => [e[0] + c[i][0], e[1] + c[i][1], e[2] + c[i][2]];
+    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; this.quad(on(a, i), on(a, j), on(b, j), on(b, i), s); }
+  }
+
+  /** A ready shape: points in metres and a colour for each. */
+  shape(points: Float32Array, faces: ArrayLike<number>, paint: ArrayLike<number>) {
+    const count = points.length / 3, n = new Float32Array(points.length), at = this.p.length / 3;
+    for (let i = 0; i < faces.length; i += 3) {
+      const [a, b, c] = [faces[i] * 3, faces[i + 1] * 3, faces[i + 2] * 3], q = points;
+      const e = [q[b] - q[a], q[b + 1] - q[a + 1], q[b + 2] - q[a + 2]], f = [q[c] - q[a], q[c + 1] - q[a + 1], q[c + 2] - q[a + 2]];
+      const m = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
+      for (const k of [a, b, c]) { n[k] += m[0]; n[k + 1] += m[1]; n[k + 2] += m[2]; }
+      this.index.push(at + faces[i], at + faces[i + 1], at + faces[i + 2]);
+    }
+    for (let i = 0; i < count; i++) {
+      const l = Math.hypot(n[i * 3], n[i * 3 + 1], n[i * 3 + 2]) || 1, tint = [0, 1, 2].map((k) => (paint[i * 3 + k] / 255) ** 2.2) as P3;
+      this.point([points[i * 3], points[i * 3 + 1], points[i * 3 + 2]], [n[i * 3] / l, n[i * 3 + 1] / l, n[i * 3 + 2] / l], 0, 0, { layer: M.PLAIN, tint, gloss: 0.25 });
+    }
+  }
+
+  geometry() {
+    const g = new BufferGeometry(), f = (a: number[], n: number) => new BufferAttribute(new Float32Array(a), n);
+    g.setAttribute('position', f(this.p, 3)); g.setAttribute('normal', f(this.n, 3)); g.setAttribute('uv', f(this.u, 2));
+    g.setAttribute('tint', f(this.t, 3)); g.setAttribute('kind', f(this.k, 2));
+    g.setIndex(this.index);
+    return g;
+  }
+}
+
+/** Sun, blue light from the sky, warm light from the ground, and a mirrored sky on glass. */
+export function solidMaterial(materials: DataArrayTexture) {
+  return new ShaderMaterial({
+    uniforms: { sheet: { value: materials } },
+    vertexShader: `attribute vec3 tint; attribute vec2 kind; varying vec3 w, nrm, vTint; varying vec2 vUv, vKind;
+      void main(){ vec4 p = modelMatrix * vec4(position, 1.0); w = p.xyz; nrm = mat3(modelMatrix) * normal; vTint = tint; vUv = uv; vKind = kind; gl_Position = projectionMatrix * viewMatrix * p; }`,
+    fragmentShader: `precision highp sampler2DArray;
+      varying vec3 w, nrm, vTint; varying vec2 vUv, vKind; uniform sampler2DArray sheet;
+      ${AIR}
+      void main(){
+        vec3 n = normalize(nrm), ray = w - cameraPosition, v = normalize(ray);
+        vec3 c = vTint;
+        if (vKind.x > -0.5) c *= texture(sheet, vec3(vUv, floor(vKind.x + 0.5))).rgb;
+        float sunny = max(dot(n, SUN), 0.0);
+        vec3 light = vec3(1.0, 0.90, 0.76) * 1.55 * sunny + mix(vec3(0.27, 0.25, 0.20), vec3(0.42, 0.52, 0.68), n.y * 0.5 + 0.5) * 0.85;
+        vec3 r = reflect(v, n);
+        float edge = pow(1.0 - max(dot(-v, n), 0.0), 4.0);
+        vec3 seen = r.y > 0.0 ? skyColor(r) : vec3(0.16, 0.15, 0.11);
+        c = c * light + seen * vKind.y * (0.12 + 0.75 * edge) + vec3(1.0, 0.9, 0.75) * vKind.y * 3.0 * pow(max(dot(r, SUN), 0.0), 120.0);
+        gl_FragColor = vec4(air(c, ray, cameraPosition.y), 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+}
