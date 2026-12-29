@@ -36,8 +36,18 @@ function sample({ span, n, h }: Grid, x: number, z: number) {
   return (h[k] * (1 - fx) + h[k + 1] * fx) * (1 - fz) + (h[k + n] * (1 - fx) + h[k + n + 1] * fx) * fz;
 }
 
+/** A finer piece of ground laid over the relief for one mission */
+export interface Patch { x0: number; z0: number; step: number; nx: number; nz: number; h: Float32Array }
+let patch: Patch | null = null;
+export function setGorge(p: Patch | null) { patch = p; }
+export const inGorge = (x: number, z: number) => !!patch && x > patch.x0 && z > patch.z0 && x < patch.x0 + (patch.nx - 1) * patch.step && z < patch.z0 + (patch.nz - 1) * patch.step;
+
 /** Real relief of the Shahrisabz valley, levelled around the runway. Without data the ground is flat. */
 export function groundHeight(x: number, z: number): number {
+  if (patch && inGorge(x, z)) {
+    const { x0, z0, step, nx, h } = patch, u = (x - x0) / step, v = (z - z0) / step, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * nx + i;
+    return (h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + nx] * (1 - a) + h[k + nx + 1] * a) * b;
+  }
   if (!near || !far) return 0;
   const edge = near.span / 2 - Math.max(Math.abs(x), Math.abs(z));
   if (edge <= 0) return sample(far, x, z);

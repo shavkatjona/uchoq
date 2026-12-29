@@ -77,6 +77,7 @@ export interface JetFiles { mesh: ArrayBuffer; color: Texture; normal: Texture; 
 const JET_FILES: Record<PlaneId, { file: string; cockpit: string }> = {
   f16: { file: 'jet', cockpit: 'cockpit.webp' },
   f35: { file: 'f35', cockpit: 'f35-cockpit.webp' },
+  f18: { file: 'f18', cockpit: 'f18-cockpit.webp' },
 };
 
 /** Each aircraft is about 1.2 MB and is fetched only when it is chosen. */
@@ -110,4 +111,25 @@ export async function loadAssets(progress: (share: number) => void): Promise<Ass
     picture('materials').then(tiles), get('parked').then(async (b) => JSON.parse(await b.text()) as ParkedJet),
   ]);
   return { world, near, mid, far, detail, clouds, trees, land, town, field, materials, parked };
+}
+
+/** Pictures that only the mountain mission needs. The textures exist from the start and stay blank until `loadWinter` fills them. */
+const blank = (repeat: boolean): Texture => {
+  const c = document.createElement('canvas'); c.width = c.height = 1;
+  const t: Texture = new Texture(c);
+  t.flipY = false; t.colorSpace = SRGBColorSpace; t.wrapS = t.wrapT = repeat ? RepeatWrapping : ClampToEdgeWrapping; t.anisotropy = 8;
+  return t;
+};
+export const WINTER = { rock: blank(true), spruces: blank(false), concrete: blank(true) };
+const WINTER_FILES: Record<keyof typeof WINTER, string> = { rock: 'snowrock.webp', spruces: 'spruces.webp', concrete: 'concrete.webp' };
+let winter: Promise<unknown> | undefined;
+
+/** Fetched once, when the mission is first chosen */
+export function loadWinter() {
+  return winter ??= Promise.all((Object.keys(WINTER) as (keyof typeof WINTER)[]).map(async (key) => {
+    const image = new Image();
+    image.src = URL.createObjectURL(await fetched(WINTER_FILES[key]));
+    await image.decode();
+    WINTER[key].dispose(); WINTER[key].image = image; WINTER[key].needsUpdate = true;
+  })).catch((e) => { winter = undefined; throw e; });
 }

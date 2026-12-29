@@ -4,7 +4,7 @@ import {
   CanvasTexture, Scene, ShaderMaterial, Sprite, SpriteMaterial, Vector2, Vector3, WebGLRenderTarget, type Material, type Object3D, type WebGLRenderer,
 } from 'three';
 import type { JetFiles } from '../assets';
-import type { LookSpec } from '../planes';
+import type { LookSpec, Plane } from '../planes';
 import { clamp, type Flight } from '../sim/flight';
 import { SUN_DIR } from '../world/air';
 
@@ -147,7 +147,55 @@ function haloTexture() {
   return new CanvasTexture(c);
 }
 
-export function createJet(assets: JetFiles, look: LookSpec) {
+/**
+ * The F-35's gun sleeps under a lid on the front of its bulge. The lid stands up on its inner edge while the gun fires,
+ * and shows the four barrels in their trough (after photographs of the gun trials).
+ */
+function gunPort(skin: MeshStandardMaterial) {
+  const group = new Group(), lid = new Group(), opening = new Group();
+  const dark = new MeshStandardMaterial({ color: 0x08080a, roughness: 0.95, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const steel = new MeshStandardMaterial({ color: 0x6a6d70, roughness: 0.35, metalness: 0.9 });
+  const inner = new MeshStandardMaterial({ color: 0x6d7276, roughness: 0.7, metalness: 0.1, emissive: 0xff4a10, emissiveIntensity: 0, side: DoubleSide });
+  const outer = new MeshStandardMaterial({ color: 0x4a525c, roughness: skin.roughness * 0.55, metalness: 0.3, side: DoubleSide });
+  // The bulge of tools/build_f35.py, and the piece of its skin that is the lid
+  const cx = -1.12, cy = 0.3, cz = -2.75, half = 0.13, front = -3.86, rear = -3.12;
+  const skinY = (x: number, z: number) => cy + 0.27 * Math.sqrt(Math.max(0, 1 - ((x - cx) / 0.24) ** 2 - ((z - cz) / 1.35) ** 2));
+  const patch = (lift: number, inset: number, from: Vector3) => {
+    const g = new PlaneGeometry(1, 1, 10, 14), p = g.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      const x = cx + p.getX(i) * 2 * (half - inset), z = front + inset + (p.getY(i) + 0.5) * (rear - front - 2 * inset);
+      p.setXYZ(i, x - from.x, skinY(x, z) + lift - from.y, z - from.z);
+    }
+    g.computeVertexNormals();
+    return g;
+  };
+  const hinge = new Vector3(cx + half, skinY(cx + half, rear), rear), axis = new Vector3(cx + half, skinY(cx + half, front), front).sub(hinge).normalize();
+  opening.add(new Mesh(patch(0.003, 0.006, new Vector3()), dark));
+  const barrels = new Group();
+  for (let i = 0; i < 4; i++) {
+    const m = new Mesh(new CylinderGeometry(0.02, 0.02, 0.6, 10).rotateX(Math.PI / 2), steel), a = i * Math.PI / 2;
+    m.position.set(Math.cos(a) * 0.034, Math.sin(a) * 0.034, 0); barrels.add(m);
+  }
+  barrels.position.set(cx, 0.5, -3.47); opening.add(barrels);
+  lid.position.copy(hinge);
+  lid.add(new Mesh(patch(0.006, 0, hinge), outer), new Mesh(patch(-0.012, 0.012, hinge), inner));
+  group.add(opening, lid);
+  group.traverse((o) => { o.castShadow = o.receiveShadow = true; });
+  group.visible = false;
+  let open = 0;
+  return {
+    group,
+    update(dt: number, firing: boolean) {
+      open = clamp(open + (firing ? dt / 0.12 : -dt / 0.45), 0, 1);
+      group.visible = open > 0;
+      lid.quaternion.setFromAxisAngle(axis, open * 1.5);
+      if (firing) barrels.rotation.z += dt * 70;
+      inner.emissiveIntensity = firing ? 0.12 + Math.random() * 0.5 : 0;
+    },
+  };
+}
+
+export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) {
   const group = new Group();
   const skin = new MeshStandardMaterial({
     map: assets.color, normalMap: assets.normal, normalScale: new Vector2(0.8, 0.8),
@@ -170,6 +218,8 @@ export function createJet(assets: JetFiles, look: LookSpec) {
   const mesh = (name: string) => parts.get(name)!.mesh;
 
   // Turbine face deep in the pipe
+  const port = gun?.door ? gunPort(skin) : null;
+  if (port) group.add(port.group);
   const core = new Mesh(new CircleGeometry(pipe.radius, 32), new ShaderMaterial({
     uniforms: { uHeat: { value: new Color() } },
     vertexShader: FLAME_VERTEX,
@@ -182,10 +232,12 @@ export function createJet(assets: JetFiles, look: LookSpec) {
         #include <colorspace_fragment>
       }`,
   }));
-  core.position.set(0, pipe.y, pipe.core - look.cg);
-  const fire = plume();
-  fire.group.position.set(0, pipe.y, pipe.flame - look.cg);
-  group.add(core, fire.group);
+  const fire = plume(), apart = pipe.x ?? 0, fires = apart ? [fire.group, fire.group.clone()] : [fire.group];
+  fires.forEach((one, i) => {
+    const x = apart * (i ? -1 : 1), face = i ? core.clone() : core;
+    face.position.set(x, pipe.y, pipe.core - look.cg); one.position.set(x, pipe.y, pipe.flame - look.cg);
+    group.add(face, one);
+  });
 
   // Navigation lights: red on the left, green on the right, white on the tail
   const halo = haloTexture();
@@ -209,7 +261,8 @@ export function createJet(assets: JetFiles, look: LookSpec) {
     set = open;
     for (let i = 0; i < rest.length; i += 8) {
       const k = 1 + (open - 1) * clamp((rest[i + 2] - front) / (back - front) * 1.5 - 0.5, 0, 1);
-      petals.data.array[i] = rest[i] * k; petals.data.array[i + 1] = rest[i + 1] * k;
+      const middle = Math.sign(rest[i]) * apart;
+      petals.data.array[i] = middle + (rest[i] - middle) * k; petals.data.array[i + 1] = rest[i + 1] * k;
     }
     petals.data.needsUpdate = true;
   };
@@ -220,6 +273,10 @@ export function createJet(assets: JetFiles, look: LookSpec) {
   const heat = core.material.uniforms.uHeat.value as Color;
   return {
     group, shadow,
+    /** Opens the lid of the gun while it fires */
+    gun(dt: number, firing: boolean) { port?.update(dt, firing); },
+    /** How many bombs still hang under the wings: the right one goes first */
+    bombs(left: number) { for (const [side, least] of [['R', 2], ['L', 1]] as const) { const b = parts.get(`bomb${side}`); if (b) b.mesh.visible = left >= least; } },
     update(f: Flight, time: number) {
       const s = f.surfaces, ab = f.afterburner;
       // Positive angles turn a trailing edge down on both sides.
@@ -259,10 +316,9 @@ export function createJet(assets: JetFiles, look: LookSpec) {
       // The nozzle narrows at cruise power and opens wide for the burner.
       const open = 1 + pipe.swing * (0.09 * Math.max(ab, clamp(1 - f.rpm * 2.2, 0, 1)) - 0.07);
       squeeze(open);
-      fire.group.visible = ab > 0.03;
       fire.uniforms.uTime.value = time;
       fire.uniforms.uPower.value = clamp(ab * 1.3, 0, 1.2);
-      fire.group.scale.set(0.95, 0.95, 0.45 + ab * 0.6);
+      for (const one of fires) { one.visible = ab > 0.03; one.scale.set(0.95, 0.95, 0.45 + ab * 0.6); }
       heat.setRGB(0.02 + f.rpm ** 2 * 0.02 + ab * 0.95, 0.004 + f.rpm ** 3 * 0.005 + ab * 0.45, 0.002 + ab * 0.16);
     },
   };

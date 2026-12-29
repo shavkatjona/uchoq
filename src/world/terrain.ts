@@ -1,9 +1,10 @@
 import {
   BufferAttribute, BufferGeometry, Color, Group, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh,
-  DoubleSide, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshLambertMaterial, Quaternion, ShaderMaterial, Vector3,
+  DoubleSide, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshLambertMaterial, Quaternion, ShaderMaterial, Sphere, Vector3, Vector4,
 } from 'three';
-import type { Assets } from '../assets';
-import { groundHeight } from '../sim/terrain-height';
+import { WINTER, loadWinter, type Assets } from '../assets';
+import { RUN, creek, floor, gorge, middle } from '../sim/gorge';
+import { groundHeight, inGorge, setGorge } from '../sim/terrain-height';
 import { AIR, SUN_DIR, withAir } from './air';
 import { paved } from './airport';
 import { Builder, M } from './solid';
@@ -54,14 +55,153 @@ function ground(span: number, cells: number, blocks: number, hole: number, mater
   return group;
 }
 
+/** How thickly conifers stand, 0 to 1: dense along the foot of the walls, thinner upwards, in stands with snow between them */
+function wooded(x: number, z: number, y: number, steep: number) {
+  const m = middle(z), d = Math.abs(x - m), up = y - floor(z);
+  const stand = 0.5 + 0.28 * Math.sin(x / 190 + 1.3 * Math.sin(z / 370)) + 0.28 * Math.sin(z / 240 + x / 430 + 2 * Math.sin(x / 510)) + 0.16 * Math.sin(x / 57 + z / 71);
+  const high = 1 - Math.min(Math.max((up - 260) / 230, 0), 1), rock = 1 - Math.min(Math.max((steep - 1.15) / 0.7, 0), 1), open = Math.min(Math.max((d - 125) / 110, 0), 1);
+  const near = Math.min(Math.max((Math.hypot(x - middle(RUN.target), z - RUN.target) - 300) / 220, 0), 1);
+  return Math.min(Math.max((stand - 0.10) * 2.0, 0), 1) * high * rock * open * near * Math.min(Math.max((1500 - d) / 300, 0), 1);
+}
+
+/** Far from the sun's reach: 1 where a mountain stands between this spot and the sun */
+function shaded(p: ReturnType<typeof gorge>, i: number, j: number) {
+  const flat = Math.hypot(SUN_DIR.x, SUN_DIR.z), sx = SUN_DIR.x / flat, sz = SUN_DIR.z / flat, rise = SUN_DIR.y / flat * p.step, y = p.h[j * p.nx + i];
+  let most = -99;
+  for (let k = 1.5; k < 48; k *= 1.13) {
+    const u = Math.round(i + sx * k), v = Math.round(j + sz * k);
+    if (u < 0 || v < 0 || u >= p.nx || v >= p.nz) break;
+    most = Math.max(most, (p.h[v * p.nx + u] - y - rise * k) / (4 + k));
+  }
+  return Math.min(Math.max(most * 0.5 + 0.5, 0), 1);
+}
+
+const ROUND = [[-2, 0], [2, 0], [0, -2], [0, 2], [-3, -3], [3, 3], [-3, 3], [3, -3]];
+/** The gorge of the mission, in the same blocks and with the same normals, but finer */
+function patchGround(material: ShaderMaterial) {
+  const p = gorge(), size = 64, n = size + 1, group = new Group(), v = new Vector3();
+  setGorge(p);
+  const index = new Uint16Array(size * size * 6);
+  for (let j = 0, k = 0; j < size; j++) for (let i = 0; i < size; i++, k += 6) { const a = j * n + i; index.set([a, a + n, a + 1, a + 1, a + n, a + n + 1], k); }
+  const shared = new BufferAttribute(index, 1), high = (i: number, j: number) => p.h[Math.min(Math.max(j, 0), p.nz - 1) * p.nx + Math.min(Math.max(i, 0), p.nx - 1)];
+  for (let bj = 0; bj + size < p.nz; bj += size) for (let bi = 0; bi + size < p.nx; bi += size) {
+    const pos = new Float32Array(n * n * 3), nor = new Float32Array(n * n * 3), lie = new Float32Array(n * n * 4);
+    for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k += 3) {
+      const a = bi + i, b = bj + j;
+      pos[k] = p.x0 + a * p.step; pos[k + 1] = high(a, b); pos[k + 2] = p.z0 + b * p.step;
+      v.set(high(a - 1, b) - high(a + 1, b), 2 * p.step, high(a, b - 1) - high(a, b + 1)).normalize().toArray(nor, k);
+      const x = pos[k], z = pos[k + 2];
+      const o = k / 3 * 4;
+      lie[o] = shaded(p, Math.min(a, p.nx - 1), Math.min(b, p.nz - 1)); lie[o + 1] = wooded(x, z, pos[k + 1], Math.sqrt(1 - v.y * v.y) / v.y);
+      const off = x - middle(z) - creek(z);
+      // No water runs over the two saddles.
+      lie[o + 2] = Math.abs(z - RUN.ridge) < 950 || Math.abs(z - RUN.wall) < 850 ? (off > 0 ? 3000 : 2) : Math.max(2, 1000 + off);
+      // Hollows gather snow, ribs are blown bare: height against the mean of the surroundings
+      let mean = 0; for (const [di, dj] of ROUND) mean += high(a + di, b + dj);
+      lie[o + 3] = (mean / ROUND.length - pos[k + 1]) / 14;
+    }
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(pos, 3)); g.setAttribute('normal', new BufferAttribute(nor, 3)); g.setAttribute('lie', new BufferAttribute(lie, 4)); g.setIndex(shared); g.computeBoundingSphere();
+    const mesh = new Mesh(g, material); mesh.matrixAutoUpdate = false; group.add(mesh);
+  }
+  return group;
+}
+
+/** The forest of the mission. It is cut into stretches of the gorge, and only the ones around the viewer are drawn. */
+function spruces() {
+  const rnd = random(51), group = new Group(), long = 1536, list: number[][] = [], reach = 3600;
+  for (let tries = 0; tries < 360_000 && list.length < 52_000; tries++) {
+    const z = -47_900 + rnd() * 18_200, d = 60 + rnd() ** 1.3 * 1150, x = middle(z) + (rnd() < 0.5 ? -d : d), y = groundHeight(x, z);
+    const steep = Math.hypot(groundHeight(x + 12, z) - groundHeight(x - 12, z), groundHeight(x, z + 12) - groundHeight(x, z - 12)) / 24;
+    const thick = wooded(x, z, y, steep), lone = d > 80 && steep < 1.2 && Math.hypot(x - middle(RUN.target), z - RUN.target) > 260 ? 0.016 : 0;
+    if (rnd() > Math.max(thick ** 1.5, lone)) continue;
+    const up = Math.min(Math.max((y - floor(z)) / 400, 0), 1);
+    list.push([x, y - 0.6, z, (18 + 24 * rnd() ** 1.4) * (1 - 0.4 * up) * (thick < 0.1 ? 0.75 : 1), rnd()]);
+  }
+  const p = gorge();
+  for (let z0 = -48_128; z0 < -29_000; z0 += long) {
+    const part = list.filter((t) => t[2] >= z0 && t[2] < z0 + long);
+    if (!part.length) continue;
+    const at = new Float32Array(part.length * 4), look = new Float32Array(part.length * 4);
+    part.forEach(([x, y, z, size, own], i) => {
+      at.set([x, y, z, size], i * 4);
+      // Mostly the dark ones; some with snow, a few dead
+      const kind = own < 0.62 ? 3 + Math.floor(own / 0.62 * 5) : own < 0.72 ? Math.floor((own - 0.62) * 30) : own < 0.97 ? 8 + Math.floor((own - 0.72) / 0.25 * 6) : 14 + Math.floor((own - 0.97) * 66);
+      look.set([0.75 + 0.45 * rnd(), shaded(p, Math.round((x - p.x0) / p.step), Math.round((z - p.z0) / p.step)), Math.min(kind, 15), rnd()], i * 4);
+    });
+    const m = conifers(at, look, reach, new Vector3(middle(z0 + long / 2), floor(z0 + long / 2) + 150, z0 + long / 2)); m.userData.middle = z0 + long / 2; group.add(m);
+  }
+  return { group, update(eye: Vector3) { for (const m of group.children) m.visible = Math.abs(eye.z - (m.userData.middle as number)) < reach + long / 2; } };
+}
+
+/** Photographs of conifers that turn to the viewer, their bright side to the sun, and their shadows on the snow */
+function conifers(at: Float32Array, look: Float32Array, reach: number, centre: Vector3) {
+  const g = new InstancedBufferGeometry();
+  g.boundingSphere = new Sphere(centre, 1800);
+  g.setAttribute('position', new BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, -0.5, 1, 0, 0.5, 1, 0]), 3));
+  g.setIndex([0, 1, 2, 2, 1, 3]);
+  g.setAttribute('at', new InstancedBufferAttribute(at, 4)); g.setAttribute('look', new InstancedBufferAttribute(look, 4));
+  g.instanceCount = at.length / 4;
+  const uniforms = { sheet: { value: WINTER.spruces } }, group = new Group(), sun = Math.hypot(SUN_DIR.x, SUN_DIR.z);
+  const cell = `vec2 cell(float kind, float x, float y){ return vec2((mod(kind, 8.0) + x * 0.97 + 0.5) / 8.0, (floor(kind / 8.0) + 0.998 - y * 0.99) * 0.5); }`;
+  const mesh = new Mesh(g, new ShaderMaterial({
+    uniforms,
+    vertexShader: `attribute vec4 at, look; varying vec2 u; varying vec4 l; varying vec3 w; ${cell}
+      void main(){
+        vec2 to = normalize(cameraPosition.xz - at.xz), right = vec2(to.y, -to.x), sun = vec2(${(SUN_DIR.x / sun).toFixed(4)}, ${(SUN_DIR.z / sun).toFixed(4)});
+        // The pictures were lit from the left.
+        float x = dot(right, sun) > 0.0 ? -position.x : position.x;
+        u = cell(look.z, x, position.y);
+        float away = distance(cameraPosition, at.xyz), size = at.w * (1.0 - 0.75 * smoothstep(${(reach * 0.75).toFixed(1)}, ${reach.toFixed(1)}, away));
+        // How far the sun is behind the viewer, how high on the tree, a number of its own
+        l = vec4(look.x, look.y, 0.5 + 0.5 * dot(to, sun) + 0.35 * position.x * 2.0 * dot(right, sun), position.y);
+        w = at.xyz + vec3(right.x, 0.0, right.y) * position.x * size * 0.40 + vec3(0.0, position.y * size, 0.0);
+        gl_Position = away > ${reach.toFixed(1)} ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(w, 1.0);
+      }`,
+    fragmentShader: `varying vec2 u; varying vec4 l; varying vec3 w; uniform sampler2D sheet;
+      ${AIR}
+      void main(){
+        vec4 t = texture2D(sheet, u); float d = distance(w, cameraPosition);
+        // Shrunken copies of a tree get thinner; a lower bar far away keeps the crowns full.
+        if (t.a < mix(0.45, 0.16, smoothstep(150.0, 1500.0, d))) discard;
+        vec3 c = t.rgb; float grey = dot(c, vec3(0.3, 0.6, 0.1)), white = smoothstep(0.02, 0.10, c.b - 0.75 * c.r + 0.02) * smoothstep(0.12, 0.4, grey);
+        // Olive instead of yellow at the tips
+        c = mix(c, vec3(grey * 0.72, grey * 0.98, grey * 0.62), 0.85 * (1.0 - white));
+        float sunny = clamp(l.z, 0.0, 1.0) * (1.0 - l.y * 0.85) * mix(0.55, 1.0, l.w);
+        c *= l.x * (vec3(0.38, 0.47, 0.58) + vec3(0.86, 0.84, 0.74) * sunny);
+        gl_FragColor = vec4(air(c, w - cameraPosition, cameraPosition.y), 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }));
+  const far = 2000, dark = new Mesh(g, new ShaderMaterial({
+    transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -300, uniforms,
+    vertexShader: `attribute vec4 at, look; varying vec2 u; varying float fade; ${cell}
+      void main(){
+        float away = distance(cameraPosition, at.xyz);
+        u = cell(look.z, position.x, position.y); fade = (1.0 - smoothstep(${(far * 0.6).toFixed(1)}, ${far.toFixed(1)}, away)) * (1.0 - look.y);
+        vec2 s = vec2(${(-SUN_DIR.x / sun).toFixed(5)}, ${(-SUN_DIR.z / sun).toFixed(5)}), q = at.xz + (vec2(s.y, -s.x) * position.x * 0.40 + s * position.y * ${(sun / SUN_DIR.y * 0.8).toFixed(4)}) * at.w;
+        gl_Position = away > ${far.toFixed(1)} || look.y > 0.95 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(q.x, at.y + 0.9, q.y, 1.0);
+      }`,
+    fragmentShader: `varying vec2 u; varying float fade; uniform sampler2D sheet;
+      void main(){ gl_FragColor = vec4(0.030, 0.055, 0.095, smoothstep(0.1, 0.7, texture2D(sheet, u).a) * 0.62 * fade); }`,
+  }));
+  dark.renderOrder = 2;
+  group.add(mesh, dark);
+  return group;
+}
+
 function groundMaterial(a: Assets) {
+  // Read up to six times for one spot, so each reading has to be cheap.
+  WINTER.rock.anisotropy = 2;
   return new ShaderMaterial({
-    uniforms: { near: { value: a.near }, mid: { value: a.mid }, far: { value: a.far }, detail: { value: a.detail }, land: { value: a.land }, town: { value: a.town }, field: { value: a.field }, sheet: { value: a.materials } },
-    vertexShader: `varying vec3 w, nrm;
-      void main(){ w = position; nrm = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
+    uniforms: { near: { value: a.near }, mid: { value: a.mid }, far: { value: a.far }, detail: { value: a.detail }, land: { value: a.land }, town: { value: a.town }, field: { value: a.field }, sheet: { value: a.materials }, cliff: { value: WINTER.rock }, cut: { value: new Vector4() }, snow: { value: 0 } },
+    // Under a finer piece of ground the coarse one sinks out of sight.
+    vertexShader: `attribute vec4 lie; varying vec3 w, nrm; varying vec4 l; uniform vec4 cut;
+      void main(){ w = position; nrm = normal; l = lie; if (all(greaterThan(w.xz, cut.xy)) && all(lessThan(w.xz, cut.zw))) w.y -= 1500.0; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
     fragmentShader: `precision highp sampler2DArray;
-      varying vec3 w, nrm; uniform sampler2DArray sheet;
-      uniform sampler2D near, mid, far, detail, land, town, field;
+      varying vec3 w, nrm; varying vec4 l; uniform sampler2DArray sheet;
+      uniform float snow; uniform sampler2D near, mid, far, detail, land, town, field, cliff;
       ${AIR}
       /** Bushes strewn over a slope: x how much of this spot is leaf, y how much is their shadow. Too small to see, they melt into an even tone. */
       vec2 scrub(vec2 p, float size, float share, float pixel){
@@ -73,13 +213,73 @@ function groundMaterial(a: Assets) {
         float gone = smoothstep(0.25, 0.7, pixel / size);
         return mix(vec2(leaf, shade * (1.0 - leaf)), vec2(share * 0.13, share * 0.11), gone);
       }
+      /** The photograph of a snowy cliff, from the side on walls and from above on slopes, at one size */
+      vec3 crag(vec3 q, vec3 qx, vec3 qy, vec3 k, float size){
+        vec3 c = vec3(0.0); q /= size; qx /= size; qy /= size;
+        if (k.x > 0.0) c += k.x * textureGrad(cliff, vec2(q.z, -q.y), vec2(qx.z, -qx.y), vec2(qy.z, -qy.y)).rgb;
+        if (k.z > 0.0) c += k.z * textureGrad(cliff, vec2(q.x, -q.y) + 0.37, vec2(qx.x, -qx.y), vec2(qy.x, -qy.y)).rgb;
+        if (k.y > 0.0) c += k.y * textureGrad(cliff, q.xz + 0.71, qx.xz, qy.xz).rgb;
+        return c;
+      }
+      /** Winter mountains for the mission: rock where it is steep, snow on ledges and slopes, dark woods, the mountains' own shadows.
+          l: in another mountain's shadow, how wooded, 1000 plus the metres to the stream. Outside the gorge all three are 0. */
+      vec3 winter(vec3 base, float d){
+        vec3 n = normalize(nrm); vec2 p = w.xz;
+        vec3 b1 = d < 900.0 ? texture2D(detail, p / 9.0).rgb - 0.5 : vec3(0.0), b2 = texture2D(detail, p.yx / 61.0 + 0.3).rgb - 0.5, b3 = texture2D(detail, p / 430.0).rgb - 0.5, b4 = texture2D(detail, p.yx / 2700.0).rgb - 0.5;
+        float f1 = exp(-d / 220.0), f2 = exp(-d / 2600.0);
+        vec3 k = pow(abs(n) * vec3(1.0, 0.9, 1.0), vec3(5.0)); k /= k.x + k.y + k.z;
+        // Sides that hardly count are not read at all.
+        k = max(k - 0.12, 0.0); k /= k.x + k.y + k.z;
+        vec3 q = w + b3 * 26.0, qx = dFdx(w), qy = dFdy(w), turned = vec3(1.0, 1.0, -1.0);
+        float steep = 1.0 - n.y;
+        // On flat snow the rock would not show anyway.
+        vec3 r1 = vec3(0.5), r2 = r1;
+        if (steep > 0.045) { r2 = crag(q.zyx * turned, qx.zyx * turned, qy.zyx * turned, k.zyx, 530.0); r1 = d < 5000.0 ? crag(q, qx, qy, k, 118.0) : r2; }
+        float g1 = dot(r1, vec3(0.33)), g2 = dot(r2, vec3(0.33)), near1 = exp(-d / 3600.0) * smoothstep(5000.0, 3800.0, d), photo = mix(g2, 0.62 * g1 + 0.38 * g2, near1);
+        // How much snow the photograph shows here decides, together with the slope, where snow holds.
+        float hold = smoothstep(0.40, 0.10, steep + 0.16 * b3.g + 0.08 * b2.g);
+        float white = smoothstep(0.26, 0.40, photo + mix(-0.19, 0.62, hold) + 0.30 * b4.r + clamp(l.w, -0.9, 0.9) * 0.20);
+        vec3 stone = mix(vec3(0.030, 0.032, 0.035), vec3(0.115, 0.108, 0.102), smoothstep(0.01, 0.17, mix(g2, g1, near1))) * (0.85 + 0.9 * b2.r * f2);
+        // Snow: drifts of the wind, tracks of slides down the walls, crumbs
+        float slide = (texture2D(detail, vec2(w.z / 47.0, w.y / 420.0)).r - 0.5) * smoothstep(0.05, 0.2, steep), drift = texture2D(detail, vec2(p.x / 31.0 + 0.4 * b3.r, p.y / 150.0)).g - 0.5;
+        vec3 snowy = vec3(0.80, 0.83, 0.86) * (1.0 + 0.20 * slide + 0.16 * drift * f2 + 0.10 * b3.b + 0.07 * b1.r * f1);
+        vec3 c = mix(stone, snowy, white);
+        // Small firs and boulders that show through
+        float pixel = max(length(dFdx(p)), length(dFdy(p)));
+        vec2 dot1 = d > 5000.0 || steep > 0.5 ? vec2(0.0) : max(scrub(p + b2.rg * 5.0 + b1.rg * 3.0, 9.0, 0.03 + 0.9 * max(b3.r, 0.0), pixel), scrub(p.yx + b2.gr * 8.0 + b1.gr * 5.0, 21.0, 0.01 + 0.35 * max(b4.g + b3.g, 0.0), pixel)) * exp(-d / 6000.0) * smoothstep(5000.0, 3500.0, d) * smoothstep(0.5, 0.4, steep);
+        c = mix(c, vec3(0.040, 0.046, 0.038), dot1.x * 0.9); c *= 1.0 - 0.45 * dot1.y * vec3(1.0, 0.9, 0.72);
+        // The stream: dark water between undercut banks, bridged by snow here and there
+        float side = abs(l.z - 1000.0 + 2.0 * b2.r) - 3.0 - 6.0 * b3.r, water = l.z > 0.0 ? (1.0 - smoothstep(-0.8, 0.8 + pixel, side)) * smoothstep(-0.2, -0.08, b3.b) : 0.0;
+        c = mix(c, c * vec3(0.55, 0.64, 0.74), l.z > 0.0 ? (1.0 - smoothstep(0.0, 9.0, side)) * 0.5 : 0.0); c = mix(c, vec3(0.018, 0.030, 0.036), water);
+        // Light: warm sun, blue sky, relief finer than the mesh
+        vec3 fine = normalize(n + vec3(b2.r, 0.0, b2.g) * 0.55 * f2 + vec3(b3.r, 0.0, b3.g) * 0.7 * smoothstep(0.02, 0.2, steep) + vec3(b1.g, 0.0, b1.b) * 0.25 * f1);
+        float sunny = clamp(dot(fine, SUN) * 1.25, 0.0, 1.2) * (1.0 - l.x);
+        // Woods: under and beyond the trees that are drawn one by one, a dark cover with white gaps
+        // From far off the grain of the picture would show as a pattern, so broad patches take over.
+        float crown = l.y < 0.05 ? 0.5 : mix(texture2D(detail, p / 74.0).g + 0.6 * texture2D(detail, p.yx / 27.0).r * f2 - 0.3 * f2, 0.5 + 0.9 * b3.r + 0.5 * b4.b, smoothstep(2.0, 9.0, max(length(dFdx(p)), length(dFdy(p))))), cover = smoothstep(0.62, 0.30, crown + 0.55 - l.y * 0.95) * smoothstep(0.05, 0.35, l.y) * mix(0.35, 0.93, smoothstep(700.0, 2800.0, d));
+        c = mix(c, vec3(0.034, 0.044, 0.032) * (0.7 + 0.8 * crown), cover);
+        c *= vec3(1.10, 1.03, 0.92) * sunny * 0.98 + vec3(0.16, 0.25, 0.34) * (0.75 + 0.25 * n.y); c *= vec3(0.92, 1.0, 1.01);
+        float high = smoothstep(260.0, 560.0, w.y + 300.0 * b4.g + 120.0 * b3.r);
+        return mix(base, c, max(high, step(1.0, l.z)));
+      }
       void main(){
         vec2 p = w.xz;
         vec3 ray = w - cameraPosition;
         float d = length(ray), m = max(abs(p.x), abs(p.y));
-        vec3 c = texture2D(far, p / ${FAR.toFixed(1)} + 0.5).rgb;
+        vec3 c = vec3(0.0);
+        if (snow < 0.5 || l.z < 1.0) {
+        c = texture2D(far, p / ${FAR.toFixed(1)} + 0.5).rgb;
         c = mix(texture2D(mid, p / ${MID.toFixed(1)} + 0.5).rgb, c, smoothstep(20500.0, 24000.0, m));
         c = mix(texture2D(near, p / ${NEAR.toFixed(1)} + 0.5).rgb, c, smoothstep(8600.0, 10100.0, m));
+        }
+
+        if (snow > 0.0) {
+          c = winter(c * vec3(0.8, 0.82, 0.86), d);
+          gl_FragColor = vec4(air(c, ray, cameraPosition.y), 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          return;
+        }
 
         // The satellite sees 10 m per pixel. Closer than that, grain, clumps and soil are added at three scales.
         vec3 a1 = texture2D(detail, p / 7.0).rgb - 0.5;
@@ -153,6 +353,19 @@ function groundMaterial(a: Assets) {
           float ribs = dot(texture(sheet, vec3(p / 63.0, 10.0)).rgb, vec3(0.333)) / 0.135;
           c *= mix(1.0, clamp(ribs, 0.5, 1.6), 0.6 * seen * exp(-d / 9000.0));
         }
+        // Out here one satellite pixel covers 50 m, and its colours turn into gaudy blots close by.
+        c = mix(c, dot(c, vec3(0.3, 0.6, 0.1)) * vec3(1.12, 1.0, 0.74), 0.55 * smoothstep(24000.0, 27000.0, m) * smoothstep(12000.0, 3000.0, d));
+        // Too steep for soil: bare rock in tilted layers, projected from the side so that it does not smear
+        float rock = smoothstep(0.24, 0.44, slope + 0.25 * a3.g);
+        if (rock > 0.01 && d < 14000.0) {
+          vec3 up = abs(normalize(nrm)); float side = up.x / (up.x + up.z);
+          vec3 s1 = mix(texture(sheet, vec3(w.xy / 23.0, 11.0)).rgb, texture(sheet, vec3(w.zy / 23.0, 11.0)).rgb, side), s2 = mix(texture(sheet, vec3(w.xy / 130.0, 11.0)).rgb, texture(sheet, vec3(w.zy / 130.0, 11.0)).rgb, side);
+          float tilt = w.y + 0.16 * w.z + 0.1 * w.x + 26.0 * a3.r, bed = texture2D(detail, vec2(tilt / 310.0, 0.37)).g + 0.6 * texture2D(detail, vec2(tilt / 83.0, 0.71)).r - 0.8;
+          float g1 = dot(s1, vec3(0.333)), g2 = dot(s2, vec3(0.333));
+          vec3 stone = mix(vec3(0.150, 0.118, 0.088), vec3(0.345, 0.270, 0.195), clamp(0.5 + 1.5 * bed, 0.0, 1.0));
+          stone *= clamp(0.35 + 0.65 * g1 / 0.246, 0.4, 1.7) * clamp(0.3 + 0.7 * g2 / 0.246, 0.4, 1.7);
+          c = mix(c, stone, rock * 0.88 * smoothstep(14000.0, 8000.0, d));
+        }
         f2 *= 1.0 - 0.6 * wild;
         float grain = a1.r * 1.3 * f1 + (a1.g * 0.5) * f1 + (a2.g + a2.r) * 0.95 * f2 + a3.b * 0.55 * f3;
         grain += a4.b * 0.5 * smoothstep(0.02, 0.2, slope) + a3.b * 0.8 * smoothstep(0.03, 0.2, slope) * exp(-d / 20000.0);
@@ -184,7 +397,7 @@ function bushes(a: Assets, townAt: (x: number, z: number) => number) {
     return row % 2 ? [(row * 5 % 23) * 200 + 5, (row * 3 % 14) * 320 + 20 + step * 7.4, 1] : [(row * 7 % 23) * 200 + 8 + step * 4.9, (row * 5 % 14) * 320 + 5, 1];
   });
   return scattered(a, home, wide, long, reach, reach, (i) => (home[i][2] ? (i % 4 ? 3 : 5) : [0, 1, 4, 6, 2][i % 5]), (x, z, i) => {
-    const poplar = home[i][2], bare = (Math.abs(x) < 640 && Math.abs(z) < 2600) || townAt(x, z) > 0.35 || (poplar && Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) > 2.5);
+    const poplar = home[i][2], bare = (Math.abs(x) < 640 && Math.abs(z) < 2600) || townAt(x, z) > 0.35 || (poplar && inGorge(x, z)) || (poplar && Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) > 2.5);
     return bare ? 0 : (poplar ? 11 : 4) + (i * 7919 % 100) / 100 * (poplar ? 8 : 6);
   });
 }
@@ -257,7 +470,7 @@ function powerLines(townAt: (x: number, z: number) => number) {
   const spot = (i: number, j: number) => {
     const [x, z] = world(i * STEP + 40, j * ROW + 1290);
     // None near the airfield, and none under the way in to the runway
-    return Math.abs(x) < 1100 && Math.abs(z) < 9000 || townAt(x, z) > 0.5 ? null : [x, groundHeight(x, z), z];
+    return Math.abs(x) < 1100 && Math.abs(z) < 9000 || inGorge(x, z) || townAt(x, z) > 0.5 ? null : [x, groundHeight(x, z), z];
   };
   return {
     group,
@@ -443,5 +656,23 @@ export function createTerrain(a: Assets) {
   const material = groundMaterial(a);
   const townAt = townMap(a), close = bushes(a, townAt), homes = houses(townAt), low = scrub(a, townAt), masts = powerLines(townAt);
   group.add(ground(FAR, 512, 16, NEAR / 2, material), ground(NEAR, 256, 8, 0, material), trees(a), homes.mesh, close.mesh, ...low.map((l) => l.mesh), masts.group);
-  return { group, update(eye: Vector3) { for (const l of [close, homes, masts, ...low]) l.update(eye); } };
+  const finer = material.clone(); let patch: Group | null = null, wood: ReturnType<typeof spruces> | null = null, winter = false;
+  // The clone reads the same pictures, not copies of them.
+  for (const k of Object.keys(material.uniforms)) if (k !== 'cut') finer.uniforms[k] = material.uniforms[k];
+  return {
+    group,
+    /** Lays the gorge over the mountains for the mission, and takes it away again. */
+    gorge(on: boolean) {
+      if (on && !patch) group.add(patch = patchGround(finer));
+      if (patch) patch.visible = on;
+      winter = on; material.uniforms.snow.value = on ? 1 : 0;
+      const p = on ? gorge() : null;
+      setGorge(p);
+      if (on) loadWinter().catch((e) => console.error(e));
+      if (on && !wood) group.add((wood = spruces()).group);
+      if (wood) wood.group.visible = on;
+      if (p) material.uniforms.cut.value.set(p.x0 + 100, p.z0 + 100, p.x0 + (p.nx - 1) * p.step - 100, p.z0 + (p.nz - 1) * p.step - 100); else material.uniforms.cut.value.set(0, 0, 0, 0);
+    },
+    update(eye: Vector3) { for (const l of [close, homes, masts, ...low]) l.update(eye); if (winter) wood?.update(eye); if (winter) for (const l of [close, ...low]) l.mesh.visible = false; },
+  };
 }

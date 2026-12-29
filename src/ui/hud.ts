@@ -2,11 +2,14 @@ import { Quaternion, Vector3, type PerspectiveCamera } from 'three';
 import { clamp, FEET, GEAR_LENGTH, KNOTS, type Flight } from '../sim/flight';
 import { RUNWAY } from '../sim/terrain-height';
 import { RANGE, type Range } from '../sim/range';
+import { floor, middle, RUN } from '../sim/gorge';
+import type { Strike } from '../sim/strike';
 import type { View } from '../jet/cockpit';
 import { BEARING } from '../world/air';
 
 const DEG = Math.PI / 180;
-const COLOR = '#62ff9c';
+/** The green of the symbols and its dark edge: deeper over snow, where the pale one would be lost */
+const GREEN = { usual: ['#62ff9c', '#00240e', 4], snow: ['#12d866', '#002a10', 3] } as const;
 
 /**
  * Symbols are conformal: the horizon line lies on the real horizon and the flight path marker
@@ -14,8 +17,8 @@ const COLOR = '#62ff9c';
  */
 export function createHud(canvas: HTMLCanvasElement) {
   const g = canvas.getContext('2d')!;
-  const v = new Vector3(), dir = new Vector3(), q = new Quaternion();
-  let w = 0, h = 0;
+  const v = new Vector3(), dir = new Vector3(), q = new Quaternion(), back = new Quaternion();
+  let w = 0, h = 0, ink: string = GREEN.usual[0], edge: string = GREEN.usual[1], blur: number = GREEN.usual[2];
 
   const text = (s: string, x: number, y: number, align: CanvasTextAlign = 'center') => {
     g.textAlign = align;
@@ -28,6 +31,8 @@ export function createHud(canvas: HTMLCanvasElement) {
       canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio);
       g.setTransform(ratio, 0, 0, ratio, 0, 0);
     },
+
+    snow(on: boolean) { [ink, edge, blur] = GREEN[on ? 'snow' : 'usual']; },
 
     clear() { g.clearRect(0, 0, w, h); },
 
@@ -47,8 +52,135 @@ export function createHud(canvas: HTMLCanvasElement) {
       g.shadowBlur = 0;
     },
 
+    /**
+     * The F-35 has no head-up display: these symbols are in the pilot's helmet, all green. The square with a dashed one around it
+     * and the weapon's lines follow pictures of that helmet. The gun's own symbols are not published for it, so they are those
+     * of the family of sights it comes from: a cross where the gun points, a funnel along the path of the rounds, and a ring with
+     * a dot at the balloon's distance, whose thick arc shortens as the balloon comes nearer.
+     */
+    drawHelmet(r: Range, f: Flight, place: (p: Vector3) => { x: number; y: number; behind: boolean }, high: number, top: number, zoom: number, inside: boolean) {
+      const near = r.marked(f), far = near.at.distanceTo(f.pos), t = place(near.at), m = 34, low = Math.min(high, h) - m;
+      const ready = r.rounds > 0, good = ready && r.onTarget(near, f);
+      g.strokeStyle = g.fillStyle = ink; g.lineWidth = 1.8; g.shadowColor = edge;
+      // Funnel: as wide at every distance as a balloon would look there
+      const left: [number, number][] = [], right: [number, number][] = [];
+      for (let s = 0.14; s < 0.9; s += 0.05) {
+        if (!r.trace(s, dir)) break;
+        const p = place(dir), half = RANGE.radius / dir.distanceTo(f.pos) * high / 2 * zoom;
+        if (p.behind) continue;
+        left.push([p.x - half, p.y]); right.push([p.x + half, p.y]);
+      }
+      // In straight flight it shrinks behind the ring and says nothing.
+      const from = left[0], to = left[left.length - 1];
+      if (inside && from && Math.hypot(from[0] + right[0][0] - to[0] - right[right.length - 1][0], from[1] + right[0][1] - to[1] - right[right.length - 1][1]) > 60) for (const side of [left, right]) {
+        g.beginPath(); side.forEach(([x, y], i) => { if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke();
+      }
+      // Gun cross
+      const c = place(dir.set(0, 0, -2000).applyQuaternion(f.quat).add(f.pos));
+      g.beginPath(); g.moveTo(c.x - 8, c.y); g.lineTo(c.x + 8, c.y); g.moveTo(c.x, c.y - 8); g.lineTo(c.x, c.y + 8); g.stroke();
+      // Ring, dot and distance arc
+      r.aim(f, clamp(far, 200, 1500), dir);
+      const a = place(dir), ring = 23;
+      g.beginPath(); g.arc(a.x, a.y, ring, 0, 7); g.stroke();
+      g.beginPath(); g.arc(a.x, a.y, 2.2, 0, 7); g.fill();
+      const part = clamp(far / 1500, 0, 1) * Math.PI * 2;
+      g.lineWidth = 4; g.beginPath(); g.arc(a.x, a.y, ring - 4, -Math.PI / 2, -Math.PI / 2 + part); g.stroke();
+      g.lineWidth = 1.8; g.beginPath();
+      for (let i = 0; i < 4; i++) { const q = i * Math.PI / 2; g.moveTo(a.x + Math.cos(q) * ring, a.y + Math.sin(q) * ring); g.lineTo(a.x + Math.cos(q) * (ring + 5), a.y + Math.sin(q) * (ring + 5)); }
+      g.stroke();
+
+      if (!t.behind && t.x > m && t.x < w - m && t.y > top + 16 && t.y < low) {
+        const s = Math.max(12, RANGE.radius * 1.25 / far * high / 2 * zoom);
+        g.lineWidth = good ? 3.4 : 2.2; g.strokeRect(t.x - s, t.y - s, s * 2, s * 2);
+        g.lineWidth = 1.6; g.setLineDash([7, 5]); g.strokeRect(t.x - s * 1.7, t.y - s * 1.7, s * 3.4, s * 3.4); g.setLineDash([]);
+        g.font = '700 14px Arial, sans-serif'; text(far > 950 ? `${(far / 1000).toFixed(1)} km` : `${Math.round(far / 10) * 10} m`, t.x, t.y + s * 1.7 + 17);
+      } else {
+        // Out of sight: a line from the cross towards it, and by how many degrees to turn
+        const q = v.copy(near.at).sub(f.pos).applyQuaternion(back.copy(f.quat).invert()), off = Math.acos(clamp(-q.z / q.length(), -1, 1)) / DEG;
+        const way = Math.atan2(-q.y, q.x), sx = Math.cos(way), sy = Math.sin(way), tip = 92;
+        g.lineWidth = 2.2; g.beginPath(); g.moveTo(c.x + sx * 34, c.y + sy * 34); g.lineTo(c.x + sx * tip, c.y + sy * tip); g.stroke();
+        g.save(); g.translate(c.x + sx * tip, c.y + sy * tip); g.rotate(way);
+        g.beginPath(); g.moveTo(12, 0); g.lineTo(-5, -7); g.lineTo(-5, 7); g.closePath(); g.fill(); g.restore();
+        g.font = '700 15px Arial, sans-serif'; text(`${Math.round(off)}°`, c.x + sx * (tip + 28), c.y + sy * (tip + 28) + 5);
+      }
+      if (good && Math.floor(performance.now() / 120) % 3) { g.font = '700 19px Arial, sans-serif'; text('OTING', a.x, a.y - ring - 12); }
+    },
+
+    /**
+     * The gorge mission, in the helmet's green: frames to fly through, the target in its two squares, and a small circle where
+     * a bomb let go now would fall, on a line from the point the jet is flying to. Over the target it says when to let go.
+     */
+    drawStrike(s: Strike, f: Flight, eye: PerspectiveCamera, high: number, top: number, view: View | null) {
+      const place = (p: Vector3) => {
+        v.copy(p).applyMatrix4(eye.matrixWorldInverse);
+        const behind = v.z > -1, far = -v.z;
+        if (behind) v.z = -1;
+        v.applyMatrix4(eye.projectionMatrix);
+        return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * high, behind, far };
+      };
+      g.save();
+      g.beginPath(); g.rect(0, 0, w, view ? view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale - 42 : high); g.clip();
+      g.strokeStyle = g.fillStyle = ink; g.shadowColor = edge; g.shadowBlur = blur; g.lineJoin = 'round';
+      const zoom = eye.projectionMatrix.elements[5], low = view ? view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale - 62 : Math.min(high, h) - 34;
+      if (s.phase === 'run') {
+        for (let i = 1; i <= 4; i++) {
+          // They stand still in the gorge, every 500 m.
+          const z = (Math.floor(f.pos.z / 500) + i) * 500;
+          if (z > RUN.ridge + 100) break;
+          const p = place(dir.set(middle(z), floor(z) + 150, z)), half = 62 / Math.max(p.far, 1) * high / 2 * zoom;
+          if (p.behind || p.far < 90) continue;
+          g.globalAlpha = Math.min(1, (p.far - 90) / 250) * (1 - (i - 1) * 0.2); g.lineWidth = i === 1 ? 2.4 : 1.7;
+          g.beginPath(); g.moveTo(p.x - half, p.y - half * 0.5); g.lineTo(p.x - half, p.y - half * 0.75); g.lineTo(p.x - half * 0.75, p.y - half * 0.75);
+          g.moveTo(p.x + half, p.y - half * 0.5); g.lineTo(p.x + half, p.y - half * 0.75); g.lineTo(p.x + half * 0.75, p.y - half * 0.75);
+          g.moveTo(p.x - half, p.y + half * 0.5); g.lineTo(p.x - half, p.y + half * 0.75); g.lineTo(p.x + half, p.y + half * 0.75); g.lineTo(p.x + half, p.y + half * 0.5); g.stroke();
+        }
+        g.globalAlpha = 1;
+      }
+      const far = s.target.distanceTo(f.pos), t = place(dir.copy(s.target).setY(s.target.y + 6)), ready = s.ready(f);
+      if (((s.phase === 'attack' && !s.bombs.some((b) => b.own)) || (s.phase === 'run' && far < 5000)) && !t.behind) {
+        const m = 30, x = clamp(t.x, m, w - m), y = clamp(t.y, top + 16, low), size = Math.max(13, 34 / far * high / 2 * zoom);
+        g.lineWidth = ready ? 3.2 : 2; g.strokeRect(x - size, y - size, size * 2, size * 2);
+        g.lineWidth = 1.5; g.setLineDash([7, 5]); g.strokeRect(x - size * 1.6, y - size * 1.6, size * 3.2, size * 3.2); g.setLineDash([]);
+        g.font = '700 14px Arial, sans-serif'; text(`${(far / 1000).toFixed(1)} km`, x, y - size * 1.6 - 7);
+        if (s.phase === 'attack' && s.carried) {
+          s.fall(f, s.spot);
+          const c = place(s.spot), to = place(dir.copy(f.vel).multiplyScalar(20).add(f.pos)), cy = Math.min(c.y, low);
+          if (!c.behind) {
+            g.lineWidth = 1.8; g.beginPath(); g.moveTo(to.x, to.y + 12); g.lineTo(c.x, cy - 13); g.stroke();
+            g.lineWidth = 2.4; g.beginPath(); g.arc(c.x, cy, 13, 0, 7); g.stroke(); g.beginPath(); g.arc(c.x, cy, 2.4, 0, 7); g.fill();
+          }
+          if (ready && Math.floor(performance.now() / 120) % 3) { g.font = '700 22px Arial, sans-serif'; text('TASHLA', x, y + size * 1.6 + 26); }
+        }
+      }
+      g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 5; g.fillStyle = '#fff';
+      const wide = w > h, x = wide ? w - 18 : w / 2, y = wide ? top + 80 : top + 122, side: CanvasTextAlign = wide ? 'right' : 'center';
+      const togo = Math.max(0, Math.hypot(s.target.x - f.pos.x, s.target.z - f.pos.z)) / 1000, clock = Math.ceil(s.left);
+      g.font = '700 26px Arial, sans-serif';
+      text(s.phase === 'home' ? 'Nishon urildi' : `${togo.toFixed(1)} km   ${Math.floor(clock / 60)}:${String(clock % 60).padStart(2, '0')}`, x, y, side);
+      const threat = s.threat(f);
+      if (threat) {
+        // The missile itself in a diamond, or an arrow towards it, and how far it still is
+        const m = 40, p = place(threat.missile.at), red = '#ff5a3a', cx = w / 2, cy = Math.min(high, h) * 0.45;
+        g.strokeStyle = g.fillStyle = red; g.lineWidth = 2.4;
+        if (!p.behind && p.x > m && p.x < w - m && p.y > top && p.y < low) {
+          g.beginPath(); g.moveTo(p.x, p.y - 15); g.lineTo(p.x + 15, p.y); g.lineTo(p.x, p.y + 15); g.lineTo(p.x - 15, p.y); g.closePath(); g.stroke();
+        } else {
+          dir.copy(threat.missile.at).sub(f.pos).applyQuaternion(back.copy(eye.quaternion).invert());
+          const a = Math.atan2(-dir.y, dir.x), r = Math.min(w, high) * 0.3;
+          g.save(); g.translate(cx + Math.cos(a) * r, cy + Math.sin(a) * r); g.rotate(a); g.beginPath(); g.moveTo(18, 0); g.lineTo(-9, -12); g.lineTo(-9, 12); g.closePath(); g.fill(); g.restore();
+        }
+        if (Math.floor(performance.now() / 160) % 4) { g.font = '700 20px Arial, sans-serif'; text(`RAKETA ${(threat.far / 1000).toFixed(1)} km`, x, y + 28, side); }
+      }
+      if (s.seen > 0.02 && s.phase !== 'home') {
+        const long = 150, left = wide ? x - long : x - long / 2;
+        g.fillStyle = s.visible ? '#ff6a3d' : '#ffb53d'; g.font = '700 14px Arial, sans-serif'; text('RADAR', wide ? x - long - 10 : left - 8, y + 24, 'right');
+        g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(left, y + 13, long, 12); g.fillStyle = s.visible ? '#ff6a3d' : '#ffb53d'; g.fillRect(left, y + 13, long * s.seen, 12);
+      }
+      g.restore();
+    },
+
     /** Target practice: a ring where the balls go, a mark on the nearest balloon, time and score. Drawn over either view. */
-    drawRange(r: Range, f: Flight, eye: PerspectiveCamera, high: number, top: number) {
+    drawRange(r: Range, f: Flight, eye: PerspectiveCamera, high: number, top: number, helmet = false, inside = false) {
       const place = (p: Vector3) => {
         v.copy(p).applyMatrix4(eye.matrixWorldInverse);
         const behind = v.z > -1;
@@ -58,6 +190,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       };
       g.save();
       g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 5;
+      if (helmet) this.drawHelmet(r, f, place, high, top, eye.projectionMatrix.elements[5], inside); else {
       const near = r.marked(f), far = near.at.distanceTo(f.pos);
       const t = place(near.at), m = 34, low = Math.min(high, h) - m;
       g.strokeStyle = g.fillStyle = '#ffb53d'; g.lineWidth = 2;
@@ -79,15 +212,16 @@ export function createHud(canvas: HTMLCanvasElement) {
       }
       r.aim(f, clamp(far, 200, 1500), dir);
       const a = place(dir);
-      g.strokeStyle = g.fillStyle = COLOR;
+      g.strokeStyle = g.fillStyle = ink;
       g.beginPath(); g.arc(a.x, a.y, 17, 0, 7); g.stroke();
       g.beginPath(); g.arc(a.x, a.y, 2, 0, 7); g.fill();
+      }
       g.fillStyle = '#fff';
       g.font = '700 26px Arial, sans-serif'; text(`${r.burst} ta shar   ${Math.floor(Math.ceil(r.left) / 60)}:${String(Math.ceil(r.left) % 60).padStart(2, '0')}`, w > h ? w - 18 : w / 2, w > h ? top + 80 : top + 122, w > h ? 'right' : 'center');
       g.restore();
     },
 
-    draw(f: Flight, eye: PerspectiveCamera, view: View) {
+    draw(f: Flight, eye: PerspectiveCamera, view: View, range?: Range) {
       g.clearRect(0, 0, w, h);
       const project = (direction: Vector3) => {
         v.copy(direction).applyQuaternion(q.copy(eye.quaternion).invert());
@@ -108,10 +242,10 @@ export function createHud(canvas: HTMLCanvasElement) {
       const gw = br.x - tl.x, u = gw / (glass.helmet ? 220 : 182);
       const cx = (tl.x + br.x) / 2;
 
-      g.strokeStyle = g.fillStyle = COLOR;
+      g.strokeStyle = g.fillStyle = ink;
       g.lineWidth = Math.max(1.4, 1.7 * u);
       // Green on a white cloud needs a dark edge.
-      g.shadowColor = '#00240e'; g.shadowBlur = 4;
+      g.shadowColor = edge; g.shadowBlur = blur;
       const font = (size: number, weight = 600) => { g.font = `${weight} ${Math.round(size * u)}px Arial, sans-serif`; };
 
       const { pitch, bank, heading } = f.attitude();
@@ -123,9 +257,10 @@ export function createHud(canvas: HTMLCanvasElement) {
         project(dir.set(Math.sin(side * DEG), Math.tan(deg * DEG), -Math.cos(side * DEG)).applyQuaternion(flatHeading).normalize());
       const centre = Math.round(pitch / DEG / 5) * 5;
       font(11);
-      for (let d = centre - 15; d <= centre + 15; d += 5) {
+      const span = glass.helmet ? 10 : 15;
+      for (let d = centre - span; d <= centre + span; d += 5) {
         if (Math.abs(d) > 85) continue;
-        const inner = d === 0 ? 1.4 : glass.helmet ? 2 : 1.5, outer = d === 0 ? 9 : glass.helmet ? 5 : 3.4;
+        const inner = d === 0 ? 1.4 : glass.helmet ? 2 : 1.5, outer = d === 0 ? glass.helmet ? 15 : 9 : glass.helmet ? 5 : 3.4;
         for (const s of [1, -1]) {
           const a = at(d, s * inner), b = at(d, s * outer);
           if (Math.min(a.y, b.y) < tl.y + 52 * u) continue;
@@ -141,11 +276,13 @@ export function createHud(canvas: HTMLCanvasElement) {
       }
       g.setLineDash([]);
 
-      // Nose cross
+      // Nose cross; the gun has one of its own
+      if (!range) {
       g.beginPath();
       g.moveTo(nose.x - 9 * u, nose.y); g.lineTo(nose.x - 4 * u, nose.y); g.lineTo(nose.x, nose.y + 4 * u);
       g.lineTo(nose.x + 4 * u, nose.y); g.lineTo(nose.x + 9 * u, nose.y);
       g.stroke();
+      }
 
       // Flight path marker
       if (f.speed > 15) {
@@ -198,6 +335,21 @@ export function createHud(canvas: HTMLCanvasElement) {
       text(`G ${f.load.toFixed(1)}`, lx, boxY + 25 * u, 'left');
       text(`α ${(f.alpha / DEG).toFixed(0)}°`, lx, boxY + 38 * u, 'left');
       text(`M ${f.mach.toFixed(2)}`, lx, boxY + 51 * u, 'left');
+      if (glass.helmet) {
+        text(`GS ${Math.round(Math.hypot(f.vel.x, f.vel.z) * KNOTS)}`, lx, boxY + 64 * u, 'left');
+        // Weapon, rounds, and whether it may fire
+        if (range) [['A-A'], [`TO'P ${range.rounds}`], [range.loading ? `KUTING ${Math.ceil(range.loading)}` : 'TAYYOR']].forEach(([s], i) => text(s, lx, boxY + (84 + i * 13) * u, 'left'));
+        // Bank scale below, with a pointer
+        const by = nose.y + 30 * u, br_ = 66 * u;
+        g.beginPath();
+        for (const d of [-45, -30, -20, -10, 0, 10, 20, 30, 45]) {
+          const a = Math.PI / 2 + d * DEG, l = d % 30 ? 4 * u : 7 * u;
+          g.moveTo(nose.x + Math.cos(a) * br_, by + Math.sin(a) * br_); g.lineTo(nose.x + Math.cos(a) * (br_ + l), by + Math.sin(a) * (br_ + l));
+        }
+        const a = Math.PI / 2 + clamp(bank, -50 * DEG, 50 * DEG), px = nose.x + Math.cos(a) * (br_ - 2 * u), py = by + Math.sin(a) * (br_ - 2 * u);
+        g.moveTo(px, py); g.lineTo(px - Math.cos(a - 0.5) * 8 * u, py - Math.sin(a - 0.5) * 8 * u); g.lineTo(px - Math.cos(a + 0.5) * 8 * u, py - Math.sin(a + 0.5) * 8 * u); g.closePath();
+        g.stroke();
+      }
       const vs = Math.round(f.vel.y * FEET * 60 / 50) * 50;
       text(`${vs > 0 ? '+' : ''}${vs}`, br.x - 5 * u, boxY + 25 * u, 'right');
       // Radar height: straight down to the ground below, which is not always as low as the runway.

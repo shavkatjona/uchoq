@@ -16,7 +16,7 @@ export function createSmoke() {
     vertexShader: `attribute vec3 look; varying vec3 l; uniform float high;
       void main(){ l = look; vec4 p = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p;
         gl_PointSize = min(look.x * projectionMatrix[1][1] * high / max(-p.z, 0.1), 260.0);
-        l.y *= smoothstep(6.0, 26.0, -p.z); }`,
+        l.y *= smoothstep(2.0, 9.0, -p.z); }`,
     fragmentShader: `varying vec3 l;
       void main(){ vec2 c = gl_PointCoord * 2.0 - 1.0; float a = atan(c.y, c.x), r = length(c);
         r *= 1.0 + 0.16 * sin(a * 3.0 + l.z * 6.3) + 0.09 * sin(a * 7.0 - l.z * 17.0);
@@ -93,33 +93,45 @@ export function createGunfire(smoke: ReturnType<typeof createSmoke>) {
     group,
     update(dt: number, range: Range, f: Flight, eye: Vector3) {
       let n = 0;
-      for (const b of range.balls) {
-        if (!b.tracer || b.age <= 0 || n >= TRACERS) continue;
-        const speed = b.move.length();
-        y.copy(b.move).divideScalar(speed);
-        // As long as the way it covers while the eye still holds the picture, about a 26th of a second
-        const long = Math.min(speed / 26, b.age * speed + 1), far = to.copy(eye).sub(b.at).length();
-        centre.copy(b.at).addScaledVector(y, -long / 2);
-        x.crossVectors(y, to.copy(eye).sub(centre)).normalize().multiplyScalar(Math.max(0.2, far * 0.006));
+      range.muzzle(f, port);
+      // Seen from the jet, a round leaves along its own speed less the jet's, so the light is drawn that way, and never behind the port.
+      const line = (head: Vector3, long: number, thin: number, bright: number) => {
+        centre.copy(head).addScaledVector(y, -long / 2);
+        x.crossVectors(y, to.copy(eye).sub(centre)).normalize().multiplyScalar(thin);
         to.crossVectors(x, y).normalize();
         tracers.setMatrixAt(n, matrix.makeBasis(x, move.copy(y).multiplyScalar(long), to).setPosition(centre));
-        tracers.setColorAt(n++, colour.setRGB(1, 0.28, 0.03));
+        tracers.setColorAt(n++, colour.setRGB(1, 0.28, 0.03).multiplyScalar(bright));
+      };
+      for (const b of range.balls) {
+        if (!b.tracer || b.age <= 0 || n >= TRACERS - 1) continue;
+        y.copy(b.move).sub(f.vel);
+        // As long as the way it covers while the eye still holds the picture, about a 26th of a second
+        const hold = y.length() / 26, gone = move.copy(b.at).sub(port).length();
+        if (gone < hold * 1.5) y.copy(move);
+        y.normalize();
+        line(b.at, Math.min(hold, gone), Math.max(0.035, to.copy(eye).sub(b.at).length() * 0.006), 1);
+      }
+      // Between two tracers the other rounds still leave a short glow at the port.
+      if (range.firing) {
+        const long = 5 + Math.random() * 9;
+        y.set(0, 0, -1).applyQuaternion(f.quat);
+        line(centre.clone().copy(port).addScaledVector(y, long), long, Math.max(0.03, to.copy(eye).sub(port).length() * 0.004), 0.95);
       }
       tracers.count = n;
       tracers.instanceMatrix.needsUpdate = true; tracers.instanceColor!.needsUpdate = true;
 
       flash.visible = range.firing;
       if (!range.firing) return;
-      range.muzzle(f, port);
       flash.position.copy(port); flash.quaternion.copy(f.quat);
-      flash.scale.setScalar(0.7 + Math.random() * 0.8);
+      flash.scale.setScalar(0.45 + Math.random() * 0.55);
       fire.uniforms.own.value = Math.random();
       face.quaternion.copy(f.quat).invert(); face.up.set(0, 1, 0);
       face.lookAt(eye);
-      for (due += dt * 70; due >= 1; due--) {
+      for (due += dt * 190; due >= 1; due--) {
         const late = Math.random() * dt;
-        move.set((Math.random() - 0.9) * 5, (Math.random() - 0.3) * 4, -30).applyQuaternion(f.quat).add(f.vel);
-        smoke.puff(to.copy(port).addScaledVector(f.vel, -late), move, 0.7 + Math.random() * 0.5, 0.5, 3.2, 0.5);
+        // Out ahead of the port, then caught by the wind and laid back over the wing
+        move.set((Math.random() - 0.7) * 6, 2 + Math.random() * 4, -40).applyQuaternion(f.quat).add(f.vel);
+        smoke.puff(to.copy(port).addScaledVector(f.vel, -late), move, 0.5 + Math.random() * 0.7, 0.45, 5, 0.55);
       }
     },
   };

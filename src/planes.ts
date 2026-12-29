@@ -1,6 +1,6 @@
 /** Everything that makes one aircraft different from another: size, weight, engine, limits and moving parts. */
 
-export type PlaneId = 'f16' | 'f35';
+export type PlaneId = 'f16' | 'f35' | 'f18';
 
 export interface FlightSpec {
   /** kg, without fuel */
@@ -45,7 +45,8 @@ export interface FlightSpec {
 export interface LookSpec {
   /** Metres from the nose to the centre of gravity */
   cg: number;
-  nozzle: { y: number; core: number; flame: number; radius: number; swing: number };
+  /** x: with two engines, how far each stands from the middle */
+  nozzle: { x?: number; y: number; core: number; flame: number; radius: number; swing: number };
   lamps: { red: [number, number, number]; white: [number, number, number][] };
   glass: { color: number; opacity: number; metalness: number };
   /** How far the wheels move in and up while they fold, and which way each leg swings */
@@ -65,7 +66,7 @@ export interface Plane {
    * extra roar when idling, loudness of the whine */
   sound: { whine: number; tone: number; roar: number; idle: number; fan: number };
   /** Rounds a second, how many it holds, their speed in m/s, and where they leave the jet, in its own axes */
-  gun: { rate: number; rounds: number; speed: number; port: [number, number, number] };
+  gun: { rate: number; rounds: number; speed: number; port: [number, number, number]; door?: boolean };
   flight: FlightSpec;
   look: LookSpec;
 }
@@ -93,7 +94,7 @@ export const PLANES: Record<PlaneId, Plane> = {
   // About 152 kt at 13 degrees on approach (Air & Space Forces, on the 2020 Eglin accident); 50 degrees angle limit (Edwards AFB).
   f35: {
     // 3,300 a minute and 180 rounds (The War Zone, 2024)
-    gun: { rate: 55, rounds: 180, speed: 1040, port: [-1.14, 0.42, -4] },
+    gun: { rate: 55, rounds: 180, speed: 1040, port: [-1.12, 0.5, -3.8], door: true },
     id: 'f35', name: 'F-35A', approach: [140, 168], rotate: 150, sound: { whine: 0.72, tone: 0.75, roar: 1.45, idle: 0.14, fan: 0.6 },
     flight: {
       dryMass: 13_290, fuel: 8278, startFuel: 4200, wingArea: 42.7, wingSpan: 10.7, dryThrust: 105_000, burnerThrust: 168_000, burn: [0.15, 2.64, 7.05],
@@ -106,6 +107,26 @@ export const PLANES: Record<PlaneId, Plane> = {
       glass: { color: 0x4a3416, opacity: 0.6, metalness: 0.6 },
       gear: { mainIn: 1.0, mainUp: 0.55, main: 1.5, noseUp: 0.8, nose: 1.5, noseFirst: true },
       eye: [0, 0.95, -5.6],
+    },
+  },
+  // Published: empty 32,081 lb, internal fuel 14,700 lb, wing 500 sq ft, two engines of 13,000 / 22,000 lb, 7.5 g. Flown by a
+  // journalist (Flight International): 8.1 degrees on approach at 121 to 132 kt, nose up at 120 kt, 225 degrees a second in roll,
+  // 150 with bombs, 380 to 605 kt low down in 29 s, 35 degrees to the air held with ease. Drag is fitted to those.
+  f18: {
+    // 6,000 a minute and 412 rounds (General Dynamics)
+    gun: { rate: 100, rounds: 412, speed: 1050, port: [0, 0.34, -9.1] },
+    id: 'f18', name: 'F/A-18E', approach: [118, 146], rotate: 122, sound: { whine: 0.9, tone: 0.88, roar: 1.35, idle: 0.1, fan: 0.9 },
+    flight: {
+      dryMass: 14_552, fuel: 6668, startFuel: 4500, wingArea: 46.5, wingSpan: 13.6, dryThrust: 116_000, burnerThrust: 196_000, burn: [0.2, 2.45, 7.1],
+      liftSlope: 3.6, vortexLift: 0.9, flapLift: 0.75, drag: 0.028, liftDrag: 0.155, waveDrag: 0.052, dragRise: 0.775, brakeDrag: 0.06, gearSpeed: 154, flapSpeed: [123, 190],
+      maxAlpha: 0.61, maxLoad: 7.5, minLoad: -3, roll: [1.7, 0.92], answer: [0.18, 0.2], approach: { speed: 68, pitch: 0.09, throttle: 0.5, fuel: 2200 },
+    },
+    look: {
+      cg: 10.6, nozzle: { x: 0.575, y: -0.03, core: 15.62, flame: 17.0, radius: 0.44, swing: 1.6 },
+      lamps: { red: [6.62, 0.16, 11.9], white: [[0.98, 1.35, 15.5]] },
+      glass: { color: 0x20262a, opacity: 0.38, metalness: 0.5 },
+      gear: { mainIn: 0.55, mainUp: 0.35, main: -1.5, noseUp: 0.35, nose: 1.5, noseFirst: false },
+      eye: [0, 1.12, -6.05],
     },
   },
 };

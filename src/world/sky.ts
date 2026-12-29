@@ -7,10 +7,10 @@ import { AIR } from './air';
 export function createSky(detail: Texture) {
   const material = new ShaderMaterial({
     side: BackSide, depthWrite: false, depthTest: false,
-    uniforms: { detail: { value: detail } },
+    uniforms: { detail: { value: detail }, winter: { value: 0 } },
     vertexShader: `varying vec3 d;
       void main(){ d = position; gl_Position = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.0); }`,
-    fragmentShader: `varying vec3 d; uniform sampler2D detail;
+    fragmentShader: `varying vec3 d; uniform sampler2D detail; uniform float winter;
       ${AIR}
       void main(){
         vec3 v = normalize(d);
@@ -24,6 +24,8 @@ export function createSky(detail: Texture) {
         c = mix(c, vec3(0.80, 0.83, 0.88) + 0.5 * pow(mu, 6.0), veil * 0.5);
         c += vec3(1.0, 0.94, 0.84) * (smoothstep(0.99985, 0.99995, mu) * 30.0 + 1.2 * pow(mu, 900.0));
         c = mix(c, vec3(0.20, 0.19, 0.13), smoothstep(0.0, -0.12, v.y));
+        // Over the snow of the mission the sky is paler and colder.
+        c = mix(c, dot(c, vec3(0.25, 0.55, 0.20)) * vec3(0.84, 1.10, 1.17) + vec3(0.0, 0.012, 0.014), 0.62 * winter);
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

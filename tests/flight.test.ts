@@ -323,6 +323,60 @@ describe('F-35A', () => {
   });
 });
 
+describe('F/A-18E', () => {
+  const navy = () => { const f = new Flight(); f.spec = PLANES.f18.flight; return f; };
+  const level = (height: number, speed: number) => { const f = navy(); f.startInAir(); f.pos.y = height; f.vel.set(0, 0, -speed); f.controls.throttle = f.rpm = 1; return f; };
+
+  it('takes off on the runway and lands on it', () => {
+    const f = navy();
+    f.startOnRunway();
+    f.controls.throttle = 1;
+    run(f, 30, () => { f.controls.pitch = f.indicated * KNOTS > PLANES.f18.rotate && f.attitude().pitch < 0.2 ? 0.6 : 0; });
+    expect(f.crash).toBeNull();
+    expect(f.pos.y).toBeGreaterThan(200);
+
+    f.startOnFinal();
+    run(f, 190, () => {
+      const c = f.controls, { pitch, bank } = f.attitude();
+      if (f.onGround) { c.throttle = 0; c.pitch = 0; c.roll = 0; c.brake = pitch < 0.02; return; }
+      const togo = f.pos.z - RUNWAY.aimZ, h = f.heightAboveGround;
+      const sink = h < 14 ? -1.3 : -3.5 + clamp((togo * 0.0524 - h) * 0.12, -3, 3);
+      c.pitch = clamp((clamp(0.09 + (sink - f.vel.y) * 0.03, -0.02, 0.2) - pitch) * 5, -1, 1);
+      c.throttle = clamp(0.5 + (67 - f.speed) * 0.08, 0, 0.9);
+      c.roll = clamp((clamp(-f.pos.x * 0.004 - f.vel.x * 0.04, -0.3, 0.3) - bank) * 1.5, -1, 1);
+    });
+    expect(f.crash).toBeNull();
+    expect(f.speed).toBeLessThan(2);
+    expect(scoreLanding(f.touchdown!).total).toBeGreaterThan(60);
+  });
+
+  it('gains speed low down and tops out high up as published', () => {
+    let f = level(150, 190), from = 0, to = 0, t = 0;
+    run(f, 60, () => {
+      t += DT; f.fuel = 3500; f.pos.x = f.pos.z = -2500; f.controls.pitch = clamp((150 - f.pos.y) * 0.004 - f.vel.y * 0.03, -0.5, 0.5);
+      const kt = f.indicated * KNOTS; if (!from && kt > 380) from = t; if (!to && kt > 605) to = t;
+    });
+    expect(to - from).toBeGreaterThan(22);
+    expect(to - from).toBeLessThan(34);
+    f = level(11_500, 250);
+    run(f, 300, () => { f.fuel = 2500; f.pos.x = f.pos.z = 0; f.controls.pitch = clamp((11_500 - f.pos.y) * 0.0004 - f.vel.y * 0.006, -0.4, 0.4); });
+    expect(f.mach).toBeGreaterThan(1.5);
+    expect(f.mach).toBeLessThan(1.8);
+  });
+
+  it('pulls no more than 7.5 g and rolls at about 150 degrees a second', () => {
+    let f = level(1500, 200), most = 0;
+    f.controls.roll = 1;
+    run(f, 2, () => { most = Math.max(most, f.rates.roll * 180 / Math.PI); });
+    expect(most).toBeGreaterThan(135);
+    expect(most).toBeLessThan(165);
+    f = level(2000, 240); most = 0; f.controls.pitch = 1;
+    run(f, 4, () => { most = Math.max(most, f.load); });
+    expect(most).toBeGreaterThan(6);
+    expect(most).toBeLessThan(8.1);
+  });
+});
+
 describe('relief', () => {
   it('is level under the runway and rises into real mountains', () => {
     for (let z = -2000; z <= 2000; z += 100) expect(groundHeight(z % 300, z)).toBeCloseTo(0, 5);
@@ -373,6 +427,23 @@ describe('target practice', () => {
     expect(r.left).toBe(0);
     r.update(1 / 30, f, true, () => {}, () => {});
     expect(r.shots).toBe(0);
+  });
+
+  it('gives the shoot cue only for a balloon that the rounds would burst', () => {
+    const { f, r } = fly(1 / 60), b = r.balloons[0];
+    r.aim(f, 500, b.at); expect(r.onTarget(b, f)).toBe(true);
+    b.at.y += 40; expect(r.onTarget(b, f)).toBe(false);
+    r.aim(f, 1500, b.at); expect(r.onTarget(b, f)).toBe(false);
+  });
+
+  it('draws the trail of the gun where the rounds really are, in a turn too', () => {
+    const { f, r } = fly(1 / 60), at = f.pos.clone();
+    f.controls.pitch = 0.75;
+    for (const b of r.balloons) b.at.set(0, 5000, 0);
+    for (let t = 0; t < 1; t += 1 / 60) { f.update(1 / 60); r.update(1 / 60, f, true, () => {}, () => {}); }
+    const old = r.balls.filter((b) => b.age > 0.3 && b.age < 0.7);
+    expect(old.length).toBeGreaterThan(5);
+    for (const b of old) { expect(r.trace(b.age, at)).toBe(true); expect(at.distanceTo(b.at)).toBeLessThan(12); }
   });
 
   it('sends a rocket to the marked balloon, six times in a round', () => {
