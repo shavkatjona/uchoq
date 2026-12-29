@@ -20,9 +20,12 @@ import { createControls } from './ui/controls';
 import { createHud } from './ui/hud';
 import { createScreens } from './ui/mfd';
 import { createTactical } from './ui/tactical';
+import { createSight } from './ui/sight';
+import { Pilot, wobble } from './sim/pilot';
 import { Range } from './sim/range';
 import { Strike, type Lost } from './sim/strike';
 import { createBalloons } from './world/balloons';
+import { createBlast } from './world/blast';
 import { createGunfire, createSmoke } from './world/gunfire';
 import { createAirport } from './world/airport';
 import { SUN_COLOR, SUN_DIR } from './world/air';
@@ -92,7 +95,7 @@ const eye = new PerspectiveCamera(60, 1, 3, 130_000);
 const hud = createHud($<HTMLCanvasElement>('hud'));
 const sound = new Sound();
 const radio = new Radio((from, length) => sound.speak(from, length), () => sound.hush());
-const flight = new Flight();
+const flight = new Flight(), pilot = new Pilot(), sight = createSight($('hud'));
 
 /** Outside shape, cockpit and screens of one aircraft. */
 function assemble(id: PlaneId, files: JetFiles) {
@@ -160,6 +163,8 @@ type Mode = 'menu' | 'flying' | 'paused' | 'over';
 let mode: Mode = 'menu';
 let mission: Mission = 'takeoff';
 let outside = false;
+/** Outside, and the camera stands still while the jet passes it */
+let passing = false;
 let elapsed = 0, clock = 0;
 let width = 0, height = 0;
 let ratio = Math.min(devicePixelRatio || 1, 2);
@@ -172,13 +177,19 @@ let desk = false;
 const mouse = matchMedia('(hover: hover) and (pointer: fine)');
 /** The view with the head straight ahead, and how far it is turned now */
 let ahead!: View;
-const head = { x: 0, y: 0, dip: 0 };
+const head = { x: 0, y: 0 };
 let canvasHeight = 0, lastTop = 190;
 let wasOnGround = true;
 
-const controls = createControls(() => flight.controls, () => turned, () => mode === 'flying', () => { outside = !outside; snap = true; aim(); }, () => {
+const controls = createControls(() => flight.controls, () => turned, () => mode === 'flying', nextView, () => {
   if (mode === 'flying') pause(); else if (mode === 'paused') resume();
-}, () => mission === 'range' || mission === 'strike');
+}, () => mission === 'range' || mission === 'strike', () => (flight.onGround ? null : flight.attitude().bank));
+
+/** Cockpit, behind the jet, beside its way, and the cockpit again */
+function nextView() {
+  if (!outside) { outside = true; passing = false; } else if (!passing) { passing = true; post.left = 0; } else outside = passing = false;
+  snap = true; sight.blink(0.7, 0.22); aim();
+}
 
 let sideways = saved('sideways') === '1';
 const bestKey = () => (craft.plane.id === 'f16' ? 'best-landing' : `best-landing-${craft.plane.id}`);
@@ -232,7 +243,8 @@ function widen(dt: number) {
 function lens() {
   const inside = mode !== 'menu' && !outside;
   if (inside) {
-    view.focal = view.lens * (0.92 - 0.17 * widened);
+    // A push from behind presses the head back, brakes let it come forward.
+    view.focal = view.lens * (0.92 - 0.17 * widened) * (1 - 0.0045 * pull);
     const { x, y } = view.boresight, h = canvasHeight;
     const full = 2 * Math.max(y, h - y), across = 2 * Math.max(x, width - x);
     eye.fov = 2 * Math.atan(full / 2 / view.focal) * 180 / Math.PI;
@@ -247,15 +259,26 @@ function lens() {
 /** The pilot's head follows the finger, leans into turns and sinks under load. */
 function turnHead(dt: number) {
   const want = controls.look(), { reach } = ahead, { bank } = flight.attitude(), k = snap ? 1 : 1 - Math.exp(-dt * 9), slow = snap ? 1 : 1 - Math.exp(-dt * 2.5);
-  const lean = flight.onGround ? 0 : -clamp(Math.sin(bank), -1, 1) * 0.035 * ahead.lens, load = clamp(flight.load - 1, -2, 8);
+  const lean = flight.onGround ? 0 : -clamp(Math.sin(bank), -1, 1) * 0.035 * ahead.lens;
   head.x += (clamp(want.x + (want.x ? 0 : lean), -reach.x, reach.x) - head.x) * (want.x ? k : slow);
   head.y += (clamp(want.y, -reach.down, reach.up) - head.y) * k;
-  head.dip += (load * 2.2 * ahead.scale + shake * Math.sin(clock * 41) * 1.6 - head.dip) * (snap ? 1 : 1 - Math.exp(-dt * 7));
-  view.boresight.x = ahead.boresight.x + head.x; view.boresight.y = ahead.boresight.y + head.y;
-  view.left = ahead.left + head.x; view.top = ahead.top + head.y - head.dip;
-  craft.cockpit.slide(head.x, head.y - head.dip);
+  // The head sinks under load, nods with the brakes, and the whole seat trembles.
+  const rough = roughness(), dip = (pilot.sag + pilot.jolt - Math.min(0, pull) * 0.7 + wobble(clock * 17, 1) * rough * 1.5) * ahead.scale;
+  const aside = head.x + (wobble(clock * 14, 2) * rough * 0.9 - pilot.sway) * ahead.scale;
+  view.boresight.x = ahead.boresight.x + aside; view.boresight.y = ahead.boresight.y + head.y;
+  view.left = ahead.left + aside; view.top = ahead.top + head.y - dip;
+  craft.cockpit.slide(aside, head.y - dip);
   snap = false;
 }
+
+/** How hard the jet shakes: on the wheels, with the burner lit, fast and low, and when the air breaks away from the wing. */
+function roughness() {
+  const air = flight.onGround ? 0 : 1, buffet = clamp((flight.alpha - 0.2) / 0.12, 0, 1) * clamp((flight.speed / 120) ** 2, 0.3, 1);
+  return calm * (shake + (1 - air) * Math.min(flight.speed / 90, 1) * (flight.onPavement() ? 0.22 : 1.2) + flight.afterburner * 0.15
+    + air * (buffet * 0.9 + (flight.stalling ? 0.4 : 0) + Math.max(0, flight.load - 5) * 0.1 + haste() ** 2 * (0.25 + 0.5 * clamp(1 - flight.heightAboveGround / 500, 0, 1))));
+}
+/** Some people feel sick from a shaking picture and have told their device so. */
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.3 : 1;
 
 /** Inside, only the part of the world above the instrument panel is drawn. */
 function aim() {
@@ -340,6 +363,50 @@ function frameJet() {
   }
 }
 
+/** The camera beside the way: where it stands, and for how many more seconds */
+const post = { at: new Vector3(), left: 0, side: 1 }, push = new Vector3(), before = new Vector3();
+
+/** Puts it where the jet will be in about two seconds, a little aside, so that the jet rushes past. */
+function standAhead() {
+  post.side = -post.side;
+  for (const s of [post.side, -post.side]) for (const ahead of [2.1, 1.3, 0.7]) {
+    // The way bends as much as the wing pulls just now.
+    const way = Math.min(ahead * Math.max(flight.speed, 30), 420), t = way / Math.max(flight.speed, 30);
+    look.copy(flight.vel); if (flight.speed < 8) look.set(0, 0, -30).applyQuaternion(flight.quat);
+    v.crossVectors(look, eye.up.set(0, 1, 0)).normalize();
+    post.at.copy(flight.pos).addScaledVector(look, t).addScaledVector(push, t * t / 2).addScaledVector(v, s * (17 + way * 0.03));
+    if (!flight.onGround) post.at.y += s * 5 - 3;
+    post.at.y = Math.max(post.at.y, groundHeight(post.at.x, post.at.z) + (flight.onGround ? 1.7 : 4));
+    post.left = t + 1.1;
+    // Not behind a hill
+    let clear = true;
+    for (let k = 0.15; k < 0.95; k += 0.16) { v.lerpVectors(post.at, flight.pos, k); if (v.y < groundHeight(v.x, v.z) + 1.5) clear = false; }
+    if (clear) return;
+  }
+}
+
+function watchPass(dt: number) {
+  if (dt > 0 && !snap) push.lerp(v.copy(flight.vel).sub(before).divideScalar(dt).clampLength(0, 90), 1 - Math.exp(-dt * 5)); else push.set(0, 0, 0);
+  before.copy(flight.vel); snap = false;
+  if (mode === 'flying' && ((post.left -= dt) <= 0 || post.at.distanceTo(flight.pos) > 900)) standAhead();
+  const far = post.at.distanceTo(flight.pos);
+  eye.position.copy(post.at); eye.up.set(0, 1, 0); eye.lookAt(flight.pos);
+  // Held by hand, and shaken by the air of a close pass
+  const s = (0.0012 + 0.012 * clamp(1 - far / 70, 0, 1) * haste()) * calm;
+  eye.quaternion.multiply(headTilt.set(wobble(clock * 6, 5) * s, wobble(clock * 5, 6) * s, 0, 1).normalize());
+  // The operator zooms: the jet keeps about the same size until it is too near for that.
+  eye.fov = clamp(2 * Math.atan(15 / far / Math.min(1, eye.aspect)) * 180 / Math.PI, 9, 58);
+  eye.updateProjectionMatrix();
+}
+
+/** After a landing or a crash the camera walks round the jet, or round the smoke where it was. */
+function watchEnd() {
+  const lost = !craft.jet.group.visible, far = lost ? 95 : wide ? 27 : 34, a = ending + (clock - ended) * 0.07;
+  eye.position.set(flight.pos.x + Math.sin(a) * far, flight.pos.y + (lost ? 30 : 3.4), flight.pos.z + Math.cos(a) * far);
+  eye.position.y = Math.max(eye.position.y, groundHeight(eye.position.x, eye.position.z) + 1.8);
+  eye.up.set(0, 1, 0); eye.lookAt(flight.pos.x, flight.pos.y + (lost ? 12 : 0.4), flight.pos.z);
+}
+
 function placeCamera(dt: number) {
   if (mode === 'menu') {
     const a = clock * 0.07 + 2.5;
@@ -357,6 +424,8 @@ function placeCamera(dt: number) {
     eye.lookAt(strike.target.x, strike.target.y + 95, strike.target.z);
     return;
   }
+  if (watching) { watchEnd(); return; }
+  if (outside && passing) { watchPass(dt); return; }
   if (outside) {
     // The camera follows level behind the jet, however steeply it climbs or dives. Which way is behind comes from
     // the flight over the ground; straight up or down there is no such way, so the last one holds.
@@ -382,18 +451,18 @@ function placeCamera(dt: number) {
     eye.up.set(0, 1, 0).lerp(v, 0.35).normalize();
     eye.lookAt(look);
     frameJet();
+    // The one who follows shares a little of the ride.
+    const s = roughness() * 0.0009;
+    eye.quaternion.multiply(headTilt.set(wobble(clock * 15, 3) * s, wobble(clock * 13, 4) * s, 0, 1).normalize());
+    eye.position.y -= pilot.jolt * 0.012;
     return;
   }
   eye.position.set(...craft.plane.look.eye).applyQuaternion(flight.quat).add(flight.pos);
   eye.quaternion.copy(flight.quat);
-  // The jet trembles on the runway, with the burner lit and close to the stall.
-  const rough = shake + (flight.onGround ? Math.min(flight.speed / 90, 1) * 0.35 : 0)
-    + flight.afterburner * 0.15 + (flight.stalling ? 0.8 : 0) + Math.max(0, flight.load - 5) * 0.12
-    + (flight.onGround ? 0 : haste() ** 2 * (0.25 + 0.5 * clamp(1 - flight.heightAboveGround / 500, 0, 1)));
-  const s = rough * 0.0035;
+  const s = roughness() * 0.0042;
   // The gun is a buzz through the whole seat, too fast for a swing.
   const buzz = mission === 'range' && mode === 'flying' && range.firing ? 0.0011 : 0;
-  headTilt.set(Math.sin(clock * 47) * s + (Math.random() - 0.5) * buzz, Math.sin(clock * 39 + 1) * s * 0.4 + (Math.random() - 0.5) * buzz, 0, 1).normalize();
+  headTilt.set(wobble(clock * 18, 7) * s + (Math.random() - 0.5) * buzz, wobble(clock * 15, 8) * s * 0.5 + (Math.random() - 0.5) * buzz, wobble(clock * 11, 9) * s * 0.6, 1).normalize();
   eye.quaternion.multiply(headTilt);
 }
 
@@ -458,13 +527,27 @@ const CRASH: Record<CrashReason, [string, string]> = {
   offRunway: ["Yo'lakdan chiqib ketdingiz", "Yerda dastakni kichik harakatlar bilan yonga suring."],
 };
 
+/** The end of the flight is seen from outside for a moment before the words cover it. */
+let watching = false, ending = 0, verdict: (() => void) | null = null, due = 0;
+let wreck: ReturnType<typeof createBlast> | null = null, smoulder = 0;
+function watch(seconds: number, show: () => void) {
+  outside = watching = snap = true; ended = clock; ending = flight.attitude().heading * -1 + 2.4; due = clock + seconds; verdict = show;
+  $('flight').hidden = true; hud.clear(); sight.blink(1, 0.35); aim();
+}
+
 function crashed(reason: CrashReason) {
   mode = 'over';
   // Against a cliff the pilot's eye would end up inside the rock.
   if (mission === 'strike') { outside = snap = true; aim(); }
   sound.crash(); radio.over('h_lost');
   thump('heavy');
-  dialog(CRASH[reason][0], [el('p', CRASH[reason][1])], false);
+  const words = () => dialog(CRASH[reason][0], [el('p', CRASH[reason][1])], false);
+  if (mission === 'strike') { words(); return; }
+  if (reason === 'terrain') {
+    if (!wreck) { wreck = createBlast(); world.add(wreck.group); }
+    wreck.group.visible = true; wreck.clear(); wreck.burst(v.copy(flight.pos).setY(groundHeight(flight.pos.x, flight.pos.z) + 1), 'wreck');
+  }
+  watch(2.6, words);
 }
 
 function landed() {
@@ -482,7 +565,7 @@ function landed() {
   row("Mo'ljaldan", `${Math.round(Math.abs(t.z - 1100))} m`, `${s.zone} / 25`);
   row('Tezlik', `${Math.round(t.speed * KNOTS)} kt`, '');
   const title = s.total >= 85 ? "A'lo qo'nish!" : s.total >= 60 ? "Yaxshi qo'nish" : "Qo'ndingiz";
-  dialog(title, [score, ...(record ? [el('p', 'Yangi rekord')] : []), dl], false);
+  watch(1.6, () => dialog(title, [score, ...(record ? [el('p', 'Yangi rekord')] : []), dl], false));
 }
 
 /** The gun is felt in the hand as well, on phones that can. */
@@ -581,7 +664,27 @@ function adapt(dt: number) {
   }
 }
 
+const STILL = new Vector3();
 let last = performance.now(), nextPanel = 0, nextDials = 0, stopped = 0;
+
+/** What the hands and the seat notice: levers, locks, wheels, the burner. */
+const was = { gearDown: true, flaps: 0, brake: false, gear: 1, lit: false, at: new Vector3(), shaken: 0 };
+function sense(dt: number) {
+  const c = flight.controls, fresh = elapsed <= dt || was.at.distanceTo(flight.pos) > flight.speed * dt * 2 + 60;
+  if (fresh) { pilot.reset(flight); sight.blink(1, 0.5); }
+  else {
+    if (c.gearDown !== was.gearDown || c.flaps !== was.flaps || c.brake !== was.brake) { sound.click(); thump('light'); }
+    // The legs are hung out or drawn in one after another, then the locks fall shut.
+    if (flight.gear !== was.gear && (flight.gear === 0 || flight.gear === 1)) { sound.lockGear(outside); thump('medium'); pilot.knock(0.15); }
+    const lit = flight.afterburner > 0.02;
+    if (lit && !was.lit) { shake = Math.max(shake, 0.7); thump('medium'); }
+    was.lit = lit;
+    // The wing says that it has had enough.
+    if (!flight.onGround && flight.alpha > 0.27 && flight.speed > 60 && clock - was.shaken > 0.22) { was.shaken = clock; thump('light'); }
+  }
+  Object.assign(was, { gearDown: c.gearDown, flaps: c.flaps, brake: c.brake, gear: flight.gear }); was.at.copy(flight.pos);
+  pilot.update(dt, flight, (force, nose) => { sound.joint(force, outside); if (nose) thump('medium'); });
+}
 
 function frame(now: number) {
   requestAnimationFrame(frame);
@@ -614,9 +717,12 @@ function frame(now: number) {
     }
     if (mission === 'range') range.update(dt, flight, controls.fire(), rattle, (at, colour) => { balloons.burst(at, colour); sound.pop(); thump('light'); });
     shake = Math.max(0, shake - dt * 2);
+    watching = false; verdict = null;
+    if (!outside) passing = false;
+    sense(dt);
     if (flight.onGround && !wasOnGround) {
       const hit = flight.touchdown?.sinkRate ?? 1;
-      shake = Math.min(3, 0.8 + hit * 0.5);
+      shake = Math.min(3, 0.6 + hit * 0.45); pilot.knock(hit);
       sound.touchdown(hit);
       vapour.touch(flight, hit);
       thump(hit > 3 ? 'heavy' : 'medium');
@@ -626,13 +732,21 @@ function frame(now: number) {
   }
 
   if (replay > 0 && (replay -= dt) <= 0 && mode === 'over') praise();
+  if (mode === 'menu') { watching = false; verdict = null; }
+  if (verdict && clock > due) { verdict(); verdict = null; }
   const { jet, cockpit, screens } = craft;
   jet.group.position.copy(flight.pos);
   jet.group.quaternion.copy(flight.quat);
   jet.update(flight, clock); jet.bombs(mission === 'strike' && mode !== 'menu' ? strike.carried : 2); jet.gun(dt, mission === 'range' && mode === 'flying' && range.firing);
 
   const inside = mode !== 'menu' && !outside;
-  jet.group.visible = !inside;
+  jet.group.visible = !inside && !(watching && flight.crash === 'terrain');
+  if (wreck?.group.visible) {
+    wreck.group.visible = watching;
+    // It burns on: soot keeps rising from the spot.
+    for (smoulder += dt; smoulder > 0.13; smoulder -= 0.13) wreck.burst(v.copy(flight.pos).setY(groundHeight(flight.pos.x, flight.pos.z) + 1), 'soot');
+    wreck.update(dt, renderer.domElement.height / 2);
+  }
   // From the cockpit the shadow is only in sight close to the ground.
   if (!inside || flight.heightAboveGround < 150) jet.shadow.render(renderer, jet.group, world, Math.max(0, flight.heightAboveGround), groundHeight);
   else jet.shadow.quad.visible = false;
@@ -653,7 +767,7 @@ function frame(now: number) {
   smoke.points.visible = balloons.group.visible || ground.group.visible;
   if (smoke.points.visible && mode !== 'paused') smoke.update(dt, renderer.domElement.height / 2);
   rush.group.visible = mode !== 'menu';
-  rush.update(eye.position, flight.vel, width, canvasHeight);
+  rush.update(eye.position, watching || (outside && passing) ? STILL : flight.vel, width, canvasHeight);
   sun.position.copy(SUN_DIR).multiplyScalar(40).add(flight.pos);
   sun.target.position.copy(flight.pos);
   clouds.sort(eye.position, now);
@@ -696,9 +810,12 @@ function frame(now: number) {
     else if (stopped > 0.6) landed();
   }
   if (mode === 'over') radio.update(dt, null);
+  sight.draw(mode === 'paused' ? 0 : dt, inside ? pilot.grey : 0, inside ? pilot.red : 0, inside ? view.boresight.x : width / 2, inside ? view.boresight.y : height / 2);
   const words = mode === 'flying' || replay > 0 ? radio.text : '', talk = $('radio');
   if (talk.lastElementChild!.textContent !== words) { talk.firstElementChild!.textContent = radio.who; talk.lastElementChild!.textContent = words; talk.hidden = !words; talk.dataset.who = radio.who; }
-  sound.update(flight, craft.plane.sound, mode === 'flying', outside);
+  // Someone who stands still hears the jet come and go.
+  const far = eye.position.distanceTo(flight.pos), away = v.copy(eye.position).sub(flight.pos).dot(flight.vel) / Math.max(far, 1);
+  sound.update(flight, craft.plane.sound, mode === 'flying', outside, pilot.strain, outside && passing ? { far, coming: away } : undefined);
   sound.gun(mode === 'flying' && mission === 'range' && range.firing, craft.plane.gun.rate, outside);
 }
 
@@ -710,4 +827,4 @@ requestAnimationFrame(frame);
 // The voices come last. If a flight has begun meanwhile, the line on the air is heard from where it is.
 void sound.tune().then(() => { if (mode === 'flying') radio.resume(); });
 
-if (import.meta.env.DEV) Object.assign(window, { sim: { get jet() { return craft.jet; }, flight, start, clamp, radio, sound, renderer, world, eye, range, strike } });
+if (import.meta.env.DEV) Object.assign(window, { sim: { get jet() { return craft.jet; }, flight, start, clamp, radio, sound, renderer, world, eye, range, strike, pilot, nextView } });

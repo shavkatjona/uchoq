@@ -3,7 +3,7 @@ import { clamp, type Controls } from '../sim/flight';
 const $ = (id: string) => document.getElementById(id)!;
 
 /** Touch controls and keyboard. Writes straight into the flight's controls. */
-export function createControls(get: () => Controls, turned: () => boolean, active: () => boolean, onCamera: () => void, onPause: () => void, shooting: () => boolean) {
+export function createControls(get: () => Controls, turned: () => boolean, active: () => boolean, onCamera: () => void, onPause: () => void, shooting: () => boolean, bank: () => number | null = () => null) {
   const throttle = $('throttle'), lever = $('lever'), stick = $('stick'), knob = $('knob');
   const gear = $('gear'), flaps = $('flaps'), brake = $('brake');
   // When the game is drawn a quarter turn round, so are the finger's movements.
@@ -108,7 +108,8 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
   document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
 
   const dot = grip.firstElementChild as HTMLElement;
-  const soft = { x: 0, y: 0 };
+  const soft = { x: 0, y: 0 }, hand = { x: 0, y: 0 };
+  let idle = 0;
   return {
     /** How far the view is dragged, in pixels; V looks down at the screens. */
     look: () => (held.has('KeyV') ? { x: 0, y: -9999 } : look),
@@ -122,10 +123,17 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
       const kx = axis(['ArrowRight', 'KeyD'], ['ArrowLeft', 'KeyA']);
       const ky = axis(['ArrowDown', 'KeyS'], ['ArrowUp', 'KeyW']);
       // A tap is a small correction; holding a key moves the stick all the way in about a second.
-      soft.x += (kx - soft.x) * Math.min(1, dt * (kx ? 2.6 : 9));
-      soft.y += (ky - soft.y) * Math.min(1, dt * (ky ? 2.6 : 9));
-      c.roll = clamp(curve(pad.x, 2) + soft.x, -1, 1);
-      c.pitch = clamp(curve(pad.y) + soft.y, -1, 1);
+      soft.x += (kx - soft.x) * (1 - Math.exp(-dt * (kx ? 2.6 : 9)));
+      soft.y += (ky - soft.y) * (1 - Math.exp(-dt * (ky ? 2.6 : 9)));
+      // A finger or a mouse moves in small steps; the stick has some weight.
+      const k = 1 - Math.exp(-dt * 24);
+      hand.x += (pad.x - hand.x) * k; hand.y += (pad.y - hand.y) * k;
+      c.roll = clamp(curve(hand.x, 2) + soft.x, -1, 1);
+      c.pitch = clamp(curve(hand.y) + soft.y, -1, 1);
+      // Left almost level, the jet finishes the job, as an autopilot holding the wings does: nobody drifts off by a few degrees.
+      idle = drag || kx || ky ? 0 : idle + dt;
+      const tilt = bank();
+      if (idle > 0.35 && tilt !== null && Math.abs(tilt) < 0.1) c.roll = clamp(-tilt * 0.9, -0.08, 0.08);
       c.throttle = clamp(c.throttle + axis(['ShiftLeft', 'Equal', 'KeyE'], ['KeyQ', 'Minus', 'KeyZ']) * dt * 0.5, 0, 1);
     },
     show() {
