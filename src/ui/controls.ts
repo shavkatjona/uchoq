@@ -1,6 +1,10 @@
-import { clamp, type Controls } from '../sim/flight';
+import '../flight.css';
+import { AB_GATE, clamp, type Controls } from '../sim/flight';
+import { urgent } from './coach';
 
 const $ = (id: string) => document.getElementById(id)!;
+/** Height of the throttle's grip in pixels, as in flight.css */
+const GRIP = 42;
 
 /** Touch controls and keyboard. Writes straight into the flight's controls. */
 export function createControls(get: () => Controls, turned: () => boolean, active: () => boolean, onCamera: () => void, onPause: () => void, shooting: () => boolean) {
@@ -35,7 +39,7 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
   const setThrottle = (e: PointerEvent) => {
     const r = throttle.getBoundingClientRect();
     const [up, length] = turned() ? [e.clientX - r.left, r.width] : [r.bottom - e.clientY, r.height];
-    get().throttle = clamp((up - 17) / (length - 34), 0, 1);
+    get().throttle = clamp((up - GRIP / 2) / (length - GRIP), 0, 1);
   };
   throttle.addEventListener('pointerdown', (e) => { throttle.setPointerCapture(e.pointerId); setThrottle(e); });
   throttle.addEventListener('pointermove', (e) => { if (throttle.hasPointerCapture(e.pointerId)) setThrottle(e); });
@@ -80,13 +84,14 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
   $('camera').addEventListener('click', onCamera);
   $('pause').addEventListener('click', onPause);
 
-  const trigger = $('fire');
+  const trigger = $('fire'), rocket = $('rocket'), tip = $('hint');
+  let told = '';
   let pressed = false;
   trigger.addEventListener('pointerdown', (e) => { trigger.setPointerCapture(e.pointerId); pressed = true; });
   for (const kind of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) trigger.addEventListener(kind, () => { pressed = false; });
 
   let wanted = false;
-  $('rocket').addEventListener('pointerdown', () => { wanted = true; });
+  rocket.addEventListener('pointerdown', () => { wanted = true; });
 
   const keys: Record<string, () => void> = {
     KeyR: () => { wanted = shooting(); },
@@ -130,11 +135,17 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
     },
     show() {
       const c = get();
-      lever.style.transform = `translateY(${-c.throttle * (throttle.clientHeight - 34)}px)`;
+      lever.style.transform = `translateY(${-c.throttle * (throttle.clientHeight - GRIP)}px)`;
+      const wet = c.throttle > AB_GATE, power = wet ? 'Forsaj' : `${Math.round(c.throttle * 100)}%`, says = lever.querySelector('small')!;
+      if (says.textContent !== power) { says.textContent = power; throttle.classList.toggle('burner', wet); }
       throttle.setAttribute('aria-valuenow', String(Math.round(c.throttle * 100)));
       const r = stick.clientWidth * 0.3;
       knob.style.transform = `translate(${clamp(pad.x + soft.x, -1, 1) * r}px,${clamp(pad.y + soft.y, -1, 1) * r}px)`;
       if (!grip.hidden) dot.style.transform = `translate(${pad.x * reach * 0.62}px,${pad.y * reach * 0.62}px)`;
+      const words = tip.textContent!;
+      if (told !== words) { told = words; tip.classList.toggle('alarm', urgent(words)); }
+      // The picture on a weapon's button goes with its name.
+      for (const b of [trigger, rocket]) { const name = b.querySelector('span')!.textContent!; if (b.dataset.kind !== name) b.dataset.kind = name; }
       label(gear, 'Shassi', c.gearDown ? 'ochiq' : 'yopiq', c.gearDown);
       label(flaps, 'Zakrilka', `${c.flaps * 100}%`, c.flaps > 0);
       label(brake, 'Tormoz', c.brake ? 'yoniq' : "o'chiq", c.brake);
@@ -149,4 +160,5 @@ function label(el: HTMLElement, name: string, state: string, on: boolean) {
   el.firstChild!.textContent = name;
   el.querySelector('small')!.textContent = state;
   el.classList.toggle('on', on);
+  el.setAttribute('aria-pressed', String(on));
 }

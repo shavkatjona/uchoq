@@ -18,32 +18,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #sweep{position:absolute;inset:-30% -60%;background:radial-gradient(42% 26% at 50% 60%,#5a4a3399,#3a302266 45%,#0000 75%)}
 #dials{inset:auto 0 auto 0}
 
-#top{position:absolute;inset:calc(var(--t) + 8px) 10px auto;display:flex;align-items:flex-start;gap:8px}
-#top button{flex:none;width:44px;height:44px;border-radius:50%;background:rgba(11,15,19,.55)}
-#top svg{width:22px;height:22px;display:block;margin:auto;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-#hint{flex:1;min-width:0;min-height:44px;padding:6px 12px;display:grid;place-items:center;text-align:center;font-weight:600;line-height:1.2;border-radius:10px;background:rgba(11,15,19,.62);transition:opacity .3s}
-#hint:empty{opacity:0}
 
-/* What is said on the radio, in words */
-#radio{position:absolute;top:calc(var(--t) + 58px);left:10px;right:10px;width:max-content;max-width:calc(100% - 20px);margin:0 auto;padding:3px 9px;border-radius:8px;background:#0b0f1373;pointer-events:none;text-align:center;font-weight:600;font-size:15px;line-height:1.25;text-shadow:0 0 3px #000,0 1px 4px #000}
-#radio b{margin-right:.4em;color:#ffb53d}#radio b::after{content:":"}#radio[data-who=Siz] b{color:#8fd0ff}#radio[data-who=Burgut] b{color:#a8e58c}
-.wide #radio{left:calc(var(--l) + 64px);right:auto;margin:0;max-width:min(31cqw,420px);text-align:left}.desk #radio{font-size:17px}
 
-#controls{position:absolute;inset:auto 0 0;height:calc(clamp(168px,23.5%,230px) + var(--b));padding:12px 14px calc(12px + var(--b));display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:12px;background:linear-gradient(#0b0f1300,#0b0f13d9 22%,#0b0f13)}
-#throttle{position:relative;border-radius:12px;background:#171c20;box-shadow:inset 0 0 0 1.5px #39424a;touch-action:none;cursor:ns-resize}
-#throttle::before{content:"";position:absolute;inset:14px auto 14px 50%;width:6px;margin-left:-3px;border-radius:3px;background:#06080a}
-#ab{position:absolute;inset:4px 4px auto;height:16%;border-radius:8px 8px 3px 3px;background:#a13a16;font-style:normal;font-weight:600;line-height:1;display:grid;place-items:center;font-size:13px}
-#lever{position:absolute;left:6px;right:6px;height:34px;bottom:0;border-radius:8px;background:linear-gradient(#e2e6e8,#8f989e 48%,#5f686e 52%,#aab2b7);box-shadow:0 3px 8px #000a;display:grid;place-items:center;color:#171c20;font-size:14px;font-weight:600}
-#stick span{position:absolute;left:0;right:0;text-align:center;font-size:13px;color:#a9b4bb;pointer-events:none}
-#keys{display:grid;gap:8px}
-#keys button{min-height:44px;border-radius:9px;background:#262d33;box-shadow:inset 0 0 0 1.5px #434d55;font-weight:600;line-height:1.1}
-#keys button.on{background:#d98a12;color:#140d02;box-shadow:none}
-#keys small{display:block;font-size:13px;font-weight:500;opacity:.85}
-#stick{position:relative;height:100%;aspect-ratio:1;max-width:46cqw;border-radius:50%;background:radial-gradient(#1f262b,#12171a);box-shadow:inset 0 0 0 1.5px #434d55;touch-action:none;cursor:grab}
-#stick::before,#stick::after{content:"";position:absolute;background:#39424a}
-#stick::before{left:50%;top:12%;bottom:12%;width:1px}#stick::after{top:50%;left:12%;right:12%;height:1px}
-#stick span{top:9px}
-#knob{position:absolute;left:50%;top:50%;width:40%;height:40%;margin:-20%;border-radius:50%;background:radial-gradient(circle at 38% 30%,#77838b,#2a3137 75%);box-shadow:0 4px 10px #000c;z-index:1}
 
 #loading{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;gap:14px;padding:calc(var(--t) + 34px) 20px calc(var(--b) + 60px);background:#0b0f13}
 #loading h1{margin-bottom:auto}
@@ -74,7 +50,6 @@ h2{font-size:34px;line-height:1.05}
 #actions{display:grid;gap:10px}
 #actions button{min-height:50px;border-radius:12px;background:#262d33;font-weight:600;font-size:18px}
 #actions button:not([hidden]):first-child,#resume[hidden]+#again{background:#e2551b}
-@container(max-width:340px){#hint{font-size:14px}#controls{gap:9px;grid-template-columns:56px minmax(0,1fr) auto;padding-inline:10px}#stick{width:41cqw;height:auto;align-self:center}#keys button{font-size:14px}}
 
 #rails{top:0;height:100%;overflow:visible}
 /* Sideways the canopy is one clear bubble: the bow at the top of the picture is cut away. */
@@ -82,14 +57,6 @@ h2{font-size:34px;line-height:1.05}
 #cockpit.wide.helmet>:is(#panel,#shade,#glow){clip-path:polygon(5.5% 39%,94.5% 39%,94.5% 53.5%,100% 53.5%,100% 100%,0 100%,0 53.5%,5.5% 53.5%)}
 #menu .turn{position:absolute;right:16px;top:calc(var(--t) + 16px);min-height:44px;padding:0 14px 0 10px;display:flex;align-items:center;gap:8px;border-radius:22px;background:#0b0f13b0;font-weight:600}
 #menu .turn svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.wide #top{inset:calc(var(--t) + 8px) calc(var(--r) + 12px) auto calc(var(--l) + 12px)}
-.wide #hint{flex:0 1 auto;max-width:min(28cqw,300px);margin-right:auto;font-size:15px}
-.wide #controls{height:auto;inset:auto 0 0;padding:0 calc(var(--r) + 16px) calc(var(--b) + 12px) calc(var(--l) + 14px);grid-template-columns:62px 92px auto;justify-content:start;align-items:end;background:none;pointer-events:none}
-.wide #controls>*{pointer-events:auto}
-.wide #throttle{height:clamp(170px,54cqh,260px)}
-.wide #keys button{min-height:46px;background:#262d33e0}
-.wide #keys button.on{background:#d98a12}
-.wide #stick{position:absolute;right:calc(var(--r) + 16px);bottom:calc(var(--b) + 12px);width:clamp(150px,44cqh,220px);height:auto;max-width:none;background:radial-gradient(#1f262bd0,#12171ad0)}
 .wide #menu{padding:calc(var(--t) + 18px) calc(var(--r) + 20px) calc(var(--b) + 14px) calc(var(--l) + 24px);background:linear-gradient(90deg,#0b0f13e6,#0b0f1399 36%,#0b0f1300 58%)}
 .wide #menu>*:not(.turn){width:min(46cqw,400px)}
 .wide h1{font-size:clamp(34px,11cqh,62px);max-width:none}
@@ -103,41 +70,16 @@ h2{font-size:34px;line-height:1.05}
 .wide #loading{padding-inline:calc(var(--l) + 24px) calc(var(--r) + 24px)}
 @container(max-width:640px){.wide nav small{display:none}.wide #menu>*:not(.turn){width:47cqw}.wide h1{font-size:30px;white-space:nowrap}}
 
-/* Computer: keys and the mouse fly the jet, so the touch stick goes and the rest shrinks into a corner. */
 kbd{display:none;font:600 13px/1 inherit;font-family:inherit;padding:4px 7px;border-radius:5px;background:#0b0f13;color:#eef2f4;box-shadow:inset 0 0 0 1px #5b6770}
 #full,#help,.turn+#full{display:none}
 .desk kbd{display:inline-block}
 .desk #full{display:block}
-.desk #stick{display:none}
-.desk #controls{padding:0 0 18px 20px;grid-template-columns:46px 178px;gap:12px}
-.desk #throttle{height:168px;opacity:.92}
-.desk #ab{font-size:0}
-.desk #lever{left:4px;right:4px;font-size:0}
-.desk #keys{gap:6px}
-.desk #keys button{min-height:40px;padding:0 10px;display:flex;align-items:center;gap:6px;text-align:left}
-.desk #keys small{margin-right:auto}
-.desk #hint{max-width:min(34cqw,420px);font-size:17px;padding:8px 16px}
-#grip{position:absolute;width:160px;height:160px;margin:-80px;border-radius:50%;border:1.5px solid #ffffff66;pointer-events:none}
-#grip i{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;border-radius:50%;background:#ffffffb0}
 .desk #help{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 16px;align-items:center;font-size:15px}
 .desk #menu #help{margin-top:16px}
 .desk #help dt{color:#c3ccd2}.desk #help dd{text-align:left}
 .desk #menu>*:not(.turn){width:min(52cqw,510px)}
-.desk nav button:hover{filter:brightness(1.08)}.desk #keys button:hover,.desk #top button:hover,.desk #actions button:hover{filter:brightness(1.3)}
+.desk nav button:hover{filter:brightness(1.08)}.desk #actions button:hover{filter:brightness(1.3)}
 .desk #dialog{grid-template-rows:1fr 1.5fr;padding-inline:max(36px,calc(50cqw - 520px))}.desk #actions{align-self:center}.desk #dialog h2{font-size:44px}
 .desk #menu{background:linear-gradient(90deg,#0b0f13e6,#0b0f1399 32%,#0b0f1333 56%,#0b0f1300 76%)}
-@container(max-width:1000px){.desk #hint{max-width:27cqw;font-size:15px;padding:6px 10px}}
 
-/* Target practice */
-#fire{position:absolute;left:16px;bottom:calc(clamp(168px,23.5%,230px) + var(--b) + 12px);width:84px;height:84px;border-radius:50%;background:radial-gradient(circle at 40% 32%,#ff7d45,#c23d0c 72%);box-shadow:0 0 0 3px #ffffff59,0 4px 14px #000a;font-weight:700;font-size:16px;touch-action:none}
-#rocket{position:absolute;right:16px;bottom:calc(clamp(168px,23.5%,230px) + var(--b) + 12px);width:84px;height:84px;border-radius:50%;background:radial-gradient(circle at 40% 32%,#5b8fc9,#234a78 72%);box-shadow:0 0 0 3px #ffffff59,0 4px 14px #000a;font-weight:700;font-size:16px;touch-action:none}
-#rocket b,#fire b{display:block;font-size:22px;line-height:1.1}
-#rocket:disabled{opacity:.4}
-#fire:active,#rocket:active{filter:brightness(1.35)}
-.wide #fire{left:auto;right:calc(var(--r) + clamp(150px,44cqh,220px) + 30px);bottom:calc(var(--b) + 16px)}
-.wide #rocket{right:calc(var(--r) + clamp(150px,44cqh,220px) + 126px);bottom:calc(var(--b) + 16px)}
-.desk #rocket{right:142px;bottom:22px;width:104px;height:104px}
-.desk #rocket kbd{display:block;width:max-content;margin:4px auto 0}
-.desk #fire{right:24px;bottom:22px;width:104px;height:104px}
-.desk #fire kbd{display:block;width:max-content;margin:4px auto 0}
 .wide:not(.desk) nav{grid-template-columns:1fr 1fr}.wide:not(.desk) nav small{display:none}.wide:not(.desk) nav b{font-size:19px;white-space:nowrap}

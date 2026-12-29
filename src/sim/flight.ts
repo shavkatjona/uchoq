@@ -13,7 +13,7 @@ import { RUNWAY, groundHeight } from './terrain-height';
 const G = 9.81;
 const SLAT = 0.42;
 const FIELD_ELEVATION = 669;
-const AB_GATE = 0.92;
+export const AB_GATE = 0.92;
 export const GEAR_LENGTH = 2.0;
 const STEP = 1 / 120;
 
