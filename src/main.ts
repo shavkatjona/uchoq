@@ -1,7 +1,7 @@
 import './style.css';
 import {
-  ACESFilmicToneMapping, DirectionalLight, HemisphereLight, PCFShadowMap, PMREMGenerator, PerspectiveCamera, Quaternion,
-  Scene, Vector3, WebGLRenderer, type Mesh, type MeshStandardMaterial,
+  ACESFilmicToneMapping, CircleGeometry, DirectionalLight, HemisphereLight, Mesh, MeshBasicMaterial, PCFShadowMap, PMREMGenerator, PerspectiveCamera, Quaternion,
+  Scene, Vector3, WebGLRenderer, type MeshStandardMaterial,
 } from 'three';
 import { loadAssets, type Assets } from './assets';
 import { Sound } from './audio';
@@ -56,12 +56,14 @@ sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 10, far: 70 });
 sun.shadow.normalBias = 0.04;
 world.add(sun, sun.target, new HemisphereLight(0xa9c6ee, 0x5c5238, 1.0));
-const sky = createSky(assets.detail), clouds = createClouds(assets.clouds), airport = createAirport(), jet = createJet();
-world.add(sky, createTerrain(assets), airport.group, clouds.mesh, jet.group, jet.shadow);
+const sky = createSky(assets.detail), clouds = createClouds(assets.clouds), airport = createAirport(assets.detail), jet = createJet(assets);
+world.add(sky, createTerrain(assets), airport.group, clouds.mesh, jet.group, jet.shadow.quad);
 
 // The jet's metal mirrors the same sky.
 const mirror = new PMREMGenerator(renderer), skyOnly = new Scene();
-skyOnly.add(createSky(assets.detail));
+const floor = new Mesh(new CircleGeometry(4000, 32).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x9a947c }));
+floor.position.y = -60;
+skyOnly.add(createSky(assets.detail), floor);
 const reflections = mirror.fromScene(skyOnly, 0, 0.1, 5000).texture;
 jet.group.traverse((o) => {
   const m = (o as Mesh).material as MeshStandardMaterial | undefined;
@@ -143,14 +145,14 @@ let snap = true;
 function placeCamera(dt: number) {
   if (mode === 'menu') {
     const a = clock * 0.07 + 2.5;
-    camPos.set(flight.pos.x + Math.sin(a) * 23, 3.6 + Math.sin(clock * 0.1), flight.pos.z + Math.cos(a) * 23);
+    camPos.set(flight.pos.x + Math.sin(a) * 27, 3.6 + Math.sin(clock * 0.1), flight.pos.z + Math.cos(a) * 27);
     eye.position.copy(camPos);
     eye.up.set(0, 1, 0);
     eye.lookAt(flight.pos.x, flight.pos.y - 0.2, flight.pos.z);
     return;
   }
   if (outside) {
-    want.set(0, 4.2, 19).applyQuaternion(flight.quat);
+    want.set(0, 4.6, 23.5).applyQuaternion(flight.quat);
     want.y = want.y * 0.6 + 2.2;
     if (snap) camPos.copy(want); else camPos.lerp(want, 1 - Math.exp(-dt * 5));
     snap = false;
@@ -311,14 +313,13 @@ function frame(now: number) {
 
   jet.group.position.copy(flight.pos);
   jet.group.quaternion.copy(flight.quat);
-  jet.shadow.position.copy(flight.pos).addScaledVector(SUN_DIR, -flight.heightAboveGround / SUN_DIR.y);
-  jet.shadow.position.y = groundHeight(jet.shadow.position.x, jet.shadow.position.z) + 0.12;
-  jet.shadow.rotation.y = -flight.attitude().heading;
-  jet.shadow.scale.x = Math.max(0.25, Math.abs(Math.cos(flight.attitude().bank)));
   jet.update(flight, clock);
 
   const inside = mode !== 'menu' && !outside;
   jet.group.visible = !inside;
+  // From the cockpit the shadow is only in sight close to the ground.
+  if (!inside || flight.heightAboveGround < 150) jet.shadow.render(renderer, jet.group, world, Math.max(0, flight.heightAboveGround), groundHeight);
+  else jet.shadow.quad.visible = false;
   placeCamera(dt);
   eye.updateMatrixWorld();
   sun.position.copy(SUN_DIR).multiplyScalar(40).add(flight.pos);
@@ -352,4 +353,4 @@ resize();
 menu();
 requestAnimationFrame(frame);
 
-if (import.meta.env.DEV) Object.assign(window, { sim: { flight, start, clamp, renderer, world, eye } });
+if (import.meta.env.DEV) Object.assign(window, { sim: { jet, flight, start, clamp, renderer, world, eye } });

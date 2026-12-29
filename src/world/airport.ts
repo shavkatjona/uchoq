@@ -1,7 +1,7 @@
 import {
   AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, Group,
   InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, Points,
-  Quaternion, RepeatWrapping, SRGBColorSpace, ShaderMaterial, Vector3, type Material,
+  Quaternion, RepeatWrapping, SRGBColorSpace, type Texture, ShaderMaterial, Vector3, type Material,
 } from 'three';
 import { RUNWAY } from '../sim/terrain-height';
 import { withAir } from './air';
@@ -9,8 +9,26 @@ import { withAir } from './air';
 const L = RUNWAY.halfLength, W = RUNWAY.halfWidth;
 
 /** Flat decals share one height and are pulled forward by polygon offset, so they never flicker. */
+let grain: Texture;
+
+/** Paving seen close: stones, patches, cracks, and tyre marks that drift along the runway. */
+const PAVING = `#include <color_fragment>
+  vec3 at = (vec4(vAir, 0.0) * viewMatrix).xyz + cameraPosition;
+  float away = length(vAir);
+  vec3 g1 = texture2D(grain, at.xz / 1.7).rgb - 0.5, g2 = texture2D(grain, at.zx / 13.0 + 0.2).rgb - 0.5, g3 = texture2D(grain, at.xz / 97.0).rgb - 0.5;
+  float wear = 1.0 + g1.r * 1.5 * exp(-away / 45.0) + g2.g * 0.75 * exp(-away / 300.0) + g3.b * 0.7;
+  float crack = smoothstep(0.03, 0.0, abs(texture2D(grain, at.xz / 41.0 + g2.rg * 0.05).g - 0.5)) * smoothstep(0.02, 0.10, g3.r) * exp(-away / 160.0);
+  vec3 s1 = texture2D(grain, vec2(at.x / 3.1, at.z / 420.0)).rgb, s2 = texture2D(grain, vec2(at.x / 1.3 + 0.4, at.z / 260.0)).rgb;
+  float zone = exp(-pow((abs(at.z) - 1050.0) / 330.0, 2.0)) * exp(-pow(at.x / 7.0, 2.0)) * step(abs(at.x), 25.0);
+  float skid = clamp((s1.g + s2.r - 0.78) * 2.2, 0.0, 1.0) * zone;
+  diffuseColor.rgb *= 1.25 * clamp(wear, 0.4, 1.7) * (1.0 - 0.45 * crack) * (1.0 - 0.72 * skid);`;
+
 function decal<T extends Material>(m: T, level: number) {
-  withAir(m);
+  withAir(m, (s) => {
+    s.uniforms.grain = { value: grain };
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D grain;')
+      .replace('#include <color_fragment>', PAVING);
+  });
   m.polygonOffset = true;
   m.polygonOffsetFactor = -level;
   m.polygonOffsetUnits = -level * 40;
@@ -86,7 +104,8 @@ function lights(points: number[], colors: number[], size: number) {
   return p;
 }
 
-export function createAirport() {
+export function createAirport(detail: Texture) {
+  grain = detail;
   const group = new Group();
   const lambert = (color: number) => withAir(new MeshLambertMaterial({ color }));
 

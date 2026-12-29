@@ -64,4 +64,4 @@ h2{font-size:34px;line-height:1.05}
 #actions{display:grid;gap:10px}
 #actions button{min-height:50px;border-radius:12px;background:#262d33;font-weight:600;font-size:18px}
 #actions button:not([hidden]):first-child,#resume[hidden]+#again{background:#e2551b}
-@media(max-width:340px){#hint{font-size:14px}#controls{gap:9px;grid-template-columns:56px minmax(0,1fr) auto;padding-inline:10px}#stick{max-width:43vw;height:auto;align-self:center}#keys button{font-size:14px}}
+@media(max-width:340px){#hint{font-size:14px}#controls{gap:9px;grid-template-columns:56px minmax(0,1fr) auto;padding-inline:10px}#stick{width:41vw;height:auto;align-self:center}#keys button{font-size:14px}}

@@ -72,7 +72,10 @@ function groundMaterial(a: Assets) {
         vec3 a2 = texture2D(detail, p.yx / 53.0 + 0.3).rgb - 0.5;
         vec3 a3 = texture2D(detail, p / 390.0).rgb - 0.5;
         vec3 a4 = texture2D(detail, p.yx / 3100.0).rgb - 0.5;
-        float f1 = exp(-d / 160.0), f2 = exp(-d / 1100.0), f3 = exp(-d / 7000.0);
+        float f1 = exp(-d / 160.0), f2 = exp(-d / 2400.0), f3 = exp(-d / 7000.0);
+
+        // Sunlit roofs and bare soil come out of the satellite picture too white.
+        c /= 1.0 + 1.5 * max(dot(c, vec3(0.3, 0.6, 0.1)) - 0.16, 0.0);
 
         // Mown grass around the runway
         vec2 q = max(abs(p) - vec2(330.0, 1750.0), 0.0);
@@ -81,7 +84,7 @@ function groundMaterial(a: Assets) {
         c = mix(c, grass, lawn * 0.92);
 
         float slope = 1.0 - normalize(nrm).y;
-        float grain = a1.r * 1.3 * f1 + (a1.g * 0.5) * f1 + (a2.g + a2.r) * 0.7 * f2 + a3.b * 0.55 * f3;
+        float grain = a1.r * 1.3 * f1 + (a1.g * 0.5) * f1 + (a2.g + a2.r) * 0.95 * f2 + a3.b * 0.55 * f3;
         grain += a4.b * 0.5 * smoothstep(0.02, 0.2, slope) + a3.b * 0.8 * smoothstep(0.03, 0.2, slope) * exp(-d / 20000.0);
         c *= clamp(1.0 + grain, 0.3, 2.0);
         c = mix(c, c * vec3(0.93, 1.05, 0.86), clamp(a2.b * 2.0 * f2, -0.5, 0.5));

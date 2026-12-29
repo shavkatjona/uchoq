@@ -63,6 +63,53 @@ describe('cruise', () => {
   });
 });
 
+describe('air', () => {
+  it('moves the surfaces the right way for a right turn and a pull', () => {
+    const f = new Flight();
+    f.startInAir();
+    f.controls.roll = 1;
+    run(f, 0.4);
+    expect(f.surfaces.aileron).toBeGreaterThan(0.03);
+    expect(f.attitude().bank).toBeGreaterThan(0.05);
+    f.startInAir();
+    f.controls.pitch = 1;
+    run(f, 0.4);
+    expect(f.surfaces.elevator).toBeLessThan(-0.03);
+    expect(f.load).toBeGreaterThan(1.5);
+  });
+
+  it('tops out near the speed of sound without the burner, and beyond it with the burner', () => {
+    const top = (throttle: number) => {
+      const f = new Flight();
+      f.startInAir();
+      f.pos.y = 6000;
+      f.controls.throttle = throttle;
+      run(f, 150, () => { f.fuel = 2000; f.controls.pitch = clamp((6000 - f.pos.y) * 0.0004 - f.vel.y * 0.006, -0.4, 0.4); });
+      expect(f.crash).toBeNull();
+      return f.mach;
+    };
+    const dry = top(0.92), wet = top(1);
+    expect(dry).toBeGreaterThan(0.75);
+    expect(dry).toBeLessThan(1.05);
+    expect(wet).toBeGreaterThan(1.1);
+    expect(wet).toBeLessThan(2);
+  });
+
+  it('floats on the cushion of air close to the runway', () => {
+    const drag = (height: number) => {
+      const f = new Flight();
+      f.startOnFinal();
+      f.controls.throttle = 0; f.rpm = 0;
+      f.pos.set(0, height, 1000);
+      f.vel.set(0, 0, -75);
+      const v = f.speed;
+      run(f, 0.3);
+      return v - f.speed;
+    };
+    expect(drag(3.5)).toBeLessThan(drag(60));
+  });
+});
+
 describe('landing', () => {
   it('can be flown down the glide slope to a stop', () => {
     const f = new Flight();

@@ -12,6 +12,9 @@ import { RUNWAY, groundHeight } from './terrain-height';
 const G = 9.81;
 const DRY_MASS = 9200;
 const WING_AREA = 28;
+const WING_SPAN = 9.6;
+const SLAT = 0.42;
+const FIELD_ELEVATION = 669;
 const DRY_THRUST = 76_000;
 const AB_THRUST = 125_000;
 const AB_GATE = 0.92;
@@ -58,6 +61,10 @@ export class Flight {
   airbrake = 0;
   rpm = 0;
   fuel = 3000;
+  /** Where the control surfaces stand now, in radians. Positive turns a trailing edge down. */
+  surfaces = { flap: 0, aileron: 0, elevator: 0, rudder: 0, slat: 0 };
+  /** How far the wheels are pushed up into the legs, in metres. */
+  strut = 0;
 
   alpha = 0;
   beta = 0;
@@ -69,6 +76,9 @@ export class Flight {
   touchdown: Touchdown | null = null;
 
   private rest = 0;
+  private time = 0;
+  private readonly gust = new Vector3();
+  private readonly wind = new Vector3();
   private readonly fwd = new Vector3();
   private readonly up = new Vector3();
   private readonly right = new Vector3();
@@ -104,6 +114,9 @@ export class Flight {
     this.crash = null;
     this.touchdown = null;
     this.airTime = 0;
+    this.time = 0;
+    this.strut = 0;
+    this.surfaces = { flap: controls.flaps * 0.35, aileron: 0, elevator: 0, rudder: 0, slat: 0 };
     this.rest = 0;
   }
 
@@ -154,38 +167,54 @@ export class Flight {
     this.rpm += ((this.fuel > 0 ? c.throttle : 0) - this.rpm) * dt / 1.3;
     this.fuel = Math.max(0, this.fuel - (0.1 + 0.9 * this.rpm + 3.5 * this.afterburner) * dt);
 
-    // Air data
-    const rho = 1.225 * Math.exp(-this.pos.y / 9000);
-    const q = 0.5 * rho * V * V;
+    // Air data: standard atmosphere, with the airfield 669 m above the sea
+    this.time += dt;
+    const altitude = Math.min(this.pos.y + FIELD_ELEVATION, 11_000);
+    const temperature = 288.15 - 0.0065 * altitude;
+    const rho = 1.225 * Math.pow(temperature / 288.15, 4.256);
+    const clearance = this.heightAboveGround;
+    this.bumps(clearance);
+    this.wind.copy(this.vel).sub(this.gust);
+    const Va = this.wind.length();
+    const q = 0.5 * rho * Va * Va;
     this.inv.copy(this.quat).invert();
-    this.vb.copy(this.vel).applyQuaternion(this.inv);
+    this.vb.copy(this.wind).applyQuaternion(this.inv);
     const moving = V > 3;
     this.alpha = moving ? Math.atan2(-this.vb.y, Math.max(-this.vb.z, 0.01)) : 0;
     this.beta = moving ? Math.atan2(this.vb.x, Math.max(-this.vb.z, 0.01)) : 0;
-    this.mach = V / (340 - 0.004 * Math.min(this.pos.y, 11000));
+    this.mach = Va / Math.sqrt(1.4 * 287.05 * temperature);
 
     this.fwd.set(0, 0, -1).applyQuaternion(this.quat);
     this.up.set(0, 1, 0).applyQuaternion(this.quat);
     this.right.set(1, 0, 0).applyQuaternion(this.quat);
 
     // Aerodynamic coefficients
-    let cl = 0.12 + 4.0 * this.alpha + 0.42 * this.flaps;
+    // Air squeezes together near the speed of sound: more lift per degree, then less beyond it.
+    const squeeze = this.mach < 0.9 ? 1 / Math.sqrt(1 - this.mach ** 2 * 0.62) : clamp(1.42 - (this.mach - 0.9) * 1.1, 0.75, 1.42);
+    // Within a wing span of the ground the tip vortices are cut short: a cushion before touchdown.
+    const near = (16 * Math.max(clearance + 1.9, 0.5) / WING_SPAN) ** 2, cushion = near / (1 + near);
+    // The sharp strakes ahead of the wing hold a vortex that keeps lifting at high angles.
+    const strakes = 0.9 * Math.max(0, this.alpha - 0.14);
+    let cl = 0.12 + (3.7 * squeeze * (1 + 0.1 * (1 - cushion))) * this.alpha + strakes + 0.42 * this.flaps + 0.10 * this.surfaces.slat / SLAT;
     const over = Math.max(0, Math.abs(this.alpha) - STALL_ALPHA);
     cl *= Math.max(0.3, 1 - over * 4);
     cl = clamp(cl, -1.1, 1.9);
-    const waveDrag = 0.045 * clamp((this.mach - 0.88) / 0.17, 0, 1);
-    const cd = 0.02 + 0.125 * cl * cl + 0.022 * this.gear + 0.035 * this.flaps
+    const rise = clamp((this.mach - 0.86) / 0.2, 0, 1);
+    const waveDrag = 0.044 * rise * rise * (3 - 2 * rise) / Math.max(1, 1 + (this.mach - 1.06) * 0.6);
+    const stores = 0.0015;
+    const cd = 0.0185 + stores + 0.125 * cushion * cl * cl + 0.022 * this.gear + 0.035 * this.flaps
       + 0.07 * this.airbrake + waveDrag + 1.6 * over;
 
     this.force.set(0, 0, 0);
     if (moving) {
-      this.dir.copy(this.vel).divideScalar(V);
+      this.dir.copy(this.wind).divideScalar(Math.max(Va, 1));
       this.force.addScaledVector(this.dir, -q * WING_AREA * cd);
       this.tmp.crossVectors(this.right, this.dir).normalize();
       this.force.addScaledVector(this.tmp, q * WING_AREA * cl);
       this.force.addScaledVector(this.right, -q * WING_AREA * 1.1 * clamp(this.beta, -0.5, 0.5));
     }
-    const lapse = Math.pow(rho / 1.225, 0.7);
+    // Thin air feeds the engine less; speed rams some of it back in.
+    const lapse = Math.pow(rho / 1.225, 0.7) * (1 - 0.18 * this.mach + 0.3 * this.mach ** 2) * 1.03;
     const dry = Math.min(this.rpm / AB_GATE, 1);
     const thrust = (this.fuel > 0 ? 2500 : 0) + (DRY_THRUST - 2500) * Math.pow(dry, 1.4)
       + (AB_THRUST - DRY_THRUST) * this.afterburner;
@@ -221,6 +250,7 @@ export class Flight {
       }
     }
     this.onGround = touching;
+    this.strut += ((touching ? clamp(squash, 0, 0.32) : -0.04) - this.strut) * Math.min(1, dt * 25);
 
     // Felt load factor, before gravity
     this.load += (this.force.dot(this.up) / (m * G) - this.load) * dt * 8;
@@ -230,6 +260,30 @@ export class Flight {
     this.pos.addScaledVector(this.vel, dt);
 
     this.rotate(dt, V, q);
+  }
+
+  /** Light, uneven air: strongest over warm ground, gone high up and just above the runway. */
+  private bumps(clearance: number) {
+    const t = this.time, strength = 0.9 * clamp(clearance / 120, 0, 1) * clamp(1.25 - clearance / 2600, 0.12, 1);
+    this.gust.set(
+      Math.sin(t * 0.83 + 1) + 0.5 * Math.sin(t * 2.17),
+      Math.sin(t * 1.31) + 0.55 * Math.sin(t * 3.7 + 2) + 0.3 * Math.sin(t * 7.9),
+      0.6 * Math.sin(t * 0.57 + 4),
+    ).multiplyScalar(strength);
+  }
+
+  /** The flight computer moves the surfaces at the speed of real hydraulics. */
+  private steer(dt: number, want: { pitch: number; roll: number; yaw: number }, V: number, q: number) {
+    const s = this.surfaces, gain = clamp(9000 / Math.max(q, 2500), 0.16, 1.6), step = 1.1 * dt;
+    const slow = clamp(1 - q / 9000, 0, 1);
+    s.flap = approach(s.flap, this.flaps * 0.35, 0.35 * dt);
+    s.slat = approach(s.slat, clamp(Math.max(this.alpha - 0.05, 0) * 2.2 + (this.gear > 0.5 ? 0.18 * this.flaps : 0) - (this.onGround && V < 30 ? 0.03 : 0), -0.03, SLAT), 0.5 * dt);
+    s.aileron = approach(s.aileron, clamp((want.roll * 0.17 + (want.roll - this.rates.roll) * 0.25) * gain, -0.36, 0.36), step);
+    // Right roll: the right trailing edge goes up.
+    const trim = 0.02 - this.alpha * 0.25 * slow;
+    s.elevator = approach(s.elevator, clamp(trim - (want.pitch * 0.55 + (want.pitch - this.rates.pitch) * 0.9) * gain
+      - (this.onGround ? this.controls.pitch * 0.3 : 0), -0.42, 0.42), step);
+    s.rudder = approach(s.rudder, clamp((want.yaw * 0.5 + (want.yaw - this.rates.yaw)) * gain * (this.onGround ? 1.2 : 0.8), -0.5, 0.5), 1.6 * dt);
   }
 
   private rotate(dt: number, V: number, q: number) {
@@ -249,7 +303,7 @@ export class Flight {
       const maxPitchRate = Math.min(0.36, (7.5 * G) / Math.max(V, 60));
       qc = c.pitch * maxPitchRate * authority;
       if (qc > 0) qc *= clamp((STALL_ALPHA - 0.02 - this.alpha) / 0.08, 0, 1);
-      pc = c.roll * 1.6 * authority * (1 - 0.35 * this.gear);
+      pc = c.roll * (1.5 + 0.7 * clamp((q - 8000) / 14_000, 0, 1)) * authority * (1 - 0.35 * this.gear) * clamp(1.25 - this.alpha * 1.6, 0.6, 1);
 
       // Turn coordination: a banked jet keeps turning level, as fly-by-wire jets do.
       const help = clamp((1.75 - Math.abs(bank)) / 0.5, 0, 1) * authority;
@@ -263,6 +317,7 @@ export class Flight {
       qc -= (1 - authority) * 0.3 * Math.cos(pitch);
     }
 
+    this.steer(dt, { pitch: qc, roll: pc, yaw: rc }, V, q);
     const k = dt / (this.onGround ? 0.12 : 0.2);
     this.rates.pitch += (qc - this.rates.pitch) * k;
     this.rates.roll += (pc - this.rates.roll) * k;
