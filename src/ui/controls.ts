@@ -105,7 +105,7 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
   addEventListener('keyup', (e) => { if (e.key === 'Meta') held.clear(); else held.delete(e.code); });
   addEventListener('blur', () => held.clear());
   // iOS shows a magnifier or scrolls on long touches without this.
-  document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+  document.addEventListener('touchmove', (e) => { if (!(e.target as Element).closest?.('.scroll')) e.preventDefault(); }, { passive: false });
 
   const dot = grip.firstElementChild as HTMLElement;
   const soft = { x: 0, y: 0 };

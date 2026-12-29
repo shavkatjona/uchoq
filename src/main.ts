@@ -11,13 +11,14 @@ import { createJet } from './jet/model';
 import { PANORAMA, panoramaPanel } from './jet/panorama';
 import { createVapour } from './jet/vapour';
 import { PLANES, type PlaneId } from './planes';
-import { FEET, Flight, KNOTS, clamp, scoreLanding, type CrashReason } from './sim/flight';
+import { Flight, clamp, scoreLanding, type CrashReason } from './sim/flight';
 import { groundHeight, setRelief } from './sim/terrain-height';
 import { Radio } from './radio';
 import { startTelegram, thump } from './telegram';
 import { hint, type Mission } from './ui/coach';
 import { createControls } from './ui/controls';
 import { createHud } from './ui/hud';
+import { MISSIONS, createMenu, help, line, meter } from './ui/menu';
 import { createScreens } from './ui/mfd';
 import { createTactical } from './ui/tactical';
 import { Range } from './sim/range';
@@ -48,11 +49,13 @@ const save = (key: string, value: string) => { try { localStorage.setItem(key, v
 const chosen = saved('plane'), first: PlaneId = chosen === 'f35' || chosen === 'f18' ? chosen : 'f16';
 
 async function load(): Promise<[Assets, JetFiles]> {
-  const bar = $('bar').firstElementChild as HTMLElement;
+  const lights = [...$('lights').querySelectorAll(':scope>:not(linearGradient,.sky,.ground,.strip)')];
+  // The runway lights come on one after another, from the near end to the far one.
+  const progress = (p: number) => { $('load-share').textContent = `${Math.round(p * 100)}%`; lights.forEach((l, i) => l.classList.toggle('on', i < p * lights.length)); };
   for (;;) {
     try {
       const jet = loadJet(first);
-      const land = await loadAssets((p) => { bar.style.transform = `scaleX(${p * 0.95})`; });
+      const land = await loadAssets((p) => progress(p * 0.95));
       return [land, await jet];
     } catch (e) {
       console.error(e);
@@ -132,29 +135,25 @@ function board(next: Hangar) {
   craft.jet.group.add(vapour.onJet);
   vapour.fit(craft.plane.look);
   flight.spec = craft.plane.flight;
-  save('plane', craft.plane.id);
-  for (const b of planeButtons) b.setAttribute('aria-pressed', String(b.dataset.plane === craft.plane.id));
 }
-const planeButtons = document.querySelectorAll<HTMLElement>('[data-plane]');
+/** Files on their way or already here, so that a jet is never fetched twice */
+const coming = new Map<PlaneId, Promise<JetFiles>>();
+function fetchJet(id: PlaneId) {
+  let files = coming.get(id);
+  if (!files) { files = loadJet(id); coming.set(id, files); files.catch(() => coming.delete(id)); }
+  return files;
+}
 let wanted = first;
 
-async function choose(button: HTMLElement) {
-  const id = wanted = button.dataset.plane as PlaneId;
+/** Brings a jet out. False if it could not be fetched, or if the player has picked another or taken off meanwhile. */
+async function choose(id: PlaneId) {
+  wanted = id;
   let next = hangar.get(id);
-  if (!next) {
-    const note = button.querySelector('small')!, text = button.dataset.note ??= note.textContent!;
-    if (button.ariaBusy === 'true') return;
-    button.ariaBusy = 'true'; note.textContent = 'Yuklanmoqda...';
-    try { next = assemble(id, await loadJet(id)); hangar.set(id, next); note.textContent = text; }
-    catch (e) { console.error(e); note.textContent = "Yuklab bo'lmadi, yana bosing"; setTimeout(() => { note.textContent = text; }, 4000); }
-    button.ariaBusy = 'false';
-  }
-  // The player may have picked the other one, or taken off, while this one was loading.
-  if (!next || wanted !== id || mode !== 'menu') return;
-  board(next);
-  menu();
+  if (!next) { next = assemble(id, await fetchJet(id)); hangar.set(id, next); }
+  if (wanted !== id || mode !== 'menu') return false;
+  if (craft !== next) { board(next); flight.startOnRunway(); }
+  return true;
 }
-for (const b of planeButtons) b.addEventListener('click', () => void choose(b));
 
 type Mode = 'menu' | 'flying' | 'paused' | 'over';
 let mode: Mode = 'menu';
@@ -181,7 +180,7 @@ const controls = createControls(() => flight.controls, () => turned, () => mode 
 }, () => mission === 'range' || mission === 'strike');
 
 let sideways = saved('sideways') === '1';
-const bestKey = () => (craft.plane.id === 'f16' ? 'best-landing' : `best-landing-${craft.plane.id}`);
+const bestKey = (id = craft.plane.id) => (id === 'f16' ? 'best-landing' : `best-landing-${id}`);
 const store = {
   get sideways() { return sideways; },
   set sideways(on: boolean) { sideways = on; save('sideways', on ? '1' : '0'); },
@@ -206,11 +205,8 @@ function resize() {
   stage.classList.toggle('wide', wide);
   stage.classList.toggle('desk', desk);
   stage.classList.toggle('turned', turned);
-  for (const b of document.querySelectorAll<HTMLElement>('.turn')) {
-    b.hidden = !upright;
-    const name = b.querySelector('span');
-    if (name) name.textContent = turned ? "Vertikal o'ynash" : "Gorizontal o'ynash";
-  }
+  for (const b of document.querySelectorAll<HTMLElement>('.turn')) { b.hidden = !upright; b.setAttribute(b.role === 'switch' ? 'aria-checked' : 'aria-pressed', String(turned)); }
+  if (mode === 'menu') steps.refresh();
   hud.resize(width, height, Math.min(devicePixelRatio || 1, 2.5));
   aim();
 }
@@ -239,7 +235,7 @@ function lens() {
     eye.aspect = across / full;
     eye.setViewOffset(across, full, across / 2 - x, full / 2 - y, width, h);
   } else {
-    eye.fov = mode === 'menu' ? (wide ? 30 : 52) : (wide ? 44 : 62) + 16 * widened;
+    eye.fov = mode === 'menu' ? (wide ? 30 : 44) : (wide ? 44 : 62) + 16 * widened;
     eye.updateProjectionMatrix();
   }
 }
@@ -267,8 +263,7 @@ function aim() {
     h = Math.min(height, ahead.bottom + (wide ? 0 : ahead.reach.up));
   } else {
     // Outside, the jet flies above the controls, not behind them.
-    if (mode === 'menu') eye.setViewOffset(width, h, wide ? -width * 0.2 : 0, wide ? 0 : h * 0.05, width, h);
-    else eye.setViewOffset(width, h, 0, h * (wide ? 0.05 : 0.12), width, h);
+    if (mode !== 'menu') eye.setViewOffset(width, h, 0, h * (wide ? 0.05 : 0.12), width, h);
     eye.aspect = width / h;
   }
   craft.cockpit.show(inside);
@@ -340,15 +335,32 @@ function frameJet() {
   }
 }
 
+/** The menu's camera: where it stands round the jet, how high, and how many metres of the scene fill the free part of the screen */
+const post = { round: 2.45, up: 2.6, across: 19, x: 0, y: 0, k: 0 };
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+/** Mode: a look from the front. Jet: it turns slowly, all three at one scale. Before the flight: nearer, by the nose. */
+function parade(dt: number) {
+  const { x, y, w, h } = steps.space(), k = snap || calm.matches ? 1 : 1 - Math.exp(-dt * 3.2), to = steps.step;
+  const sway = calm.matches ? 0 : Math.sin(clock * 0.09) * 0.16;
+  if (to === 2) post.round -= calm.matches ? 0 : dt * 0.11;
+  else { const home = to === 1 ? 2.45 + sway : 2.8 + sway; post.round += Math.atan2(Math.sin(home - post.round), Math.cos(home - post.round)) * k; }
+  post.up += ((to === 2 ? 4.2 : to === 1 ? 2.9 : 1.7) - post.up) * k;
+  const across = to === 3 ? 14.5 : 20, tall = to === 3 ? 6 : 7;
+  // Pixels a metre may take, and the middle of the free space, both reached gently
+  const scale = Math.min(w / across, h / tall);
+  post.k += (scale - post.k) * k; post.x += (x + w / 2 - post.x) * k; post.y += (y + h / 2 - post.y) * k;
+  snap = false;
+  // The middle of the jet's length, not the point it balances on
+  const { cg, nozzle, lamps } = craft.plane.look, mid = flight.pos.z + Math.max(nozzle.flame, lamps.white[0][2]) / 2 - cg;
+  const far = height / 2 / Math.tan(eye.fov * Math.PI / 360) / Math.max(post.k, 1);
+  eye.position.set(flight.pos.x + Math.sin(post.round) * far, post.up, mid + Math.cos(post.round) * far);
+  eye.up.set(0, 1, 0);
+  eye.lookAt(flight.pos.x, flight.pos.y + 0.5, mid);
+  eye.setViewOffset(width, height, width / 2 - post.x, height / 2 - post.y, width, height);
+}
+
 function placeCamera(dt: number) {
-  if (mode === 'menu') {
-    const a = clock * 0.07 + 2.5;
-    camPos.set(flight.pos.x + Math.sin(a) * 27, 3.6 + Math.sin(clock * 0.1), flight.pos.z + Math.cos(a) * 27);
-    eye.position.copy(camPos);
-    eye.up.set(0, 1, 0);
-    eye.lookAt(flight.pos.x, flight.pos.y - 0.2, flight.pos.z);
-    return;
-  }
+  if (mode === 'menu') { parade(dt); return; }
   if (mode === 'over' && mission === 'strike' && strike.phase === 'done') {
     // Behind the result: the target once more, from the slope above it
     const a = 2.4 + (clock - ended) * 0.03;
@@ -419,26 +431,31 @@ function start(m: Mission) {
 }
 
 function menu() {
-  mode = 'menu'; radio.silence();
+  mode = 'menu'; snap = true; outside = false; radio.silence();
   balloons.group.visible = ground.group.visible = false; land.gorge(false); sky.material.uniforms.winter.value = 0; smoke.clear();
   if (leader) leader.group.visible = false;
   flight.startOnRunway();
-  $('menu').hidden = false; $('dialog').hidden = true; $('flight').hidden = true;
-  $('best').textContent = store.best ? `Eng yaxshi qo'nish: ${store.best} ball` : '';
+  $('dialog').hidden = true; $('flight').hidden = true;
+  steps.open();
   hud.clear();
   aim();
 }
 
-function dialog(title: string, body: Node[], canResume: boolean) {
+/** `first`: a button before all the others, for a way on that only this result has */
+function dialog(title: string, body: Node[], canResume: boolean, first?: { text: string; go: () => void }, again = 'Boshidan boshlash') {
   $('title').textContent = title;
   $('body').replaceChildren(...body);
-  $('resume').hidden = !canResume;
+  $('resume').hidden = $('tune').hidden = !canResume;
+  $('extra').hidden = !first;
+  $('again').textContent = again;
+  if (first) { $('extra').textContent = first.text; $('extra').onclick = first.go; }
   $('dialog').hidden = false;
   $('flight').hidden = true;
+  if (desk) (first ? $('extra') : canResume ? $('resume') : $('again')).focus({ preventScroll: true });
   hud.clear();
 }
 
-function pause() { mode = 'paused'; radio.hold(); dialog('Pauza', desk ? [$('help').cloneNode(true)] : [], true); }
+function pause() { mode = 'paused'; radio.hold(); dialog('Pauza', [el('p', `${MISSIONS.find((c) => c.id === mission)!.name}, ${craft.plane.name}`), ...(desk ? [help(true)] : [])], true); }
 function resume() { mode = 'flying'; radio.resume(); $('dialog').hidden = true; $('flight').hidden = false; }
 
 const el = (tag: string, text: string, cls = '') => {
@@ -476,13 +493,11 @@ function landed() {
   const score = el('p', String(s.total), 'score');
   score.append(el('small', ' / 100 ball'));
   const dl = document.createElement('dl');
-  const row = (name: string, value: string, points: string) => dl.append(el('dt', name), el('dd', value), el('dd', points));
-  row("Yumshoqlik", `${Math.round(t.sinkRate * FEET * 60)} ft/min`, `${s.sink} / 50`);
-  row("O'rta chiziqdan", `${Math.abs(t.x).toFixed(1)} m`, `${s.centre} / 25`);
-  row("Mo'ljaldan", `${Math.round(Math.abs(t.z - 1100))} m`, `${s.zone} / 25`);
-  row('Tezlik', `${Math.round(t.speed * KNOTS)} kt`, '');
+  dl.append(meter('Yumshoqlik', `${Math.abs(t.sinkRate).toFixed(1).replace('.', ',')} m/s bilan tegdi`, s.sink / 50, `${s.sink} / 50`),
+    meter("O'rta chiziq", `${Math.abs(t.x).toFixed(1).replace('.', ',')} m yonda`, s.centre / 25, `${s.centre} / 25`),
+    meter("Mo'ljal", `${Math.round(Math.abs(t.z - 1100))} m narida`, s.zone / 25, `${s.zone} / 25`));
   const title = s.total >= 85 ? "A'lo qo'nish!" : s.total >= 60 ? "Yaxshi qo'nish" : "Qo'ndingiz";
-  dialog(title, [score, ...(record ? [el('p', 'Yangi rekord')] : []), dl], false);
+  dialog(title, [score, ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta');
 }
 
 /** The gun is felt in the hand as well, on phones that can. */
@@ -496,8 +511,8 @@ function practised() {
   const score = el('p', String(range.burst), 'score');
   score.append(el('small', ' ta shar'));
   const dl = document.createElement('dl');
-  dl.append(el('dt', 'Eng yaxshi natija'), el('dd', `${Math.max(best, range.burst)} ta`), el('dd', ''));
-  dialog('Vaqt tugadi', [score, ...(record ? [el('p', 'Yangi rekord')] : []), dl], false);
+  dl.append(line('Eng yaxshi natija', `${Math.max(best, range.burst)} ta`));
+  dialog('Vaqt tugadi', [score, ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta');
 }
 
 const LOST: Record<Lost, [string, string]> = {
@@ -523,39 +538,40 @@ function praise() {
   const best = Number(saved('best-strike')) || 0, left = Math.round(strike.left), record = left > best;
   if (record) save('best-strike', String(left));
   const dl = document.createElement('dl');
-  const row = (name: string, value: string) => dl.append(el('dt', name), el('dd', value), el('dd', ''));
-  row('Ortib qolgan vaqt', `${left} s`); row('Eng katta yuklama', `${strike.pull.toFixed(1)} G`); row('Eng yaxshi natija', `${Math.max(best, left)} s`);
-  dialog('Missiya bajarildi!', [...(record ? [el('p', 'Yangi rekord')] : []), dl], false);
+  dl.append(line('Eng katta yuklama', `${strike.pull.toFixed(1).replace('.', ',')} G`), line('Eng yaxshi natija', `${Math.max(best, left)} s`));
+  const score = el('p', String(left), 'score');
+  score.append(el('small', ' soniya ortib qoldi'));
+  dialog('Missiya bajarildi!', [score, ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta');
 }
 
-for (const b of document.querySelectorAll<HTMLElement>('[data-start]')) {
-  b.addEventListener('click', async () => {
-    const m = b.dataset.start as Mission;
-    // The mission is flown in the F/A-18E, so it is brought out first if need be, together with the pictures of winter.
-    if (m === 'strike') {
-      const note = b.querySelector('small')!, text = b.dataset.note ??= note.textContent!;
-      if (b.ariaBusy === 'true') return;
-      b.ariaBusy = 'true'; note.textContent = 'Yuklanmoqda...';
-      const ready = await Promise.all([loadWinter(), craft.plane.id === 'f18' || choose(document.querySelector<HTMLElement>('[data-plane=f18]')!)]).then(() => hangar.has('f18'), (e) => { console.error(e); return false; });
-      b.ariaBusy = 'false'; note.textContent = ready ? text : "Yuklab bo'lmadi, yana bosing";
-      if (!ready) setTimeout(() => { note.textContent = text; }, 4000);
-      if (!ready || mode !== 'menu' || craft !== hangar.get('f18')) return;
-    }
-    start(m);
-  });
-}
+/** The menu's three steps. What the steps say and how they are drawn is in ui/menu.ts. */
+const steps = createMenu({
+  saved, save, choose, start,
+  best(m, jet) {
+    const points = m === 'landing' ? Number(saved(bestKey(jet))) || 0 : Number(saved(`best-${m}`)) || 0;
+    return points ? m === 'landing' ? `Rekord ${points} ball` : m === 'range' ? `Rekord ${points} ta` : `Rekord ${points} s` : '';
+  },
+  fetchJets() { for (const id of Object.keys(PLANES) as PlaneId[]) if (!hangar.has(id)) void fetchJet(id).catch(() => { /* asked for again when it is chosen */ }); },
+  // The mountains wear winter pictures that nothing else needs.
+  prepare: async (m) => { if (m === 'strike') await loadWinter(); return true; },
+  desk: () => desk,
+  moved() { if (mode === 'menu') aim(); },
+});
 $('resume').addEventListener('click', resume);
 $('again').addEventListener('click', () => start(mission));
 $('quit').addEventListener('click', menu);
-const screenButton = $('full');
-screenButton.hidden = !document.fullscreenEnabled;
-screenButton.addEventListener('click', () => {
-  void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => { screenButton.hidden = true; });
-});
-$('sound').addEventListener('click', () => {
-  sound.muted = !sound.muted;
-  $('sound').textContent = `Ovoz: ${sound.muted ? "o'chiq" : 'yoniq'}`;
-});
+const screenButtons = [$('full'), $('screen')];
+for (const b of screenButtons) {
+  b.hidden = !document.fullscreenEnabled;
+  b.addEventListener('click', () => {
+    void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => { for (const s of screenButtons) s.hidden = true; });
+  });
+}
+const filled = () => $('screen').setAttribute('aria-checked', String(!!document.fullscreenElement));
+document.addEventListener('fullscreenchange', filled); filled();
+const hear = (on: boolean) => { sound.muted = !on; $('sound').setAttribute('aria-checked', String(on)); };
+hear(saved('muted') !== '1');
+$('sound').addEventListener('click', () => { hear(sound.muted); save('muted', sound.muted ? '1' : '0'); });
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return;
   if (mode === 'flying') pause();

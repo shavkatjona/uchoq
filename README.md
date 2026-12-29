@@ -7,6 +7,7 @@ Realistik jet simulyator. Telegram Mini App sifatida, telefonda tik ekranda ishl
 - Joy haqiqiy: Shahrisabz vodiysi, sun'iy yo'ldosh rasmi va relyefi bilan. Aerodromning o'zi o'ylab topilgan.
 - Kompyuterda butun oynada ochiladi. W A S D yoki strelkalar, sichqonchani bosib surish, Shift va Q (tortqi), G, F, B, C, Esc.
 - Uch samolyot: F-16 uslubidagi yengil samolyot, F-35A va ikki dvigatelli F/A-18E. Har birining fayllari (1,3 MB atrofida) faqat tanlanganda yuklanadi. Tog' missiyasi F/A-18E da uchiladi.
+- Parvozgacha uch qadam: rejim, samolyot, tayyorgarlik (`src/ui/menu.ts`). Avval uchgan odam "Darhol uchish" bilan bir bosishda uchadi. Klaviaturada: strelkalar, Enter, Esc. Ovoz, yonlama o'ynash va butun ekran "Sozlamalar"da.
 - To'rt rejim: uchish, qo'nish (100 ballik baho), nishon mashqi (90 soniyada sharlarni yorish, 6 ta mushak raketa shargacha o'zi boradi), erkin parvoz.
 
 ```sh
@@ -34,6 +35,8 @@ Strelkalar yoki WASD: dastak. Shift / Q: tortqi. G: shassi, F: zakrilka, B: torm
 
 ## Manbalar
 
+- Shrift: Barlow Semi Condensed (500 va 700), Copyright 2017 The Barlow Project Authors, SIL Open Font License 1.1 (`src/ui/fonts/OFL.txt`). `@fontsource/barlow-semi-condensed` paketidan olinib, faqat lotin harflari qoldirilgan, 28 KB.
+- Menyudagi samolyot raqamlari `src/planes.ts` dan. Eng katta tezlik parvoz modelida o'lchangan: 1000 m balandlikda, forsajda (`tests/menu.test.ts` tekshiradi).
 - Yer rasmi: Copernicus Sentinel-2 L2A, 2025-yil 3-may (o'zgartirilgan ma'lumot, [sentinel-cogs](https://registry.opendata.aws/sentinel-2-l2a-cogs/)). Manba o'yin menyusida ham ko'rsatilgan, uni olib tashlamang.
 - F-35A ekranining tuzilishi (yuqori yo'lakcha, 10×7 dyuymli xarita, ikkita 5×7 bo'lim, ranglar) [Flight International, 2007](https://flightglobal.com/flight-test-f-35-simulator-virtual-fighter/75335.article) tavsifidan. Yo'lakchadagi tartibi qisman [IndiaFoxtecho o'yin qo'llanmasidan](https://orbx-user-guides.storage.googleapis.com/indiafoxtecho-f35-msfs-user-guide-00f623.pdf), ichidagi ko'rsatkichlar o'yinga moslangan.
 - To'plar: F-16 da daqiqasiga 6000 o'q va 511 ta o'q ([General Dynamics](https://www.gdots.com/armaments/aircraft-guns-gun-systems/f-16/)), F-35A da 3300 va 180 ta ([The War Zone](https://www.twz.com/air/f-35as-beleaguered-25mm-cannon-is-finally-effective)). Ovozi, tarqalishi va 5 soniyada qayta to'lishi taxminiy.
