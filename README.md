@@ -35,6 +35,7 @@ Strelkalar yoki WASD: dastak. Shift / Q: tortqi. G: shassi, F: zakrilka, B: torm
 ## Manbalar
 
 - Yer rasmi: Copernicus Sentinel-2 L2A, 2025-yil 3-may (o'zgartirilgan ma'lumot, [sentinel-cogs](https://registry.opendata.aws/sentinel-2-l2a-cogs/)). Manba o'yin menyusida ham ko'rsatilgan, uni olib tashlamang.
+- F-35A ekranining tuzilishi (yuqori yo'lakcha, 10×7 dyuymli xarita, ikkita 5×7 bo'lim, ranglar) [Flight International, 2007](https://flightglobal.com/flight-test-f-35-simulator-virtual-fighter/75335.article) tavsifidan. Yo'lakchadagi tartibi qisman [IndiaFoxtecho o'yin qo'llanmasidan](https://orbx-user-guides.storage.googleapis.com/indiafoxtecho-f35-msfs-user-guide-00f623.pdf), ichidagi ko'rsatkichlar o'yinga moslangan.
 - Relyef: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), AWS Open Data.
 - Samolyot modellari, bo'yog'i va panel chiziqlari `tools/build_jet.py` va `tools/build_f35.py` da sonlardan yasalgan (umumiy qismi `tools/jetkit.py`). Begona model ishlatilmagan, shuning uchun litsenziya cheklovi yo'q.
 - Yaqindan ko'rinadigan yer (ko'chalar, hovlilar, ekin qatorlari) `tools/build_ground.py` da chizilgan: sun'iy yo'ldosh rasmi bir pikselda 10 metrni ko'radi, undan maydasi o'ylab topilgan.

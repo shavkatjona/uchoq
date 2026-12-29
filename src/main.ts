@@ -17,7 +17,8 @@ import { startTelegram, thump } from './telegram';
 import { hint, type Mission } from './ui/coach';
 import { createControls } from './ui/controls';
 import { createHud } from './ui/hud';
-import { createMap, createScreens } from './ui/mfd';
+import { createScreens } from './ui/mfd';
+import { createTactical } from './ui/tactical';
 import { Range } from './sim/range';
 import { createBalloons } from './world/balloons';
 import { createAirport } from './world/airport';
@@ -94,7 +95,7 @@ function assemble(id: PlaneId, files: JetFiles) {
     if (m?.isMeshStandardMaterial) { m.envMap = reflections; m.envMapIntensity = 0.8; }
   });
   if (id === 'f35') {
-    const map = createMap(440, 366);
+    const map = createTactical();
     return { plane: PLANES[id], jet, screens: map, cockpit: createCockpit(files.cockpitUrl, PANORAMA, panoramaPanel(map)) };
   }
   const screens = createScreens();
