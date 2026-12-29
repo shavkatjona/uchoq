@@ -111,3 +111,24 @@ export async function loadAssets(progress: (share: number) => void): Promise<Ass
   ]);
   return { world, near, mid, far, detail, clouds, trees, land, town, field, materials, parked };
 }
+
+/** Pictures that only the mountain mission needs. The textures exist from the start and stay blank until `loadWinter` fills them. */
+const blank = (repeat: boolean) => {
+  const c = document.createElement('canvas'); c.width = c.height = 1;
+  const t = new Texture(c);
+  t.flipY = false; t.colorSpace = SRGBColorSpace; t.wrapS = t.wrapT = repeat ? RepeatWrapping : ClampToEdgeWrapping; t.anisotropy = 8;
+  return t;
+};
+export const WINTER = { rock: blank(true), spruces: blank(false), concrete: blank(true) };
+const WINTER_FILES: Record<keyof typeof WINTER, string> = { rock: 'snowrock.webp', spruces: 'spruces.webp', concrete: 'concrete.webp' };
+let winter: Promise<unknown> | undefined;
+
+/** Fetched once, when the mission is first chosen */
+export function loadWinter() {
+  return winter ??= Promise.all((Object.keys(WINTER) as (keyof typeof WINTER)[]).map(async (key) => {
+    const image = new Image();
+    image.src = URL.createObjectURL(await fetched(WINTER_FILES[key]));
+    await image.decode();
+    WINTER[key].dispose(); WINTER[key].image = image; WINTER[key].needsUpdate = true;
+  })).catch((e) => { winter = undefined; throw e; });
+}
