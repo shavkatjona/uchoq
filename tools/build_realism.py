@@ -85,6 +85,8 @@ def parked():
         else: target = .75
         a = pts[p['v'][0]:p['v'][0] + p['v'][1]]; f = idx[p['i'][0]:p['i'][0] + p['i'][1]].reshape(-1, 3).astype(int)
         v = a['p'][:, :3] / 32767 * head['scale'] + p['pivot']; uv = a['t'] / 65535 * (N - 1)
+        # Only right halves are stored
+        if p.get('twin'): m = [-1, 1, 1]; o_ = len(v); v, uv, f = np.r_[v, v * m], np.r_[uv, uv], np.r_[f, f[:, ::-1] + o_]
         c = paint[uv[:, 1].astype(int), uv[:, 0].astype(int)] if p['name'] != 'glass' else np.full((len(v), 3), [30, 34, 36.])
         # Points that differ only in paint are joined, or the shape would tear when it is thinned.
         key, inv = np.unique(np.round(v, 3), axis=0, return_inverse=True); f = inv.reshape(-1)[f]

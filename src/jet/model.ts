@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, BufferGeometry, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group, InterleavedBuffer,
+  AdditiveBlending, BufferGeometry, CircleGeometry, Color, CylinderGeometry, DoubleSide, FramebufferTexture, FrontSide, Group, InterleavedBuffer,
   InterleavedBufferAttribute, BufferAttribute, Mesh, MeshBasicMaterial, MeshStandardMaterial, OrthographicCamera, PlaneGeometry,
   CanvasTexture, Scene, ShaderMaterial, Sprite, SpriteMaterial, Vector2, Vector3, WebGLRenderTarget, type Material, type Object3D, type WebGLRenderer,
 } from 'three';
@@ -8,72 +8,134 @@ import type { LookSpec, Plane } from '../planes';
 import { clamp, type Flight } from '../sim/flight';
 import { SUN_DIR } from '../world/air';
 
-interface Part { name: string; v: [number, number]; i: [number, number]; pivot: [number, number, number]; axis: [number, number, number] }
+interface Part { name: string; twin: 0 | 1 | 2; v: [number, number]; i: [number, number]; pivot: [number, number, number]; axis: [number, number, number] }
 
-/** Reads the mesh written by tools/jetkit.py: 16 bytes a point, one buffer for all parts. */
+/** Floats for one point: place, normal, spot on the picture, and how much of the sky it sees */
+const STEP = 9;
+
+/** Reads the mesh written by tools/jetkit.py: 16 bytes a point, one buffer for all parts, right halves only. */
 function read(file: ArrayBuffer) {
   const size = new DataView(file).getUint32(0, true);
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, size))) as { scale: number; vertices: number; indices: number; parts: Part[] };
   const start = 4 + size, faces = start + head.vertices * 16;
-  return head.parts.map((p) => {
-    const raw = file.slice(start + p.v[0] * 16, start + (p.v[0] + p.v[1]) * 16);
+  const shape = (p: Part, sides: number[]) => {
+    const raw = file.slice(start + p.v[0] * 16, start + (p.v[0] + p.v[1]) * 16), n = p.v[1];
     const s16 = new Int16Array(raw), s8 = new Int8Array(raw), u16 = new Uint16Array(raw);
     // Plain floats: scaled integers would need a scaled mesh, which breaks nested parts.
-    const data = new Float32Array(p.v[1] * 8);
-    for (let k = 0; k < p.v[1]; k++) {
-      for (let c = 0; c < 3; c++) {
-        data[k * 8 + c] = s16[k * 8 + c] / 32767 * head.scale;
-        data[k * 8 + 3 + c] = s8[k * 16 + 8 + c] / 127;
+    const data = new Float32Array(n * STEP * sides.length);
+    const from = new Uint16Array(file.slice(faces + p.i[0] * 2, faces + (p.i[0] + p.i[1]) * 2)), index = new Uint16Array(from.length * sides.length);
+    sides.forEach((side, half) => {
+      for (let k = 0, o = half * n * STEP; k < n; k++, o += STEP) {
+        for (let c = 0; c < 3; c++) {
+          const m = c ? 1 : side;
+          data[o + c] = m * s16[k * 8 + c] / 32767 * head.scale;
+          data[o + 3 + c] = m * s8[k * 16 + 8 + c] / 127;
+        }
+        data[o + 6] = u16[k * 8 + 6] / 65535; data[o + 7] = u16[k * 8 + 7] / 65535;
+        data[o + 8] = s16[k * 8 + 3] / 32767;
       }
-      data[k * 8 + 6] = u16[k * 8 + 6] / 65535; data[k * 8 + 7] = u16[k * 8 + 7] / 65535;
-    }
-    const g = new BufferGeometry(), b = new InterleavedBuffer(data, 8);
+      // In a mirror image the faces turn the other way round.
+      for (let i = 0, o = half * from.length; i < from.length; i += 3, o += 3) {
+        index[o] = from[i] + half * n; index[o + 1] = from[i + (side > 0 ? 1 : 2)] + half * n; index[o + 2] = from[i + (side > 0 ? 2 : 1)] + half * n;
+      }
+    });
+    const g = new BufferGeometry(), b = new InterleavedBuffer(data, STEP);
     g.setAttribute('position', new InterleavedBufferAttribute(b, 3, 0));
     g.setAttribute('normal', new InterleavedBufferAttribute(b, 3, 3));
     g.setAttribute('uv', new InterleavedBufferAttribute(b, 2, 6));
-    g.setIndex(new BufferAttribute(new Uint16Array(file.slice(faces + p.i[0] * 2, faces + (p.i[0] + p.i[1]) * 2)), 1));
-    return { ...p, geometry: g };
+    g.setAttribute('shade', new InterleavedBufferAttribute(b, 1, 8));
+    g.setIndex(new BufferAttribute(index, 1));
+    return g;
+  };
+  return head.parts.flatMap((p) => {
+    if (p.twin !== 1) return [{ ...p, geometry: shape(p, p.twin ? [1, -1] : [1]) }];
+    const [x, y, z] = p.pivot, [ax, ay, az] = p.axis;
+    // The same angle moves both sides like a mirror image.
+    return [{ ...p, geometry: shape(p, [1]) },
+      { ...p, name: `${p.name.slice(0, -1)}L`, pivot: [-x, y, z] as const, axis: [ax, -ay, -az] as const, geometry: shape(p, [-1]) }];
   });
 }
 
 const FLAME_VERTEX = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
 
-/** Afterburner: a hot blue core with shock diamonds inside a wide orange plume. */
-function plume() {
-  const uniforms = { uTime: { value: 0 }, uPower: { value: 0 } };
-  const layer = (r0: number, r1: number, length: number, kind: number) => new Mesh(
-    new CylinderGeometry(r1, r0, length, 24, 12, true).rotateX(Math.PI / 2).translate(0, 0, length / 2),
-    new ShaderMaterial({
-      uniforms: { ...uniforms, uKind: { value: kind } }, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide,
-      vertexShader: `varying float vS; varying vec3 vN, vV; void main(){ vS = 1.0 - uv.y; vec4 p = modelViewMatrix * vec4(position, 1.0); vV = -p.xyz; vN = normalMatrix * normal; gl_Position = projectionMatrix * p; }`,
-      fragmentShader: `uniform float uTime, uPower, uKind; varying float vS; varying vec3 vN, vV;
-        void main(){
-          float s = 1.0 - vS, face = pow(abs(dot(normalize(vN), normalize(vV))), 1.6);
-          float flick = 0.9 + 0.1 * sin(uTime * 61.0 + s * 9.0) * sin(uTime * 37.0);
-          float diamond = pow(0.5 + 0.5 * cos(s * 34.0 - 0.6), 5.0) * exp(-s * 2.6);
-          vec3 c = uKind < 0.5 ? vec3(1.0, 0.36, 0.10) * pow(1.0 - s, 2.2) * 0.75
-            : mix(vec3(0.42, 0.50, 1.0), vec3(1.0, 0.72, 0.42), s) * pow(1.0 - s, 1.5) * 0.7 + vec3(1.0, 0.82, 0.62) * diamond * 1.5;
-          gl_FragColor = vec4(c * face * flick * uPower, 1.0);
-        }`,
-    }));
-  // Seen from straight behind, a cone has no thickness. Soft discs along the middle give the plume its glow from there.
-  const disc = new CircleGeometry(1, 24), glows = [0.2, 0.6, 1, 1.4, 1.9, 2.4, 2.9, 3.4, 4].map((z, i) => {
-    const m = new Mesh(disc, new ShaderMaterial({
-      uniforms: { ...uniforms, uAt: { value: i / 8 } }, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide, vertexShader: `varying vec2 vUv; varying float vEnd;
-        void main(){ vUv = uv; vec4 p = modelViewMatrix * vec4(position, 1.0); vEnd = abs(dot(normalize(normalMatrix * vec3(0.0, 0.0, 1.0)), normalize(p.xyz))); gl_Position = projectionMatrix * p; }`,
-      fragmentShader: `uniform float uTime, uPower, uAt; varying vec2 vUv; varying float vEnd;
-        void main(){
-          float r = length(vUv - 0.5) * 2.0, soft = pow(max(0.0, 1.0 - r), 1.5);
-          vec3 c = mix(vec3(1.0, 0.80, 0.62), vec3(1.0, 0.38, 0.12), min(1.0, uAt + r * 0.7));
-          gl_FragColor = vec4(c * soft * smoothstep(0.7, 0.98, vEnd) * (0.40 - 0.26 * uAt) * (0.92 + 0.08 * sin(uTime * 53.0 + uAt * 9.0)) * uPower, 1.0);
-        }`,
-    }));
-    m.position.z = z; m.scale.setScalar(0.52 - 0.025 * i);
-    return m;
-  });
+/**
+ * Afterburner. By day it is clear glowing gas: a pale violet core with a chain of bright knots, a thin orange skin round it.
+ * Each pixel walks along its line of sight through the gas, so it looks right from the side and from straight behind.
+ */
+function plume(radius: number) {
+  const uniforms = { uTime: { value: 0 }, uPower: { value: 0 }, uLong: { value: 6 } };
+  const mesh = new Mesh(new CylinderGeometry(1, 1, 1, 20).rotateX(Math.PI / 2).translate(0, 0, 0.5), new ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, blending: AdditiveBlending, side: FrontSide,
+    vertexShader: `varying vec3 vAt, vEye; void main(){ vAt = position; vEye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    // Inside the cylinder: x and y are 1 at its wall, z runs from 0 at the nozzle's mouth to 1 at its end. Seen from behind, the gas goes on into the pipe.
+    fragmentShader: `uniform float uTime, uPower, uLong; varying vec3 vAt, vEye;
+      void main(){
+        vec3 d = normalize((vAt - vEye) * vec3(1.0, 1.0, uLong));
+        vec3 v = d / vec3(1.0, 1.0, uLong), p = vAt;
+        float a = max(dot(v.xy, v.xy), 1e-6), b = dot(p.xy, v.xy), c = dot(p.xy, p.xy) - 1.0;
+        float far = (-b + sqrt(max(b * b - a * c, 0.0))) / a;
+        far = min(far, max((v.z > 0.0 ? 1.0 - p.z : -0.12 - p.z) / (abs(v.z) < 1e-4 ? 1e-4 : v.z), 0.0));
+        float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)) + uTime * 7.3)), go = far / 16.0;
+        vec3 sum = vec3(0.0);
+        p += v * go * grain;
+        for (int i = 0; i < 16; i++, p += v * go) {
+          float s = clamp(p.z, 0.0, 1.0), m = s * uLong, knot = m / 0.82 - 0.5;
+          float swell = 0.5 + 0.5 * cos(knot * 6.2832);
+          float wave = 0.05 * sin(m * 7.0 - uTime * 61.0 + p.x * 5.0) + 0.04 * sin(m * 12.0 - uTime * 97.0 + p.y * 7.0);
+          float edge = mix(0.80, 0.34, pow(s, 0.8)) * (1.0 - 0.10 * swell * exp(-s * 3.0)) + wave * (0.3 + s);
+          float r = length(p.xy), fade = (1.0 - s) * (1.0 - s);
+          float core = smoothstep(edge, edge * 0.25, r);
+          float hot = floor(knot + 0.5) < 0.0 ? 0.0 : exp(-pow((fract(knot + 0.5) - 0.5) * 3.6, 2.0)) * exp(-pow(r / 0.27, 2.0)) * exp(-s * 2.6);
+          float rim = exp(-pow((r - edge * 0.92) / 0.10, 2.0));
+          sum += mix(mix(vec3(1.35, 0.84, 0.50), vec3(0.36, 0.32, 0.62), smoothstep(-0.02, 0.10, p.z)), vec3(0.80, 0.40, 0.18), smoothstep(0.1, 0.7, s)) * core * fade * 0.45
+            + vec3(1.0, 0.80, 0.60) * hot * 2.6 + vec3(1.0, 0.40, 0.12) * rim * fade * 0.28 * step(0.0, p.z);
+        }
+        float flick = 0.94 + 0.06 * sin(uTime * 53.0) * sin(uTime * 37.0);
+        gl_FragColor = vec4(1.0 - exp(-sum * go * uPower * flick), 1.0);
+      }`,
+  }));
+  mesh.scale.set(radius, radius, 1);
   const group = new Group();
-  group.add(...glows, layer(0.45, 0.16, 6.4, 0), layer(0.36, 0.07, 4.6, 1));
+  mesh.renderOrder = 5.2;
+  group.add(mesh);
   return { group, uniforms };
+}
+
+/**
+ * Hot air behind the engine bends the light: the picture drawn so far trembles there. It takes a copy of a small piece
+ * of the screen, which is cheap on a computer but not on a phone's chip, so phones go without it.
+ */
+const SHIMMER = 384;
+function shimmer(root: number, x: number, y: number) {
+  const copy = new FramebufferTexture(SHIMMER, SHIMMER), corner = new Vector2(), size = new Vector2(), middle = new Vector3();
+  const uniforms = { uMap: { value: copy }, uCorner: { value: corner }, uTime: { value: 0 }, uPower: { value: 0 }, uFocal: { value: 1 } };
+  const mesh = new Mesh(new CylinderGeometry(1, 1, 1, 16).rotateX(Math.PI / 2).translate(0, 0, 0.5), new ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, toneMapped: false,
+    vertexShader: 'varying vec3 vAt, vEye; varying float vFar; void main(){ vAt = position; vEye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz; vec4 p = modelViewMatrix * vec4(position, 1.0); vFar = -p.z; gl_Position = projectionMatrix * p; }',
+    fragmentShader: `uniform sampler2D uMap; uniform vec2 uCorner; uniform float uTime, uPower, uFocal; varying vec3 vAt, vEye; varying float vFar;
+      void main(){
+        // Where the line of sight comes closest to the middle of the stream. It starts behind the tail, which stays still.
+        vec3 v = vAt - vEye;
+        vec3 p = vAt + v * clamp(-dot(vAt.xy, v.xy) / max(dot(v.xy, v.xy), 1e-5), 0.0, 1.0 / max(abs(v.z), 0.05));
+        float s = clamp(p.z, 0.0, 1.0), k = smoothstep(1.0, 0.35, length(p.xy) / mix(0.55, 1.0, s)) * (1.0 - s) * smoothstep(0.09, 0.24, s);
+        vec2 q = vec2(p.z * 58.0 - uTime * 41.0, (p.x + p.y) * 7.0);
+        vec2 bend = vec2(sin(q.x + q.y * 1.7) + 0.6 * sin(q.x * 2.3 - q.y * 2.9 + uTime * 5.0), cos(q.x * 1.3 - q.y * 2.1) + 0.6 * sin(q.x * 2.9 + q.y * 3.7));
+        vec2 at = gl_FragCoord.xy - uCorner;
+        float inside = smoothstep(0.0, 24.0, min(min(at.x, at.y), min(${SHIMMER}.0 - at.x, ${SHIMMER}.0 - at.y)));
+        gl_FragColor = vec4(texture2D(uMap, (at + bend * k * uPower * 0.013 * uFocal / vFar) / ${SHIMMER}.0).rgb, min(1.0, k * 4.0) * inside);
+      }`,
+  }));
+  mesh.position.set(x, y, root); mesh.scale.set(1.15, 1.15, 13); mesh.renderOrder = 5.1; mesh.name = 'shimmer';
+  mesh.onBeforeRender = (renderer, _, camera) => {
+    if (renderer.getRenderTarget()) return;
+    renderer.getDrawingBufferSize(size);
+    middle.set(0, 0, 0.12).applyMatrix4(mesh.matrixWorld).project(camera);
+    corner.set((middle.x * 0.5 + 0.5) * size.x, (middle.y * 0.5 + 0.5) * size.y).addScalar(-SHIMMER / 2).round();
+    corner.x = clamp(corner.x, 0, Math.max(0, size.x - SHIMMER)); corner.y = clamp(corner.y, 0, Math.max(0, size.y - SHIMMER));
+    uniforms.uFocal.value = camera.projectionMatrix.elements[5] * size.y / 2;
+    renderer.copyFramebufferToTexture(copy, corner);
+  };
+  return { mesh, uniforms };
 }
 
 /**
@@ -99,15 +161,15 @@ function groundShadow() {
       }`,
   });
   const quad = new Mesh(new PlaneGeometry(1, 1), material);
-  quad.renderOrder = 6; quad.frustumCulled = false; quad.matrixAutoUpdate = false;
+  quad.renderOrder = 4.6; quad.frustumCulled = false; quad.matrixAutoUpdate = false;
   const right = new Vector3(), up = new Vector3(), c = new Vector3();
   return {
     quad,
     render(renderer: WebGLRenderer, jet: Object3D, home: Object3D, height: number, groundAt: (x: number, z: number) => number) {
       quad.visible = height < 700;
       if (!quad.visible) return;
-      const was = jet.visible, mist = jet.getObjectByName('mist');
-      if (mist) mist.visible = false;
+      const was = jet.visible, light = ['mist', 'glow'].map((name) => jet.getObjectByName(name)).filter((o) => o !== undefined);
+      for (const o of light) o.visible = false;
       jet.visible = true;
       camera.position.copy(jet.position).addScaledVector(SUN_DIR, 30);
       camera.up.set(0, 1, 0);
@@ -122,7 +184,7 @@ function groundShadow() {
       renderer.shadowMap.autoUpdate = shadows;
       home.add(jet);
       jet.visible = was;
-      if (mist) mist.visible = true;
+      for (const o of light) o.visible = true;
       // Slide the picture's edges down the sun's rays to the ground plane.
       const y = groundAt(jet.position.x - SUN_DIR.x / SUN_DIR.y * height, jet.position.z - SUN_DIR.z / SUN_DIR.y * height) + 0.06;
       const drop = (p: Vector3) => p.addScaledVector(SUN_DIR, -(p.y - y) / SUN_DIR.y);
@@ -135,6 +197,55 @@ function groundShadow() {
       material.uniforms.uSoft.value = clamp(0.0025 + height * 0.0093 / (reach * 2) / SUN_DIR.y * 0.5, 0, 0.12);
       material.uniforms.uDark.value = 0.62 * clamp(1.15 - height / 600, 0, 1);
     },
+  };
+}
+
+/** Little sky reaches the ground beneath a wheel or a belly, whatever the sun does: soft dark spots that lie under the jet. */
+function footing(spots: [number, number, number, number, number][]) {
+  const at: number[] = [], uv: number[] = [], dark: number[] = [], index: number[] = [];
+  spots.forEach(([x, z, w, l, k], i) => {
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { at.push(x + a * w, 0, z + b * l); uv.push(a, b); dark.push(k); }
+    index.push(...[0, 2, 1, 0, 3, 2].map((j) => j + i * 4));
+  });
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+  g.setAttribute('dark', new BufferAttribute(new Float32Array(dark), 1)); g.setIndex(index);
+  const m = new Mesh(g, new ShaderMaterial({
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -400,
+    vertexShader: 'attribute float dark; varying float d; varying vec2 u; void main(){ u = uv; d = dark; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying float d; varying vec2 u; void main(){ float k = max(0.0, 1.0 - dot(u, u)); gl_FragColor = vec4(0.012, 0.014, 0.018, d * k * k); }',
+  }));
+  m.renderOrder = 4.7;
+  return m;
+}
+
+/**
+ * Light from the sky on the skin. Where the jet itself hides the sky, the light that is left has bounced off
+ * grey paint and tarmac and is no longer blue; and close to the ground the belly sees mostly its own shadow.
+ */
+function shadeSkin(m: MeshStandardMaterial, low: { value: number }) {
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uLow = low;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float shade; varying float vShade;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = shade;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vShade; uniform float uLow;').replace('#include <aomap_fragment>', `
+      float open = texture2D(aoMap, vAoMapUv).r * vShade;
+      open *= 1.0 - uLow * 0.35 * smoothstep(0.1, -0.9, inverseTransformDirection(geometryNormal, viewMatrix).y);
+      vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+      vec3 tint = mix(vec3(1.0, 0.97, 0.92), vec3(1.0), open);
+      reflectedLight.indirectDiffuse = mix(vec3(dot(reflectedLight.indirectDiffuse, LUMA)), reflectedLight.indirectDiffuse, 0.25 + 0.45 * open) * tint * 1.4 * computeMultiBounceOcclusion(open, material.diffuseContribution);
+      reflectedLight.indirectSpecular = mix(vec3(dot(reflectedLight.indirectSpecular, LUMA)), reflectedLight.indirectSpecular, 0.15 + 0.5 * open) * tint
+        * computeSpecularOcclusion(saturate(dot(geometryNormal, geometryViewDir)), open, material.roughness);`);
+  };
+}
+
+/** Glass is clear when looked through and a mirror at a slant; what it mirrors hides what is behind it. */
+function polish(m: MeshStandardMaterial) {
+  m.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
+      float slant = pow(1.0 - saturate(abs(dot(normal, normalize(vViewPosition)))), 3.0);
+      float gloss = max(max(totalSpecular.r, totalSpecular.g), totalSpecular.b);
+      diffuseColor.a = clamp(diffuseColor.a + slant * 0.65 + gloss * 0.5, 0.0, 0.97);
+      #include <opaque_fragment>`);
   };
 }
 
@@ -201,17 +312,38 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
     map: assets.color, normalMap: assets.normal, normalScale: new Vector2(0.8, 0.8),
     roughnessMap: assets.orm, metalnessMap: assets.orm, aoMap: assets.orm, roughness: 1, metalness: 1, aoMapIntensity: 1,
   });
+  const low = { value: 0 };
+  shadeSkin(skin, low);
   const glass = new MeshStandardMaterial({ ...look.glass, roughness: 0.04, transparent: true, depthWrite: false });
+  polish(glass);
   const parts = new Map<string, { mesh: Mesh; axis: Vector3; home: Vector3 }>();
   for (const p of read(assets.mesh)) {
     const mesh = new Mesh(p.geometry, (p.name === 'glass' ? glass : skin) as Material);
     mesh.position.fromArray(p.pivot);
     mesh.castShadow = p.name !== 'glass';
     mesh.receiveShadow = p.name !== 'glass';
-    if (p.name === 'glass') mesh.renderOrder = 4;
+    mesh.renderOrder = p.name === 'glass' ? 4.9 : 4.8;
     parts.set(p.name, { mesh, axis: new Vector3().fromArray(p.axis), home: mesh.position.clone() });
     group.add(mesh);
   }
+  // Wheels hang on their legs, and turn there.
+  const wheelsOn = ['N', 'R', 'L'].map((k) => {
+    const wheel = parts.get(`wheel${k}`)!, leg = parts.get(`gear${k}`)!, box = wheel.mesh.geometry;
+    box.computeBoundingBox();
+    const radius = box.boundingBox!.max.y;
+    leg.mesh.add(wheel.mesh); wheel.mesh.position.sub(leg.home);
+    // Its shadow on the ground is drawn with the jet's outline; on the jet itself it would not show.
+    wheel.mesh.castShadow = false;
+    return { mesh: wheel.mesh, radius, at: wheel.home, pace: 0, angle: 0 };
+  });
+  const underneath = footing([
+    ...wheelsOn.flatMap(({ at, radius, mesh }): [number, number, number, number, number][] => {
+      const wide = mesh.geometry.boundingBox!.max.x;
+      return [[at.x, at.z, wide + 0.30, radius * 0.95, 0.55], [at.x, at.z, wide + 0.05, radius * 0.45, 0.85]];
+    }),
+    [0, 1.2, 2.6, 7.2, 0.5],
+  ]);
+  const glow = new Group(); glow.name = 'glow'; group.add(glow); glow.add(underneath);
   // A part that one jet has and another lacks is simply not there.
   const turn = (name: string, angle: number) => { const p = parts.get(name); p?.mesh.quaternion.setFromAxisAngle(p.axis, angle); };
   const pipe = look.nozzle, wheels = look.gear, twoFins = parts.has('rudderR');
@@ -232,21 +364,24 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
         #include <colorspace_fragment>
       }`,
   }));
-  const fire = plume(), apart = pipe.x ?? 0, fires = apart ? [fire.group, fire.group.clone()] : [fire.group];
+  const fire = plume(pipe.radius * 1.18), apart = pipe.x ?? 0, fires = apart ? [fire.group, fire.group.clone()] : [fire.group];
   fires.forEach((one, i) => {
     const x = apart * (i ? -1 : 1), face = i ? core.clone() : core;
     face.position.set(x, pipe.y, pipe.core - look.cg); one.position.set(x, pipe.y, pipe.flame - look.cg);
-    group.add(face, one);
+    group.add(face); glow.add(one);
   });
 
+  const hot = matchMedia('(hover: hover) and (pointer: fine)').matches ? shimmer(pipe.flame - look.cg + 0.1, 0, pipe.y) : null;
+  if (hot) { if (apart) hot.mesh.scale.x *= 1.7; glow.add(hot.mesh); }
+
   // Navigation lights: red on the left, green on the right, white on the tail
-  const halo = haloTexture();
+  const halo = haloTexture(), lamps = new Group(); glow.add(lamps);
   const lamp = (color: number, x: number, y: number, z: number) => {
     const m = new Mesh(new CircleGeometry(0.05, 8), new MeshBasicMaterial({ color, side: DoubleSide }));
     m.position.set(x, y, z - look.cg);
-    const glow = new Sprite(new SpriteMaterial({ map: halo, color, transparent: true, depthWrite: false, blending: AdditiveBlending, opacity: 0.8 }));
-    glow.position.copy(m.position); glow.scale.setScalar(0.45);
-    group.add(m, glow);
+    const halo_ = new Sprite(new SpriteMaterial({ map: halo, color, transparent: true, depthWrite: false, blending: AdditiveBlending, opacity: 0.8 }));
+    halo_.position.copy(m.position); halo_.scale.setScalar(0.45); m.renderOrder = halo_.renderOrder = 5.2;
+    lamps.add(m, halo_);
   };
   const [lx, ly, lz] = look.lamps.red;
   lamp(0xff2a1c, -lx, ly, lz); lamp(0x2aff7a, lx, ly, lz);
@@ -254,12 +389,13 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
 
   // The nozzle's petals hinge at the root: the further back a point lies, the more it moves in or out.
   const petals = mesh('nozzle').geometry.getAttribute('position') as InterleavedBufferAttribute, rest = petals.data.array.slice() as Float32Array;
+  let before = 0;
   let front = Infinity, back = -Infinity, set = 1;
-  for (let i = 2; i < rest.length; i += 8) { front = Math.min(front, rest[i]); back = Math.max(back, rest[i]); }
+  for (let i = 2; i < rest.length; i += STEP) { front = Math.min(front, rest[i]); back = Math.max(back, rest[i]); }
   const squeeze = (open: number) => {
     if (Math.abs(open - set) < 0.002) return;
     set = open;
-    for (let i = 0; i < rest.length; i += 8) {
+    for (let i = 0; i < rest.length; i += STEP) {
       const k = 1 + (open - 1) * clamp((rest[i + 2] - front) / (back - front) * 1.5 - 0.5, 0, 1);
       const middle = Math.sign(rest[i]) * apart;
       petals.data.array[i] = middle + (rest[i] - middle) * k; petals.data.array[i + 1] = rest[i + 1] * k;
@@ -278,7 +414,21 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
     /** How many bombs still hang under the wings: the right one goes first */
     bombs(left: number) { for (const [side, least] of [['R', 2], ['L', 1]] as const) { const b = parts.get(`bomb${side}`); if (b) b.mesh.visible = left >= least; } },
     update(f: Flight, time: number) {
-      const s = f.surfaces, ab = f.afterburner;
+      const s = f.surfaces, ab = f.afterburner, dt = clamp(time - before, 0, 0.1);
+      before = time;
+      // Loaded tyres are pressed flat against the ground for about a hand's length.
+      const strut = f.strut - (f.onGround ? 0.012 : 0);
+      for (const w of wheelsOn) {
+        // Off the ground they run down slowly.
+        w.pace = f.onGround ? f.speed / w.radius : w.pace * Math.exp(-dt * 0.5);
+        w.angle = (w.angle - w.pace * dt) % (Math.PI * 2);
+        w.mesh.rotation.x = w.angle;
+      }
+      low.value = clamp(1 - f.heightAboveGround / 9, 0, 1);
+      // Runway, markings and shadows are thin sheets laid over the land and pulled towards the eye. On the ground the jet is
+      // drawn after them, or they would cover the feet of the tyres.
+      skin.transparent = f.onGround;
+      underneath.visible = f.onGround; underneath.position.y = strut - 2 + 0.03;
       // Positive angles turn a trailing edge down on both sides.
       for (const [side, sign] of [['R', 1], ['L', -1]] as const) {
         // Without a separate air brake the flaps rise and both rudders turn outwards.
@@ -295,7 +445,7 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
         leg.mesh.rotation.x = fold * wheels.main;
         leg.mesh.position.copy(leg.home);
         leg.mesh.position.x -= sign * wheels.mainIn * fold;
-        leg.mesh.position.y += wheels.mainUp * fold + f.strut;
+        leg.mesh.position.y += wheels.mainUp * fold + strut;
         mesh(`gear${side}`).visible = f.gear > 0.1;
         turn(`door${side}`, (clamp(f.gear / 0.14, 0, 1) - 1) * 1.05);
         turn(`doorN${side}`, (clamp(f.gear / 0.14, 0, 1) - 1) * 1.7);
@@ -306,19 +456,21 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
       const nose = parts.get('gearN')!, noseFold = 1 - (wheels.noseFirst ? down(f.gear, 0.55, 0.4) : down(f.gear, 0.12, 0.8));
       turn('gearN', noseFold * wheels.nose);
       nose.mesh.position.copy(nose.home);
-      nose.mesh.position.y += wheels.noseUp * noseFold + f.strut;
+      nose.mesh.position.y += wheels.noseUp * noseFold + strut;
       mesh('gearN').visible = f.gear > 0.1 && noseFold < 0.99;
       const brace = parts.get('braceN'), hole = parts.get('wellN');
       // The brace folds flat ahead of the leg, up against the roof of the well.
-      if (brace) { turn('braceN', -noseFold * 0.45); brace.mesh.position.y = brace.home.y + noseFold * 0.35 + f.strut; brace.mesh.visible = noseFold < 0.9; }
+      if (brace) { turn('braceN', -noseFold * 0.45); brace.mesh.position.y = brace.home.y + noseFold * 0.35 + strut; brace.mesh.visible = noseFold < 0.9; }
       if (hole) hole.mesh.visible = f.gear > 0.01;
       turn('rudder', s.rudder);
       // The nozzle narrows at cruise power and opens wide for the burner.
       const open = 1 + pipe.swing * (0.09 * Math.max(ab, clamp(1 - f.rpm * 2.2, 0, 1)) - 0.07);
       squeeze(open);
-      fire.uniforms.uTime.value = time;
-      fire.uniforms.uPower.value = clamp(ab * 1.3, 0, 1.2);
-      for (const one of fires) { one.visible = ab > 0.03; one.scale.set(0.95, 0.95, 0.45 + ab * 0.6); }
+      const long = 3.2 + ab * 3.6;
+      fire.uniforms.uTime.value = time % 97; fire.uniforms.uLong.value = long / (pipe.radius * 1.18);
+      fire.uniforms.uPower.value = clamp(ab * 1.4, 0, 1);
+      for (const one of fires) { one.visible = ab > 0.03; one.scale.z = long; }
+      if (hot) { hot.uniforms.uTime.value = time % 97; hot.uniforms.uPower.value = clamp((f.rpm - 0.15) * 1.3, 0, 1); hot.mesh.visible = f.rpm > 0.2; }
       heat.setRGB(0.02 + f.rpm ** 2 * 0.02 + ab * 0.95, 0.004 + f.rpm ** 3 * 0.005 + ab * 0.45, 0.002 + ab * 0.16);
     },
   };
