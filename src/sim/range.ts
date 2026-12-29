@@ -1,38 +1,56 @@
 import { Vector3 } from 'three';
+import type { Plane } from '../planes';
 import type { Flight } from './flight';
 
 export const RANGE = { seconds: 90, balloons: 6, radius: 11, rockets: 6 };
-/** Balls a second, their speed in metres a second, and for how long they fly */
-const RATE = 12, SPEED = 900, LIFE = 2;
+/** Seconds a round is followed, seconds the barrels need to reach full speed, seconds to load again */
+const LIFE = 2.2, SPIN = 0.3, LOAD = 5;
+/** How much a metre of air slows a round, and how far from the line it may stray, radians */
+const AIR = 0.0006, SPREAD = 0.004, GRAVITY = 9.81;
 /** A party rocket: this much faster than the jet, and it always gets to its balloon */
 const ROCKET = 260;
 
 export type Balloon = { at: Vector3; colour: number };
-export type Ball = { at: Vector3; from: Vector3; move: Vector3; age: number };
+export type Ball = { at: Vector3; from: Vector3; move: Vector3; age: number; tracer: boolean };
 export type Rocket = { at: Vector3; way: Vector3; speed: number; age: number; balloon: Balloon };
 
 /**
- * An arcade game in the air: big balloons hang in front of the jet, and glowing balls burst them.
+ * An arcade game in the air: big balloons hang in front of the jet, and its gun bursts them.
  * There are also a few party rockets, each of which flies to the marked balloon by itself.
- * The balls fly straight and there is nothing to lead: what the ring covers is what they hit.
+ * The rounds have the pace, the speed and the fall of the real gun; the ring shows where they will be at the marked balloon.
  */
 export class Range {
   readonly balloons: Balloon[] = Array.from({ length: RANGE.balloons }, (_, i) => ({ at: new Vector3(), colour: i }));
   readonly balls: Ball[] = [];
   readonly flying: Rocket[] = [];
   left = 0; burst = 0; shots = 0; rockets = 0;
-  private wait = 0;
+  /** Rounds left, and seconds until the gun is loaded again */
+  rounds = 0; loading = 0;
+  firing = false;
+  readonly life = LIFE;
+  private gun!: Plane['gun'];
+  private spin = 0; private due = 0;
   private readonly ahead = new Vector3(); private readonly step = new Vector3(); private readonly to = new Vector3();
 
   constructor(private readonly ground: (x: number, z: number) => number, private readonly random: () => number = Math.random) {}
 
-  start(f: Flight) {
-    this.left = RANGE.seconds; this.burst = this.shots = 0; this.wait = 0; this.balls.length = this.flying.length = 0; this.rockets = RANGE.rockets;
+  start(f: Flight, gun: Plane['gun']) {
+    this.gun = gun; this.rounds = gun.rounds; this.loading = this.spin = this.due = 0; this.firing = false;
+    this.left = RANGE.seconds; this.burst = this.shots = 0; this.balls.length = this.flying.length = 0; this.rockets = RANGE.rockets;
     this.balloons.forEach((b, i) => this.hang(b, f, 900 + i * 420));
   }
 
-  /** Where the balls go: the way the nose points, carried along with the jet */
-  aim(f: Flight, out: Vector3) { return out.set(0, 0, -SPEED).applyQuaternion(f.quat).add(f.vel); }
+  /** Where the rounds leave the jet */
+  muzzle(f: Flight, out: Vector3) { return out.fromArray(this.gun.port).applyQuaternion(f.quat).add(f.pos); }
+
+  /** The point a round passes this far out, its fall included */
+  aim(f: Flight, far: number, out: Vector3) {
+    out.set(0, 0, -this.gun.speed).applyQuaternion(f.quat).add(f.vel);
+    const v = out.length(), t = (Math.exp(AIR * far) - 1) / (AIR * v);
+    out.multiplyScalar(far / v).add(f.pos);
+    out.y -= GRAVITY * t * t / 2;
+    return out;
+  }
 
   /** The balloon in the frame: the nearest one ahead that no rocket is already on its way to */
   marked(f: Flight) {
@@ -57,17 +75,22 @@ export class Range {
 
   update(dt: number, f: Flight, fire: boolean, onShot: () => void, onBurst: (at: Vector3, colour: number) => void) {
     this.left = Math.max(0, this.left - dt);
-    for (const b of this.balls) {
-      b.age += dt;
-      b.from.copy(b.at); b.at.addScaledVector(b.move, dt);
-    }
-    this.wait = Math.max(0, this.wait - dt);
-    if (fire && this.wait === 0 && this.left > 0) {
-      this.wait = 1 / RATE; this.shots++;
-      const at = new Vector3(0, -0.6, -7).applyQuaternion(f.quat).add(f.pos);
-      this.balls.push({ at, from: at.clone(), move: this.aim(f, new Vector3()), age: 0 });
+    for (const b of this.balls) this.fly(b, dt);
+    if (this.loading > 0 && (this.loading -= dt) <= 0) { this.loading = 0; this.rounds = this.gun.rounds; }
+    this.firing = fire && this.rounds > 0 && this.left > 0;
+    if (this.firing) {
+      this.spin = Math.min(1, this.spin + dt / SPIN);
+      this.due += this.gun.rate * this.spin * dt;
+      for (; this.due >= 1 && this.rounds > 0; this.due--) {
+        const at = this.muzzle(f, new Vector3()), stray = () => (this.random() + this.random() - 1) * SPREAD * this.gun.speed;
+        const b: Ball = { at, from: at.clone(), move: new Vector3(stray(), stray(), -this.gun.speed).applyQuaternion(f.quat).add(f.vel), age: 0, tracer: this.shots % 4 === 0 };
+        // Several leave within one frame, each a little further on its way.
+        this.fly(b, Math.min(dt, (this.due - 1) / this.gun.rate));
+        this.balls.push(b); this.shots++;
+        if (!--this.rounds) this.loading = LOAD;
+      }
       onShot();
-    }
+    } else { this.spin = Math.max(0, this.spin - dt / 0.5); this.due = 0; }
     const reached = new Set<Balloon>();
     for (let i = this.flying.length - 1; i >= 0; i--) {
       const r = this.flying[i];
@@ -80,7 +103,7 @@ export class Range {
       if (r.age > 8) this.flying.splice(i, 1);
     }
     for (const balloon of this.balloons) {
-      const hit = this.balls.findIndex((b) => this.near(b.from, b.at, balloon.at) < RANGE.radius + 7);
+      const hit = this.balls.findIndex((b) => this.near(b.from, b.at, balloon.at) < RANGE.radius + 4);
       if (hit >= 0 || reached.has(balloon)) {
         if (hit >= 0) this.balls.splice(hit, 1);
         this.burst++;
@@ -97,6 +120,13 @@ export class Range {
       const b = this.balls[i];
       if (b.age > LIFE || b.at.y < this.ground(b.at.x, b.at.z)) this.balls.splice(i, 1);
     }
+  }
+
+  private fly(b: Ball, dt: number) {
+    b.age += dt;
+    b.from.copy(b.at);
+    b.move.multiplyScalar(1 / (1 + AIR * b.move.length() * dt)); b.move.y -= GRAVITY * dt;
+    b.at.addScaledVector(b.move, dt);
   }
 
   private course(f: Flight) {

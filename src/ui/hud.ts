@@ -1,5 +1,5 @@
 import { Quaternion, Vector3, type PerspectiveCamera } from 'three';
-import { FEET, GEAR_LENGTH, KNOTS, type Flight } from '../sim/flight';
+import { clamp, FEET, GEAR_LENGTH, KNOTS, type Flight } from '../sim/flight';
 import { RUNWAY } from '../sim/terrain-height';
 import { RANGE, type Range } from '../sim/range';
 import type { View } from '../jet/cockpit';
@@ -77,7 +77,7 @@ export function createHud(canvas: HTMLCanvasElement) {
         g.beginPath(); g.moveTo(14, 0); g.lineTo(-8, -11); g.lineTo(-8, 11); g.closePath(); g.fill();
         g.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
       }
-      r.aim(f, dir).normalize().multiplyScalar(1000).add(f.pos);
+      r.aim(f, clamp(far, 200, 1500), dir);
       const a = place(dir);
       g.strokeStyle = g.fillStyle = COLOR;
       g.beginPath(); g.arc(a.x, a.y, 17, 0, 7); g.stroke();

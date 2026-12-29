@@ -43,6 +43,8 @@ export class Sound {
   private cabin!: GainNode;
   private tyres!: GainNode;
   private buffet!: GainNode;
+  private burstOn?: { src: AudioBufferSourceNode; gain: GainNode; outside: boolean };
+  private volleys = new Map<number, AudioBuffer>();
   private lit = false;
   private gear = 0;
   private flaps = 0;
@@ -188,10 +190,57 @@ export class Sound {
     this.burst('lowpass', 700, Math.min(0.5 + sinkRate * 0.25, 1.6), 0.35);
   }
 
-  /** Target practice: a soft pop for each ball, and a louder one for a balloon */
-  pop(balloon: boolean) {
+  /** Target practice: a balloon bursts */
+  pop() {
     if (!this.ctx) return;
-    if (balloon) { this.burst('bandpass', 1500, 1.6, 0.16, 0.8); this.burst('highpass', 2600, 0.5, 0.3); } else this.burst('bandpass', 900, 0.5, 0.06, 1.4);
+    this.burst('bandpass', 1500, 1.6, 0.16, 0.8); this.burst('highpass', 2600, 0.5, 0.3);
+  }
+
+  /**
+   * The gun fires so fast that the shots run together into one tearing growl, whose pitch is the pace of the shots.
+   * Inside it comes through the frame of the jet, dull and close; outside it is sharp and leaves an echo.
+   */
+  gun(firing: boolean, rate: number, outside: boolean) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    if (firing && !this.burstOn) {
+      const src = ctx.createBufferSource(), tone = ctx.createBiquadFilter(), body = ctx.createBiquadFilter(), gain = ctx.createGain();
+      src.buffer = this.shots(rate); src.loop = true;
+      // The barrels come up to speed in a third of a second.
+      src.playbackRate.setValueAtTime(0.55, t); src.playbackRate.linearRampToValueAtTime(1, t + 0.3);
+      tone.type = 'lowpass'; tone.frequency.value = outside ? 7500 : 1900;
+      body.type = 'peaking'; body.frequency.value = outside ? 900 : 620; body.Q.value = 0.9; body.gain.value = 7;
+      gain.gain.setValueAtTime(0, t); gain.gain.linearRampToValueAtTime(outside ? 1.1 : 1.3, t + 0.03);
+      src.connect(tone).connect(body).connect(gain).connect(this.out);
+      src.start(t, Math.random());
+      this.burstOn = { src, gain, outside };
+    } else if (!firing && this.burstOn) {
+      const { src, gain, outside: out } = this.burstOn;
+      gain.gain.cancelScheduledValues(t); gain.gain.setTargetAtTime(0, t, 0.015);
+      src.stop(t + 0.15);
+      this.burstOn = undefined;
+      // Barrels running down, and the echo from the ground
+      this.burst('bandpass', 1300, 0.35, 0.55, 6);
+      this.burst('lowpass', 900, out ? 1.1 : 0.35, out ? 0.9 : 0.3);
+    }
+  }
+
+  /** A second and more of single shots, no two quite the same */
+  private shots(rate: number) {
+    const known = this.volleys.get(rate);
+    if (known) return known;
+    const ctx = this.ctx!, hz = ctx.sampleRate, n = Math.round(rate * 1.4), step = hz / rate;
+    const buffer = ctx.createBuffer(1, Math.round(n * step), hz), d = buffer.getChannelData(0);
+    for (let i = 0; i < n; i++) {
+      const from = Math.round(i * step + (Math.random() - 0.5) * step * 0.06), loud = 0.8 + Math.random() * 0.35;
+      for (let k = 0; k < step * 2.5; k++) {
+        const s = k / hz, crack = (Math.random() * 2 - 1) * Math.exp(-s * 420), thud = Math.sin(2 * Math.PI * 170 * s) * Math.exp(-s * 160);
+        d[(from + k + d.length) % d.length] += loud * (0.6 * crack + 0.4 * thud);
+      }
+    }
+    this.volleys.set(rate, buffer);
+    return buffer;
   }
 
   /** Target practice: a party rocket leaves */

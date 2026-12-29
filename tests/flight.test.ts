@@ -278,14 +278,14 @@ describe('target practice', () => {
     const f = new Flight();
     f.startInAir(600, 190, 0.62);
     const r = new Range(groundHeight, () => 0.5);
-    r.start(f);
+    r.start(f, PLANES.f16.gun);
     return { f, r, dt };
   };
 
   it('bursts a balloon that the ring covers, at any frame rate', () => {
     for (const dt of [1 / 60, 1 / 4]) {
       const { f, r } = fly(dt);
-      r.balloons[0].at.copy(r.aim(f, f.pos.clone())).normalize().multiplyScalar(500).add(f.pos);
+      r.aim(f, 500, r.balloons[0].at);
       for (let t = 0; t < 1; t += dt) { f.update(dt); r.update(dt, f, true, () => {}, () => {}); }
       expect(r.burst).toBeGreaterThanOrEqual(1);
     }

@@ -61,12 +61,16 @@ export interface Plane {
   /** Against the first jet: pitch of the turbine's whine, pitch of the roar, loudness of the roar,
    * extra roar when idling, loudness of the whine */
   sound: { whine: number; tone: number; roar: number; idle: number; fan: number };
+  /** Rounds a second, how many it holds, their speed in m/s, and where they leave the jet, in its own axes */
+  gun: { rate: number; rounds: number; speed: number; port: [number, number, number] };
   flight: FlightSpec;
   look: LookSpec;
 }
 
 export const PLANES: Record<PlaneId, Plane> = {
   f16: {
+    // 6,000 a minute and 511 rounds (General Dynamics)
+    gun: { rate: 100, rounds: 511, speed: 1050, port: [-1.05, 0.38, -2.9] },
     id: 'f16', name: 'F-16', approach: [146, 180], rotate: 135, sound: { whine: 1, tone: 1, roar: 1, idle: 0, fan: 1 },
     flight: {
       dryMass: 9200, fuel: 3000, startFuel: 3000, wingArea: 28, wingSpan: 9.6, dryThrust: 76_000, burnerThrust: 125_000, burn: [0.1, 0.9, 3.5],
@@ -85,6 +89,8 @@ export const PLANES: Record<PlaneId, Plane> = {
   // (Lockheed Martin Fast Facts, 2020); 4.6 g sustained turn and 50,000 ft (DOT&E report, 2012). Drag is fitted to those.
   // About 152 kt at 13 degrees on approach (Air & Space Forces, on the 2020 Eglin accident); 50 degrees angle limit (Edwards AFB).
   f35: {
+    // 3,300 a minute and 180 rounds (The War Zone, 2024)
+    gun: { rate: 55, rounds: 180, speed: 1040, port: [-1.14, 0.42, -4] },
     id: 'f35', name: 'F-35A', approach: [140, 168], rotate: 150, sound: { whine: 0.72, tone: 0.75, roar: 1.45, idle: 0.14, fan: 0.6 },
     flight: {
       dryMass: 13_290, fuel: 8278, startFuel: 4200, wingArea: 42.7, wingSpan: 10.7, dryThrust: 105_000, burnerThrust: 168_000, burn: [0.15, 2.64, 7.05],

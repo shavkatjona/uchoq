@@ -21,6 +21,7 @@ import { createScreens } from './ui/mfd';
 import { createTactical } from './ui/tactical';
 import { Range } from './sim/range';
 import { createBalloons } from './world/balloons';
+import { createGunfire, createSmoke } from './world/gunfire';
 import { createAirport } from './world/airport';
 import { SUN_COLOR, SUN_DIR } from './world/air';
 import { createClouds, createSky } from './world/sky';
@@ -73,7 +74,8 @@ world.add(sun, sun.target, new HemisphereLight(0xa9c6ee, 0x68655c, 1.0));
 const sky = createSky(assets.detail), clouds = createClouds(assets.clouds), rush = createSpeed(assets.clouds), land = createTerrain(assets), airport = createAirport(assets, renderer);
 const vapour = createVapour(assets.detail, assets.clouds);
 world.add(sky, land.group, airport.group, clouds.mesh, rush.group, vapour.group);
-const range = new Range(groundHeight), balloons = createBalloons();
+const range = new Range(groundHeight), smoke = createSmoke(), gunfire = createGunfire(smoke), balloons = createBalloons(smoke);
+balloons.group.add(smoke.points, gunfire.group);
 world.add(balloons.group);
 
 // The jet's metal mirrors the same sky.
@@ -364,7 +366,9 @@ function placeCamera(dt: number) {
     + flight.afterburner * 0.15 + (flight.stalling ? 0.8 : 0) + Math.max(0, flight.load - 5) * 0.12
     + (flight.onGround ? 0 : haste() ** 2 * (0.25 + 0.5 * clamp(1 - flight.heightAboveGround / 500, 0, 1)));
   const s = rough * 0.0035;
-  headTilt.set(Math.sin(clock * 47) * s, Math.sin(clock * 39 + 1) * s * 0.4, 0, 1).normalize();
+  // The gun is a buzz through the whole seat, too fast for a swing.
+  const buzz = mission === 'range' && mode === 'flying' && range.firing ? 0.0011 : 0;
+  headTilt.set(Math.sin(clock * 47) * s + (Math.random() - 0.5) * buzz, Math.sin(clock * 39 + 1) * s * 0.4 + (Math.random() - 0.5) * buzz, 0, 1).normalize();
   eye.quaternion.multiply(headTilt);
 }
 
@@ -377,8 +381,8 @@ function start(m: Mission) {
   elapsed = 0; shake = 0; snap = true; outside = false;
   wasOnGround = flight.onGround;
   vapour.clear();
-  balloons.clear(); balloons.group.visible = m === 'range';
-  if (m === 'range') { flight.startInAir(750, 200, 0.88); range.start(flight); }
+  balloons.clear(); smoke.clear(); balloons.group.visible = m === 'range';
+  if (m === 'range') { flight.startInAir(750, 200, 0.88); range.start(flight, craft.plane.gun); }
   $('fire').hidden = $('rocket').hidden = m !== 'range';
   $('menu').hidden = true; $('dialog').hidden = true; $('flight').hidden = false;
   sound.start();
@@ -448,6 +452,10 @@ function landed() {
   dialog(title, [score, ...(record ? [el('p', 'Yangi rekord')] : []), dl], false);
 }
 
+/** The gun is felt in the hand as well, on phones that can. */
+let rattled = 0;
+function rattle() { if (clock - rattled > 0.09) { rattled = clock; thump('light'); } }
+
 function practised() {
   mode = 'over';
   const best = Number(saved('best-range')) || 0, record = range.burst > best;
@@ -514,7 +522,7 @@ function frame(now: number) {
     controls.update(dt);
     flight.update(dt);
     if (controls.rocket() && range.launch(flight)) { sound.whoosh(); thump('light'); }
-    if (mission === 'range') range.update(dt, flight, controls.fire(), () => sound.pop(false), (at, colour) => { balloons.burst(at, colour); sound.pop(true); thump('light'); });
+    if (mission === 'range') range.update(dt, flight, controls.fire(), rattle, (at, colour) => { balloons.burst(at, colour); sound.pop(); thump('light'); });
     shake = Math.max(0, shake - dt * 2);
     if (flight.onGround && !wasOnGround) {
       const hit = flight.touchdown?.sinkRate ?? 1;
@@ -542,7 +550,7 @@ function frame(now: number) {
   eye.updateMatrixWorld();
   if (mode === 'flying') vapour.update(dt, flight, eye.position, clock);
   land.update(eye.position);
-  if (balloons.group.visible && mode !== 'paused') balloons.update(dt, range, clock, eye.position);
+  if (balloons.group.visible && mode !== 'paused') { balloons.update(dt, range, clock); if (mode !== 'flying') range.firing = false; gunfire.update(dt, range, flight, eye.position); smoke.update(dt, renderer.domElement.height / 2); };
   rush.group.visible = mode !== 'menu';
   rush.update(eye.position, flight.vel, width, canvasHeight);
   sun.position.copy(SUN_DIR).multiplyScalar(40).add(flight.pos);
@@ -565,6 +573,8 @@ function frame(now: number) {
     else hud.drawOutside(flight, $('top').offsetTop + (wide && !(desk && width < 1000) ? 0 : 54));
     if (mission === 'range') {
       hud.drawRange(range, flight, eye, canvasHeight, $('top').offsetTop);
+      const rounds = range.loading ? `${Math.ceil(range.loading)} s` : String(range.rounds);
+      if ($('fire-count').textContent !== rounds) $('fire-count').textContent = rounds;
       const left = String(range.rockets), count = $('rocket-count');
       if (count.textContent !== left) { count.textContent = left; ($('rocket') as HTMLButtonElement).disabled = !range.rockets; }
     }
@@ -575,6 +585,7 @@ function frame(now: number) {
     else if (stopped > 0.6) landed();
   }
   sound.update(flight, craft.plane.sound, mode === 'flying', outside);
+  sound.gun(mode === 'flying' && mission === 'range' && range.firing, craft.plane.gun.rate, outside);
 }
 
 $('loading').remove();
