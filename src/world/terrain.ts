@@ -237,10 +237,13 @@ function groundMaterial(a: Assets) {
         vec3 r1 = vec3(0.5), r2 = r1;
         if (steep > 0.045) { r2 = crag(q.zyx * turned, qx.zyx * turned, qy.zyx * turned, k.zyx, 530.0); r1 = d < 5000.0 ? crag(q, qx, qy, k, 118.0) : r2; }
         float g1 = dot(r1, vec3(0.33)), g2 = dot(r2, vec3(0.33)), near1 = exp(-d / 3600.0) * smoothstep(5000.0, 3800.0, d), photo = mix(g2, 0.62 * g1 + 0.38 * g2, near1);
+        // Within a few hundred metres of a wall the photograph is read once more, seven times smaller: ledges and cracks instead of a smear
+        float chip = 0.0;
+        if (d < 700.0 && steep > 0.1) { chip = (dot(crag(q.zyx * turned, qx.zyx * turned, qy.zyx * turned, k.zyx, 17.0), vec3(0.33)) - 0.33) * smoothstep(700.0, 250.0, d) * smoothstep(0.1, 0.25, steep); photo += 0.42 * chip; }
         // How much snow the photograph shows here decides, together with the slope, where snow holds.
         float hold = smoothstep(0.40, 0.10, steep + 0.16 * b3.g + 0.08 * b2.g);
         float white = smoothstep(0.26, 0.40, photo + mix(-0.19, 0.62, hold) + 0.30 * b4.r + clamp(l.w, -0.9, 0.9) * 0.20);
-        vec3 stone = mix(vec3(0.030, 0.032, 0.035), vec3(0.115, 0.108, 0.102), smoothstep(0.01, 0.17, mix(g2, g1, near1))) * (0.85 + 0.9 * b2.r * f2);
+        vec3 stone = mix(vec3(0.030, 0.032, 0.035), vec3(0.115, 0.108, 0.102), smoothstep(0.01, 0.17, mix(g2, g1, near1) + 0.16 * chip)) * (1.0 + 0.9 * chip) * (0.85 + 0.9 * b2.r * f2);
         // Snow: drifts of the wind, tracks of slides down the walls, crumbs
         float slide = (texture2D(detail, vec2(w.z / 47.0, w.y / 420.0)).r - 0.5) * smoothstep(0.05, 0.2, steep), drift = texture2D(detail, vec2(p.x / 31.0 + 0.4 * b3.r, p.y / 150.0)).g - 0.5;
         vec3 snowy = vec3(0.80, 0.83, 0.86) * (1.0 + 0.20 * slide + 0.16 * drift * f2 + 0.10 * b3.b + 0.07 * b1.r * f1);
@@ -301,6 +304,7 @@ function groundMaterial(a: Assets) {
         vec2 dx = dFdx(p), dy = dFdy(p); float pixel = max(length(dx), length(dy)), blade = 1.0;
         if (d < 1800.0) {
           vec3 blades = mix(texture(sheet, vec3(p / 4.2, 10.0)).rgb, texture(sheet, vec3(p.yx / 11.7 + 0.3, 10.0)).rgb, 0.45);
+          if (d < 80.0) blades = mix(blades, texture(sheet, vec3(p.yx / 1.9 + 0.1, 10.0)).rgb, 0.6 * smoothstep(80.0, 20.0, d));
           blade = mix(1.0, dot(blades, vec3(0.333)) / 0.135, smoothstep(1800.0, 900.0, d));
           grass = mix(grass, blades * mix(vec3(0.62, 0.80, 0.50), vec3(1.0, 0.90, 0.74), clamp(0.45 + 1.5 * a3.g, 0.0, 1.0)), 0.75 * exp(-d / 500.0) * smoothstep(1800.0, 900.0, d));
         }
@@ -348,6 +352,8 @@ function groundMaterial(a: Assets) {
         // Unfarmed slopes: tufts of dry grass, thorn bushes and lone trees, sharp enough to judge height and speed by
         float wild = (1.0 - flat_) * (1.0 - lawn) * (1.0 - built);
         c *= mix(1.0, clamp(blade, 0.45, 1.7), 0.55 * wild * exp(-d / 900.0));
+        // Stubble and clods on the fields, close by
+        c *= mix(1.0, clamp(blade, 0.4, 1.8), 0.5 * flat_ * exp(-d / 260.0));
         if (wild > 0.02 && d < 16000.0) {
           float thick = clamp(0.32 + 1.6 * a3.r + 0.8 * a4.g, 0.04, 0.85), seen = smoothstep(16000.0, 9000.0, d) * wild;
           vec2 bush = max(scrub(p + a2.rg * 3.0, 11.0, thick, pixel), scrub(p.yx + a3.rg * 9.0, 34.0, thick * 0.6, pixel)) * seen * exp(-d / 9000.0);
@@ -371,14 +377,14 @@ function groundMaterial(a: Assets) {
           c = mix(c, stone, rock * 0.88 * smoothstep(14000.0, 8000.0, d));
         }
         f2 *= 1.0 - 0.6 * wild;
-        float grain = (a1.r * 1.3 * f1 + (a1.g * 0.5) * f1 + (a2.g + a2.r) * 0.95 * f2) * (1.0 - 0.45 * lawn) + a3.b * 0.55 * f3 * (1.0 - 0.4 * lawn);
+        float grain = (a1.r * 1.3 * f1 + (a1.g * 0.5) * f1 + (a2.g + a2.r) * mix(0.95, 0.5, exp(-d / 400.0)) * f2) * (1.0 - 0.45 * lawn) + a3.b * 0.55 * f3 * (1.0 - 0.4 * lawn);
         grain += a4.b * 0.5 * smoothstep(0.02, 0.2, slope) + a3.b * 0.8 * smoothstep(0.03, 0.2, slope) * exp(-d / 20000.0);
         c *= clamp(1.0 + grain * (1.0 - 0.75 * built * smoothstep(0.12, 0.5, close)), 0.3, 2.0);
         c = mix(c, c * vec3(0.93, 1.05, 0.86), clamp(a2.b * 2.0 * f2, -0.5, 0.5));
 
         // Most of the shading is in the picture already, so the sun only adds a little shape.
         float sunny = clamp(dot(normalize(nrm), SUN), 0.0, 1.0);
-        c *= vec3(1.0,0.93,0.82) * 0.98 * mix(0.6, 1.34, sunny * 1.05) + vec3(0.07,0.10,0.15);
+        c *= vec3(1.0,0.93,0.82) * 0.98 * mix(0.6, 1.34, sunny * 1.05) + vec3(0.060,0.084,0.092);
         c *= mix(vec3(1.0), vec3(0.50, 0.56, 0.66), texture2D(shade, p / 76000.0 + 0.5).r);
         gl_FragColor = vec4(air(c, ray, cameraPosition.y), 1.0);
         #include <tonemapping_fragment>

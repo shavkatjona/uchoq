@@ -313,7 +313,7 @@ function shelter(b: Builder, x: number, z: number, turn: number) {
   }
   // Earth piled against the sides
   for (const s of [-1, 1]) for (const [q0, y0, q1, y1] of [[17, 0, 9.6, 4.6]]) {
-    const A: [number, number, number] = [-deep, y0, s * q0], B: [number, number, number] = [-1.5, y0, s * q0], C: [number, number, number] = [-1.5, y1, s * q1], D: [number, number, number] = [-deep, y1, s * q1], soil: Skin = { layer: M.GRASS, size: [5, 5], tint: [0.8, 0.78, 0.7] };
+    const A: [number, number, number] = [-deep, y0, s * q0], B: [number, number, number] = [-1.5, y0, s * q0], C: [number, number, number] = [-1.5, y1, s * q1], D: [number, number, number] = [-deep, y1, s * q1], soil: Skin = { layer: M.GRASS, size: [12.7, 12.7], tint: [0.43, 0.43, 0.29] };
     if (s > 0) b.quad(A, B, C, D, soil); else b.quad(B, A, D, C, soil);
   }
 }
@@ -429,7 +429,7 @@ function lay(a: Assets) {
   // Ground crew's trolleys, ladders and chocks beside every parked jet
   for (const z of STANDS) {
     b.at(331, z);
-    b.box(-3, 0.3, 5.5, 2.2, 1.1, 1.3, plain(0.55, 0.36, 0.03)); b.box(3.5, 0.3, -5, 1.6, 0.8, 1.1, olive); b.bar([-4.6, 0, 1.6], [-4.0, 2.9, 1.0], 0.12, plain(0.55, 0.36, 0.03)); b.bar([-4.6, 0, 2.1], [-4.0, 2.9, 1.5], 0.12, plain(0.55, 0.36, 0.03));
+    b.box(-3, 0, 5.5, 1.9, 0.3, 1.1, dark); b.box(3.5, 0, -5, 1.4, 0.3, 0.9, dark); b.box(-3, 0.3, 5.5, 2.2, 1.1, 1.3, plain(0.55, 0.36, 0.03)); b.box(3.5, 0.3, -5, 1.6, 0.8, 1.1, olive); b.bar([-4.6, 0, 1.6], [-4.0, 2.9, 1.0], 0.12, plain(0.55, 0.36, 0.03)); b.bar([-4.6, 0, 2.1], [-4.0, 2.9, 1.5], 0.12, plain(0.55, 0.36, 0.03));
     for (const s of [-1.2, 1.2]) for (const k of [1.1, 2.1]) b.box(k, 0, s, 0.18, 0.18, 0.5, plain(0.6, 0.4, 0.04));
   }
   parkedJets(b, a.parked);
