@@ -443,6 +443,8 @@ const CRASH: Record<CrashReason, [string, string]> = {
 
 function crashed(reason: CrashReason) {
   mode = 'over';
+  // Against a cliff the pilot's eye would end up inside the rock.
+  if (mission === 'strike') { outside = snap = true; aim(); }
   sound.crash();
   thump('heavy');
   dialog(CRASH[reason][0], [el('p', CRASH[reason][1])], false);
