@@ -9,7 +9,7 @@ import { BEARING } from '../world/air';
 
 const DEG = Math.PI / 180;
 /** The green of the symbols and its dark edge: deeper over snow, where the pale one would be lost */
-const GREEN = { usual: ['#62ff9c', '#00240e', 4], snow: ['#00a844', '#00240e', 1.5] } as const;
+const GREEN = { usual: ['#62ff9c', '#00240e', 4], snow: ['#12d866', '#002a10', 3] } as const;
 
 /**
  * Symbols are conformal: the horizon line lies on the real horizon and the flight path marker

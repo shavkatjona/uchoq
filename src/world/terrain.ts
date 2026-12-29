@@ -61,7 +61,7 @@ function wooded(x: number, z: number, y: number, steep: number) {
   const stand = 0.5 + 0.28 * Math.sin(x / 190 + 1.3 * Math.sin(z / 370)) + 0.28 * Math.sin(z / 240 + x / 430 + 2 * Math.sin(x / 510)) + 0.16 * Math.sin(x / 57 + z / 71);
   const high = 1 - Math.min(Math.max((up - 260) / 230, 0), 1), rock = 1 - Math.min(Math.max((steep - 1.15) / 0.7, 0), 1), open = Math.min(Math.max((d - 125) / 110, 0), 1);
   const near = Math.min(Math.max((Math.hypot(x - middle(RUN.target), z - RUN.target) - 300) / 220, 0), 1);
-  return Math.min(Math.max((stand - 0.10) * 2.0, 0), 1) * high * rock * open * near;
+  return Math.min(Math.max((stand - 0.10) * 2.0, 0), 1) * high * rock * open * near * Math.min(Math.max((1500 - d) / 300, 0), 1);
 }
 
 /** Far from the sun's reach: 1 where a mountain stands between this spot and the sun */
@@ -216,9 +216,9 @@ function groundMaterial(a: Assets) {
       /** The photograph of a snowy cliff, from the side on walls and from above on slopes, at one size */
       vec3 crag(vec3 q, vec3 qx, vec3 qy, vec3 k, float size){
         vec3 c = vec3(0.0); q /= size; qx /= size; qy /= size;
-        if (k.x > 0.04) c += k.x * textureGrad(cliff, vec2(q.z, -q.y), vec2(qx.z, -qx.y), vec2(qy.z, -qy.y)).rgb;
-        if (k.z > 0.04) c += k.z * textureGrad(cliff, vec2(q.x, -q.y) + 0.37, vec2(qx.x, -qx.y), vec2(qy.x, -qy.y)).rgb;
-        if (k.y > 0.04) c += k.y * textureGrad(cliff, q.xz + 0.71, qx.xz, qy.xz).rgb;
+        if (k.x > 0.0) c += k.x * textureGrad(cliff, vec2(q.z, -q.y), vec2(qx.z, -qx.y), vec2(qy.z, -qy.y)).rgb;
+        if (k.z > 0.0) c += k.z * textureGrad(cliff, vec2(q.x, -q.y) + 0.37, vec2(qx.x, -qx.y), vec2(qy.x, -qy.y)).rgb;
+        if (k.y > 0.0) c += k.y * textureGrad(cliff, q.xz + 0.71, qx.xz, qy.xz).rgb;
         return c;
       }
       /** Winter mountains for the mission: rock where it is steep, snow on ledges and slopes, dark woods, the mountains' own shadows.
@@ -228,12 +228,14 @@ function groundMaterial(a: Assets) {
         vec3 b1 = d < 900.0 ? texture2D(detail, p / 9.0).rgb - 0.5 : vec3(0.0), b2 = texture2D(detail, p.yx / 61.0 + 0.3).rgb - 0.5, b3 = texture2D(detail, p / 430.0).rgb - 0.5, b4 = texture2D(detail, p.yx / 2700.0).rgb - 0.5;
         float f1 = exp(-d / 220.0), f2 = exp(-d / 2600.0);
         vec3 k = pow(abs(n) * vec3(1.0, 0.9, 1.0), vec3(5.0)); k /= k.x + k.y + k.z;
+        // Sides that hardly count are not read at all.
+        k = max(k - 0.12, 0.0); k /= k.x + k.y + k.z;
         vec3 q = w + b3 * 26.0, qx = dFdx(w), qy = dFdy(w), turned = vec3(1.0, 1.0, -1.0);
         float steep = 1.0 - n.y;
         // On flat snow the rock would not show anyway.
         vec3 r1 = vec3(0.5), r2 = r1;
-        if (steep > 0.045) { r2 = crag(q.zyx * turned, qx.zyx * turned, qy.zyx * turned, k.zyx, 530.0); r1 = d < 7000.0 ? crag(q, qx, qy, k, 118.0) : r2; }
-        float g1 = dot(r1, vec3(0.33)), g2 = dot(r2, vec3(0.33)), near1 = exp(-d / 3600.0) * smoothstep(7000.0, 5500.0, d), photo = mix(g2, 0.62 * g1 + 0.38 * g2, near1);
+        if (steep > 0.045) { r2 = crag(q.zyx * turned, qx.zyx * turned, qy.zyx * turned, k.zyx, 530.0); r1 = d < 5000.0 ? crag(q, qx, qy, k, 118.0) : r2; }
+        float g1 = dot(r1, vec3(0.33)), g2 = dot(r2, vec3(0.33)), near1 = exp(-d / 3600.0) * smoothstep(5000.0, 3800.0, d), photo = mix(g2, 0.62 * g1 + 0.38 * g2, near1);
         // How much snow the photograph shows here decides, together with the slope, where snow holds.
         float hold = smoothstep(0.40, 0.10, steep + 0.16 * b3.g + 0.08 * b2.g);
         float white = smoothstep(0.26, 0.40, photo + mix(-0.19, 0.62, hold) + 0.30 * b4.r + clamp(l.w, -0.9, 0.9) * 0.20);
@@ -244,7 +246,7 @@ function groundMaterial(a: Assets) {
         vec3 c = mix(stone, snowy, white);
         // Small firs and boulders that show through
         float pixel = max(length(dFdx(p)), length(dFdy(p)));
-        vec2 dot1 = d > 9000.0 ? vec2(0.0) : max(scrub(p + b2.rg * 5.0 + b1.rg * 3.0, 9.0, 0.03 + 0.9 * max(b3.r, 0.0), pixel), scrub(p.yx + b2.gr * 8.0 + b1.gr * 5.0, 21.0, 0.01 + 0.35 * max(b4.g + b3.g, 0.0), pixel)) * exp(-d / 6000.0);
+        vec2 dot1 = d > 5000.0 || steep > 0.5 ? vec2(0.0) : max(scrub(p + b2.rg * 5.0 + b1.rg * 3.0, 9.0, 0.03 + 0.9 * max(b3.r, 0.0), pixel), scrub(p.yx + b2.gr * 8.0 + b1.gr * 5.0, 21.0, 0.01 + 0.35 * max(b4.g + b3.g, 0.0), pixel)) * exp(-d / 6000.0) * smoothstep(5000.0, 3500.0, d) * smoothstep(0.5, 0.4, steep);
         c = mix(c, vec3(0.040, 0.046, 0.038), dot1.x * 0.9); c *= 1.0 - 0.45 * dot1.y * vec3(1.0, 0.9, 0.72);
         // The stream: dark water between undercut banks, bridged by snow here and there
         float side = abs(l.z - 1000.0 + 2.0 * b2.r) - 3.0 - 6.0 * b3.r, water = l.z > 0.0 ? (1.0 - smoothstep(-0.8, 0.8 + pixel, side)) * smoothstep(-0.2, -0.08, b3.b) : 0.0;
@@ -253,7 +255,8 @@ function groundMaterial(a: Assets) {
         vec3 fine = normalize(n + vec3(b2.r, 0.0, b2.g) * 0.55 * f2 + vec3(b3.r, 0.0, b3.g) * 0.7 * smoothstep(0.02, 0.2, steep) + vec3(b1.g, 0.0, b1.b) * 0.25 * f1);
         float sunny = clamp(dot(fine, SUN) * 1.25, 0.0, 1.2) * (1.0 - l.x);
         // Woods: under and beyond the trees that are drawn one by one, a dark cover with white gaps
-        float crown = l.y < 0.05 ? 0.5 : texture2D(detail, p / 74.0).g + 0.6 * texture2D(detail, p.yx / 27.0).r * f2 - 0.3 * f2, cover = smoothstep(0.62, 0.30, crown + 0.55 - l.y * 0.95) * smoothstep(0.05, 0.35, l.y) * mix(0.35, 0.93, smoothstep(700.0, 2800.0, d));
+        // From far off the grain of the picture would show as a pattern, so broad patches take over.
+        float crown = l.y < 0.05 ? 0.5 : mix(texture2D(detail, p / 74.0).g + 0.6 * texture2D(detail, p.yx / 27.0).r * f2 - 0.3 * f2, 0.5 + 0.9 * b3.r + 0.5 * b4.b, smoothstep(2.0, 9.0, max(length(dFdx(p)), length(dFdy(p))))), cover = smoothstep(0.62, 0.30, crown + 0.55 - l.y * 0.95) * smoothstep(0.05, 0.35, l.y) * mix(0.35, 0.93, smoothstep(700.0, 2800.0, d));
         c = mix(c, vec3(0.034, 0.044, 0.032) * (0.7 + 0.8 * crown), cover);
         c *= vec3(1.10, 1.03, 0.92) * sunny * 0.98 + vec3(0.16, 0.25, 0.34) * (0.75 + 0.25 * n.y); c *= vec3(0.92, 1.0, 1.01);
         float high = smoothstep(260.0, 560.0, w.y + 300.0 * b4.g + 120.0 * b3.r);

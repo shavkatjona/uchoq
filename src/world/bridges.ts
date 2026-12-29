@@ -17,7 +17,7 @@ export function concreteSkin(dark = 1) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D skin; uniform float dark; varying float vShade; varying vec3 vP, vN;')
       .replace('#include <map_fragment>', `
         vec3 an = abs(normalize(vN)); vec2 q = an.y > 0.6 ? vP.xz : an.x > an.z ? vP.zy : vP.xy; q.y = -q.y;
-        vec3 fine = mix(texture2D(skin, q / 15.0).rgb, texture2D(skin, q / 23.0 + 0.43).rgb, 0.45); fine = mix(vec3(dot(fine, vec3(0.3, 0.6, 0.1))), fine, 0.45); float broad = dot(texture2D(skin, q.yx / 73.0 + 0.31).rgb, vec3(0.333)) / 0.42;
+        vec3 fine = mix(texture2D(skin, q / 15.0).rgb, texture2D(skin, q / 23.0 + 0.43).rgb, 0.45); fine = mix(vec3(dot(fine, vec3(0.3, 0.6, 0.1))), fine, 0.28); float broad = dot(texture2D(skin, q.yx / 73.0 + 0.31).rgb, vec3(0.333)) / 0.42;
         float wet = dot(texture2D(skin, vec2(q.x / 31.0, q.y / 420.0)).rgb, vec3(0.333)) / 0.42;
         vec3 old = fine * mix(1.0, clamp(broad, 0.5, 1.4), 0.55) * mix(1.0, clamp(wet * wet, 0.35, 1.25), an.y > 0.6 ? 0.0 : 0.6) * vec3(0.78, 0.82, 0.86) * dark;
         float lies = smoothstep(0.62, 0.86, vN.y + 0.25 * (broad - 1.0));

@@ -350,9 +350,9 @@ function placeCamera(dt: number) {
   if (mode === 'over' && mission === 'strike' && strike.phase === 'done') {
     // Behind the result: the target once more, from the slope above it
     const a = 2.4 + (clock - ended) * 0.03;
-    eye.position.set(strike.target.x + Math.sin(a) * 430, strike.target.y + 150, strike.target.z + Math.cos(a) * 430);
+    eye.position.set(strike.target.x + Math.sin(a) * 640, strike.target.y + 210, strike.target.z + Math.cos(a) * 640);
     eye.up.set(0, 1, 0);
-    eye.lookAt(strike.target.x, strike.target.y + 70, strike.target.z);
+    eye.lookAt(strike.target.x, strike.target.y + 95, strike.target.z);
     return;
   }
   if (outside) {
@@ -405,7 +405,7 @@ function start(m: Mission) {
   wasOnGround = flight.onGround;
   vapour.clear();
   balloons.clear(); smoke.clear(); balloons.group.visible = m === 'range';
-  land.gorge(m === 'strike'); hud.snow(m === 'strike'); ground.group.visible = m === 'strike';
+  land.gorge(m === 'strike'); hud.snow(m === 'strike'); sky.material.uniforms.winter.value = m === 'strike' ? 1 : 0; ground.group.visible = m === 'strike';
   if (m === 'strike') { strike.start(flight); ground.clear(strike); bringLeader(); } else if (leader) leader.group.visible = false;
   $('fire').firstElementChild!.textContent = m === 'strike' ? 'Tuzoq' : 'Otish';
   $('rocket').firstElementChild!.textContent = m === 'strike' ? 'Tashlash' : 'Raketa';
@@ -418,7 +418,7 @@ function start(m: Mission) {
 
 function menu() {
   mode = 'menu';
-  balloons.group.visible = ground.group.visible = false; land.gorge(false); smoke.clear();
+  balloons.group.visible = ground.group.visible = false; land.gorge(false); sky.material.uniforms.winter.value = 0; smoke.clear();
   if (leader) leader.group.visible = false;
   flight.startOnRunway();
   $('menu').hidden = false; $('dialog').hidden = true; $('flight').hidden = true;
@@ -514,7 +514,7 @@ function struck() {
   if (strike.phase === 'lost') { if (strike.why === 'hit') { sound.crash(); thump('heavy'); outside = snap = true; aim(); } dialog(LOST[strike.why][0], [el('p', LOST[strike.why][1])], false); return; }
   // The hit is shown again, since the pilot had it behind the tail.
   outside = true; aim(); ground.clear(strike); ground.burst(strike.target, 'hit'); sound.blast(true);
-  $('flight').hidden = true; hud.clear(); replay = 5.5;
+  $('flight').hidden = true; hud.clear(); replay = 7.5;
 }
 
 function praise() {
