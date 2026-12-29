@@ -9,6 +9,9 @@ const CEILING = 330, SEEN = 5;
 /** A bomb can steer this far to the side of where it would have fallen, in metres. It bursts a target this near. */
 const STEER = 170, BLAST = 45, G = 9.81;
 
+/** Where a failed mission can be taken up again: the beginning, behind the first bridges, before the ridge. One more lies after the hit. */
+const MARKS = [RUN.start, -43_500, -39_700], ESCAPE = MARKS.length;
+
 /** A missile's speed, how fast it can turn in radians a second, seconds it burns, and how near it has to come */
 const FAST = 430, TURN = 0.62, BURN = 9, FUSE = 13;
 /** A flare draws a missile off while it is this young, if the missile is this near */
@@ -47,8 +50,14 @@ export class Strike {
   /** Metres from the target at which the last hit fell, and why the mission was lost */
   why: Lost = 'late';
   visible = false;
+  /** The furthest place reached, from which the mission can go on after a mistake: 0 is the beginning */
+  mark = 0;
+  /** Seconds for which the player is told that a new one is reached */
+  private news = 0;
 
-  start(f: Flight) {
+  /** `from`: the place to start at, as `mark` counts them */
+  start(f: Flight, from = 0) {
+    const spare = from ? this.left : STRIKE.seconds;
     setGorge(gorge());
     this.target.set(middle(RUN.target), 0, RUN.target); this.target.y = groundHeight(this.target.x, this.target.z);
     this.phase = 'run'; this.left = STRIKE.seconds; this.carried = STRIKE.bombs; this.bombs.length = 0;
@@ -56,12 +65,23 @@ export class Strike {
     this.missiles.length = this.flares.length = 0; this.launched = 0; this.wait = 1.2; this.flaresLeft = STRIKE.flares;
     SITES.forEach(([z, side], i) => { const x = middle(z) + side * 680; this.sites[i].set(x, groundHeight(x, z), z); });
     f.startInAir(0, 225, 0.72);
-    const z = RUN.start, way = new Vector3(middle(z + 60) - middle(z - 60), 0, 120).normalize();
+    this.mark = from; this.news = 0;
+    const z = MARKS[from] ?? RUN.target + 350, way = new Vector3(middle(z + 60) - middle(z - 60), 0, 120).normalize();
     f.pos.set(middle(z), floor(z) + 170, z);
     f.vel.copy(way).multiplyScalar(225);
     f.quat.setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(-way.x, -way.z));
+    // Never with too little time to reach the target from here
+    if (from) this.left = Math.max(spare, (RUN.target - z) / 225 + 22);
+    if (from >= ESCAPE) {
+      // The bomb has hit, and the jet is on its way up the far wall.
+      this.phase = 'home'; this.carried = 1; this.open = true; this.near = 0; this.left = spare;
+      f.startInAir(0, 235, 1);
+      f.pos.set(middle(z), this.target.y + 420, z);
+      f.quat.setFromEuler(new Euler(0.5, Math.atan2(-way.x, -way.z), 0, 'YXZ'));
+      f.vel.set(0, Math.sin(0.44), -Math.cos(0.44)).applyAxisAngle(new Vector3(0, 1, 0), Math.atan2(-way.x, -way.z)).multiplyScalar(235);
+    }
     this.was.copy(f.pos);
-    this.lead.speed = 225; this.lead.dropped = false; this.lead.pos.z = z + GAP; this.guide(0, f);
+    this.lead.speed = 225; this.lead.dropped = from >= ESCAPE; this.lead.pos.z = z + GAP; this.guide(0, f);
   }
 
   /** The leader follows the middle of the gorge, rolls over on its back across the ridge as pilots do, and waits for nobody but the player. */
@@ -182,6 +202,9 @@ export class Strike {
     this.pull = Math.max(this.pull, f.load);
     if (this.phase !== 'home') this.left = Math.max(0, this.left - dt);
     const z = f.pos.z;
+    this.news = Math.max(0, this.news - dt);
+    const reached = this.phase === 'home' ? ESCAPE : this.phase === 'run' && z > (MARKS[this.mark + 1] ?? Infinity) && !f.crash ? this.mark + 1 : this.mark;
+    if (reached > this.mark) { this.mark = reached; this.news = 3; }
     this.visible = this.phase === 'run' && z < RUN.ridge - 500 && (f.pos.y > floor(z) + CEILING || Math.abs(f.pos.x - middle(z)) > 1100);
     this.seen = Math.min(1, Math.max(0, this.seen + (this.visible ? dt : -dt * 0.5) / SEEN));
     if (this.phase === 'run' && z > RUN.ridge - 300) this.phase = 'attack';
@@ -214,12 +237,13 @@ export class Strike {
   private lose(why: Lost) { this.phase = 'lost'; this.why = why; }
 
   hint(f: Flight, desk: boolean, elapsed: number) {
-    if (this.threat(f)) return desk ? 'Raketa keldi! Probel: tuzoq, keyin keskin buriling' : 'Raketa keldi! Tuzoqni bosing, keskin buriling';
-    if (this.visible) return 'Radar ko\'ryapti! Pastroq uching';
-    if (this.phase === 'home') return f.pos.z < RUN.wall + 300 ? (desk ? 'Tegdi! S ni bosib turing, tog\' ustidan chiqing' : 'Tegdi! Dastakni pastga torting, tog\' ustidan chiqing') : 'Tog\'dan chiqdingiz, to\'g\'ri uching';
-    if (this.phase === 'attack') return this.bombs.some((b) => b.own) ? (desk ? 'Tashlandi! Endi S: tepaga' : 'Tashlandi! Endi tepaga torting') : this.ready(f) ? (desk ? 'Hozir! R ni bosing' : 'Hozir! Tashlashni bosing') : "Doirachani nishonga olib boring";
-    if (f.pos.z > RUN.ridge - 2600) return "Oldinda do'nglik: ustidan oshib o'ting, nishon orqasida";
-    if (elapsed < 7) return "Oldingizdagi samolyot ortidan, yashil ramkalar ichidan uching";
-    return elapsed < 14 ? "Balandga chiqmang: radar ko'radi" : '';
+    if (this.threat(f)) return desk ? 'Raketa kelyapti! Probelni bosib, keskin buriling' : 'Raketa kelyapti! Tuzoqni bosib, keskin buriling';
+    if (this.visible) return 'Radar sizni ko\'ryapti! Pastroq uching';
+    if (this.news && this.phase === 'run') return "Nuqta saqlandi: xato qilsangiz, shu yerdan davom etasiz";
+    if (this.phase === 'home') return f.pos.z < RUN.wall + 300 ? (desk ? 'Tegdi! S ni bosib turing, balandlang' : 'Tegdi! Dastakni pastga torting, balandlang') : 'Tog\'dan chiqdingiz. To\'g\'ri uching';
+    if (this.phase === 'attack') return this.bombs.some((b) => b.own) ? (desk ? 'Bomba tashlandi! Endi S ni bosib turing' : 'Bomba tashlandi! Dastakni pastga torting') : this.ready(f) ? (desk ? 'Hozir! R ni bosing' : 'Hozir! Tashlashni bosing') : "Doirachani nishon ustiga keltiring";
+    if (f.pos.z > RUN.ridge - 2600) return "Do'nglikdan oshing: nishon uning ortida";
+    if (elapsed < 7) return "Oldingi samolyot ortidan, ramkalar ichidan uching";
+    return elapsed < 14 ? "Balandlamang: radar ko'rib qoladi" : '';
   }
 }

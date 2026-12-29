@@ -1,8 +1,8 @@
 import {
-  BackSide, BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial,
+  BackSide, BufferAttribute, CanvasTexture, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial,
   SphereGeometry, Vector3, type Texture,
 } from 'three';
-import { AIR } from './air';
+import { AIR, SUN_DIR } from './air';
 
 export function createSky(detail: Texture) {
   const material = new ShaderMaterial({
@@ -37,24 +37,54 @@ export function createSky(detail: Texture) {
   return mesh;
 }
 
-/** Fair-weather cumulus: pictures of ray-marched volumes that turn to the viewer. */
-export function createClouds(sheet: Texture) {
+const SPREAD = 76_000, BASE = 2050;
+/** Where the clouds stand */
+const CLOUDS = (() => {
   let seed = 41;
   const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
   const list: { p: Vector3; size: number; kind: number }[] = [];
   while (list.length < 120) {
-    const p = new Vector3((rnd() - 0.5) * 76_000, 0, (rnd() - 0.5) * 76_000);
+    const p = new Vector3((rnd() - 0.5) * SPREAD, 0, (rnd() - 0.5) * SPREAD);
     // Leave the sky over the airfield open.
     if (Math.abs(p.x) < 2600 && Math.abs(p.z) < 12_000) continue;
     const size = 1500 + rnd() * 3000;
-    p.y = 2050 + rnd() * 260;
+    p.y = BASE + rnd() * 260;
     list.push({ p, size, kind: Math.floor(rnd() * 8) + (rnd() < 0.5 ? 0 : 10) });
     // Companions make banks instead of evenly scattered single clouds.
     for (let i = 0; i < 2 && rnd() < 0.6; i++) {
       list.push({ p: new Vector3(p.x + (rnd() - 0.5) * 5200, p.y, p.z + (rnd() - 0.5) * 3800), size: size * (0.4 + rnd() * 0.5), kind: Math.floor(rnd() * 8) });
     }
   }
-  const count = list.length;
+  return list;
+})();
+
+/** The clouds' shadows, slid down the sun's rays to the ground: red is how much of the sun is hidden. */
+export function cloudShade() {
+  const n = 1024, c = document.createElement('canvas'), g = c.getContext('2d')!, m = n / SPREAD;
+  c.width = c.height = n;
+  g.fillStyle = '#000'; g.fillRect(0, 0, n, n);
+  for (const { p, size, kind } of CLOUDS) {
+    const x = p.x - SUN_DIR.x / SUN_DIR.y * p.y, z = p.z - SUN_DIR.z / SUN_DIR.y * p.y;
+    // Several heaps make one cloud, so its shadow is lumpy as well.
+    for (let i = 0; i < 7; i++) {
+      const a = i * 2.4 + kind + p.x + Math.sin(p.z + i * 5), far = size * (0.17 + 0.07 * Math.sin(p.x + i * 3)) * Math.sqrt(i / 6), r = size * (0.24 - 0.018 * i) * m, u = (x + Math.cos(a) * far * 1.3) * m + n / 2, v = (z + Math.sin(a) * far) * m + n / 2;
+      const soft = g.createRadialGradient(u, v, r * 0.35, u, v, r);
+      soft.addColorStop(0, 'rgba(255,0,0,.5)'); soft.addColorStop(1, 'rgba(255,0,0,0)');
+      g.fillStyle = soft; g.fillRect(u - r, v - r, 2 * r, 2 * r);
+    }
+  }
+  // The airfield, whose buildings and jets know nothing of clouds, stays in the sun.
+  g.translate(n / 2, n / 2); g.scale(1600 * m, 4200 * m);
+  const open = g.createRadialGradient(0, 0, 0.6, 0, 0, 1); open.addColorStop(0, '#000'); open.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = open; g.fillRect(-1, -1, 2, 2);
+  const t = new CanvasTexture(c);
+  t.flipY = false; t.anisotropy = 4;
+  return t;
+}
+
+/** Fair-weather cumulus: pictures of ray-marched volumes that turn to the viewer. */
+export function createClouds(sheet: Texture) {
+  const list = [...CLOUDS], count = list.length;
   const at = new InstancedBufferAttribute(new Float32Array(count * 4), 4), kind = new InstancedBufferAttribute(new Float32Array(count), 1);
   const g = new InstancedBufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0]), 3));
@@ -66,25 +96,27 @@ export function createClouds(sheet: Texture) {
   const material = new ShaderMaterial({
     transparent: true, depthWrite: false,
     uniforms: { sheet: { value: sheet } },
-    vertexShader: `attribute vec4 at; attribute float kind; varying vec2 u; varying vec3 w; varying float fade;
+    vertexShader: `attribute vec4 at; attribute float kind; varying vec2 u; varying vec3 w; varying float fade, low;
       void main(){
         vec3 to = normalize(cameraPosition - at.xyz);
         vec3 r = normalize(cross(vec3(0.0, 1.0, 0.0), to));
         vec3 up = normalize(mix(vec3(0.0, 1.0, 0.0), cross(to, r), 0.75));
         float k = mod(kind, 10.0), x = kind >= 10.0 ? -position.x : position.x;
-        u = vec2((mod(k, 4.0) + x * 0.496 + 0.5) * 0.25, (floor(k / 4.0) + 1.0 - (0.006 + position.y * 0.988)) * 0.5);
+        low = position.y; u = vec2((mod(k, 4.0) + x * 0.496 + 0.5) * 0.25, (floor(k / 4.0) + 1.0 - (0.006 + position.y * 0.988)) * 0.5);
         w = at.xyz + (r * position.x + up * position.y) * at.w * 0.5;
         fade = smoothstep(0.25, 0.9, distance(cameraPosition, at.xyz + vec3(0.0, at.w * 0.15, 0.0)) / at.w);
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
       }`,
-    fragmentShader: `varying vec2 u; varying vec3 w; varying float fade; uniform sampler2D sheet;
+    fragmentShader: `varying vec2 u; varying vec3 w; varying float fade, low; uniform sampler2D sheet;
       ${AIR}
       void main(){
         vec4 t = texture2D(sheet, u);
         if (t.a < 0.004) discard;
         vec3 ray = w - cameraPosition;
         float mu = max(dot(normalize(ray), SUN), 0.0);
-        vec3 c = vec3(1.0, 0.93, 0.84) * t.r * 1.35 + vec3(0.30, 0.40, 0.56) * t.g * 0.7;
+        // Thick clouds are grey underneath, where the sun reaches last.
+        float base = mix(0.62, 1.0, smoothstep(0.0, 0.34, low));
+        vec3 c = vec3(1.0, 0.93, 0.84) * t.r * 1.35 * base + vec3(0.30, 0.40, 0.56) * t.g * 0.8;
         c += vec3(1.0, 0.9, 0.74) * pow(mu, 8.0) * (1.0 - t.a) * 1.4;
         gl_FragColor = vec4(air(c, ray, cameraPosition.y), t.a * fade);
         #include <tonemapping_fragment>

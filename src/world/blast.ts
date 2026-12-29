@@ -12,7 +12,7 @@ interface Bit {
   /** Throws smaller ones behind it */
   trail?: { every: number; due: number; tone: Color };
 }
-const SOOT = new Color(0.034, 0.036, 0.042), ASH = new Color(0.17, 0.175, 0.185), SNOW = new Color(0.66, 0.70, 0.76), EARTH = new Color(0.10, 0.095, 0.09);
+const SOOT = new Color(0.034, 0.036, 0.042), ASH = new Color(0.17, 0.175, 0.185), SNOW = new Color(0.66, 0.70, 0.76), EARTH = new Color(0.10, 0.095, 0.09), DUST = new Color(0.34, 0.27, 0.19);
 
 /** Clouds of a burst: every puff is a rough ball, lit by the sun on one side and by its place in the cloud as a whole. */
 export function createBlast() {
@@ -63,10 +63,18 @@ export function createBlast() {
   return {
     group,
     clear() { bits.length = 0; },
-    burst(from: Vector3, what: Burst) {
+    burst(from: Vector3, what: Burst | 'wreck' | 'soot') {
       const around = (speed: number, up: number) => { const a = R() * 6.283; return new Vector3(Math.cos(a) * speed, up, Math.sin(a) * speed); };
       if (what === 'air') {
         for (let i = 0; i < 16; i++) add({ at: from, move: around(R() * 26, (R() - 0.5) * 40), life: 3 + R() * 3, size: 3, full: 12 + R() * 10, pace: 1.6, hot: i < 8 ? 0.5 : 0, tone: ASH, drag: 1.6, lift: 0 });
+        return;
+      }
+      if (what === 'soot') { add({ at: from, move: around(R() * 5, 9 + R() * 8), life: 6 + R() * 3, size: 5, full: 22 + R() * 12, pace: 0.5, hot: 0.5 + R() * 0.5, tone: SOOT, drag: 0.7, lift: 6 }); return; }
+      if (what === 'wreck') {
+        // Burning fuel for a second, then a column of soot, and dry earth thrown out low around it
+        for (let i = 0; i < 26; i++) add({ at: from, move: around(R() * 24, 8 + R() * 44), life: 6 + R() * 6, size: 5, full: 20 + R() * 16, pace: 1, hot: i % 3 ? 0.6 + R() * 0.9 : 0, tone: SOOT, drag: 1.2, lift: 6 });
+        for (let i = 0; i < 18; i++) add({ at: from, move: around(20 + R() * 34, 2 + R() * 7), life: 3 + R() * 3, size: 4, full: 16 + R() * 12, pace: 1, tone: DUST, dense: 0.55, drag: 1.4, lift: 0.6 });
+        for (let i = 0; i < 7; i++) add({ at: from, move: around(18 + R() * 26, 22 + R() * 26), life: 3, size: 1.4, full: 3, tone: SOOT, drag: 0.15, lift: -9.8, trail: { every: 0.07, due: 0, tone: SOOT } });
         return;
       }
       if (what === 'open' || what === 'ground') {

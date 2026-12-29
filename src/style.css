@@ -1,7 +1,20 @@
+@font-face{font-family:"Barlow Semi Condensed";src:url(./ui/fonts/barlow-500.woff2) format("woff2");font-weight:400 500;font-display:block}
+@font-face{font-family:"Barlow Semi Condensed";src:url(./ui/fonts/barlow-700.woff2) format("woff2");font-weight:600 800;font-display:block}
+/* One language for all screens, taken from the signs beside a taxiway. Black with a yellow frame: you are here.
+   Yellow: this way. White: paint on the asphalt. */
+:root{
+  --tar:#14181a;--tar-up:#22292d;--seam:#3a4449;--edge:#6d7a80;
+  --paint:#f4f3ec;--dim:#b8c1c5;
+  --sign:#ffc52e;--sign-down:#e0a511;--sign-ink:#15120a;
+  --warn:#ff6a3d;
+  --radius:5px;--radius-big:8px;
+  --face:"Barlow Semi Condensed","Roboto Condensed","Arial Narrow",Arial,sans-serif;
+  --small:15px;--text:17px;--big:22px;--title:32px;
+}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 html,body{height:100%;overflow:hidden;overscroll-behavior:none;background:#0b0f13}
-body{color-scheme:dark;color:#eef2f4;font:16px/1.4 "Barlow Semi Condensed","Roboto Condensed","Arial Narrow",Arial,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+body{color-scheme:dark;color:#eef2f4;font:16px/1.4 var(--face);user-select:none;-webkit-user-select:none;touch-action:none}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}
 button:focus-visible,#throttle:focus-visible{outline:2px solid #ffb53d;outline-offset:2px}
 #stage{position:relative;height:100%;margin:0 auto;overflow:hidden;container-type:size;--st:var(--safe-top,env(safe-area-inset-top,0px));--sb:var(--safe-bottom,env(safe-area-inset-bottom,0px));--sl:var(--safe-left,env(safe-area-inset-left,0px));--sr:var(--safe-right,env(safe-area-inset-right,0px));--t:var(--st);--b:var(--sb);--l:var(--sl);--r:var(--sr)}
@@ -18,126 +31,221 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #sweep{position:absolute;inset:-30% -60%;background:radial-gradient(42% 26% at 50% 60%,#5a4a3399,#3a302266 45%,#0000 75%)}
 #dials{inset:auto 0 auto 0}
 
-#top{position:absolute;inset:calc(var(--t) + 8px) 10px auto;display:flex;align-items:flex-start;gap:8px}
-#top button{flex:none;width:44px;height:44px;border-radius:50%;background:rgba(11,15,19,.55)}
-#top svg{width:22px;height:22px;display:block;margin:auto;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-#hint{flex:1;min-width:0;min-height:44px;padding:6px 12px;display:grid;place-items:center;text-align:center;font-weight:600;line-height:1.2;border-radius:10px;background:rgba(11,15,19,.62);transition:opacity .3s}
-#hint:empty{opacity:0}
-
-/* What is said on the radio, in words */
-#radio{position:absolute;top:calc(var(--t) + 58px);left:10px;right:10px;width:max-content;max-width:calc(100% - 20px);margin:0 auto;padding:3px 9px;border-radius:8px;background:#0b0f1373;pointer-events:none;text-align:center;font-weight:600;font-size:15px;line-height:1.25;text-shadow:0 0 3px #000,0 1px 4px #000}
-#radio b{margin-right:.4em;color:#ffb53d}#radio b::after{content:":"}#radio[data-who=Siz] b{color:#8fd0ff}#radio[data-who=Burgut] b{color:#a8e58c}
-.wide #radio{left:calc(var(--l) + 64px);right:auto;margin:0;max-width:min(31cqw,420px);text-align:left}.desk #radio{font-size:17px}
-
-#controls{position:absolute;inset:auto 0 0;height:calc(clamp(168px,23.5%,230px) + var(--b));padding:12px 14px calc(12px + var(--b));display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:12px;background:linear-gradient(#0b0f1300,#0b0f13d9 22%,#0b0f13)}
-#throttle{position:relative;border-radius:12px;background:#171c20;box-shadow:inset 0 0 0 1.5px #39424a;touch-action:none;cursor:ns-resize}
-#throttle::before{content:"";position:absolute;inset:14px auto 14px 50%;width:6px;margin-left:-3px;border-radius:3px;background:#06080a}
-#ab{position:absolute;inset:4px 4px auto;height:16%;border-radius:8px 8px 3px 3px;background:#a13a16;font-style:normal;font-weight:600;line-height:1;display:grid;place-items:center;font-size:13px}
-#lever{position:absolute;left:6px;right:6px;height:34px;bottom:0;border-radius:8px;background:linear-gradient(#e2e6e8,#8f989e 48%,#5f686e 52%,#aab2b7);box-shadow:0 3px 8px #000a;display:grid;place-items:center;color:#171c20;font-size:14px;font-weight:600}
-#stick span{position:absolute;left:0;right:0;text-align:center;font-size:13px;color:#a9b4bb;pointer-events:none}
-#keys{display:grid;gap:8px}
-#keys button{min-height:44px;border-radius:9px;background:#262d33;box-shadow:inset 0 0 0 1.5px #434d55;font-weight:600;line-height:1.1}
-#keys button.on{background:#d98a12;color:#140d02;box-shadow:none}
-#keys small{display:block;font-size:13px;font-weight:500;opacity:.85}
-#stick{position:relative;height:100%;aspect-ratio:1;max-width:46cqw;border-radius:50%;background:radial-gradient(#1f262b,#12171a);box-shadow:inset 0 0 0 1.5px #434d55;touch-action:none;cursor:grab}
-#stick::before,#stick::after{content:"";position:absolute;background:#39424a}
-#stick::before{left:50%;top:12%;bottom:12%;width:1px}#stick::after{top:50%;left:12%;right:12%;height:1px}
-#stick span{top:9px}
-#knob{position:absolute;left:50%;top:50%;width:40%;height:40%;margin:-20%;border-radius:50%;background:radial-gradient(circle at 38% 30%,#77838b,#2a3137 75%);box-shadow:0 4px 10px #000c;z-index:1}
-
-#loading{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;gap:14px;padding:calc(var(--t) + 34px) 20px calc(var(--b) + 60px);background:#0b0f13}
-#loading h1{margin-bottom:auto}
-#bar{height:6px;border-radius:3px;background:#262d33;overflow:hidden}
-#bar i{display:block;height:100%;width:100%;background:#e2551b;transform-origin:0 0;transform:scaleX(0);transition:transform .25s}
-#retry{min-height:50px;border-radius:12px;background:#e2551b;font-weight:600;font-size:18px}
-#credit{margin-top:8px;font-size:13px;text-align:center;color:#c3ccd2}
-#menu{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:calc(var(--t) + 34px) 20px calc(var(--b) + 22px);background:linear-gradient(#0b0f1366,#0b0f1300 30%,#0b0f1300 48%,#0b0f13e6 82%)}
-h1{font-size:clamp(44px,14cqw,62px);line-height:.95;font-weight:700;letter-spacing:-.01em;text-shadow:0 2px 18px #0b0f1380;max-width:6em}
-#planes{margin-top:auto;margin-bottom:12px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-#planes button{min-height:58px;padding:8px 11px;border-radius:12px;text-align:left;background:#0b0f13b8;box-shadow:inset 0 0 0 1.5px #5b6770}
-#planes button[aria-pressed=true]{background:#0b0f13e6;box-shadow:inset 0 0 0 2.5px #ffb53d}
-#planes b{display:block;font-size:20px;line-height:1.15}#planes small{display:block;font-size:14px;line-height:1.2;color:#d5dde2}
-nav{display:grid;gap:10px}
-nav button{display:flex;align-items:baseline;justify-content:space-between;gap:12px;text-align:left;padding:14px 16px;border-radius:12px;background:#f0f2f2;color:#10161a}
-nav button:first-child{background:#e2551b;color:#fff}
-nav b{font-size:21px;flex:none}nav small{font-size:15px;text-align:right}
-#best:empty{display:none}
-#best{margin-top:12px;text-align:center}
-
-#dialog{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:18px;padding:24px;background:#0b0f13d0}
-h2{font-size:34px;line-height:1.05}
-#body p+p{margin-top:8px}
-#body .score{font-size:76px;line-height:1;font-weight:700;color:#ffb53d}
-#body .score small{font-size:24px;color:#eef2f4}
-#body dl{margin-top:14px;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px 16px}
-#body dd{text-align:right;font-variant-numeric:tabular-nums}
-#actions{display:grid;gap:10px}
-#actions button{min-height:50px;border-radius:12px;background:#262d33;font-weight:600;font-size:18px}
-#actions button:not([hidden]):first-child,#resume[hidden]+#again{background:#e2551b}
-@container(max-width:340px){#hint{font-size:14px}#controls{gap:9px;grid-template-columns:56px minmax(0,1fr) auto;padding-inline:10px}#stick{width:41cqw;height:auto;align-self:center}#keys button{font-size:14px}}
-
 #rails{top:0;height:100%;overflow:visible}
 /* Sideways the canopy is one clear bubble: the bow at the top of the picture is cut away. */
 #cockpit.wide>:is(#panel,#shade,#glow){clip-path:polygon(27.5% 23.6%,72.5% 23.6%,73% 29%,100% 29%,100% 100%,0 100%,0 29%,27% 29%)}
 #cockpit.wide.helmet>:is(#panel,#shade,#glow){clip-path:polygon(5.5% 39%,94.5% 39%,94.5% 53.5%,100% 53.5%,100% 100%,0 100%,0 53.5%,5.5% 53.5%)}
-#menu .turn{position:absolute;right:16px;top:calc(var(--t) + 16px);min-height:44px;padding:0 14px 0 10px;display:flex;align-items:center;gap:8px;border-radius:22px;background:#0b0f13b0;font-weight:600}
-#menu .turn svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.wide #top{inset:calc(var(--t) + 8px) calc(var(--r) + 12px) auto calc(var(--l) + 12px)}
-.wide #hint{flex:0 1 auto;max-width:min(28cqw,300px);margin-right:auto;font-size:15px}
-.wide #controls{height:auto;inset:auto 0 0;padding:0 calc(var(--r) + 16px) calc(var(--b) + 12px) calc(var(--l) + 14px);grid-template-columns:62px 92px auto;justify-content:start;align-items:end;background:none;pointer-events:none}
-.wide #controls>*{pointer-events:auto}
-.wide #throttle{height:clamp(170px,54cqh,260px)}
-.wide #keys button{min-height:46px;background:#262d33e0}
-.wide #keys button.on{background:#d98a12}
-.wide #stick{position:absolute;right:calc(var(--r) + 16px);bottom:calc(var(--b) + 12px);width:clamp(150px,44cqh,220px);height:auto;max-width:none;background:radial-gradient(#1f262bd0,#12171ad0)}
-.wide #menu{padding:calc(var(--t) + 18px) calc(var(--r) + 20px) calc(var(--b) + 14px) calc(var(--l) + 24px);background:linear-gradient(90deg,#0b0f13e6,#0b0f1399 36%,#0b0f1300 58%)}
-.wide #menu>*:not(.turn){width:min(46cqw,400px)}
-.wide h1{font-size:clamp(34px,11cqh,62px);max-width:none}
-.wide #planes{margin-bottom:8px;gap:8px}.wide #planes button{min-height:46px;padding:5px 12px}
-.wide nav{gap:8px}.wide nav button{padding:11px 16px}
-.wide #credit,.wide #best{text-align:left;margin-top:6px}
-.wide #credit{font-size:12px}
-.wide #dialog{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1.2fr) minmax(0,1fr);gap:8px 36px;align-content:center;padding:calc(var(--t) + 18px) calc(var(--r) + 36px) calc(var(--b) + 18px) calc(var(--l) + 36px)}
-.wide #dialog h2{align-self:end}.wide #actions{grid-area:1/2/3/3;align-content:center}
-.wide #body .score{font-size:58px}.wide #body dl{margin-top:6px;gap:4px 16px}
-.wide #loading{padding-inline:calc(var(--l) + 24px) calc(var(--r) + 24px)}
-@container(max-width:640px){.wide nav small{display:none}.wide #menu>*:not(.turn){width:47cqw}.wide h1{font-size:30px;white-space:nowrap}}
 
-/* Computer: keys and the mouse fly the jet, so the touch stick goes and the rest shrinks into a corner. */
 kbd{display:none;font:600 13px/1 inherit;font-family:inherit;padding:4px 7px;border-radius:5px;background:#0b0f13;color:#eef2f4;box-shadow:inset 0 0 0 1px #5b6770}
-#full,#help,.turn+#full{display:none}
+#full,.turn+#full{display:none}
 .desk kbd{display:inline-block}
 .desk #full{display:block}
-.desk #stick{display:none}
-.desk #controls{padding:0 0 18px 20px;grid-template-columns:46px 178px;gap:12px}
-.desk #throttle{height:168px;opacity:.92}
-.desk #ab{font-size:0}
-.desk #lever{left:4px;right:4px;font-size:0}
-.desk #keys{gap:6px}
-.desk #keys button{min-height:40px;padding:0 10px;display:flex;align-items:center;gap:6px;text-align:left}
-.desk #keys small{margin-right:auto}
-.desk #hint{max-width:min(34cqw,420px);font-size:17px;padding:8px 16px}
-#grip{position:absolute;width:160px;height:160px;margin:-80px;border-radius:50%;border:1.5px solid #ffffff66;pointer-events:none}
-#grip i{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;border-radius:50%;background:#ffffffb0}
-.desk #help{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 16px;align-items:center;font-size:15px}
-.desk #menu #help{margin-top:16px}
-.desk #help dt{color:#c3ccd2}.desk #help dd{text-align:left}
-.desk #menu>*:not(.turn){width:min(52cqw,510px)}
-.desk nav button:hover{filter:brightness(1.08)}.desk #keys button:hover,.desk #top button:hover,.desk #actions button:hover{filter:brightness(1.3)}
-.desk #dialog{grid-template-rows:1fr 1.5fr;padding-inline:max(36px,calc(50cqw - 520px))}.desk #actions{align-self:center}.desk #dialog h2{font-size:44px}
-.desk #menu{background:linear-gradient(90deg,#0b0f13e6,#0b0f1399 32%,#0b0f1333 56%,#0b0f1300 76%)}
-@container(max-width:1000px){.desk #hint{max-width:27cqw;font-size:15px;padding:6px 10px}}
+/* ---- Everything outside the flight: loading, the three steps, pause, result, settings ---- */
+.scroll{overflow:hidden auto;overscroll-behavior:contain;touch-action:pan-x pan-y;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
+.scroll button{touch-action:pan-x pan-y}
+h1{font-size:24px;line-height:1.25;font-weight:700}
+h2{font-size:var(--title);line-height:1.08;font-weight:700;text-wrap:balance}
+h3{font-size:var(--small);font-weight:700;color:var(--dim)}
+:is(#menu,#dialog,#settings,#loading){color:var(--paint);font-size:var(--text);line-height:1.32}
+:is(#menu,#dialog,#settings,#loading) button:focus-visible{outline:3px solid var(--paint);outline-offset:2px}
+:is(#menu,#dialog,#settings) svg{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
-/* Target practice */
-#fire{position:absolute;left:16px;bottom:calc(clamp(168px,23.5%,230px) + var(--b) + 12px);width:84px;height:84px;border-radius:50%;background:radial-gradient(circle at 40% 32%,#ff7d45,#c23d0c 72%);box-shadow:0 0 0 3px #ffffff59,0 4px 14px #000a;font-weight:700;font-size:16px;touch-action:none}
-#rocket{position:absolute;right:16px;bottom:calc(clamp(168px,23.5%,230px) + var(--b) + 12px);width:84px;height:84px;border-radius:50%;background:radial-gradient(circle at 40% 32%,#5b8fc9,#234a78 72%);box-shadow:0 0 0 3px #ffffff59,0 4px 14px #000a;font-weight:700;font-size:16px;touch-action:none}
-#rocket b,#fire b{display:block;font-size:22px;line-height:1.1}
-#rocket:disabled{opacity:.4}
-#fire:active,#rocket:active{filter:brightness(1.35)}
-.wide #fire{left:auto;right:calc(var(--r) + clamp(150px,44cqh,220px) + 30px);bottom:calc(var(--b) + 16px)}
-.wide #rocket{right:calc(var(--r) + clamp(150px,44cqh,220px) + 126px);bottom:calc(var(--b) + 16px)}
-.desk #rocket{right:142px;bottom:22px;width:104px;height:104px}
-.desk #rocket kbd{display:block;width:max-content;margin:4px auto 0}
-.desk #fire{right:24px;bottom:22px;width:104px;height:104px}
-.desk #fire kbd{display:block;width:max-content;margin:4px auto 0}
-.wide:not(.desk) nav{grid-template-columns:1fr 1fr}.wide:not(.desk) nav small{display:none}.wide:not(.desk) nav b{font-size:19px;white-space:nowrap}
+/* Buttons */
+.sign,.plain,#actions button{min-height:54px;padding:8px 18px;border-radius:var(--radius);font-weight:700;font-size:20px;line-height:1.1}
+.sign,#actions button.sign,#actions>button:nth-child(1 of :not([hidden])){background:var(--sign);color:var(--sign-ink);box-shadow:inset 0 0 0 3px var(--sign),inset 0 0 0 5px var(--sign-ink)}
+.plain,#actions button{background:var(--tar-up);box-shadow:inset 0 0 0 1.5px var(--edge)}
+.sign{display:flex;align-items:center;justify-content:center;gap:12px}
+:is(#menu,#loading) .sign svg{width:28px;height:28px;stroke-width:3.4;stroke-linecap:butt;stroke-linejoin:miter}
+:is(.sign,.plain,.option,.switch,.open-settings,#actions button){transition:background-color .12s,transform .08s}
+:is(.sign,.plain,#actions button):active{transform:translateY(2px)}
+.sign:active,#actions>button:nth-child(1 of :not([hidden])):active{background:var(--sign-down)}
+.plain:active,#actions button:active,.option:active,.switch:active{background:#303a3f}
+.desk :is(.plain,.option:not([aria-checked=true]),.switch,#actions button):hover:not(:disabled){background:#2c353a}
+.desk .sign:hover,.desk #actions>button:nth-child(1 of :not([hidden])):hover{background:#ffd460}
+#menu .plain:disabled{opacity:.5;cursor:default}
+.sign[aria-busy=true]{cursor:progress;background:repeating-linear-gradient(115deg,#ffc52e 0 14px,#efb41c 14px 28px);background-size:31px 100%;animation:roll .7s linear infinite}
+.sign[aria-busy=true] svg{display:none}
+@keyframes roll{to{background-position:31px 0}}
+
+/* The frame of the menu. Upright: the jet in the middle, the panel under it. */
+#menu{position:absolute;inset:0;display:grid;grid-template:auto auto minmax(150px,1fr) minmax(0,auto) auto auto/minmax(0,1fr)}
+#menu header{display:flex;align-items:center;justify-content:space-between;padding:calc(var(--t) + 8px) calc(var(--r) + 8px) 4px calc(var(--l) + 18px);background:var(--tar)}
+.open-settings{min-height:44px;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:var(--radius);font-size:var(--small);font-weight:700}
+.open-settings:active{background:var(--tar-up)}
+#route{display:flex;list-style:none;padding:0 14px 10px;background:var(--tar)}
+/* The yellow taxi line: whole where you have been, broken where you have not */
+#route li{position:relative;flex:1 1 auto;display:flex}
+#route li+li::before{content:"";flex:1;align-self:center;min-width:12px;height:4px;background:repeating-linear-gradient(90deg,var(--edge) 0 7px,#0000 7px 13px)}
+#route li:is(.here,.done)+li.done::before,#route li.done+li::before{background:var(--sign)}
+#route li:first-child{flex:none}
+#route button{min-width:44px;justify-content:center;min-height:44px;padding:0 4px;display:flex;align-items:center;gap:7px;font-size:var(--text);font-weight:700;color:var(--dim)}
+#route i{font-style:normal}
+#route .done button{color:var(--paint)}
+#route .here button span,#route .here button i{color:var(--sign)}
+#route .here button{position:relative;padding:0 11px}
+#route .here button::before{content:"";position:absolute;inset:6px 0;border-radius:var(--radius);background:#0a0c0d;box-shadow:inset 0 0 0 2.5px var(--sign)}
+#route .here button>*{position:relative}
+#panel-scroll{padding:12px 14px 4px;background:var(--tar)}
+#signs{display:flex;gap:10px;padding:10px 14px 8px;background:var(--tar)}
+#signs .sign{flex:1;min-width:0}
+#quick{display:grid;place-content:center;text-align:center;font-size:18px}
+#quick small{font-size:14px;font-weight:500;color:var(--dim)}
+[data-step="3"] #next{min-height:62px;font-size:23px}
+#credit{padding:0 14px calc(var(--b) + 8px);font-size:12px;line-height:1.25;color:var(--dim);background:var(--tar);text-align:center}
+
+/* Rows to choose from */
+.option{width:100%;min-height:46px;padding:0 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;border-radius:var(--radius)}
+.option b{font-size:20px;font-weight:700}
+.option small{font-size:var(--small);color:var(--dim);font-variant-numeric:tabular-nums}
+.option{position:relative}
+.option+.option::before{content:"";position:absolute;inset:0 0 auto;height:1px;background:var(--seam)}
+.option[aria-checked=true]::before,.option[aria-checked=true]+.option::before{display:none}
+.option[aria-checked=true]{background:#0a0c0d;box-shadow:inset 0 0 0 2.5px var(--sign)}
+.option[aria-checked=true] b{color:var(--sign)}
+.option:disabled{cursor:default}.option:disabled b{color:#89959b}
+#about{padding-top:12px}
+#about p{min-height:2.64em}
+#about .wrong{color:#ff9b7a;font-weight:700}
+.facts{margin-top:8px;display:flex;gap:4px 26px;flex-wrap:wrap}
+.fact{display:flex;gap:8px}
+dt{color:var(--dim)}
+.fact dd{font-weight:700}
+.level{display:inline-flex;gap:3px;margin-right:7px}
+.level i{width:7px;height:13px;border-radius:1px;box-shadow:inset 0 0 0 1.5px var(--edge)}
+.level i.on{background:var(--sign);box-shadow:none}
+.meters{margin-top:10px;display:grid;gap:8px}
+.meter{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;line-height:1.15}
+.meter dd{font-weight:700;font-variant-numeric:tabular-nums}
+.meter i{grid-column:1/-1;height:5px;border-radius:1px;background:var(--seam);overflow:hidden}
+.meter i::before{content:"";display:block;height:100%;background:var(--paint);transform-origin:0 0;transform:scaleX(var(--share));transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+/* Upright, the three jets stand side by side and leave the room to the picture. */
+#stage:not(.wide) #list[aria-label=Samolyot]{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+#stage:not(.wide) [aria-label=Samolyot] .option{justify-content:center;gap:7px;padding:0 8px;box-shadow:none;background:var(--tar-up);min-height:48px}
+#stage:not(.wide) [aria-label=Samolyot] .option[aria-checked=true]{background:#0a0c0d;box-shadow:inset 0 0 0 2.5px var(--sign)}
+#stage:not(.wide) [aria-label=Samolyot] :is(small:empty,.option::before){display:none}
+#stage:not(.wide) [aria-label=Samolyot] .option:disabled{background:none;box-shadow:inset 0 0 0 1px var(--seam)}
+
+/* Before the flight */
+[data-step="3"] #about{padding-top:0}
+.goal ol{margin-top:8px;padding:0;list-style:none;counter-reset:n;display:grid;gap:5px}
+.goal h2{font-size:26px}
+.goal li{display:flex;gap:10px;counter-increment:n}
+.goal li::before{content:counter(n);flex:none;width:1ch;font-weight:700;color:var(--sign)}
+.hands{margin-top:12px;padding-top:10px;border-top:1px solid var(--seam)}
+.ways{margin-top:6px;display:grid;gap:7px}
+.ways>div{display:grid;grid-template-columns:var(--keys,124px) minmax(0,1fr);gap:12px;align-items:center}
+.ways dt{display:flex;gap:4px;color:var(--paint)}
+.ways.touch{--keys:26px}
+.ways.touch>div{gap:10px;line-height:1.2}
+.ways svg{color:var(--sign)}
+.ways kbd,.desk .ways kbd{display:inline-block;font-size:15px;padding:5px 8px;color:var(--paint);background:#0a0c0d;box-shadow:inset 0 0 0 1px var(--edge),inset 0 -3px 0 var(--seam)}
+
+/* Pause, result, settings: the same panel. The world stays in sight. */
+#dialog,#settings{position:absolute;inset:auto 0 0;max-height:100%;display:flex;flex-direction:column;gap:16px;padding:22px 16px calc(var(--b) + 16px);background:var(--tar);box-shadow:0 0 0 200vmax #0a0c0d59}
+#settings{top:0;box-shadow:none;padding-top:calc(var(--t) + 20px)}
+#settings .scroll{flex:1}
+:is(#dialog,#settings) .scroll{min-height:0}
+#body{margin-top:10px}
+#body>*+*{margin-top:12px}
+#body .score{font-size:84px;line-height:.9;font-weight:700;font-variant-numeric:tabular-nums}
+#body .score small{font-size:22px;color:var(--dim)}
+#body .record{display:inline-block;padding:4px 11px;border-radius:var(--radius);background:#0a0c0d;box-shadow:inset 0 0 0 2.5px var(--sign);color:var(--sign);font-weight:700}
+#body dl{display:grid;gap:12px}
+#body .meter{grid-template-columns:auto minmax(0,1fr) auto}
+#body .meter dd{font-weight:500;color:var(--dim)}#body .meter .mark{grid-row:1;grid-column:3;color:var(--paint);font-weight:700}
+#body .ways{gap:8px}
+#actions{display:grid;gap:9px;flex:none}
+#actions .open-settings{justify-content:center}
+.switch{width:100%;padding:0;min-height:54px;display:flex;align-items:center;justify-content:space-between;text-align:left;font-weight:700;font-size:20px;border-bottom:1px solid var(--seam)}
+.switch i{position:relative;width:56px;height:32px;border-radius:var(--radius);background:#0a0c0d;box-shadow:inset 0 0 0 2px var(--edge)}
+.switch i::before{content:"";position:absolute;left:5px;top:5px;width:20px;height:22px;border-radius:2px;background:var(--dim);transition:transform .14s}
+.switch[aria-checked=true] i{background:var(--sign);box-shadow:none}
+.switch[aria-checked=true] i::before{background:var(--sign-ink);transform:translateX(26px)}
+#settings h2{margin-bottom:8px}#settings h3{margin:18px 0 4px}
+
+/* Loading: the runway at dusk, its lights come on as the files arrive */
+#loading{position:absolute;inset:0;z-index:1;overflow:hidden;background:#1b2a35}
+#loading h1{position:absolute;left:calc(var(--l) + 18px);top:calc(var(--t) + 18px)}
+#lights{position:absolute;bottom:0;left:-50%;width:200%;height:auto;overflow:visible;fill:var(--paint)}
+@media(orientation:landscape){#lights{left:50%;width:auto;height:112%;bottom:-6%;transform:translateX(-50%)}}
+#lights .sky{fill:url(#dusk)}#lights .ground{fill:var(--tar)}
+#lights .strip{fill:#1f2528}
+#lights>:not(.sky,.ground,.strip){opacity:.13;transition:opacity .3s}#lights g{fill:#ffe2a0}
+#lights>.on{opacity:1}
+#load-row{position:absolute;inset:auto 0 0;padding:16px calc(var(--r) + 18px) calc(var(--b) + 20px) calc(var(--l) + 18px);display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:12px;background:var(--tar)}
+#load-share{font-size:var(--big);font-variant-numeric:tabular-nums}
+#retry{width:100%}
+
+/* Sideways and on a computer: the panel on the left, full height, the jet beside it */
+.wide #menu{--panel:clamp(330px,43cqw,470px);grid-template:auto auto minmax(0,1fr) auto auto/var(--panel) minmax(0,1fr)}
+.wide #menu header{grid-area:1/1;padding:calc(var(--t) + 12px) 10px 0 calc(var(--l) + 24px)}
+.wide #menu .open-settings{position:absolute;top:calc(var(--t) + 12px);right:calc(var(--r) + 14px);background:var(--tar)}
+.wide #route{grid-area:2/1;padding:6px 20px 10px calc(var(--l) + 20px)}
+.wide #panel-scroll{grid-area:3/1;padding:6px 20px 8px calc(var(--l) + 20px)}
+.wide #signs{grid-area:4/1;padding:10px 20px 10px calc(var(--l) + 20px)}
+.wide #credit{grid-area:5/1;text-align:left;padding:0 20px calc(var(--b) + 12px) calc(var(--l) + 24px)}
+.wide #space{grid-area:1/2/6/3}
+.wide :is(#dialog,#settings){inset:0 auto 0 0;width:clamp(330px,43cqw,470px);padding:calc(var(--t) + 28px) 24px calc(var(--b) + 24px) calc(var(--l) + 24px)}
+.wide #dialog{box-shadow:0 0 0 200vmax #0a0c0d26}
+.desk{--title:36px}
+.desk .option{min-height:52px}.desk .option b{font-size:22px}
+.desk #menu h1{font-size:28px}
+.desk #menu header{padding-top:20px}
+.desk #about{padding-top:16px}
+.desk .goal h2{font-size:32px}.desk .goal ol{margin-top:14px;gap:8px}.desk .hands{margin-top:22px;padding-top:16px}.desk .ways{gap:10px;margin-top:10px}
+.desk #dialog{justify-content:center;gap:28px}
+
+/* A phone held sideways is low: one bar on top, and the way on stands under the jet, by the right thumb. */
+.wide:not(.desk) #menu{--panel:clamp(300px,46cqw,440px);grid-template:auto minmax(0,1fr) auto auto/var(--panel) minmax(0,1fr)}
+.wide:not(.desk) #menu header{display:contents}
+.wide:not(.desk) #menu h1{display:none}
+.wide:not(.desk) #route{grid-area:1/1;padding:calc(var(--t) + 6px) 14px 4px calc(var(--l) + 14px)}
+.wide:not(.desk) #route button{font-size:16px;gap:5px}
+.wide:not(.desk) #panel-scroll{grid-area:2/1/5/2;padding:4px 14px calc(var(--b) + 8px) calc(var(--l) + 14px)}
+.wide:not(.desk) #space{grid-area:1/2/3/3;margin-top:calc(var(--t) + 40px)}
+.wide:not(.desk) #signs{grid-area:3/2;padding:0 calc(var(--r) + 14px) 6px 14px;background:none;justify-content:flex-end}
+.wide:not(.desk) #credit{text-wrap:balance;grid-area:4/2;background:none;font-size:11px;text-align:right;padding:0 calc(var(--r) + 14px) calc(var(--b) + 6px) 14px;color:var(--paint);text-shadow:0 0 3px #000,0 1px 2px #000}
+.wide:not(.desk) .option{min-height:44px}
+.wide:not(.desk) #about{padding-top:8px;font-size:16px;line-height:1.25}
+.wide:not(.desk) .meters{margin-top:6px;gap:5px}
+.wide:not(.desk) .meter{grid-template-columns:7.2em minmax(0,1fr) 7.4em;align-items:center}
+.wide:not(.desk) #menu .meter i{grid-area:1/2}.wide:not(.desk) #menu .meter dd{text-align:right}
+.wide:not(.desk) .goal h2{font-size:22px}.wide:not(.desk) .hands{margin-top:8px;padding-top:7px}
+.wide:not(.desk) :is(#dialog,#settings){padding-block:calc(var(--t) + 14px) calc(var(--b) + 12px);gap:10px;width:clamp(300px,46cqw,440px)}
+.wide:not(.desk) #dialog{justify-content:space-between}
+.wide:not(.desk) #dialog h2{font-size:26px}
+.wide:not(.desk) #actions{grid-template-columns:1fr 1fr}.wide:not(.desk) #actions>:nth-child(1 of :not([hidden])){grid-column:1/-1}
+.wide:not(.desk) #actions:not(:has(#extra:not([hidden]))) #quit{grid-column:1/-1}
+.wide:not(.desk) #actions button{min-height:46px;font-size:18px;padding:6px 8px}
+.wide:not(.desk) #body .score{font-size:56px}.wide:not(.desk) #body>*+*{margin-top:8px}.wide:not(.desk) #body dl{gap:7px}
+#route span,#next span{white-space:nowrap}
+/* What goes on below the edge fades out there. */
+.scroll::after{content:"";display:block;position:sticky;bottom:0;height:16px;background:linear-gradient(#0000,var(--tar));pointer-events:none}
+:is(#panel-scroll,:is(#dialog,#settings) .scroll){padding-bottom:0}
+.wide:not(.desk) #panel-scroll{padding-bottom:var(--b)}
+/* Low upright screens: the name gives its place to the picture. */
+@container(max-height:700px){
+  #stage:not(.wide) #menu{grid-template-rows:auto auto minmax(132px,1fr) minmax(0,auto) auto auto}
+  #stage:not(.wide) #menu header{padding:calc(var(--t) + 4px) 0 0}
+  #stage:not(.wide) #menu h1{display:none}
+  #stage:not(.wide) #menu .open-settings{position:absolute;z-index:1;right:10px;top:calc(var(--t) + 66px);width:44px;justify-content:center;background:var(--tar)}
+  #stage:not(.wide) #menu .open-settings span{display:none}
+  #stage:not(.wide) .option{min-height:44px}
+  #stage:not(.wide) #panel-scroll{padding-top:8px}#stage:not(.wide) #signs{padding-top:4px}
+  #stage:not(.wide) [data-step="3"] #next{min-height:54px}
+  .goal h2{font-size:23px}.meters{gap:6px}
+}
+/* Narrow: only the steps behind you and the one you are in are spelled out. */
+@container(max-width:389px){
+  #route li:not(.here,.done) span{display:none}
+  #route button{font-size:15px;gap:4px}#route .here button{padding:0 9px}
+  .sign,.plain{padding-inline:12px}#menu .sign{gap:8px;font-size:18px}#menu .sign svg{width:22px;height:22px}[data-step="3"] #next{font-size:20px}
+}
+@container(max-width:350px){#route .done i{display:none}#route button{font-size:14px}[aria-label=Samolyot] .option small{display:none}.option b{font-size:18px}#quick{font-size:16px}}
+@container(max-width:760px){
+  .wide:not(.desk) #route li:not(.here,.done) span,.wide:not(.desk) #route .done i{display:none}
+  .wide:not(.desk) #route button{font-size:15px}
+  .wide:not(.desk) #about{font-size:15px}.wide:not(.desk) .meter{grid-template-columns:6.6em minmax(0,1fr) 6.7em}
+  .wide:not(.desk) #menu .sign{gap:8px;font-size:18px}
+}
+@media(prefers-reduced-motion:reduce){:is(#menu,#dialog,#settings,#loading) *{transition:none!important;animation:none!important}}

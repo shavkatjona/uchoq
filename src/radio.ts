@@ -23,7 +23,8 @@ const falling = (f: Flight) => !f.onGround && f.vel.y < -12 && f.heightAboveGrou
 export interface Moment { flight: Flight; plane: Plane; mission: Mission; elapsed: number; range: Range; strike: Strike }
 
 /**
- * The radio: a tower that follows the flight and a pilot who answers it. Only one voice at a time.
+ * The radio: a tower that follows the flight and the player who answers it. Only one voice at a time.
+ * The player's own answers have no sound (their start in the recording is null), they are only written.
  * It knows how long each line lasts, so it runs the same with the sound off, when only the words are shown.
  */
 export class Radio {
@@ -41,16 +42,17 @@ export class Radio {
 
   constructor(private readonly play: (from: number, length: number) => void = () => {}, private readonly stop: () => void = () => {}) {}
 
-  start() {
+  /** `midway`: the mission goes on from a saved place, so nobody says hello again */
+  start(midway = false) {
     this.silence();
     this.clock = this.free = this.quiet = this.chats = this.bursts = this.missiles = 0; this.pause = 60; this.flares = Infinity; this.away = this.fault = false;
-    this.seen.clear(); this.last.clear(); this.since.clear(); this.log.length = 0;
+    this.seen.clear(); if (midway) for (const k of ['in', 'final']) this.seen.add(k); this.last.clear(); this.since.clear(); this.log.length = 0;
   }
 
   silence() { this.queue.length = 0; if (this.on) this.stop(); this.on = null; this.who = this.text = ''; }
 
   hold() { if (this.on) this.stop(); }
-  resume() { if (this.on) { const [from, length] = lines[this.on.id] as [number, number, string], done = this.clock - this.on.from; this.play(from + done, length - done); } }
+  resume() { if (this.on) { const [from, length] = lines[this.on.id] as [number | null, number, string], done = this.clock - this.on.from; if (from !== null) this.play(from + done, length - done); } }
 
   /** `keep`: a line that could not be said within so many seconds is old news. `still`: what has to hold for the rest of the talk to make sense. */
   private call(rank: number, keep: number, says: Talk['lines'], still = () => true) {
@@ -93,11 +95,11 @@ export class Radio {
     this.queue = this.queue.filter((t) => t.lines.length && this.clock <= t.until && t.still());
     const talk = this.queue.find((t) => t.rank === ALARM) ?? this.queue[0];
     if (!talk) return;
-    const next = talk.lines.shift()!, id = typeof next === 'function' ? next() : next, [from, length, text] = lines[id] as [number, number, string];
+    const next = talk.lines.shift()!, id = typeof next === 'function' ? next() : next, [from, length, text] = lines[id] as [number | null, number, string];
     talk.until = this.clock + length + 6;
     this.on = { id, from: this.clock, talk };
     this.who = NAMES[id[0]]; this.text = text; this.log.push({ at: this.clock, id });
-    this.play(from, length);
+    if (from !== null) this.play(from, length);
   }
 
   private listen(m: Moment) {

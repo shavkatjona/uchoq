@@ -35,20 +35,24 @@ def cloud(args):
     r = np.random.default_rng(300 + i)
     y, x, z = np.meshgrid(np.linspace(1, 0, CH, dtype=np.float32), np.linspace(-1, 1, CW, dtype=np.float32),
                           np.linspace(-.6, .6, DEPTH, dtype=np.float32), indexing='ij')
-    body = np.full_like(x, -9)
-    wide = r.uniform(.5, .74)
-    # A cumulus: a wide flat base with a few towers of round lobes
-    towers = [(r.uniform(-.55, .55) * wide, r.uniform(.35, .68)) for _ in range(r.integers(2, 5))]
-    for _ in range(60):
+    # The lobes are smooth, so a grid four times coarser holds them.
+    y4, x4, z4 = (g[::4, ::4, ::4] for g in (y, x, z))
+    body = np.full_like(x4, -9)
+    wide = r.uniform(.6, .8)
+    # A cumulus: a wide flat base under a low dome, and on it several towers of round lobes, the big ones low, small ones on top
+    towers = [(r.uniform(-.8, .8) * wide, r.uniform(.24, .5) if k else r.uniform(.42, .62)) for k in range(r.integers(4, 8))]
+    for _ in range(150):
         cx, cz = r.uniform(-wide, wide), r.uniform(-.34, .34)
-        top = max([.16] + [t * np.exp(-((cx - c) / .2) ** 2) for c, t in towers])
-        h, rad = r.uniform(.06, max(top, .1)), r.uniform(.07, .17)
-        rad *= 1.1 - .45 * abs(cx) / wide
-        body = np.maximum(body, 1 - np.sqrt((x - cx) ** 2 + (y - h) ** 2 + (z - cz) ** 2) / rad)
+        dome = .24 * np.sqrt(1 - (cx / wide) ** 2)
+        top = max([.10 + dome] + [t * np.exp(-((cx - c) / .15) ** 2) for c, t in towers])
+        h = .09 + (top - .09) * r.uniform(0, 1) ** .8
+        rad = r.uniform(.06, .15) * (1.15 - .5 * h / max(top, .2)) * (1.1 - .3 * abs(cx) / wide)
+        body = np.maximum(body, 1 - np.sqrt((x4 - cx) ** 2 + (y4 - h) ** 2 + (z4 - cz) ** 2) / rad)
+    body = map_coordinates(body, np.meshgrid(*(np.arange(k, dtype=np.float32) / 4 for k in x.shape), indexing='ij'), order=1, mode='nearest')
     o = r.uniform(0, 192, 3)
     look = lambda k, q: map_coordinates(vol, [(y * k + o[0] + q) % 192, (x * k + o[1]) % 192, (z * k + o[2]) % 192], order=1, mode='grid-wrap')
     n = look(105, 0) * .62 + look(290, 50) * .38
-    den = np.clip((body + (n - .5) * 2.1 + .1) * 1.7, 0, 1) * np.clip((y - .03 - .05 * n) * 22, 0, 1)
+    den = np.clip((body + (n - .5) * 2.1 + .1) * 1.7, 0, 1) * np.clip((y - .03 - .07 * n - .07 * (x / wide) ** 4) * 15, 0, 1)
     den *= np.clip((1 - abs(x)) * 14, 0, 1) * np.clip((1 - y) * 12, 0, 1)
     # Sunlight walks down through the cloud, from the upper right and from behind the viewer.
     acc = np.zeros((CW, DEPTH), np.float32)

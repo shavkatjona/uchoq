@@ -458,4 +458,11 @@ describe('target practice', () => {
       expect(r.launch(f)).toBe(false);
     }
   });
+
+  it('stands with its wheels on the ground, before and after the first frame', () => {
+    const f = new Flight(); f.startOnRunway();
+    const wheels = () => f.pos.y - 2 + f.strut;
+    expect(wheels()).toBeCloseTo(0, 3);
+    for (let i = 0; i < 120; i++) { f.update(1 / 60); expect(Math.abs(wheels())).toBeLessThan(0.02); }
+  });
 });

@@ -7,6 +7,7 @@ import { RUN, creek, floor, gorge, middle } from '../sim/gorge';
 import { groundHeight, inGorge, setGorge } from '../sim/terrain-height';
 import { AIR, SUN_DIR, withAir } from './air';
 import { paved } from './airport';
+import { cloudShade } from './sky';
 import { Builder, M } from './solid';
 import town from './town.json';
 
@@ -195,13 +196,13 @@ function groundMaterial(a: Assets) {
   // Read up to six times for one spot, so each reading has to be cheap.
   WINTER.rock.anisotropy = 2;
   return new ShaderMaterial({
-    uniforms: { near: { value: a.near }, mid: { value: a.mid }, far: { value: a.far }, detail: { value: a.detail }, land: { value: a.land }, town: { value: a.town }, field: { value: a.field }, sheet: { value: a.materials }, cliff: { value: WINTER.rock }, cut: { value: new Vector4() }, snow: { value: 0 } },
+    uniforms: { near: { value: a.near }, mid: { value: a.mid }, far: { value: a.far }, detail: { value: a.detail }, land: { value: a.land }, town: { value: a.town }, field: { value: a.field }, sheet: { value: a.materials }, cliff: { value: WINTER.rock }, shade: { value: cloudShade() }, cut: { value: new Vector4() }, snow: { value: 0 } },
     // Under a finer piece of ground the coarse one sinks out of sight.
     vertexShader: `attribute vec4 lie; varying vec3 w, nrm; varying vec4 l; uniform vec4 cut;
       void main(){ w = position; nrm = normal; l = lie; if (all(greaterThan(w.xz, cut.xy)) && all(lessThan(w.xz, cut.zw))) w.y -= 1500.0; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
     fragmentShader: `precision highp sampler2DArray;
       varying vec3 w, nrm; varying vec4 l; uniform sampler2DArray sheet;
-      uniform float snow; uniform sampler2D near, mid, far, detail, land, town, field, cliff;
+      uniform float snow; uniform sampler2D near, mid, far, detail, land, town, field, cliff, shade;
       ${AIR}
       /** Bushes strewn over a slope: x how much of this spot is leaf, y how much is their shadow. Too small to see, they melt into an even tone. */
       vec2 scrub(vec2 p, float size, float share, float pixel){
@@ -236,10 +237,13 @@ function groundMaterial(a: Assets) {
         vec3 r1 = vec3(0.5), r2 = r1;
         if (steep > 0.045) { r2 = crag(q.zyx * turned, qx.zyx * turned, qy.zyx * turned, k.zyx, 530.0); r1 = d < 5000.0 ? crag(q, qx, qy, k, 118.0) : r2; }
         float g1 = dot(r1, vec3(0.33)), g2 = dot(r2, vec3(0.33)), near1 = exp(-d / 3600.0) * smoothstep(5000.0, 3800.0, d), photo = mix(g2, 0.62 * g1 + 0.38 * g2, near1);
+        // Within a few hundred metres of a wall the photograph is read once more, seven times smaller: ledges and cracks instead of a smear
+        float chip = 0.0;
+        if (d < 700.0 && steep > 0.1) { chip = (dot(crag(q.zyx * turned, qx.zyx * turned, qy.zyx * turned, k.zyx, 17.0), vec3(0.33)) - 0.33) * smoothstep(700.0, 250.0, d) * smoothstep(0.1, 0.25, steep); photo += 0.42 * chip; }
         // How much snow the photograph shows here decides, together with the slope, where snow holds.
         float hold = smoothstep(0.40, 0.10, steep + 0.16 * b3.g + 0.08 * b2.g);
         float white = smoothstep(0.26, 0.40, photo + mix(-0.19, 0.62, hold) + 0.30 * b4.r + clamp(l.w, -0.9, 0.9) * 0.20);
-        vec3 stone = mix(vec3(0.030, 0.032, 0.035), vec3(0.115, 0.108, 0.102), smoothstep(0.01, 0.17, mix(g2, g1, near1))) * (0.85 + 0.9 * b2.r * f2);
+        vec3 stone = mix(vec3(0.030, 0.032, 0.035), vec3(0.115, 0.108, 0.102), smoothstep(0.01, 0.17, mix(g2, g1, near1) + 0.16 * chip)) * (1.0 + 0.9 * chip) * (0.85 + 0.9 * b2.r * f2);
         // Snow: drifts of the wind, tracks of slides down the walls, crumbs
         float slide = (texture2D(detail, vec2(w.z / 47.0, w.y / 420.0)).r - 0.5) * smoothstep(0.05, 0.2, steep), drift = texture2D(detail, vec2(p.x / 31.0 + 0.4 * b3.r, p.y / 150.0)).g - 0.5;
         vec3 snowy = vec3(0.80, 0.83, 0.86) * (1.0 + 0.20 * slide + 0.16 * drift * f2 + 0.10 * b3.b + 0.07 * b1.r * f1);
@@ -293,16 +297,20 @@ function groundMaterial(a: Assets) {
 
         // Mown grass around the runway
         vec2 q = max(abs(p) - vec2(330.0, 1750.0), 0.0);
-        float lawn = 1.0 - smoothstep(0.0, 140.0, length(q) + 190.0 * a3.g + 90.0 * a2.g);
-        vec3 grass = mix(vec3(0.105,0.125,0.036), vec3(0.19,0.165,0.075), clamp(0.42 + 1.5 * a3.g + 1.0 * a2.b, 0.0, 1.0));
+        // Its border is ragged; inside it nothing of the satellite's villages may show through.
+        float beyond = length(q), lawn = 1.0 - smoothstep(0.0, 140.0, beyond + (190.0 * a3.g + 90.0 * a2.g) * smoothstep(0.0, 70.0, beyond));
+        vec3 grass = mix(vec3(0.105,0.125,0.036), vec3(0.19,0.165,0.075), clamp(0.45 + 1.1 * a3.g + 0.5 * a2.b + 0.9 * a4.r, 0.0, 1.0));
         // From close by, real blades of dry steppe grass. Far away the picture would be a flat grey anyway, so it is not read.
         vec2 dx = dFdx(p), dy = dFdy(p); float pixel = max(length(dx), length(dy)), blade = 1.0;
         if (d < 1800.0) {
           vec3 blades = mix(texture(sheet, vec3(p / 4.2, 10.0)).rgb, texture(sheet, vec3(p.yx / 11.7 + 0.3, 10.0)).rgb, 0.45);
+          if (d < 80.0) blades = mix(blades, texture(sheet, vec3(p.yx / 1.9 + 0.1, 10.0)).rgb, 0.6 * smoothstep(80.0, 20.0, d));
           blade = mix(1.0, dot(blades, vec3(0.333)) / 0.135, smoothstep(1800.0, 900.0, d));
           grass = mix(grass, blades * mix(vec3(0.62, 0.80, 0.50), vec3(1.0, 0.90, 0.74), clamp(0.45 + 1.5 * a3.g, 0.0, 1.0)), 0.75 * exp(-d / 500.0) * smoothstep(1800.0, 900.0, d));
         }
-        c = mix(c, grass, lawn * 0.92);
+        // Bands left by the mower, along the runway
+        grass *= 1.0 + 0.09 * smoothstep(-0.25, 0.25, sin(p.x / 6.2 + 0.7 * a3.r)) * exp(-d / 2500.0);
+        c = mix(c, grass, lawn);
 
         float slope = 1.0 - normalize(nrm).y;
 
@@ -344,6 +352,8 @@ function groundMaterial(a: Assets) {
         // Unfarmed slopes: tufts of dry grass, thorn bushes and lone trees, sharp enough to judge height and speed by
         float wild = (1.0 - flat_) * (1.0 - lawn) * (1.0 - built);
         c *= mix(1.0, clamp(blade, 0.45, 1.7), 0.55 * wild * exp(-d / 900.0));
+        // Stubble and clods on the fields, close by
+        c *= mix(1.0, clamp(blade, 0.4, 1.8), 0.5 * flat_ * exp(-d / 260.0));
         if (wild > 0.02 && d < 16000.0) {
           float thick = clamp(0.32 + 1.6 * a3.r + 0.8 * a4.g, 0.04, 0.85), seen = smoothstep(16000.0, 9000.0, d) * wild;
           vec2 bush = max(scrub(p + a2.rg * 3.0, 11.0, thick, pixel), scrub(p.yx + a3.rg * 9.0, 34.0, thick * 0.6, pixel)) * seen * exp(-d / 9000.0);
@@ -367,15 +377,15 @@ function groundMaterial(a: Assets) {
           c = mix(c, stone, rock * 0.88 * smoothstep(14000.0, 8000.0, d));
         }
         f2 *= 1.0 - 0.6 * wild;
-        float grain = a1.r * 1.3 * f1 + (a1.g * 0.5) * f1 + (a2.g + a2.r) * 0.95 * f2 + a3.b * 0.55 * f3;
+        float grain = (a1.r * 1.3 * f1 + (a1.g * 0.5) * f1 + (a2.g + a2.r) * mix(0.95, 0.5, exp(-d / 400.0)) * f2) * (1.0 - 0.45 * lawn) + a3.b * 0.55 * f3 * (1.0 - 0.4 * lawn);
         grain += a4.b * 0.5 * smoothstep(0.02, 0.2, slope) + a3.b * 0.8 * smoothstep(0.03, 0.2, slope) * exp(-d / 20000.0);
         c *= clamp(1.0 + grain * (1.0 - 0.75 * built * smoothstep(0.12, 0.5, close)), 0.3, 2.0);
         c = mix(c, c * vec3(0.93, 1.05, 0.86), clamp(a2.b * 2.0 * f2, -0.5, 0.5));
 
         // Most of the shading is in the picture already, so the sun only adds a little shape.
         float sunny = clamp(dot(normalize(nrm), SUN), 0.0, 1.0);
-        c *= vec3(1.0,0.93,0.82) * 0.98 * mix(0.6, 1.34, sunny * 1.05) + vec3(0.07,0.10,0.15);
-        c *= 1.0 - 0.22 * smoothstep(0.02, 0.16, a4.g) * step(m, 30000.0);
+        c *= vec3(1.0,0.93,0.82) * 0.98 * mix(0.6, 1.34, sunny * 1.05) + vec3(0.060,0.084,0.092);
+        c *= mix(vec3(1.0), vec3(0.50, 0.56, 0.66), texture2D(shade, p / 76000.0 + 0.5).r);
         gl_FragColor = vec4(air(c, ray, cameraPosition.y), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -407,8 +417,8 @@ function scrub(a: Assets, townAt: (x: number, z: number) => number) {
   const rnd = random(29), spread = (n: number, size: number) => Array.from({ length: n }, () => [rnd() * size, rnd() * size]);
   const slopes = scattered(a, spread(4200, 1800), 1800, 1800, 900, 900, (i) => (i % 4 ? 6 : 1), (x, z, i) =>
     (Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) + Math.abs(groundHeight(x, z + 40) - groundHeight(x, z)) < 1.6 || townAt(x, z) > 0.2 ? 0 : 1.6 + (i * 7919 % 100) / 100 * 2.6));
-  const tufts = scattered(a, spread(9000, 150), 150, 150, 75, 40, () => 7, (x, z, i) =>
-    (Math.abs(x) > 700 || Math.abs(z) > 2200 || paved(x, z, 3) ? 0 : 0.12 + (i * 7919 % 100) / 100 * 0.24), false, 1.75);
+  const tufts = scattered(a, spread(9000, 110), 110, 110, 55, 40, () => 7, (x, z, i) =>
+    (Math.abs(x) > 700 || Math.abs(z) > 2200 || paved(x, z, 3) ? 0 : 0.10 + (i * 7919 % 100) / 100 * 0.20), false, 1.3);
   return [slopes, tufts];
 }
 
@@ -461,7 +471,10 @@ function powerLines(townAt: (x: number, z: number) => number) {
   mesh.frustumCulled = false;
   const parts = 6, wire = new Float32Array(count * ARMS.length * 2 * parts * 6), wg = new BufferGeometry(), wa = new BufferAttribute(wire, 3);
   wg.setAttribute('position', wa);
-  const wires = new LineSegments(wg, withAir(new LineBasicMaterial({ color: 0x24282b, transparent: true, opacity: 0.55 })));
+  const wires = new LineSegments(wg, withAir(new LineBasicMaterial({ color: 0x24282b, transparent: true, opacity: 0.8 }), (s) => {
+    // Two fingers thick: from far off a wire covers only a little of a pixel, and dozens in a row must not add up to a black band.
+    s.fragmentShader = s.fragmentShader.replace('gl_FragColor.rgb = air(', 'gl_FragColor.a *= clamp(60.0 / length(vAir), 0.0, 1.0);\n        gl_FragColor.rgb = air(');
+  }));
   wires.frustumCulled = false;
   const group = new Group(); group.add(mesh, wires);
   const m = new Matrix4(), q = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), TURN), p = new Vector3(), one = new Vector3(1, 1, 1);
@@ -542,7 +555,9 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, 
         vec4 t = texture2D(sheet, u);
         // Shrunken copies of a tree get thinner; a lower bar far away keeps the crowns full.
         if (t.a < mix(0.45, 0.22, smoothstep(150.0, 1500.0, distance(w, cameraPosition)))) discard;
-        vec3 c = t.rgb * tint * 0.80 * vec3(0.90, 1.0, 0.78);
+        vec3 c = t.rgb * tint * 0.80 * vec3(0.90, 1.0, 0.78); float lit = dot(c, vec3(0.3, 0.6, 0.1));
+        // The pictures' lime green and white stems turn to the duller green of leaves in the sun.
+        c = mix(c, lit * vec3(0.88, 1.10, 0.52), 0.35) / (1.0 + 2.2 * max(lit - 0.10, 0.0));
         c = mix(c, vec3(0.075, 0.095, 0.045), smoothstep(1500.0, 4500.0, distance(w, cameraPosition)) * 0.8);
         gl_FragColor = vec4(air(c, w - cameraPosition, cameraPosition.y), 1.0);
         #include <tonemapping_fragment>

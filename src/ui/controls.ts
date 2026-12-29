@@ -1,9 +1,13 @@
-import { clamp, type Controls } from '../sim/flight';
+import '../flight.css';
+import { AB_GATE, clamp, type Controls } from '../sim/flight';
+import { urgent } from './coach';
 
 const $ = (id: string) => document.getElementById(id)!;
+/** Height of the throttle's grip in pixels, as in flight.css */
+const GRIP = 42;
 
 /** Touch controls and keyboard. Writes straight into the flight's controls. */
-export function createControls(get: () => Controls, turned: () => boolean, active: () => boolean, onCamera: () => void, onPause: () => void, shooting: () => boolean) {
+export function createControls(get: () => Controls, turned: () => boolean, active: () => boolean, onCamera: () => void, onPause: () => void, shooting: () => boolean, bank: () => number | null = () => null) {
   const throttle = $('throttle'), lever = $('lever'), stick = $('stick'), knob = $('knob');
   const gear = $('gear'), flaps = $('flaps'), brake = $('brake');
   // When the game is drawn a quarter turn round, so are the finger's movements.
@@ -35,7 +39,7 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
   const setThrottle = (e: PointerEvent) => {
     const r = throttle.getBoundingClientRect();
     const [up, length] = turned() ? [e.clientX - r.left, r.width] : [r.bottom - e.clientY, r.height];
-    get().throttle = clamp((up - 17) / (length - 34), 0, 1);
+    get().throttle = clamp((up - GRIP / 2) / (length - GRIP), 0, 1);
   };
   throttle.addEventListener('pointerdown', (e) => { throttle.setPointerCapture(e.pointerId); setThrottle(e); });
   throttle.addEventListener('pointermove', (e) => { if (throttle.hasPointerCapture(e.pointerId)) setThrottle(e); });
@@ -80,13 +84,14 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
   $('camera').addEventListener('click', onCamera);
   $('pause').addEventListener('click', onPause);
 
-  const trigger = $('fire');
+  const trigger = $('fire'), rocket = $('rocket'), tip = $('hint');
+  let told = '';
   let pressed = false;
   trigger.addEventListener('pointerdown', (e) => { trigger.setPointerCapture(e.pointerId); pressed = true; });
   for (const kind of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) trigger.addEventListener(kind, () => { pressed = false; });
 
   let wanted = false;
-  $('rocket').addEventListener('pointerdown', () => { wanted = true; });
+  rocket.addEventListener('pointerdown', () => { wanted = true; });
 
   const keys: Record<string, () => void> = {
     KeyR: () => { wanted = shooting(); },
@@ -105,10 +110,11 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
   addEventListener('keyup', (e) => { if (e.key === 'Meta') held.clear(); else held.delete(e.code); });
   addEventListener('blur', () => held.clear());
   // iOS shows a magnifier or scrolls on long touches without this.
-  document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+  document.addEventListener('touchmove', (e) => { if (!(e.target as Element).closest?.('.scroll')) e.preventDefault(); }, { passive: false });
 
   const dot = grip.firstElementChild as HTMLElement;
-  const soft = { x: 0, y: 0 };
+  const soft = { x: 0, y: 0 }, hand = { x: 0, y: 0 };
+  let idle = 0;
   return {
     /** How far the view is dragged, in pixels; V looks down at the screens. */
     look: () => (held.has('KeyV') ? { x: 0, y: -9999 } : look),
@@ -122,19 +128,32 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
       const kx = axis(['ArrowRight', 'KeyD'], ['ArrowLeft', 'KeyA']);
       const ky = axis(['ArrowDown', 'KeyS'], ['ArrowUp', 'KeyW']);
       // A tap is a small correction; holding a key moves the stick all the way in about a second.
-      soft.x += (kx - soft.x) * Math.min(1, dt * (kx ? 2.6 : 9));
-      soft.y += (ky - soft.y) * Math.min(1, dt * (ky ? 2.6 : 9));
-      c.roll = clamp(curve(pad.x, 2) + soft.x, -1, 1);
-      c.pitch = clamp(curve(pad.y) + soft.y, -1, 1);
+      soft.x += (kx - soft.x) * (1 - Math.exp(-dt * (kx ? 2.6 : 9)));
+      soft.y += (ky - soft.y) * (1 - Math.exp(-dt * (ky ? 2.6 : 9)));
+      // A finger or a mouse moves in small steps; the stick has some weight.
+      const k = 1 - Math.exp(-dt * 24);
+      hand.x += (pad.x - hand.x) * k; hand.y += (pad.y - hand.y) * k;
+      c.roll = clamp(curve(hand.x, 2) + soft.x, -1, 1);
+      c.pitch = clamp(curve(hand.y) + soft.y, -1, 1);
+      // Left almost level, the jet finishes the job, as an autopilot holding the wings does: nobody drifts off by a few degrees.
+      idle = drag || kx || ky ? 0 : idle + dt;
+      const tilt = bank();
+      if (idle > 0.35 && tilt !== null && Math.abs(tilt) < 0.1) c.roll = clamp(-tilt * 0.9, -0.08, 0.08);
       c.throttle = clamp(c.throttle + axis(['ShiftLeft', 'Equal', 'KeyE'], ['KeyQ', 'Minus', 'KeyZ']) * dt * 0.5, 0, 1);
     },
     show() {
       const c = get();
-      lever.style.transform = `translateY(${-c.throttle * (throttle.clientHeight - 34)}px)`;
+      lever.style.transform = `translateY(${-c.throttle * (throttle.clientHeight - GRIP)}px)`;
+      const wet = c.throttle > AB_GATE, power = wet ? 'Forsaj' : `${Math.round(c.throttle * 100)}%`, says = lever.querySelector('small')!;
+      if (says.textContent !== power) { says.textContent = power; throttle.classList.toggle('burner', wet); }
       throttle.setAttribute('aria-valuenow', String(Math.round(c.throttle * 100)));
       const r = stick.clientWidth * 0.3;
       knob.style.transform = `translate(${clamp(pad.x + soft.x, -1, 1) * r}px,${clamp(pad.y + soft.y, -1, 1) * r}px)`;
       if (!grip.hidden) dot.style.transform = `translate(${pad.x * reach * 0.62}px,${pad.y * reach * 0.62}px)`;
+      const words = tip.textContent!;
+      if (told !== words) { told = words; tip.classList.toggle('alarm', urgent(words)); }
+      // The picture on a weapon's button goes with its name.
+      for (const b of [trigger, rocket]) { const name = b.querySelector('span')!.textContent!; if (b.dataset.kind !== name) b.dataset.kind = name; }
       label(gear, 'Shassi', c.gearDown ? 'ochiq' : 'yopiq', c.gearDown);
       label(flaps, 'Zakrilka', `${c.flaps * 100}%`, c.flaps > 0);
       label(brake, 'Tormoz', c.brake ? 'yoniq' : "o'chiq", c.brake);
@@ -149,4 +168,5 @@ function label(el: HTMLElement, name: string, state: string, on: boolean) {
   el.firstChild!.textContent = name;
   el.querySelector('small')!.textContent = state;
   el.classList.toggle('on', on);
+  el.setAttribute('aria-pressed', String(on));
 }

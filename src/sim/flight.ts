@@ -13,7 +13,7 @@ import { RUNWAY, groundHeight } from './terrain-height';
 const G = 9.81;
 const SLAT = 0.42;
 const FIELD_ELEVATION = 669;
-const AB_GATE = 0.92;
+export const AB_GATE = 0.92;
 export const GEAR_LENGTH = 2.0;
 const STEP = 1 / 120;
 
@@ -154,15 +154,15 @@ export class Flight {
     this.pos.set(0, GEAR_LENGTH - 0.15, RUNWAY.halfLength - 112);
     this.vel.set(0, 0, 0);
     this.quat.identity();
+    this.strut = 0.15;
     this.onGround = true;
   }
 
-  startOnFinal() {
+  startOnFinal(distance = 7000) {
     const { speed, pitch, throttle, fuel } = this.spec.approach;
     this.reset({ pitch: 0, roll: 0, throttle, gearDown: true, flaps: 1, brake: false }, fuel);
-    const distance = 7000;
     const slope = 0.0524;
-    this.pos.set(60, distance * slope + GEAR_LENGTH, RUNWAY.aimZ + distance);
+    this.pos.set(distance > 5000 ? 60 : 20, distance * slope + GEAR_LENGTH, RUNWAY.aimZ + distance);
     this.vel.set(0, -speed * slope, -speed);
     this.quat.setFromAxisAngle(new Vector3(1, 0, 0), pitch);
     this.enterWind();
@@ -296,7 +296,8 @@ export class Flight {
       }
     }
     this.onGround = touching;
-    this.strut += ((touching ? clamp(squash, 0, 0.32) : -0.04) - this.strut) * Math.min(1, dt * 25);
+    // On the ground the wheels stay on it exactly; in the air the legs stretch out again.
+    if (touching) this.strut = clamp(squash, 0, 0.32); else this.strut += (-0.04 - this.strut) * Math.min(1, dt * 25);
 
     // Felt load factor, before gravity
     this.load += (this.force.dot(this.up) / (m * G) - this.load) * dt * 8;

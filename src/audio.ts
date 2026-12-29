@@ -49,6 +49,9 @@ export class Sound {
   private cabin!: GainNode;
   private tyres!: GainNode;
   private buffet!: GainNode;
+  /** The mask: air drawn through the valve, and let out. `next`: when the next breath is due */
+  private breath!: GainNode; private valve!: BiquadFilterNode;
+  private next = 0;
   private burstOn?: { src: AudioBufferSourceNode; gain: GainNode; outside: boolean };
   private volleys = new Map<number, AudioBuffer>();
   private lit = false;
@@ -96,8 +99,10 @@ export class Sound {
     const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
     src.buffer = this.voices; g.gain.value = 1.25;
     src.connect(g).connect(this.out);
-    src.onended = () => { if (this.speaker === src) this.speaker = undefined; };
-    src.start(0, from, length);
+    // The set opens and closes with a tick of static.
+    const tick = (volume: number) => { if (!this.muted) this.burst('bandpass', 2600, volume, 0.07, 0.9); };
+    src.onended = () => { if (this.speaker === src) { this.speaker = undefined; tick(0.3); } };
+    tick(0.22); src.start(0, from, length);
     this.speaker = src;
   }
 
@@ -136,6 +141,7 @@ export class Sound {
     [this.buffet] = this.hiss('bandpass', 480, 1.2, beat);
     [this.wind, this.windTone] = this.hiss('bandpass', 1600, 0.4);
     [this.motor] = this.hiss('bandpass', 900, 9);
+    [this.breath, this.valve] = this.hiss('bandpass', 1500, 1.1);
     for (const [pitch, level] of [[1, 0.05], [1.51, 0.028], [2.98, 0.012]]) {
       const [osc, gain] = this.tone('triangle', this.canopy);
       this.whines.push({ osc, gain, pitch, level });
@@ -170,41 +176,46 @@ export class Sound {
     return [osc, gain];
   }
 
-  update(f: Flight, voice: Plane['sound'], active: boolean, outside: boolean) {
+  /** `strain`: how hard the pilot fights the load. `pass`: the listener stands `far` metres off and the jet comes nearer at `coming` m/s. */
+  update(f: Flight, voice: Plane['sound'], active: boolean, outside: boolean, strain = 0, pass?: { far: number; coming: number }) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     const set = (p: AudioParam, v: number, k = 0.08) => p.setTargetAtTime(v, t, k);
     set(this.out.gain, this.muted ? 0 : 1, 0.02);
     set(this.flight.gain, active ? (this.speaker ? 0.4 : 0.65) : 0); // room under the limiter, so that the louder jet is louder
-    if (!active) return;
+    if (!active) { set(this.breath.gain, 0, 0.05); return; }
+    if (outside) { set(this.breath.gain, 0, 0.05); this.next = 0; } else this.breathe(strain);
 
     const ab = f.afterburner, thin = f.density / 1.225, running = f.fuel > 0 ? 1 : 0.06;
-    set(this.canopy.frequency, outside ? 14_000 : 1900);
+    // From the ground: higher while it comes, lower once it has gone; the fan is heard ahead of the jet, the roar behind it.
+    const doppler = pass ? Math.min(2, 340 / (340 - Math.min(pass.coming, 200))) : 1, ahead = pass ? pass.coming / Math.max(f.speed, 30) : 0;
+    const near = pass ? Math.min(1.5, (70 / Math.max(pass.far, 20)) ** 0.7) : 1;
+    set(this.canopy.frequency, pass ? 1500 + 12_000 * Math.min(1, 60 / pass.far) : outside ? 14_000 : 1900);
     // Thin air carries less sound. An engine without fuel winds down to a whisper.
-    set(this.engine.gain, (outside ? 1.35 : 1.05) * thin ** 0.6 * running, f.fuel > 0 ? 0.08 : 1.2);
+    set(this.engine.gain, (outside ? 1.35 : 1.05) * thin ** 0.6 * running * near, f.fuel > 0 ? 0.08 : 1.2);
     set(this.cabin.gain, outside ? 0 : 0.06);
-    set(this.tyres.gain, f.onGround ? 0.7 * Math.min(f.speed / 75, 1) ** 1.3 : 0);
-    set(this.buffet.gain, f.onGround ? 0 : 1.2 * Math.min(1, Math.max(0, f.alpha - 0.2) / 0.12) * Math.min(1, thin * (f.speed / 120) ** 2));
+    set(this.tyres.gain, f.onGround ? (pass ? 0.2 * near : 0.7) * Math.min(f.speed / 75, 1) ** 1.3 : 0);
+    set(this.buffet.gain, f.onGround ? 0 : 1.2 * Math.min(1, Math.max(0, f.alpha - 0.2) / 0.12) * Math.min(1, thin * (f.speed / 120) ** 2) * (pass ? 0.3 * near : 1));
     // Lighting the burner is an event: a thump, then the roar.
     if (ab > 0.02 && !this.lit) { this.lit = true; if (!this.muted) this.burst('lowpass', outside ? 1500 : 1000, (outside ? 2.2 : 1.8) * thin ** 0.6, 0.55); }
     else if (ab < 0.005) this.lit = false;
-    set(this.rumble.gain, (0.3 + 0.5 * f.rpm + 0.5 * ab) * voice.roar);
-    set(this.roar.gain, (0.09 + voice.idle * (1 - f.rpm) + 0.3 * f.rpm + 0.35 * ab) * voice.roar);
-    set(this.roarTone.frequency, (520 + 500 * f.rpm) * voice.tone);
-    set(this.crackle.gain, ab * 0.45);
+    set(this.rumble.gain, (0.3 + 0.5 * f.rpm + 0.5 * ab) * voice.roar * (1 - 0.35 * ahead));
+    set(this.roar.gain, (0.09 + voice.idle * (1 - f.rpm) + 0.3 * f.rpm + 0.35 * ab) * voice.roar * (1 - 0.35 * ahead));
+    set(this.roarTone.frequency, (520 + 500 * f.rpm) * voice.tone * doppler);
+    set(this.crackle.gain, ab * 0.45 * (1 - 0.5 * ahead));
     for (const w of this.whines) {
-      set(w.osc.frequency, (620 + 1300 * f.rpm) * w.pitch * voice.whine);
-      set(w.gain.gain, w.level * voice.fan * (1 - 0.45 * f.rpm));
+      set(w.osc.frequency, (620 + 1300 * f.rpm) * w.pitch * voice.whine * doppler);
+      set(w.gain.gain, w.level * voice.fan * (1 - 0.45 * f.rpm) * (1 + ahead));
     }
 
     const air = Math.min(thin / 0.93 * (f.speed / 260) ** 1.6, 1.5);
-    set(this.wind.gain, 0.55 * air + (f.airbrake * 0.18 + f.gear * 0.12) * Math.min(f.speed / 90, 1) * (f.onGround ? 0.4 : 1));
-    set(this.windTone.frequency, 900 + 1500 * air);
+    set(this.wind.gain, (pass ? 0.8 * near : 1) * (0.55 * air + (f.airbrake * 0.18 + f.gear * 0.12) * Math.min(f.speed / 90, 1) * (f.onGround ? 0.4 : 1)));
+    set(this.windTone.frequency, (900 + 1500 * air) * doppler);
 
     // Hydraulics while the gear or the flaps travel
     const travel = Math.abs(f.gear - this.gear) + Math.abs(f.flaps - this.flaps) > 1e-5;
     this.gear = f.gear; this.flaps = f.flaps;
-    set(this.motor.gain, travel ? 1.1 : 0);
+    set(this.motor.gain, travel ? (pass ? 0.3 * near : 1.1) : 0);
 
     // Stall: fast beeps. Ground ahead: a voice. Fuel only just enough for the way home: the voice, once.
     const spoken = !!this.words.pullup && !this.speaker; // while the radio talks, the tone warns instead
@@ -212,7 +223,7 @@ export class Sound {
     if (!f.lowFuel) this.bingo = false;
     else if (!this.bingo && !f.onGround && this.say('bingo', 0.5)) this.bingo = true;
     this.warnTone.frequency.setValueAtTime(f.stalling ? 880 : Math.floor(t * 4) % 2 ? 1150 : 760, t);
-    set(this.warn.gain, f.stalling ? (Math.floor(t * 8) % 2 ? 0.1 : 0) : f.pullUp && !spoken ? 0.1 : 0, 0.008);
+    set(this.warn.gain, pass ? 0 : f.stalling ? (Math.floor(t * 8) % 2 ? 0.1 : 0) : f.pullUp && !spoken ? 0.1 : 0, 0.008);
   }
 
   /** One warning at a time, with a pause after each, and never over the radio. */
@@ -227,8 +238,44 @@ export class Sound {
     return true;
   }
 
-  private burst(type: BiquadFilterType, freq: number, volume: number, length: number, q = 0.7) {
-    const ctx = this.ctx!, t = ctx.currentTime;
+  /** One breath ahead at a time. Calm it is hardly noticed; under load the air is held for three seconds and changed in one gasp. */
+  private breathe(strain: number) {
+    const t = this.ctx!.currentTime;
+    // A hard pull does not wait for the end of a calm breath.
+    if (strain > 0.45 && this.next - t > 3.1) this.next = t;
+    if (t < this.next) return;
+    const g = this.breath.gain, tone = this.valve.frequency, hard = strain > 0.45, k = Math.min(1, strain);
+    const part = (at: number, length: number, volume: number, from: number, to: number) => {
+      g.setTargetAtTime(volume, at, length * 0.22); g.setTargetAtTime(0, at + length * 0.62, length * 0.16);
+      tone.setTargetAtTime(from, at, 0.01); tone.setTargetAtTime(to, at + 0.03, length * 0.4);
+    };
+    g.cancelScheduledValues(t); tone.cancelScheduledValues(t);
+    if (hard) { part(t, 0.32, 1.0 + 1.0 * k, 900, 620); part(t + 0.36, 0.42, 0.9 + 0.8 * k, 1500, 2100); this.next = t + 3; }
+    else { part(t, 1.1, 0.3 + 0.9 * k, 1500, 1900); part(t + 1.5, 1.2, 0.22 + 0.8 * k, 950, 700); this.next = t + 4.4 - 1.4 * k; }
+  }
+
+  /** A switch or a lever under the glove */
+  click() {
+    if (!this.ctx) return;
+    this.burst('bandpass', 3400, 1.3, 0.028, 1.2); this.burst('bandpass', 1300, 0.9, 0.05, 1.5);
+  }
+
+  /** The legs fall into their locks, one just after the other */
+  lockGear(outside: boolean) {
+    if (!this.ctx) return;
+    const k = outside ? 0.5 : 1;
+    for (const [late, loud] of [[0, 1], [0.13, 0.75], [0.31, 0.9]]) { this.burst('lowpass', 520, 1.9 * k * loud, 0.17, 0.9, late); this.burst('bandpass', 1450, 0.7 * k * loud, 0.06, 2, late); }
+  }
+
+  /** A joint in the runway under one of the wheels */
+  joint(force: number, outside: boolean) {
+    if (!this.ctx) return;
+    const k = outside ? 0.35 : 1;
+    this.burst('lowpass', 620, 2.4 * force * k, 0.12, 1.1); this.burst('bandpass', 1050, 0.9 * force * k, 0.05, 1);
+  }
+
+  private burst(type: BiquadFilterType, freq: number, volume: number, length: number, q = 0.7, late = 0) {
+    const ctx = this.ctx!, t = ctx.currentTime + late;
     const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
     src.buffer = this.noise; src.loop = true;
     f.type = type; f.Q.value = q;

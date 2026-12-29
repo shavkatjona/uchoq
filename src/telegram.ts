@@ -46,4 +46,6 @@ export function startTelegram() {
 
 export function thump(style: 'light' | 'medium' | 'heavy') {
   if (app?.isVersionAtLeast('6.1')) app.HapticFeedback?.impactOccurred(style);
+  // In a plain browser only Android can do it; an iPhone has no such call.
+  else if (matchMedia('(pointer: coarse)').matches) navigator.vibrate?.({ light: 12, medium: 28, heavy: 70 }[style]);
 }

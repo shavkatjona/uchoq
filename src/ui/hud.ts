@@ -11,6 +11,12 @@ const DEG = Math.PI / 180;
 /** The green of the symbols and its dark edge: deeper over snow, where the pale one would be lost */
 const GREEN = { usual: ['#62ff9c', '#00240e', 4], snow: ['#12d866', '#002a10', 3] } as const;
 
+/** Read-outs beside the green symbols: white words on dark glass, so that snow does not swallow them */
+const WORDS = '"Barlow Semi Condensed","Roboto Condensed","Arial Narrow",Arial,sans-serif';
+const INK = '#f1f4f5', DIM = '#aeb9c0', AMBER = '#ffb53d', RED = '#ff6a4a', OK = '#5be39a';
+type Cell = { name: string; value: string; unit?: string; more?: string; color?: string };
+const minutes = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
 /**
  * Symbols are conformal: the horizon line lies on the real horizon and the flight path marker
  * shows where the jet is actually going, because both are projected through the pilot's camera.
@@ -25,6 +31,34 @@ export function createHud(canvas: HTMLCanvasElement) {
     g.fillText(s, x, y);
   };
 
+  const plate = (x: number, y: number, wide: number, tall: number) => {
+    g.shadowBlur = 0;
+    g.beginPath(); g.roundRect(x, y, wide, tall, 8); g.fillStyle = 'rgba(12,16,19,.72)'; g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.2)'; g.lineWidth = 1; g.stroke();
+  };
+
+  /** A row of instruments in one plate: name, value, and under it the same in everyday units */
+  const cells = (list: Cell[], x: number, y: number, each: number) => {
+    const tall = list.some((c) => c.more) ? 54 : 40;
+    plate(x, y, each * list.length, tall);
+    list.forEach((c, i) => {
+      const mid = x + each * (i + 0.5);
+      if (i) { g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(x + each * i, y + 8, 1, tall - 16); }
+      g.fillStyle = DIM; g.font = `600 11px ${WORDS}`; text(c.name, mid, y + 14);
+      g.font = `700 20px ${WORDS}`;
+      const long = g.measureText(c.value).width;
+      g.font = `600 13px ${WORDS}`;
+      const unit = c.unit ? g.measureText(c.unit).width + 4 : 0;
+      g.fillStyle = DIM; if (c.unit) text(c.unit, mid + (long - unit) / 2 + 4, y + 33, 'left');
+      g.fillStyle = c.color ?? INK; g.font = `700 20px ${WORDS}`; text(c.value, mid - (long + unit) / 2, y + 33, 'left');
+      if (c.more) { g.fillStyle = DIM; g.font = `600 12px ${WORDS}`; text(c.more, mid, y + 48); }
+    });
+    return y + tall;
+  };
+
+  /** Where the counters of a mission stand: under the round buttons at the right, or in the middle of an upright phone, below the radio */
+  const corner = (across: number, top: number, inside: boolean) => (w > h ? [w - 12 - across, top + 60] : [(w - across) / 2, top + (inside ? 108 : 168)]);
+
   return {
     resize(width: number, height: number, ratio: number) {
       w = width; h = height;
@@ -36,20 +70,17 @@ export function createHud(canvas: HTMLCanvasElement) {
 
     clear() { g.clearRect(0, 0, w, h); },
 
-    /** Plain numbers for the outside view. */
+    /** Plain numbers for the outside view: the same units as in the cockpit, and everyday ones below. */
     drawOutside(f: Flight, top: number) {
       g.clearRect(0, 0, w, h);
-      g.fillStyle = '#fff';
-      g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 5;
-      const items = [['TEZLIK', `${Math.round(f.speed * 3.6)} km/soat`], ['BALANDLIK', `${Math.round(f.altitude * FEET / 10) * 10} ft`],
-        ['VERTIKAL', `${Math.round(f.vel.y * FEET * 60 / 50) * 50}`]];
-      items.forEach(([label, value], i) => {
-        // Sideways the hint sits on the left, so the numbers move a little to the right.
-        const x = w > h ? w * 0.58 + (i - 1) * (w > 1000 ? 135 : 112) : w * (0.2 + 0.3 * i);
-        g.font = '600 11px Arial, sans-serif'; text(label, x, top + 14);
-        g.font = '700 20px Arial, sans-serif'; text(value, x, top + 36);
-      });
-      g.shadowBlur = 0;
+      const up = Math.round(f.vel.y * FEET * 60 / 50) * 50, wide = w > h;
+      // Sideways they stand between the hint and the round buttons, upright under the radio.
+      const from = wide ? 74 + Math.max(Math.min(w * 0.31, 420), Math.min(w * 0.34, w > 1000 ? 420 : 300)) : 10, to = w - (wide ? 118 : 10), each = Math.min(wide ? 122 : 130, (to - from) / 3);
+      cells([
+        { name: 'TEZLIK', value: String(Math.round(f.indicated * KNOTS)), unit: 'kt', more: `${Math.round(f.indicated * 3.6)} km/soat` },
+        { name: 'BALANDLIK', value: String(Math.round(f.altitude * FEET / 10) * 10), unit: 'ft', more: `${Math.round(f.altitude / 5) * 5} m` },
+        { name: up < 0 ? 'PASAYISH' : "KO'TARILISH", value: String(Math.abs(up)), unit: 'ft/min', more: `${Math.abs(f.vel.y).toFixed(0)} m/s` },
+      ], (from + to) / 2 - each * 1.5, wide ? top : top + 24, each);
     },
 
     /**
@@ -152,16 +183,15 @@ export function createHud(canvas: HTMLCanvasElement) {
           if (ready && Math.floor(performance.now() / 120) % 3) { g.font = '700 22px Arial, sans-serif'; text('TASHLA', x, y + size * 1.6 + 26); }
         }
       }
-      g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 5; g.fillStyle = '#fff';
-      const wide = w > h, x = wide ? w - 18 : w / 2, y = wide ? top + 80 : top + 122, side: CanvasTextAlign = wide ? 'right' : 'center';
       const togo = Math.max(0, Math.hypot(s.target.x - f.pos.x, s.target.z - f.pos.z)) / 1000, clock = Math.ceil(s.left);
-      g.font = '700 26px Arial, sans-serif';
-      text(s.phase === 'home' ? 'Nishon urildi' : `${togo.toFixed(1)} km   ${Math.floor(clock / 60)}:${String(clock % 60).padStart(2, '0')}`, x, y, side);
+      const across = 184, [x, y] = corner(across, top, !!view);
+      let under = 6 + (s.phase === 'home' ? cells([{ name: 'NISHON', value: 'Urildi', color: OK }], x, y, across)
+        : cells([{ name: 'NISHON', value: togo.toFixed(1), unit: 'km' }, { name: 'VAQT', value: minutes(clock), color: clock <= 20 ? AMBER : INK }], x, y, across / 2));
       const threat = s.threat(f);
       if (threat) {
         // The missile itself in a diamond, or an arrow towards it, and how far it still is
-        const m = 40, p = place(threat.missile.at), red = '#ff5a3a', cx = w / 2, cy = Math.min(high, h) * 0.45;
-        g.strokeStyle = g.fillStyle = red; g.lineWidth = 2.4;
+        const m = 40, p = place(threat.missile.at), red = RED, cx = w / 2, cy = Math.min(high, h) * 0.45;
+        g.strokeStyle = g.fillStyle = red; g.lineWidth = 2.4; g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 5;
         if (!p.behind && p.x > m && p.x < w - m && p.y > top && p.y < low) {
           g.beginPath(); g.moveTo(p.x, p.y - 15); g.lineTo(p.x + 15, p.y); g.lineTo(p.x, p.y + 15); g.lineTo(p.x - 15, p.y); g.closePath(); g.stroke();
         } else {
@@ -169,12 +199,14 @@ export function createHud(canvas: HTMLCanvasElement) {
           const a = Math.atan2(-dir.y, dir.x), r = Math.min(w, high) * 0.3;
           g.save(); g.translate(cx + Math.cos(a) * r, cy + Math.sin(a) * r); g.rotate(a); g.beginPath(); g.moveTo(18, 0); g.lineTo(-9, -12); g.lineTo(-9, 12); g.closePath(); g.fill(); g.restore();
         }
-        if (Math.floor(performance.now() / 160) % 4) { g.font = '700 20px Arial, sans-serif'; text(`RAKETA ${(threat.far / 1000).toFixed(1)} km`, x, y + 28, side); }
+        if (Math.floor(performance.now() / 160) % 4) cells([{ name: 'RAKETA', value: (threat.far / 1000).toFixed(1), unit: 'km', color: RED }], x, under, across);
+        under += 46;
       }
       if (s.seen > 0.02 && s.phase !== 'home') {
-        const long = 150, left = wide ? x - long : x - long / 2;
-        g.fillStyle = s.visible ? '#ff6a3d' : '#ffb53d'; g.font = '700 14px Arial, sans-serif'; text('RADAR', wide ? x - long - 10 : left - 8, y + 24, 'right');
-        g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(left, y + 13, long, 12); g.fillStyle = s.visible ? '#ff6a3d' : '#ffb53d'; g.fillRect(left, y + 13, long * s.seen, 12);
+        const color = s.visible ? RED : AMBER, long = across - 78;
+        plate(x, under, across, 26);
+        g.fillStyle = color; g.font = `700 13px ${WORDS}`; text('RADAR', x + 10, under + 18, 'left');
+        g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(x + 66, under + 9, long, 8); g.fillStyle = color; g.fillRect(x + 66, under + 9, long * s.seen, 8);
       }
       g.restore();
     },
@@ -216,8 +248,8 @@ export function createHud(canvas: HTMLCanvasElement) {
       g.beginPath(); g.arc(a.x, a.y, 17, 0, 7); g.stroke();
       g.beginPath(); g.arc(a.x, a.y, 2, 0, 7); g.fill();
       }
-      g.fillStyle = '#fff';
-      g.font = '700 26px Arial, sans-serif'; text(`${r.burst} ta shar   ${Math.floor(Math.ceil(r.left) / 60)}:${String(Math.ceil(r.left) % 60).padStart(2, '0')}`, w > h ? w - 18 : w / 2, w > h ? top + 80 : top + 122, w > h ? 'right' : 'center');
+      const left = Math.ceil(r.left), [x, y] = corner(168, top, inside);
+      cells([{ name: 'SHARLAR', value: String(r.burst) }, { name: 'VAQT', value: minutes(left), color: left <= 10 ? AMBER : INK }], x, y, 84);
       g.restore();
     },
 
