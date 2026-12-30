@@ -16,9 +16,11 @@ function silentClip() {
 }
 
 /**
- * Engine, wind and warnings are synthesised, so there is nothing to download.
+ * Engine, wind and tones are synthesised. The two spoken warnings are short recordings, see README.
  * Phone speakers play almost nothing below 400 Hz, so every sound has a part above that.
  */
+type Word = 'pullup' | 'bingo';
+
 export class Sound {
   muted = false;
   private ctx?: AudioContext;
@@ -53,6 +55,9 @@ export class Sound {
   private burstOn?: { src: AudioBufferSourceNode; gain: GainNode; outside: boolean };
   private volleys = new Map<number, AudioBuffer>();
   private lit = false;
+  private words: Partial<Record<Word, AudioBuffer>> = {};
+  private quiet = 0;
+  private bingo = false;
   private gear = 0;
   private flaps = 0;
 
@@ -142,6 +147,13 @@ export class Sound {
       this.whines.push({ osc, gain, pitch, level });
     }
     [this.warnTone, this.warn] = this.tone('square');
+
+    // Until they arrive, or if they never do, the ground alarm stays a tone.
+    for (const word of ['pullup', 'bingo'] as const) {
+      void fetch(new URL(`voice-${word}.mp3`, document.baseURI))
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+        .then((b) => ctx.decodeAudioData(b)).then((b) => { this.words[word] = b; }).catch(() => {});
+    }
   }
 
   private hiss(type: BiquadFilterType, freq: number, q: number, to: AudioNode = this.flight): [GainNode, BiquadFilterNode] {
@@ -205,9 +217,25 @@ export class Sound {
     this.gear = f.gear; this.flaps = f.flaps;
     set(this.motor.gain, travel ? (pass ? 0.3 * near : 1.1) : 0);
 
-    // Stall: fast beeps. Ground ahead: a slower two-tone alarm.
+    // Stall: fast beeps. Ground ahead: a voice. Fuel only just enough for the way home: the voice, once.
+    const spoken = !!this.words.pullup && !this.speaker; // while the radio talks, the tone warns instead
+    if (f.pullUp && !pass) this.say('pullup', 0.25);
+    if (!f.lowFuel) this.bingo = false;
+    else if (!this.bingo && !f.onGround && !pass && this.say('bingo', 0.5)) this.bingo = true;
     this.warnTone.frequency.setValueAtTime(f.stalling ? 880 : Math.floor(t * 4) % 2 ? 1150 : 760, t);
-    set(this.warn.gain, pass ? 0 : f.stalling ? (Math.floor(t * 8) % 2 ? 0.1 : 0) : f.pullUp ? 0.1 : 0, 0.008);
+    set(this.warn.gain, pass ? 0 : f.stalling ? (Math.floor(t * 8) % 2 ? 0.1 : 0) : f.pullUp && !spoken ? 0.1 : 0, 0.008);
+  }
+
+  /** One warning at a time, with a pause after each, and never over the radio. */
+  private say(word: Word, pause: number) {
+    const ctx = this.ctx!, words = this.words[word];
+    if (!words || ctx.state !== 'running' || this.speaker || ctx.currentTime < this.quiet) return false;
+    const src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = words; g.gain.value = 1.5;
+    src.connect(g).connect(this.flight);
+    src.start();
+    this.quiet = ctx.currentTime + words.duration + pause;
+    return true;
   }
 
   /** One breath ahead at a time. Calm it is hardly noticed; under load the air is held for three seconds and changed in one gasp. */

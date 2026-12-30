@@ -20,16 +20,23 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   if (mission === 'range' && elapsed < 18) return by("Raketani bosing: sharga o'zi boradi", "R ni bosing: raketa belgilangan sharga o'zi boradi");
   if (mission !== 'strike' && Math.hypot(f.pos.x, f.pos.z) > 38_000) return 'Aerodrom uzoqda qoldi. Orqaga buriling';
 
+  if (f.fuel <= 0 && !f.onGround) return "Yoqilg'i tugadi: burunni pastroq tutib, tekis joyga sirpanib boring";
+
   if (f.onGround) {
     if (f.touchdown) return c.throttle > 0.05 ? by('Tortqini oxirigacha tushiring', 'Q ni bosib turing: tortqi 0% ga tushsin') : c.brake ? "Yo'lak o'rtasidan chiqmang" : by('Tormozni bosing', 'B ni bosing: tormoz ishlaydi');
     if (c.throttle < 0.6) return by('Tortqini tepaga suring', 'Shift ni bosib turing: tortqi oshadi');
     if (c.brake) return by("Tormozni o'chiring: samolyot yuradi", "B ni bosing: tormoz o'chadi, samolyot yuradi");
+    if (Math.abs(f.pos.x) > 7) return by(`Yo'lak o'rtasidan chetlashdingiz: dastakni biroz ${f.pos.x > 0 ? 'chapga' : "o'ngga"} suring`, `Yo'lak o'rtasidan chetlashdingiz: ${f.pos.x > 0 ? 'A' : 'D'} ni biroz bosing`);
+    if (kt < 60 && c.throttle >= 0.6) return `Shamol ${f.breeze.x > 0 ? 'chapdan' : "o'ngdan"}, ${Math.round(Math.hypot(f.breeze.x, f.breeze.z) * KNOTS)} kt: yo'lak o'rtasini ushlang`;
     return kt < plane.rotate ? `Tezlik oshyapti: ${Math.round(kt)} / ${plane.rotate + 5} kt` : by('Dastakni ohista pastga torting', "S ni ohista bosing: burun ko'tariladi");
   }
 
+  if (f.gearTooFast) return `Shassi uchun tezlik baland: ${Math.round(f.spec.gearSpeed * KNOTS / 10) * 10} kt dan pastga tushiring`;
+  if (f.gearJammed && elapsed % 30 < 6) return "Shassi eshigi tezlikda shikastlandi, endi yig'ilmaydi";
+
   if (mission === 'takeoff' && !f.touchdown) {
     if (ft < 100) return "Burunni biroz tepaga qaratib turing";
-    if (c.gearDown && ft < 1500) return by("Shassini bosing: g'ildiraklar yig'iladi", "G ni bosing: g'ildiraklar yig'iladi");
+    if (c.gearDown && !f.gearJammed && ft < 1500) return by("Shassini bosing: g'ildiraklar yig'iladi", "G ni bosing: g'ildiraklar yig'iladi");
     if (c.flaps > 0 && ft < 2500) return by("Zakrilkani bosing: 0% bo'lsin", "F ni bosing: zakrilka 0% bo'lsin");
     if (elapsed < 75) return by('Ajoyib! Burilish uchun dastakni yonga suring', 'Ajoyib! Burilish uchun A yoki D ni bosing');
   }
@@ -45,8 +52,10 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
     if (slope > 3.8) return 'Balandsiz: burunni biroz tushiring';
     if (slope < 2.3) return "Pastsiz: burunni biroz ko'taring";
     if (Math.abs(f.pos.x) > 25 + togo * 0.03) return f.pos.x > 0 ? "Yo'lak chapda: biroz chapga buriling" : "Yo'lak o'ngda: biroz o'ngga buriling";
+    if (togo > 5200 && Math.abs(f.breeze.x) > 1) return `Shamol ${f.breeze.x > 0 ? 'chapdan' : "o'ngdan"}: burun biroz ${f.breeze.x > 0 ? 'chapga' : "o'ngga"} qarab turadi, bu to'g'ri`;
     return "Yaxshi! Yo'lak boshiga qarab uching";
   }
+  if (f.lowFuel && !approach) return "Yoqilg'i kam: aerodromga qayting";
   if (mission === 'free' && elapsed < 9) return by("Dastak yonga: burilish. Pastga: ko'tarilish", "A va D: burilish. S: ko'tarilish, W: pasayish");
   return '';
 }

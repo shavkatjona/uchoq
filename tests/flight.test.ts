@@ -185,7 +185,7 @@ describe('landing', () => {
       const wantVs = h < 14 ? -1.3 : -82 * 0.0524 + clamp((togo * 0.0524 - h) * 0.12, -3, 3);
       const wantPitch = clamp(0.09 + (wantVs - f.vel.y) * 0.03, 0, 0.2);
       c.pitch = clamp((wantPitch - pitch) * 5, -1, 1);
-      c.throttle = clamp(0.45 + (78 - f.speed) * 0.08, 0, 0.9);
+      c.throttle = clamp(0.45 + (83 - f.speed) * 0.08, 0, 0.9);
       const wantBank = clamp(-f.pos.x * 0.004 - f.vel.x * 0.04, -0.3, 0.3);
       c.roll = clamp((wantBank - bank) * 1.5, -1, 1);
     });
@@ -201,6 +201,76 @@ describe('landing', () => {
     f.startOnFinal();
     run(f, 60, () => { f.controls.pitch = -0.3; });
     expect(f.crash).not.toBeNull();
+  });
+});
+
+describe('wind and limits', () => {
+  it('lands in a crosswind with the nose into the wind, and stays on the runway', () => {
+    for (const plane of [PLANES.f16, PLANES.f35]) for (const from of [1.3, -1.3]) {
+      const f = new Flight();
+      f.spec = plane.flight;
+      f.setWind(7, from);
+      f.startOnFinal();
+      let crab = 0, off = 0;
+      run(f, 170, () => {
+        const c = f.controls, { pitch, bank, heading } = f.attitude(), nose = Math.sin(heading);
+        if (f.onGround) { c.throttle = 0; c.pitch = 0; c.roll = clamp(-nose * 3 - f.pos.x * 0.02, -1, 1); c.brake = pitch < 0.02; off = Math.max(off, Math.abs(f.pos.x)); return; }
+        crab = nose;
+        const togo = f.pos.z - RUNWAY.aimZ, h = f.heightAboveGround;
+        const sink = h < 14 ? -1.3 : -4.2 + clamp((togo * 0.0524 - h) * 0.12, -3, 3);
+        c.pitch = clamp((clamp(0.13 + (sink - f.vel.y) * 0.03, 0, 0.24) - pitch) * 5, -1, 1);
+        c.throttle = clamp(0.45 + (79 - f.indicated) * 0.08, 0, 0.9);
+        c.roll = clamp((clamp(-f.pos.x * 0.004 - f.vel.x * 0.04, -0.3, 0.3) - bank) * 1.5, -1, 1);
+      });
+      expect(f.crash).toBeNull();
+      expect(f.speed).toBeLessThan(2);
+      expect(Math.sign(crab)).toBe(Math.sign(from));
+      expect(Math.abs(crab)).toBeGreaterThan(0.04);
+      expect(off).toBeLessThan(RUNWAY.halfWidth);
+    }
+  });
+
+  it('holds the wheels in and folds the flaps at speed, and tears doors that stay open', () => {
+    const f = new Flight();
+    f.startInAir(1500, 190);
+    f.controls.gearDown = true; f.controls.flaps = 1;
+    run(f, 3);
+    expect(f.gear).toBe(0);
+    expect(f.flaps).toBeLessThan(0.3);
+
+    f.startInAir(1500, 120);
+    f.controls.gearDown = true;
+    run(f, 5);
+    expect(f.gear).toBe(1);
+    f.vel.setLength(230);
+    run(f, 4, () => { f.vel.setLength(230); });
+    expect(f.gearJammed).toBe(true);
+    f.controls.gearDown = false;
+    run(f, 5);
+    expect(f.gear).toBe(1);
+    f.startInAir();
+    expect(f.gearJammed).toBe(false);
+  });
+
+  it('empties the light jet in 6 to 9 minutes of full burner low down', () => {
+    const f = new Flight();
+    f.startInAir(300, 250);
+    f.controls.throttle = 1;
+    let t = 0;
+    while (f.fuel > 0 && t < 900) { f.pos.set(0, 300, 0); f.quat.identity(); f.vel.set(0, 0, -250); f.update(0.5); t += 0.5; }
+    expect(t).toBeGreaterThan(360);
+    expect(t).toBeLessThan(540);
+  });
+
+  it('lets the nose down after landing even with the stick held back', () => {
+    const f = new Flight();
+    f.startOnRunway();
+    f.vel.z = -65;
+    f.controls.pitch = 1;
+    let high = 0;
+    run(f, 60, () => { high = Math.max(high, f.attitude().pitch); if (f.pos.z < -1300) f.pos.z = 1300; });
+    expect(high).toBeGreaterThan(0.1);
+    expect(f.attitude().pitch).toBeLessThan(0.02);
   });
 });
 

@@ -52,7 +52,7 @@ export function panoramaPanel(map: ReturnType<typeof createTactical>): DrawPanel
     g.fillStyle = thrust > 100 ? AMBER : GREEN; g.fillRect(X0 + 78, y - 8, 114 * thrust / 150, 16);
     g.fillStyle = WHITE; g.fillRect(X0 + 153, y - 11, 2, 22);
     text(`${thrust}%`, X0 + 70, y, 25, WHITE, 'right');
-    const low = f.fuel < f.spec.fuel * 0.15;
+    const low = f.lowFuel;
     text(`${(f.fuel / 1000).toFixed(1)} t`, X0 + 296, y, 25, low ? RED : WHITE, 'right');
 
     g.fillStyle = '#1d2a33'; g.fillRect(X0 + 212, BAR - 8, 86, 4);

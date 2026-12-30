@@ -93,7 +93,7 @@ export function classicPanel(left: HTMLCanvasElement, right: HTMLCanvasElement, 
     needle(287, 1356, 40, (ft / 10_000) * T * 2, '#f2f0e4', 8); needle(287, 1356, 57, ((ft % 1000) / 1000) * T * 2, '#f2f0e4', 4); hub(287, 1356);
     needle(285, 1205, 56, clamp(fpm / 6000, -1, 1) * T * 0.75 - T / 2); hub(285, 1205);
     needle(828, 1357, 57, (-0.75 + 1.5 * (0.6 + 0.4 * f.rpm)) * T); hub(828, 1357);
-    needle(980, 1355, 57, (-0.75 + 1.5 * clamp(f.fuel / (full ?? f.spec.fuel), 0, 1.03)) * T, f.fuel < 500 ? '#ff6a4a' : undefined); hub(980, 1355);
+    needle(980, 1355, 57, (-0.75 + 1.5 * clamp(f.fuel / (full ?? f.spec.fuel), 0, 1.03)) * T, f.lowFuel ? '#ff6a4a' : undefined); hub(980, 1355);
     for (const [x, y] of [[136, 1356], [287, 1356], [285, 1205], [828, 1357], [980, 1355]]) dome(x, y, 57);
 
     horizon(557, 1578, 68, pitch, bank);

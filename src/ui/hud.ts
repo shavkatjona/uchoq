@@ -406,6 +406,10 @@ export function createHud(canvas: HTMLCanvasElement) {
         font(15, 700); text('SHASSI!', cx, nose.y - 34 * u);
       } else if (f.pullUp) {
         font(18, 700); text('PULL UP', cx, nose.y - 34 * u);
+      } else if (f.gearTooFast) {
+        font(15, 700); text('SHASSI 300 kt', cx, nose.y - 34 * u);
+      } else if (f.lowFuel && !f.onGround && Math.floor(performance.now() / 700) % 2) {
+        font(13, 700); text("YOQILG'I KAM", cx, nose.y - 34 * u);
       }
       g.restore();
     },

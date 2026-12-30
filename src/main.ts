@@ -479,6 +479,12 @@ function placeCamera(dt: number) {
 
 // Screens around the flight
 
+/** Every flight has its own wind of 4 to 11 knots. As on a real airfield the runway in use faces it, more or less. */
+function changeWind() {
+  flight.setWind(2 + Math.random() * 3.5, (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 1.05));
+  airport.wind(flight.breeze);
+}
+
 /** Where this flight began: 0 at its beginning, else a place saved on an earlier try. Only whole flights count as records. */
 let midway = 0;
 /** From here a landing can be tried again, in metres before the runway */
@@ -486,6 +492,7 @@ const SHORT = 3000;
 
 function start(m: Mission, from = 0) {
   mission = m; midway = from;
+  changeWind();
   if (m === 'takeoff') flight.startOnRunway(); else if (m === 'landing') flight.startOnFinal(from ? SHORT : undefined); else flight.startInAir(420, 235, 0.75); // low and fast, where speed is seen
   mode = 'flying'; replay = 0;
   elapsed = 0; shake = 0; snap = true; outside = false;
@@ -851,6 +858,7 @@ function frame(now: number) {
 $('loading').remove();
 board(craft);
 resize();
+changeWind();
 menu();
 requestAnimationFrame(frame);
 // The voices come last. If a flight has begun meanwhile, the line on the air is heard from where it is.

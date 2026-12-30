@@ -484,11 +484,11 @@ function sock() {
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('tint', new BufferAttribute(new Float32Array(c), 3)); g.setIndex(index);
-  const time = { value: 0 };
+  const time = { value: 0 }, sag = { value: 1.5 };
   const m = new ShaderMaterial({
-    side: DoubleSide, uniforms: { time },
-    vertexShader: `attribute vec3 tint; varying vec3 c, w; uniform float time;
-      void main(){ vec3 p = position; float k = p.z / 4.0; p.y -= k * k * (1.5 + 0.3 * sin(time * 1.7)) - 0.08 * k * sin(time * 6.0 - k * 6.0); p.x += k * k * (0.7 * sin(time * 0.6) + 0.15 * sin(time * 4.0 - k * 5.0)); c = tint; vec4 q = modelMatrix * vec4(p, 1.0); w = q.xyz; gl_Position = projectionMatrix * viewMatrix * q; }`,
+    side: DoubleSide, uniforms: { time, sag },
+    vertexShader: `attribute vec3 tint; varying vec3 c, w; uniform float time, sag;
+      void main(){ vec3 p = position; float k = p.z / 4.0; p.y -= k * k * (sag + 0.3 * sin(time * 1.7)) - 0.08 * k * sin(time * 6.0 - k * 6.0); p.x += k * k * (0.7 * sin(time * 0.6) + 0.15 * sin(time * 4.0 - k * 5.0)); c = tint; vec4 q = modelMatrix * vec4(p, 1.0); w = q.xyz; gl_Position = projectionMatrix * viewMatrix * q; }`,
     fragmentShader: `varying vec3 c, w;
       ${AIR}
       void main(){ gl_FragColor = vec4(air(c * 1.1, w - cameraPosition, cameraPosition.y), 1.0);
@@ -496,7 +496,16 @@ function sock() {
         #include <colorspace_fragment>
       }`,
   });
-  return { meshes: SOCKS.map(([x, z]) => { const s = new Mesh(g, m); s.position.set(x, 6.8, z); s.rotation.y = 0.7; return s; }), time };
+  const meshes = SOCKS.map(([x, z]) => { const s = new Mesh(g, m); s.position.set(x, 6.8, z); return s; });
+  return {
+    meshes, time,
+    /** The sleeve streams the way the air moves; about 15 knots hold it out straight. */
+    set(air: Vector3) {
+      const speed = Math.hypot(air.x, air.z);
+      sag.value = 3 * Math.max(0.05, 1 - speed / 7.7);
+      for (const s of meshes) s.rotation.y = Math.atan2(air.x, air.z);
+    },
+  };
 }
 
 // ---------------------------------------------------------------- lamps
@@ -553,6 +562,7 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
 
   return {
     group,
+    wind: wind.set,
     update(eye: Vector3, pixelRatio: number, time: number, jet: { pos: Vector3; quat: Quaternion; heightAboveGround: number }, plane: PlaneId) {
       wind.time.value = time;
       const { x, y, z, w } = jet.quat;

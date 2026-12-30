@@ -66,6 +66,19 @@ export function createMap(w: number, h: number) {
       b.fillStyle = '#fff';
       b.beginPath(); b.moveTo(cx, cy - 15); b.lineTo(cx + 11, cy + 12); b.lineTo(cx, cy + 5); b.lineTo(cx - 11, cy + 12); b.fill();
 
+      // Wind on the ground: the arrow points where it blows to.
+      const blow = Math.hypot(f.breeze.x, f.breeze.z);
+      if (blow > 0.5) {
+        b.save();
+        b.translate(30, 34); b.rotate(Math.atan2(f.breeze.x, -f.breeze.z) - heading);
+        b.strokeStyle = b.fillStyle = CYAN; b.lineWidth = 4;
+        b.beginPath(); b.moveTo(0, 17); b.lineTo(0, -6); b.stroke();
+        b.beginPath(); b.moveTo(0, -18); b.lineTo(8, -4); b.lineTo(-8, -4); b.fill();
+        b.restore();
+        b.fillStyle = CYAN; b.textAlign = 'left'; b.font = '700 19px Arial, sans-serif';
+        b.fillText(`${Math.round(blow * KNOTS)} kt`, 52, 41);
+      }
+
       const km = Math.hypot(f.pos.x, f.pos.z) / 1000;
       b.fillStyle = 'rgba(3,12,8,.75)'; b.fillRect(0, h - 38, w, 38);
       b.fillStyle = '#fff'; b.font = '700 21px Arial, sans-serif';
@@ -112,7 +125,7 @@ export function createScreens() {
       const moving = f.gear > 0.01 && f.gear < 0.99;
       row(190, 'SHASSI', moving ? '...' : f.gear > 0.5 ? 'OCHIQ' : 'YOPIQ', moving ? AMBER : GREEN);
       row(226, 'ZAKRILKA', `${Math.round(f.flaps * 100)}%`, GREEN);
-      row(262, "YOQILG'I", `${Math.round(f.fuel)} kg`, f.fuel < 500 ? RED : '#fff');
+      row(262, "YOQILG'I", `${Math.round(f.fuel)} kg`, f.lowFuel ? RED : '#fff');
       row(298, 'FORSAJ', f.afterburner > 0.05 ? 'YONIQ' : "O'CHIQ", f.afterburner > 0.05 ? AMBER : DIM);
       map.draw(f);
     },

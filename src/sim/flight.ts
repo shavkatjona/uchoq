@@ -59,6 +59,8 @@ export class Flight {
   airbrake = 0;
   rpm = 0;
   fuel = 3000;
+  /** The gear doors were torn at speed: the wheels stay out until the next flight. */
+  gearJammed = false;
   /** Where the control surfaces stand now, in radians. Positive turns a trailing edge down. */
   surfaces = { flap: 0, aileron: 0, elevator: 0, rudder: 0, slat: 0 };
   /** How far the wheels are pushed up into the legs, in metres. */
@@ -80,6 +82,11 @@ export class Flight {
   touchdown: Touchdown | null = null;
 
   private time = 0;
+  /** Steady wind 10 m above the runway, m/s: where the air moves to. */
+  readonly breeze = new Vector3();
+  private overspeed = 0;
+  /** Angle between the nose and the path over the ground, positive when sliding right */
+  private skid = 0;
   private readonly gust = new Vector3();
   private readonly wind = new Vector3();
   private readonly fwd = new Vector3();
@@ -101,6 +108,9 @@ export class Flight {
   /** Sinking fast with the ground a few seconds away, or high ground ahead that only a pull right now still clears */
   get pullUp() { return !this.onGround && ((this.vel.y < -12 && this.heightAboveGround / -this.vel.y < (this.controls.gearDown ? 9 : 5)) || this.ahead); }
   get afterburner() { return Math.max(0, (this.rpm - AB_GATE) / (1 - AB_GATE)); }
+  /** Wheels out, or on their way out, faster than the legs and doors are built for */
+  get gearTooFast() { return !this.onGround && !this.gearJammed && this.controls.gearDown && this.indicated > this.spec.gearSpeed; }
+  get lowFuel() { return this.fuel < this.spec.fuel * 0.15; }
   /** Too slow to fly on: far below the approach speed, or the wing at its limit and hardly carrying the jet. A hard turn at speed is neither. */
   get stalling() {
     return !this.onGround && this.speed > 20 && ((this.alpha > this.spec.maxAlpha - 0.06 && this.load < 1.5)
@@ -114,6 +124,20 @@ export class Flight {
     return { pitch: this.euler.x, bank: -this.euler.z, heading };
   }
 
+  /** Wind of so many m/s from an angle to the right of the runway's direction, in radians. */
+  setWind(speed: number, from: number) { this.breeze.set(-Math.sin(from) * speed, 0, Math.cos(from) * speed); }
+
+  /** The ground slows the wind: about 1.5 times stronger from 500 m up than on the runway. */
+  private windAt(height: number) { return Math.pow(clamp(height, 2, 500) / 10, 0.11); }
+
+  /** Lets a flight begin in moving air: the nose points a little into the wind, the path stays straight. */
+  private enterWind() {
+    const k = this.windAt(this.heightAboveGround), side = this.breeze.x * k, air = -this.vel.z;
+    this.indicated = air; // until the first step measures it
+    this.vel.z = this.breeze.z * k - Math.sqrt(Math.max(air * air - side * side, 1));
+    this.quat.premultiply(this.dq.setFromAxisAngle(this.tmp.set(0, 1, 0), Math.asin(clamp(side / air, -0.5, 0.5))));
+  }
+
   private reset(controls: Controls, fuel = this.spec.startFuel) {
     this.controls = controls;
     this.rates = { pitch: 0, yaw: 0, roll: 0 };
@@ -122,6 +146,9 @@ export class Flight {
     this.airbrake = 0;
     this.rpm = controls.throttle;
     this.fuel = fuel;
+    this.gearJammed = false;
+    this.overspeed = 0;
+    this.indicated = 0;
     this.crash = null;
     this.ahead = false; this.lookout = 0;
     this.touchdown = null;
@@ -147,6 +174,7 @@ export class Flight {
     this.pos.set(distance > 5000 ? 60 : 20, distance * slope + GEAR_LENGTH, RUNWAY.aimZ + distance);
     this.vel.set(0, -speed * slope, -speed);
     this.quat.setFromAxisAngle(new Vector3(1, 0, 0), pitch);
+    this.enterWind();
     this.onGround = false;
     this.airTime = 10;
   }
@@ -156,6 +184,7 @@ export class Flight {
     this.pos.set(-2500, height, 9000);
     this.vel.set(0, 0, -speed);
     this.quat.setFromAxisAngle(new Vector3(1, 0, 0), 0.02);
+    this.enterWind();
     this.onGround = false;
     this.airTime = 10;
   }
@@ -194,8 +223,14 @@ export class Flight {
     const V = this.vel.length();
 
     // Systems
-    this.gear = approach(this.gear, c.gearDown ? 1 : 0, dt / 4);
-    this.flaps = approach(this.flaps, c.flaps, dt / 3);
+    // Above the gear's limit speed the air holds the doors shut; well above it, it tears open ones.
+    if (this.gearJammed) c.gearDown = true;
+    this.overspeed = this.gear > 0.3 && this.indicated > jet.gearSpeed * 1.15 ? this.overspeed + dt : 0;
+    if (this.overspeed > 3) this.gearJammed = c.gearDown = true;
+    if (!(c.gearDown && this.gear < 0.3 && this.indicated > jet.gearSpeed)) this.gear = approach(this.gear, c.gearDown ? 1 : 0, dt / 4);
+    // The flaps fold by themselves as speed grows, whatever the switch says.
+    const fold = clamp((jet.flapSpeed[1] - this.indicated) / (jet.flapSpeed[1] - jet.flapSpeed[0]), 0, 1);
+    this.flaps = approach(this.flaps, c.flaps * fold, dt / 3);
     this.airbrake = approach(this.airbrake, c.brake && V > 15 ? 1 : 0, dt / 0.8);
     this.rpm += ((this.fuel > 0 ? c.throttle : 0) - this.rpm) * dt / 1.3;
 
@@ -208,7 +243,7 @@ export class Flight {
     this.density = rho;
     const clearance = this.heightAboveGround;
     this.bumps(clearance);
-    this.wind.copy(this.vel).sub(this.gust);
+    this.wind.copy(this.vel).sub(this.gust).addScaledVector(this.breeze, -this.windAt(clearance));
     const Va = this.wind.length();
     const q = 0.5 * rho * Va * Va;
     this.inv.copy(this.quat).invert();
@@ -240,7 +275,7 @@ export class Flight {
     cl = clamp(cl, -1.1, 1.9);
     const rise = clamp((this.mach - jet.dragRise) / 0.2, 0, 1);
     const waveDrag = jet.waveDrag * rise * rise * (3 - 2 * rise) / Math.max(1, 1 + (this.mach - 1.06) * 0.6);
-    const cd = jet.drag + jet.liftDrag * cushion * cl * cl + 0.022 * this.gear + 0.035 * this.flaps
+    const cd = jet.drag + (this.gearJammed ? 0.01 : 0) + jet.liftDrag * cushion * cl * cl + 0.022 * this.gear + 0.035 * this.flaps
       + jet.brakeDrag * this.airbrake + waveDrag + 1.6 * over + 2.2 * past;
 
     this.force.set(0, 0, 0);
@@ -279,6 +314,7 @@ export class Flight {
       const roll = Math.min(mu * normal, m * Math.abs(vf) / dt) * Math.sign(vf);
       const sx = -flatF.z, sz = flatF.x;
       const vs = this.vel.x * sx + this.vel.z * sz;
+      this.skid = vf > 5 ? Math.atan2(vs, vf) : 0;
       const side = clamp(vs * m * 8, -0.8 * normal, 0.8 * normal);
       this.force.x -= roll * flatF.x + side * sx;
       this.force.z -= roll * flatF.z + side * sz;
@@ -340,8 +376,12 @@ export class Flight {
       if (c.pitch < 0.15) qc -= pitch * 1.2;
       if (pitch <= 0) qc = Math.max(qc, -pitch * 5);
       if (pitch > 0.21) qc = Math.min(qc, 0);
+      // Too slow for the tail to carry the nose: it comes down even with the stick held back.
+      if (pitch > 0) qc -= 0.12 * clamp((46 - this.indicated) / 8, 0, 1);
       pc = -bank * 5;
       rc = c.roll * 0.45 * clamp(V / 6, 0, 1) * clamp(1.05 - V / 70, 0.07, 1);
+      // After a landing with the nose into the wind the tyres swing it round to where the jet is going.
+      if (this.touchdown && V > 10) rc += clamp(this.skid * 3, -0.35, 0.35);
     } else {
       const maxPitchRate = Math.min(0.36, (8 * G) / Math.max(V, 60));
       qc = c.pitch * maxPitchRate * authority;
