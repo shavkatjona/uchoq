@@ -364,7 +364,7 @@ describe('F/A-18E', () => {
     expect(f.mach).toBeLessThan(1.8);
   });
 
-  it('climbs at 12,500 ft a minute to 25,000 ft without the burner', () => {
+  it('climbs at close to 12,500 ft a minute to 25,000 ft without the burner', () => {
     const f = level(300, 285); let t = 0;
     run(f, 200, () => {
       if (f.pos.y > 7620) return;
