@@ -116,6 +116,8 @@
 .desk :is(#fire,#rocket) b{font-size:22px}
 .desk :is(#fire,#rocket) kbd{margin-top:3px;padding:3px 7px;font-size:12px}
 #grip{position:absolute;width:160px;height:160px;margin:-80px;border-radius:50%;border:1.5px solid #ffffff80;box-shadow:0 0 0 1px #0006,inset 0 0 0 1px #0006;pointer-events:none}
+#grip.other{left:auto;top:auto;right:34px;bottom:40px;margin:0}#grip.other::after{content:"Dastak";position:absolute;left:0;right:0;bottom:-24px;text-align:center;font-weight:600;font-size:15px;color:#f1f4f5;text-shadow:0 1px 2px #000}
+#flight.taught #controls>*{pointer-events:none!important}#stage:has(#flight[hidden]) #grip{display:none}#radio[data-who=Ustoz]{background:#0c1013d9;font-size:17px;padding:7px 13px}.wide:not(.desk) #radio[data-who=Ustoz]{left:auto;right:calc(var(--r) + 8px);max-width:36cqw;font-size:14.5px;padding:6px 11px}.desk #radio[data-who=Ustoz]{font-size:19px;max-width:min(28cqw,440px);padding:9px 15px}
 #grip i{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;border-radius:50%;background:radial-gradient(circle at 38% 30%,#fff,#aab4ba);box-shadow:0 0 0 1px #0008}
 
 /* The lesson: a light on one thing, and a card that speaks of it */

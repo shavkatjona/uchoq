@@ -6,11 +6,14 @@ import { CROSSINGS, RUN } from './sim/gorge';
 import type { Range } from './sim/range';
 import type { Strike } from './sim/strike';
 import { RUNWAY, inbound } from './sim/terrain-height';
+import { ROUND } from './sim/teacher';
 import type { Mission } from './ui/coach';
 
 export type Line = keyof typeof lines;
-/** Call signs: the tower, the player and the pilot who leads the gorge mission */
-const NAMES: Record<string, string> = { h: 'Hisor', p: 'Siz', b: 'Burgut' };
+/** Call signs: the tower, the player and the pilot who leads the gorge mission. The instructor sits in the same cockpit. */
+const NAMES: Record<string, string> = { h: 'Hisor', p: 'Siz', b: 'Burgut', u: 'Ustoz' };
+/** What the instructor explains on the way in, in this order */
+const TAUGHT: Line[] = ['u_path', 'u_aim', 'u_centre', 'u_speed', 'u_slope', 'u_calm'];
 
 /** What a talk is about: idle chat waits for silence, calls wait their turn, an alarm cuts in. */
 const CHAT = 0, CALL = 1, ALARM = 2;
@@ -21,7 +24,7 @@ const ANSWER = 0.3, REST = 1.1;
 /** When the jet warns of the ground by itself */
 const falling = (f: Flight) => f.pullUp;
 
-export interface Moment { flight: Flight; plane: Plane; mission: Mission; elapsed: number; range: Range; strike: Strike; way?: Route }
+export interface Moment { flight: Flight; plane: Plane; mission: Mission; elapsed: number; range: Range; strike: Strike; way?: Route; /** The instructor flies and talks, and the tower keeps quiet */ taught?: boolean }
 
 /**
  * The radio: a tower that follows the flight and the player who answers it. Only one voice at a time.
@@ -41,7 +44,7 @@ export class Radio {
   private since = new Map<string, number>();
   private chats = 0; private pause = 60; private bursts = 0; private flares = 0; private missiles = 0; private away = false; private end: 1 | -1 = 1; private fault = false;
 
-  constructor(private readonly play: (from: number, length: number) => void = () => {}, private readonly stop: () => void = () => {}) {}
+  constructor(private readonly play: (from: number, length: number, clear: boolean) => void = () => {}, private readonly stop: () => void = () => {}) {}
 
   /** `midway`: the mission goes on from a saved place, so nobody says hello again */
   start(midway = false) {
@@ -53,7 +56,9 @@ export class Radio {
   silence() { this.queue.length = 0; if (this.on) this.stop(); this.on = null; this.who = this.text = ''; }
 
   hold() { if (this.on) this.stop(); }
-  resume() { if (this.on) { const [from, length] = lines[this.on.id] as [number | null, number, string], done = this.clock - this.on.from; if (from !== null) this.play(from + done, length - done); } }
+  resume() { if (this.on) { const [from, length] = lines[this.on.id] as [number | null, number, string], done = this.clock - this.on.from; if (from !== null) this.play(from + done, length - done, this.on.id[0] === 'u'); } }
+  /** The line on the air */
+  get line(): Line | null { return this.on?.id ?? null; }
 
   /** `keep`: a line that could not be said within so many seconds is old news. `still`: what has to hold for the rest of the talk to make sense. */
   private call(rank: number, keep: number, says: Talk['lines'], still = () => true) {
@@ -100,7 +105,7 @@ export class Radio {
     talk.until = this.clock + length + 6;
     this.on = { id, from: this.clock, talk };
     this.who = NAMES[id[0]]; this.text = id === 'h_clear' || id === 'h_cleared' || id === 'h_lineup' || id === 'h_other' ? text + this.wind : text; this.log.push({ at: this.clock, id });
-    if (from !== null) this.play(from, length);
+    if (from !== null) this.play(from, length, id[0] === 'u');
   }
 
   /** Runway and wind, in writing only: they are not in the recording */
@@ -110,6 +115,7 @@ export class Radio {
     const b = m.flight.breeze, kt = Math.round(Math.hypot(b.x, b.z) * KNOTS);
     const { dir } = inbound(m.flight.pos, m.flight.vel, m.flight.attitude().heading), tail = b.z * dir < -1.5;
     this.wind = ` Yo'lak ${dir > 0 ? 12 : 30}${kt > 1 ? `, shamol ${tail && Math.abs(b.z) > Math.abs(b.x) ? 'orqadan' : b.x * dir > 0 ? 'chapdan' : "o'ngdan"} ${kt} kt` : ''}.`;
+    if (m.taught) { this.teach(m.flight, m.elapsed); return; }
     if (m.mission === 'strike') this.gorge(m);
     else {
       if (m.mission === 'range') this.practice(m);
@@ -119,6 +125,24 @@ export class Radio {
     // The jet's own alarm about the ground comes first. In the gorge everybody flies that low, and the calls matter.
     if (m.mission !== 'strike' && this.on && falling(f)) this.silence();
     this.again('stall', !falling(f) && this.held('stall', f.stalling && !f.onGround, 0.8), 14, ALARM, 1, () => ['h_stall']);
+  }
+
+  /** The instructor's words, each when it can be seen: the signs on the way in, then what the hands do */
+  private teach(f: Flight, elapsed: number) {
+    this.once('hi', elapsed > 1.2, CALL, 9, ['u_hi']);
+    const h = f.heightAboveGround, down = f.touchdown;
+    if (!f.onGround && !down) {
+      // Seconds until the nose has to come up. What can no longer be finished before that is left out.
+      const left = (h - ROUND) / Math.max(1, -f.vel.y), next = TAUGHT.find((l) => !this.seen.has(l));
+      if (next && elapsed > 2 && !this.on && !this.queue.length && left > (lines[next][1] as number) + 11) this.once(next, true, CALL, 3, [next]);
+      this.once('ready', left < 10.5 && left > 7, CALL, 1.5, ['u_ready']);
+      this.once('flare', left < 1.6, ALARM, 2, ['u_flare']);
+    }
+    if (down && f.onGround) {
+      this.once('down', true, CALL, 6, ['u_touch']);
+      this.once('brake', f.controls.brake, CALL, 9, ['u_brake']);
+      this.once('points', f.speed < 30, CALL, 20, ['u_points']);
+    }
   }
 
   /** From the parking place to the runway */

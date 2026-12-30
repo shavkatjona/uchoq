@@ -88,23 +88,37 @@ export class Sound {
       const r = await fetch(new URL('radio.mp3', document.baseURI));
       if (!r.ok) throw new Error(String(r.status));
       const data = await r.arrayBuffer();
-      // Four minutes of narrow speech: at the rate of the speakers it would fill a phone's memory for nothing.
+      // Five minutes of narrow speech: at the rate of the speakers it would fill a phone's memory for nothing.
       this.voices = await new OfflineAudioContext(1, 1, 22_050).decodeAudioData(data);
     } catch (e) { console.error(e); this.asked = false; }
   }
 
-  /** Plays a piece of the radio recording, seconds from its start. The jet steps back a little meanwhile. */
-  speak(from: number, length: number) {
+  /** Plays a piece of the radio recording, seconds from its start. The jet steps back a little meanwhile. `clear`: someone in the same cockpit, not on the radio */
+  speak(from: number, length: number, clear = false) {
     this.hush();
     if (!this.ctx || !this.voices) return;
     const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
     src.buffer = this.voices; g.gain.value = 1.25;
     src.connect(g).connect(this.out);
     // The set opens and closes with a tick of static.
-    const tick = (volume: number) => { if (!this.muted) this.burst('bandpass', 2600, volume, 0.07, 0.9); };
+    const tick = (volume: number) => { if (!this.muted && !clear) this.burst('bandpass', 2600, volume, 0.07, 0.9); };
     src.onended = () => { if (this.speaker === src) { this.speaker = undefined; tick(0.3); } };
     tick(0.22); src.start(0, from, length);
     this.speaker = src;
+  }
+
+  /**
+   * The same sounds as in the game, but reckoned ahead for a film of so many seconds. `step` is called thirty times a second
+   * and does what the game does while flying. Null where the browser cannot stop on the way.
+   */
+  static async film(live: Sound, seconds: number, step: (s: Sound, at: number, dt: number) => void): Promise<AudioBuffer | null> {
+    if (typeof OfflineAudioContext === 'undefined' || !OfflineAudioContext.prototype.suspend) return null;
+    const hz = 48_000, ctx = new OfflineAudioContext(2, Math.ceil(seconds * hz), hz), s = new Sound(), dt = 1 / 30;
+    s.words = live.words; s.voices = live.voices; s.asked = true;
+    s.build(ctx as unknown as AudioContext);
+    step(s, 0, dt);
+    for (let i = 1; i * dt < seconds - 0.05; i++) void ctx.suspend(i * dt).then(() => { try { step(s, i * dt, dt); } finally { void ctx.resume(); } });
+    return ctx.startRendering();
   }
 
   hush() { const s = this.speaker; this.speaker = undefined; try { s?.stop(); } catch { /* it had ended */ } }
@@ -151,6 +165,7 @@ export class Sound {
 
     // Until they arrive, or if they never do, the ground alarm stays a tone.
     for (const word of ['pullup', 'bingo'] as const) {
+      if (this.words[word]) continue;
       void fetch(new URL(`voice-${word}.mp3`, document.baseURI))
         .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
         .then((b) => ctx.decodeAudioData(b)).then((b) => { this.words[word] = b; }).catch(() => {});

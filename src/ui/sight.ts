@@ -18,6 +18,8 @@ export function createSight(before: HTMLElement) {
   return {
     /** Closes the eye at once and opens it within so many seconds */
     blink(how: number, seconds: number) { shut = how; pace = how / seconds; },
+    /** Wide awake at once */
+    open() { shut = gone = 0; for (const e of [pale, dark, red, lid]) e.hidden = true; },
     /** x, y: where the pilot looks, in pixels */
     draw(dt: number, grey: number, blood: number, x: number, y: number, out = false) {
       gone += ((out ? 0.93 : 0) - gone) * Math.min(1, dt * (out ? 5 : 1.6));

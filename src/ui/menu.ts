@@ -173,17 +173,21 @@ export function createMenu(hooks: Hooks) {
     $('figures').replaceChildren(...figures(p).filter((_, i) => i !== 1 && i !== 4).map(([n, v]) => el('div', '', el('dt', '', n), el('dd', '', v))));
     const words = el('p', wrong ? 'wrong' : '', wrong || c.about);
     if (wrong) words.setAttribute('role', 'alert');
-    about.replaceChildren(words, el('dl', '', level(c.level), line('Vaqti', c.time)), ...(mission === 'takeoff' ? [from_()] : []));
+    about.replaceChildren(words, el('dl', '', level(c.level), line('Vaqti', c.time)), ...(mission === 'takeoff' ? [from_()] : mission === 'landing' ? [by()] : []));
     for (const b of [next, go]) { b.setAttribute('aria-busy', String(busy)); b.firstElementChild!.textContent = busy ? 'Yuklanmoqda' : wrong ? 'Qayta urinish' : 'Boshlash'; }
   }
 
   /** Take-off: from the parking place with a cold engine, or straight from the runway */
   const parked = () => hooks.saved('begin') !== 'runway';
-  function from_() {
-    const box = el('div'); box.id = 'from'; box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', 'Qayerdan boshlash');
-    for (const [name, on] of [["To'xtash joyidan", true], ["Yo'lakdan", false]] as const) {
-      const b = radio(() => { hooks.save('begin', on ? 'parking' : 'runway'); refresh(); }, document.createTextNode(name));
-      b.setAttribute('aria-checked', String(parked() === on)); box.append(b);
+  const from_ = () => either('Qayerdan boshlash', 'begin', [["To'xtash joyidan", 'parking', parked()], ["Yo'lakdan", 'runway', !parked()]]);
+  /** Landing: with one's own hands, or looked at once while the instructor explains it */
+  const shown = () => hooks.saved('landing-by') === 'teacher';
+  const by = () => either("Kim qo'nadi", 'landing-by', [["O'zim qo'naman", '', !shown()], ["Ustoz ko'rsatsin", 'teacher', shown()]]);
+  function either(label: string, key: string, ways: [string, string, boolean][]) {
+    const box = el('div'); box.id = 'from'; box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', label);
+    for (const [name, value, on] of ways) {
+      const b = radio(() => { hooks.save(key, value); refresh(); }, document.createTextNode(name));
+      b.setAttribute('aria-checked', String(on)); box.append(b);
     }
     return box;
   }
@@ -238,10 +242,10 @@ export function createMenu(hooks: Hooks) {
 
   async function fly() {
     if (busy) return;
-    if (mission !== 'learn' && brief.hidden && !hooks.saved(`seen-${mission}`)) { explain(); return; }
+    if (mission !== 'learn' && !(mission === 'landing' && shown()) && brief.hidden && !hooks.saved(`seen-${mission}`)) { explain(); return; }
     const m = mission;
     if (!await bring() || !await wait(hooks.prepare(m)) || root.hidden || m !== mission) return;
-    hooks.save(`seen-${m}`, '1');
+    if (!(m === 'landing' && shown())) hooks.save(`seen-${m}`, '1');
     (document.activeElement as HTMLElement | null)?.blur();
     brief.hidden = true;
     hooks.start(m);

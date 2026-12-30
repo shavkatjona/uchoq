@@ -2,7 +2,7 @@
 """Cuts the spoken takes into single lines, gives them the sound of a cockpit radio, and joins them
 into one file with a list of where each line starts.
 
-    python3 tools/build_radio.py <folder with h1.mp3, h2.mp3, h3.mp3, p.mp3, b.mp3 and takes.json>
+    python3 tools/build_radio.py <folder with h1.mp3, h2.mp3, h3.mp3, p.mp3, b.mp3, the instructor's u_*.mp3 and takes.json>
 
 takes.json names the lines of each take in the order they are spoken. Texts are in tools/radio.txt.
 The player's lines (p_) are timed but left out of the recording: they appear in writing only.
@@ -59,17 +59,27 @@ def radio(x, who):
     return x
 
 
+def beside(x):
+    """The instructor sits in the same cockpit: a clear voice, only levelled, without the static of the set."""
+    x = sosfilt(butter(2, [110, 7000], 'band', fs=RATE, output='sos'), x)
+    x = np.tanh(x / np.sqrt(np.mean(x * x)) * 0.17 * 1.1) * 0.85
+    x[:160] *= np.linspace(0, 1, 160); x[-320:] *= np.linspace(1, 0, 320)
+    return x
+
+
 parts, lines, at = [], {}, 0
 silence = np.zeros(int(0.12 * RATE))
 for name, ids in takes.items():
     x = read(name); found = cuts(name, len(x) / RATE)
+    if len(ids) == 1: found = [(found[0][0], found[-1][1])]
     assert len(found) == len(ids), f'{name}: {len(found)} pieces for {len(ids)} lines'
     for id, (a, b) in zip(ids, found):
         if id in UNUSED: continue
         if id[0] == 'p':  # the player's own words are only written, long enough to be read
             lines[id] = [None, round(max(1.7, b - a + 0.4), 3), texts[id]]
             continue
-        y = radio(x[int(max(a - 0.03, 0) * RATE):int((b + 0.06) * RATE)], id[0])
+        piece = x[int(max(a - 0.03, 0) * RATE):int((b + 0.06) * RATE)]
+        y = beside(piece) if id[0] == 'u' else radio(piece, id[0])
         lines[id] = [round(at / RATE, 3), round(len(y) / RATE, 3), texts[id]]
         parts += [y, silence]; at += len(y) + len(silence)
 # Words of the player that nobody has spoken: as long as reading them takes

@@ -99,6 +99,25 @@
     </div>
   </section>
 
+  <section id="film" aria-label="Uchish videosi" hidden>
+    <div id="film-dark"></div>
+    <p id="film-name"><b></b><span></span></p>
+    <button type="button" id="film-close" aria-label="Yopish"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div id="film-bar">
+      <button type="button" id="film-play" aria-label="To'xtatish"><svg viewBox="0 0 24 24"><path class="on" d="M8 5v14M16 5v14"/><path class="off" d="M8 5l11 7-11 7z"/></svg></button>
+      <input id="film-at" type="range" min="0" max="1000" value="0" aria-label="Videoning joyi">
+      <button type="button" id="film-save" class="sign">Saqlash</button>
+    </div>
+    <div id="film-ask" hidden>
+      <h2>Videoni saqlash</h2>
+      <p id="film-say"></p>
+      <div id="film-share" role="progressbar" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
+      <div class="pair" id="film-ways"><button type="button" class="plain" data-way="wide"><i></i><span>Yotiq</span><small>Kompyuter, YouTube</small></button><button type="button" class="plain" data-way="tall"><i></i><span>Tik</span><small>Telefon, Reels</small></button></div>
+      <button type="button" id="film-take" class="sign" hidden>Faylni saqlab olish</button>
+      <button type="button" id="film-back" class="plain">Orqaga</button>
+    </div>
+  </section>
+
   <section id="dialog" role="dialog" aria-labelledby="title" hidden>
     <div class="scroll">
       <h2 id="title"></h2>
@@ -108,6 +127,8 @@
       <button type="button" id="extra" hidden></button>
       <button type="button" id="resume">Davom etish</button>
       <button type="button" id="again">Boshidan boshlash</button>
+      <button type="button" id="mentor" hidden>Ustoz ko'rsatsin</button>
+      <button type="button" id="watch" hidden>Videoni ko'rish</button>
       <button type="button" id="tune" class="open-settings">Sozlamalar</button>
       <button type="button" id="quit">Bosh menyu</button>
     </div>

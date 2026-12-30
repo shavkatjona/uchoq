@@ -13,15 +13,19 @@ import { HORNET, hornetPanel } from './jet/hornet';
 import { PANORAMA, panoramaPanel } from './jet/panorama';
 import { createVapour } from './jet/vapour';
 import { PLANES, type PlaneId } from './planes';
-import { Flight, KNOTS, clamp, scoreLanding, type CrashReason } from './sim/flight';
+import { Flight, KNOTS, clamp, scoreLanding, type CrashReason, type LandingScore, type Touchdown } from './sim/flight';
 import { RUNWAY, groundHeight, setRelief } from './sim/terrain-height';
+import { Tape, createCameras, cut, find, hold, lengthOf, type Pose, type Shot } from './film';
+import { makeMovie } from './movie';
 import { Radio } from './radio';
 import { Route } from './sim/field';
 import { startTelegram, thump } from './telegram';
 import { hint, type Mission } from './ui/coach';
 import { createControls } from './ui/controls';
+import { createFilmBar } from './ui/film';
 import { createHud } from './ui/hud';
-import { createLesson } from './ui/lesson';
+import { createLesson, type Step } from './ui/lesson';
+import { SHOWN, Teacher } from './sim/teacher';
 import { MISSIONS, createMenu, help, line, meter } from './ui/menu';
 import { createMap, createScreens } from './ui/mfd';
 import { createTactical } from './ui/tactical';
@@ -51,8 +55,10 @@ renderer.autoClear = false;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = PCFShadowMap;
 
-const saved = (key: string) => { try { return localStorage.getItem(key); } catch { return null; /* private mode */ } };
-const save = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private mode */ } };
+/** Choices of this visit, for browsers that keep nothing */
+const chose = new Map<string, string>();
+const saved = (key: string) => { try { return localStorage.getItem(key) ?? chose.get(key) ?? null; } catch { return chose.get(key) ?? null; } };
+const save = (key: string, value: string) => { chose.set(key, value); try { localStorage.setItem(key, value); } catch { /* private mode */ } };
 const chosen = saved('plane'), first: PlaneId = chosen === 'f35' || chosen === 'f18' ? chosen : 'f16';
 
 async function load(): Promise<[Assets, JetFiles]> {
@@ -101,7 +107,9 @@ const reflections = mirror.fromScene(skyOnly, 0, 0.1, 5000).texture;
 const eye = new PerspectiveCamera(60, 1, 3, 130_000);
 const hud = createHud($<HTMLCanvasElement>('hud'));
 const sound = new Sound();
-const radio = new Radio((from, length) => sound.speak(from, length), () => sound.hush());
+/** What the jet did in this flight, for the film */
+const record = new Tape();
+const radio = new Radio((from, length, clear) => { sound.speak(from, length, clear); if (mode === 'flying') record.notes.push({ t: elapsed, kind: 'speak', from, length, clear }); }, () => sound.hush());
 const flight = new Flight(), pilot = new Pilot(), sight = createSight($('hud'));
 
 /** Outside shape, cockpit and screens of one aircraft. */
@@ -193,7 +201,8 @@ let tall = false;
 let canvasHeight = 0, lastTop = 190;
 let wasOnGround = true;
 
-const controls = createControls(() => flight.controls, () => turned, () => mode === 'flying' && !(mission === 'learn' && lesson.still), nextView, () => {
+const controls = createControls(() => flight.controls, () => turned, () => mode === 'flying' && !taught && !(mission === 'learn' && lesson.still), nextView, () => {
+  if (film) return; // Escape closes the film, and the game behind it stays as it was
   if (mode === 'flying') pause(); else if (mode === 'paused') resume();
 }, () => mission === 'range' || mission === 'strike', () => (flight.onGround ? null : flight.attitude().bank), () => flight.gear);
 
@@ -232,7 +241,7 @@ function resize() {
   for (const b of document.querySelectorAll<HTMLElement>('.turn')) { b.hidden = !upright; b.setAttribute(b.role === 'switch' ? 'aria-checked' : 'aria-pressed', String(turned)); }
   if (mode === 'menu') steps.refresh();
   hud.resize(width, height, Math.min(devicePixelRatio || 1, 2.5));
-  aim();
+  if (film) { if (!bar.busy) screenFilm(); } else aim();
 }
 
 /** 0 when slow, 1 near the speed of sound. */
@@ -565,13 +574,17 @@ const way = new Route();
 /** From here a landing can be tried again, in metres before the runway */
 const SHORT = 3000;
 
-function start(m: Mission, from = 0) {
-  mission = m; midway = from;
+/** The instructor lands, and the player looks on */
+const teacher = new Teacher();
+let taught = false;
+
+function start(m: Mission, from = 0, show = false) {
+  mission = m; midway = from; taught = show;
   changeWind(); flight.phase = Math.random() * 900;
   const parked = m === 'takeoff' && !from && saved('begin') !== 'runway';
   way.start(parked);
-  if (parked) flight.startParked(); else if (m === 'takeoff') flight.startOnRunway(); else if (m === 'landing') flight.startOnFinal(from ? SHORT : undefined); else if (m !== 'learn') flight.startInAir(420, 235, 0.75); // low and fast, where speed is seen
-  mode = 'flying'; replay = 0;
+  if (parked) flight.startParked(); else if (m === 'takeoff') flight.startOnRunway(); else if (taught) teacher.begin(flight); else if (m === 'landing') flight.startOnFinal(from ? SHORT : undefined); else if (m !== 'learn') flight.startInAir(420, 235, 0.75); // low and fast, where speed is seen
+  mode = 'flying'; replay = 0; record.clear();
   elapsed = 0; shake = 0; snap = true; outside = false;
   wasOnGround = flight.onGround;
   vapour.clear();
@@ -582,7 +595,7 @@ function start(m: Mission, from = 0) {
   $('rocket').firstElementChild!.textContent = m === 'strike' ? 'Tashlash' : 'Raketa';
   if (m === 'range') { flight.startInAir(750, 200, 0.88); range.start(flight, craft.plane.gun); }
   $('fire').hidden = $('rocket').hidden = m !== 'range' && m !== 'strike';
-  $('menu').hidden = true; $('dialog').hidden = true; $('flight').hidden = false;
+  $('menu').hidden = true; $('dialog').hidden = true; $('flight').hidden = false; $('flight').classList.toggle('taught', taught); $('controls').inert = taught; $('spot').hidden = true;
   sound.start(); void sound.tune(); radio.start(from > 0); $('hint').textContent = '';
   aim();
   if (m === 'learn') lesson.start(from); else lesson.stop();
@@ -608,6 +621,8 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
   $('extra').hidden = !first;
   $('again').textContent = again;
   if (first) { $('extra').textContent = first.text; $('extra').onclick = first.go; }
+  $('mentor').hidden = mission !== 'landing' || taught;
+  $('watch').hidden = !FILMED.includes(mission) || record.count < 60 || record.to - record.from < 10;
   $('dialog').hidden = false;
   $('flight').hidden = true;
   if (mode === 'over') aim();
@@ -615,7 +630,8 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
   hud.clear();
 }
 
-function pause() { mode = 'paused'; radio.hold(); dialog('Pauza', [el('p', `${MISSIONS.find((c) => c.id === mission)!.name}, ${craft.plane.name}`), ...(desk ? [help(true)] : [])], true, way.active ? { text: "Darhol yo'lakka o'tish", go: () => start('takeoff', 1) } : undefined); }
+function pause() { mode = 'paused'; radio.hold(); dialog('Pauza', [el('p', taught ? "Ustoz qo'nishni ko'rsatyapti" : `${MISSIONS.find((c) => c.id === mission)!.name}, ${craft.plane.name}`), ...(desk ? [help(true)] : [])], true, taught ? OWN : way.active ? { text: "Darhol yo'lakka o'tish", go: () => start('takeoff', 1) } : undefined, taught ? "Boshidan ko'rsatish" : undefined); }
+const OWN = { text: "O'zim qo'naman", go: () => start('landing') };
 function resume() { mode = 'flying'; radio.resume(); $('dialog').hidden = true; $('flight').hidden = false; }
 
 const el = (tag: string, text: string, cls = '') => {
@@ -671,7 +687,7 @@ function landed() {
   const t = flight.touchdown!;
   const s = scoreLanding(t);
   mode = 'over';
-  const record = !midway && s.total > store.best;
+  const record = !midway && !taught && s.total > store.best;
   if (record) store.best = s.total;
   const score = el('p', String(s.total), 'score');
   score.append(el('small', ' / 100 ball'));
@@ -681,8 +697,22 @@ function landed() {
     meter("Mo'ljal", `${Math.round(Math.abs(t.z - 1100))} m narida`, s.zone / 25, `${s.zone} / 25`));
   if (s.fast) dl.append(line('Tezlik katta edi', `${Math.round(t.speed * KNOTS)} kt, −${s.fast} ball`));
   if (s.tail) dl.append(line('Dum yerga tegdi', `burun juda baland, −${s.tail} ball`));
-  const title = s.total >= 85 ? "A'lo qo'nish!" : s.total >= 60 ? "Yaxshi qo'nish" : "Qo'ndingiz";
-  watch(1.6, () => dialog(title, [score, ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta'));
+  const title = taught ? "Ustoz shunday qo'ndi" : s.total >= 85 ? "A'lo qo'nish!" : s.total >= 60 ? "Yaxshi qo'nish" : "Qo'ndingiz";
+  watch(1.6, () => dialog(title, [score, ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl, ...(taught ? [] : advice(t, s))], false, taught ? OWN : undefined, taught ? "Yana ko'rsatish" : 'Yana bir marta'));
+}
+
+/** Where most of the points went, and what to do about it next time */
+function advice(t: Touchdown, s: LandingScore) {
+  if (s.total >= 95) return [];
+  const far = (t.south ? -t.z : t.z) < RUNWAY.aimZ;
+  const [lost, text] = ([
+    [50 - s.sink, "Yerga 40 ft qolganda burunni ohista ko'taring va tortqini tushiring. Shunda samolyot yumshoqroq tegadi."],
+    [25 - s.centre, "Yo'lak o'rtasini erta to'g'rilang: ozgina buriling, keyin darhol tekislang."],
+    [25 - s.zone, far ? "Uzoqroqqa tushdingiz. Doirachani yo'lak boshidagi qalin oq chiziqlarning sal berirog'iga qo'ying." : "Erta tegdingiz. Doirachani yo'lak boshidagi qalin oq chiziqlarga yaqinroq qo'ying."],
+    [s.fast, "Tezlik katta edi. Tortqini kamaytiring: qavs yonida TO'G'RI yozuvi tursin."],
+    [s.tail, "Burunni juda baland ko'tardingiz. Yerga tegishdan oldin uni ozgina kam ko'taring."],
+  ] as [number, string][]).reduce((a, b) => (b[0] > a[0] ? b : a));
+  return lost > 2 ? [el('p', text, 'advice')] : [];
 }
 
 /** The gun is felt in the hand as well, on phones that can. */
@@ -729,6 +759,24 @@ function praise() {
   dialog('Missiya bajarildi!', [score, ...(midway ? [el('p', "Rekord faqat boshidan oxirigacha uchilganda yoziladi.")] : []), ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta');
 }
 
+/** Where a sign on the glass, a screen or a button is now, in pixels */
+function findSpot(spot: NonNullable<Step['spot']>): [number, number, number, number] | null {
+  if ('hud' in spot) return hud.places[spot.hud] ?? null;
+  if ('panel' in spot) { const [x, y, w, h] = view.parts[spot.panel], k = view.scale; return [view.left + x * k, view.top + y * k, w * k, h * k]; }
+  let e: HTMLElement | null = $(spot.button), x = 0, y = 0;
+  const { offsetWidth: w, offsetHeight: h } = e;
+  if (!w) return null;
+  for (; e && e !== stage; e = e.offsetParent as HTMLElement | null) { x += e.offsetLeft; y += e.offsetTop; }
+  return [x, y, w, h];
+}
+
+/** A frame of light round the sign that the instructor speaks of */
+function point(inside: boolean) {
+  const name = radio.line && SHOWN[radio.line], box = inside && name ? findSpot({ hud: name }) : null, ring = $('spot');
+  ring.hidden = !box;
+  if (box) { ring.className = ''; ring.style.cssText = `left:${box[0] - 6}px;top:${box[1] - 6}px;width:${box[2] + 12}px;height:${box[3] + 12}px`; }
+}
+
 /** The lesson about signs and buttons. What it says is in ui/lesson.ts. */
 const lesson = createLesson({
   desk: () => desk,
@@ -743,15 +791,7 @@ const lesson = createLesson({
     }
     if (outside || at) { outside = passing = false; snap = true; aim(); }
   },
-  find(spot) {
-    if ('hud' in spot) return hud.places[spot.hud] ?? null;
-    if ('panel' in spot) { const [x, y, w, h] = view.parts[spot.panel], k = view.scale; return [view.left + x * k, view.top + y * k, w * k, h * k]; }
-    let e: HTMLElement | null = $(spot.button), x = 0, y = 0;
-    const { offsetWidth: w, offsetHeight: h } = e;
-    if (!w) return null;
-    for (; e && e !== stage; e = e.offsetParent as HTMLElement | null) { x += e.offsetLeft; y += e.offsetTop; }
-    return [x, y, w, h];
-  },
+  find: findSpot,
   size: () => ({ w: width, h: height, wide, controls: controlsTop() }),
   praise() { sound.click(); thump('light'); },
   finish() {
@@ -762,7 +802,7 @@ const lesson = createLesson({
 
 /** The menu. What it says and how it is drawn is in ui/menu.ts. */
 const steps = createMenu({
-  saved, save, choose, start,
+  saved, save, choose, start: (m) => { const show = m === 'landing' && saved('landing-by') === 'teacher'; if (show) save('landing-by', ''); start(m, 0, show); },
   best(m, jet) {
     const points = m === 'landing' ? Number(saved(bestKey(jet))) || 0 : Number(saved(`best-${m}`)) || 0;
     if (m === 'learn') return saved('learnt') ? "O'tilgan" : '';
@@ -774,8 +814,148 @@ const steps = createMenu({
   desk: () => desk,
   moved() { if (mode === 'menu') aim(); },
 });
+// ---------------------------------------------------------------- the film of the flight
+
+/** Flights that can be seen again: what else moves in the other modes is not written down */
+const FILMED: Mission[] = ['takeoff', 'landing', 'free'];
+interface Film { shots: Shot[]; long: number; at: number; t: number; take: number; clock: number; cameras: ReturnType<typeof createCameras>; back: () => void }
+let film: Film | null = null;
+const pose: Pose = { pos: new Vector3(), look: new Vector3(), up: new Vector3(), fov: 50 }, ghostEye = new Vector3();
+
+function openFilm() {
+  if (record.count < 60) return;
+  const shots = cut(record), give = hold(flight), shown = craft.jet.group.visible, burning = !!wreck?.group.visible;
+  film = { shots, long: lengthOf(shots), at: 0, t: -1, take: -1, clock: 0, cameras: createCameras(record), back() { give(); craft.jet.group.visible = shown; if (wreck) wreck.group.visible = burning; vapour.clear(); } };
+  $('dialog').hidden = true; craft.cockpit.show(false); hud.clear(); faceFront(); sight.open();
+  $('flight').hidden = true;
+  if (wreck) wreck.group.visible = false;
+  radio.hold(); sound.start(); screenFilm(); bar.open(craft.plane.name);
+}
+/** The film fills the screen. */
+function screenFilm() {
+  stage.classList.remove('making');
+  eye.clearViewOffset(); renderer.setPixelRatio(ratio); renderer.setSize(width, height, false); renderer.domElement.style.height = `${height}px`;
+}
+function closeFilm() {
+  film?.back(); film = null; bar.close(); stage.classList.remove('making'); sound.hush(); snap = true;
+  $('dialog').hidden = false; aim();
+  if (mode === 'over') radio.resume();
+  if (desk) $('watch').focus({ preventScroll: true });
+}
+const bar = createFilmBar({
+  seconds: () => film?.long ?? 1,
+  seek(at) { if (film) { film.at = clamp(at, 0, film.long - 0.05); film.t = -1; } },
+  close: closeFilm,
+  name: () => `${craft.plane.name.replace(/\W+/g, '-')}-${mission === 'landing' ? 'qonish' : 'uchish'}.mp4`,
+  make: writeFilm,
+});
+
+/** Draws one moment of the film. `high`: the picture's height in points of an ordinary screen, for lamps and streaks. */
+function paintFilm(f: Film, at: number, dt: number, aspect: number, points: number) {
+  const { shot, t } = find(f.shots, at), { jet } = craft, step = dt * shot.rate, jump = f.t < 0 || t < f.t - 0.01 || t > f.t + step * 2 + 0.05, cutHere = shot.take !== f.take;
+  if (jump) {
+    // The threads and the smoke behind the jet began before this shot did.
+    vapour.clear();
+    for (let s = Math.max(record.from, t - 4), old = s; s < t; old = s, s += 0.05) {
+      record.put(s, flight); ghostEye.copy(flight.pos).setY(flight.pos.y + 20);
+      for (const n of record.notes) if (n.kind === 'touch' && n.t > old && n.t <= s) vapour.touch(flight, n.hard);
+      vapour.update(0.05, flight, ghostEye, s);
+    }
+  }
+  record.put(t, flight);
+  if (!jump) for (const n of record.notes) if (n.kind === 'touch' && n.t > f.t && n.t <= t) vapour.touch(flight, n.hard);
+  f.t = t; f.take = shot.take; f.clock += step;
+  f.cameras(f.shots, shot, t, aspect, flight, pose);
+  eye.position.copy(pose.pos); eye.up.copy(pose.up); eye.fov = pose.fov; eye.aspect = aspect; eye.lookAt(pose.look); eye.updateProjectionMatrix(); eye.updateMatrixWorld();
+  jet.group.position.copy(flight.pos); jet.group.quaternion.copy(flight.quat); jet.group.visible = true;
+  jet.update(flight, 1e4 + f.clock); jet.bombs(flight.stores); jet.gun(0, false);
+  jet.shadow.render(renderer, jet.group, world, Math.max(0, flight.heightAboveGround), groundHeight);
+  vapour.update(step, flight, eye.position, 1e4 + f.clock);
+  land.update(eye.position); rush.group.visible = true; rush.update(eye.position, STILL, points * aspect, points);
+  sun.position.copy(SUN_DIR).multiplyScalar(40).add(flight.pos); sun.target.position.copy(flight.pos);
+  clouds.sort(eye.position, 0, jump || cutHere);
+  airport.update(eye.position, renderer.domElement.height / points, 1e4 + f.clock, flight, craft.plane.id, way);
+  renderer.clear(); renderer.render(world, eye);
+}
+/** Darkness at the beginning and the end, and how clearly the jet's name stands in the picture */
+const veil = (at: number, long: number) => clamp(1 - at / 0.6, 0, 1) + clamp(1 - (long - at) / 0.9, 0, 1), named = (at: number) => clamp((at - 0.7) / 0.6, 0, 1) * clamp((4.2 - at) / 0.7, 0, 1);
+
+/** The sounds that belong to this moment of the film, in the game's own voice or for the file */
+function hearFilm(s: Sound, f: Film, f_: Flight, state: { t: number; take: number }, at: number, picture: Pose, aspect: number) {
+  const { shot, t } = find(f.shots, at), jump = t < state.t - 0.01 || t > state.t + 0.6;
+  record.put(t, f_); f.cameras(f.shots, shot, t, aspect, f_, picture);
+  if (jump) s.hush();
+  else for (const n of record.notes) if (n.t > state.t && n.t <= t) {
+    if (n.kind === 'touch') s.touchdown(n.hard);
+    // A voice is heard only if it can finish before the film leaves this stretch of the flight.
+    else if (f.shots.every((x) => x.rate === 1 || x.to < n.t || x.from > n.t + n.length) && whole(f.shots, n.t, n.t + n.length)) s.speak(n.from, n.length, n.clear);
+  }
+  state.t = t;
+  const far = picture.pos.distanceTo(f_.pos);
+  s.update(f_, craft.plane.sound, true, true, 0, { far, coming: shot.eye === 'gate' || shot.eye === 'touch' || shot.eye === 'front' || shot.eye === 'pass' ? v.copy(picture.pos).sub(f_.pos).dot(f_.vel) / Math.max(far, 1) : 0 });
+}
+/** Whether the film shows the flight from a to b without a gap */
+function whole(shots: Shot[], a: number, b: number) { let t = a; for (const s of shots) if (s.from <= t + 0.01 && s.to > t) t = s.to; return t >= b; }
+
+const heard = { t: -1, take: -1 }, seenPose: Pose = { pos: new Vector3(), look: new Vector3(), up: new Vector3(), fov: 50 };
+function showFilm(dt: number) {
+  const f = film!;
+  if (!bar.playing) dt = 0;
+  // A film that has ended begins again.
+  else if (f.at >= f.long - 0.03) { f.at = 0; f.t = -1; }
+  else if ((f.at += dt) >= f.long - 0.02) { f.at = f.long - 0.02; bar.end(); }
+  if (bar.playing) hearFilm(sound, f, flight, heard, f.at, seenPose, width / height); else { sound.update(flight, craft.plane.sound, false, true); sound.hush(); }
+  paintFilm(f, f.at, dt, width / height, height);
+  bar.show(f.at, bar.playing ? veil(f.at, f.long) : 0, named(f.at));
+}
+
+/** The whole film's sound, reckoned ahead */
+async function filmSound(f: Film, aspect: number) {
+  const ghost = new Flight(), state = { t: -1, take: -1 }, there: Pose = { pos: new Vector3(), look: new Vector3(), up: new Vector3(), fov: 50 };
+  ghost.spec = flight.spec;
+  await sound.tune();
+  const track = await Sound.film(sound, f.long, (s, at) => hearFilm(s, f, ghost, state, Math.min(at, f.long - 0.01), there, aspect)).catch((e) => { console.error(e); return null; });
+  if (track) for (let c = 0; c < track.numberOfChannels; c++) { const d = track.getChannelData(c), n = track.sampleRate; for (let i = 0; i < n * 0.4; i++) d[i] *= i / (n * 0.4); for (let i = 0; i < n; i++) d[d.length - 1 - i] *= i / n; }
+  return track;
+}
+
+async function writeFilm(shape: 'wide' | 'tall', progress: (k: number) => void, stopped: () => boolean) {
+  const f = film!, back = f.at, [w, h] = shape === 'wide' ? [1920, 1080] : [1080, 1920], aspect = w / h, page = document.createElement('canvas');
+  page.width = w; page.height = h;
+  const g = page.getContext('2d', { alpha: false })!, quick = desk, sharp = quick ? 1.5 : 1;
+  sound.update(flight, craft.plane.sound, false, true); sound.hush();
+  try {
+    const track = await filmSound(f, aspect);
+    if (stopped()) return null;
+    stage.classList.add('making');
+    renderer.setPixelRatio(1); renderer.setSize(w * sharp, h * sharp, false); g.imageSmoothingQuality = 'high';
+    f.t = f.take = -1; f.clock = 0;
+    const unit = Math.min(w, h) / 1080;
+    return await makeMovie({ width: w, height: h, rate: quick ? 60 : 30 }, f.long, track, (at, step) => {
+      paintFilm(f, at, step, aspect, 900 * (aspect < 1 ? 1.4 : 1));
+      g.drawImage(renderer.domElement, 0, 0, w, h);
+      const name = named(at);
+      if (name) {
+        g.globalAlpha = name; g.fillStyle = '#fff'; g.shadowColor = '#000a'; g.shadowBlur = 16 * unit; g.textBaseline = 'alphabetic';
+        const x = 70 * unit, y = h - (aspect < 1 ? 330 : 120) * unit, face = '"Barlow Semi Condensed", Arial, sans-serif';
+        g.font = `700 ${84 * unit}px ${face}`; g.fillText(craft.plane.name, x, y);
+        g.font = `500 ${38 * unit}px ${face}`; g.fillText('Shahrisabz vodiysi', x, y + 54 * unit);
+        g.font = `500 ${20 * unit}px ${face}`; g.fillText('Copernicus Sentinel-2, 2025 (o\'zgartirilgan)', x, y + 86 * unit);
+        g.shadowBlur = 0; g.globalAlpha = 1;
+      }
+      const dark = Math.min(1, veil(at, f.long));
+      if (dark) { g.globalAlpha = dark; g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.globalAlpha = 1; }
+      return page;
+    }, progress, stopped);
+  } finally { f.at = back; f.t = -1; screenFilm(); last = performance.now(); }
+}
+$('watch').addEventListener('click', openFilm);
+// The keys are the instructor's while the instructor flies, all but the one that looks from outside.
+addEventListener('keydown', (e) => { if (e.code === 'KeyC' && !e.repeat && !e.ctrlKey && !e.metaKey && taught && mode === 'flying' && !film) nextView(); });
+
 $('resume').addEventListener('click', resume);
-$('again').addEventListener('click', () => start(mission));
+$('again').addEventListener('click', () => start(mission, 0, taught));
+$('mentor').addEventListener('click', () => start('landing', 0, true));
 $('quit').addEventListener('click', menu);
 function ignite() { if (mode === 'flying' && flight.cold) { flight.ignite(); $('engine').hidden = true; sound.click(); thump('medium'); } }
 $('engine').addEventListener('click', ignite);
@@ -795,6 +975,8 @@ $('sound').addEventListener('click', () => { hear(sound.muted); save('muted', so
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return;
   if (mode === 'flying') pause();
+  if (film && !bar.busy) bar.end();
+  sound.update(flight, craft.plane.sound, false, true); if (film) sound.hush();
   sound.sleep();
 });
 // Any later tap wakes the sound again if the phone has stopped it.
@@ -843,15 +1025,18 @@ function frame(now: number) {
   requestAnimationFrame(frame);
   // Even at a few frames a second the jet must cover its true distance; only a frozen page is skipped.
   const dt = Math.min((now - last) / 1000, 0.5);
-  adapt((now - last) / 1000);
+  if (!film) adapt((now - last) / 1000);
   last = now;
+  if (film) { if (!bar.busy) showFilm(dt); return; }
   clock += dt;
 
   if (mode === 'flying' && !(mission === 'learn' && lesson.still)) {
     elapsed += dt;
-    controls.update(dt);
+    if (!taught) controls.update(dt);
     if (pilot.out > 0) Object.assign(flight.controls, { pitch: 0, roll: 0, yaw: 0 });
-    flight.update(dt); way.update(flight.pos, flight.onGround);
+    if (taught) for (let left = dt; left > 1e-4; left -= 1 / 30) { const step = Math.min(left, 1 / 30); teacher.fly(step, flight); flight.update(step); } else flight.update(dt);
+    way.update(flight.pos, flight.onGround);
+    if (FILMED.includes(mission) && !flight.crash) record.push(elapsed, flight);
     if (controls.rocket()) {
       if (mission === 'strike') { if (strike.drop(flight)) { sound.clunk(); thump('medium'); } }
       else if (range.launch(flight)) { sound.whoosh(); thump('light'); }
@@ -877,7 +1062,7 @@ function frame(now: number) {
     if (flight.onGround && !wasOnGround) {
       const hit = flight.touchdown?.sinkRate ?? 1;
       shake = Math.min(3, 0.6 + hit * 0.45); pilot.knock(hit);
-      sound.touchdown(hit);
+      sound.touchdown(hit); record.notes.push({ t: elapsed, kind: 'touch', hard: hit });
       vapour.touch(flight, hit);
       thump(hit > 3 ? 'heavy' : 'medium');
     }
@@ -941,7 +1126,7 @@ function frame(now: number) {
   }
 
   if (mode === 'flying') {
-    controls.show();
+    controls.show(taught);
     hud.wake(inside ? flight.power : 1);
     if (inside) hud.draw(flight, eye, view, mission === 'range' && craft.plane.id === 'f35' ? range : undefined);
     else hud.drawOutside(flight, $('top').offsetTop + (wide && !(desk && width < 1000) ? 0 : wide ? 54 : 84));
@@ -960,10 +1145,11 @@ function frame(now: number) {
       if (count.textContent !== left) count.textContent = left;
       ($('rocket') as HTMLButtonElement).disabled = !strike.carried;
     }
-    const text = pilot.out > 0 ? "Ko'z oldingiz qorong'ilashdi: qo'yib yuboring, o'tib ketadi" : pilot.tired > 0.6 && flight.load > 6 ? "Ko'zingiz qorong'ilashyapti: burilishni bo'shating" : (mission === 'strike' && !flight.stalling && !(flight.pullUp && strike.phase === 'run') && strike.hint(flight, desk, elapsed)) || hint(flight, craft.plane, mission, elapsed, desk, way);
+    const text = taught ? "Ustoz uchyapti, siz qarab turing" : pilot.out > 0 ? "Ko'z oldingiz qorong'ilashdi: qo'yib yuboring, o'tib ketadi" : pilot.tired > 0.6 && flight.load > 6 ? "Ko'zingiz qorong'ilashyapti: burilishni bo'shating" : (mission === 'strike' && !flight.stalling && !(flight.pullUp && strike.phase === 'run') && strike.hint(flight, desk, elapsed)) || hint(flight, craft.plane, mission, elapsed, desk, way);
     if ($('hint').textContent !== text) { $('hint').textContent = text; $('radio').style.top = `${$('top').offsetTop + Math.max(44, $('hint').offsetHeight) + 6}px`; }
     if (mission === 'learn') lesson.update(dt, flight, controls.look(), true);
-    else radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike, way });
+    else radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike, way, taught });
+    if (taught) point(inside);
     $('engine').hidden = !flight.cold;
     if (flight.crash) crashed(flight.crash);
     else if (mission === 'range' && range.left === 0) practised();
@@ -971,6 +1157,7 @@ function frame(now: number) {
     else if (stopped > 0.6 && mission !== 'learn') landed();
   }
   else if (mission === 'learn') lesson.update(dt, flight, controls.look(), false);
+  else if (taught) $('spot').hidden = true;
   if (inside && tall) eye.quaternion.copy(turnedEye);
   if (mode === 'over') radio.update(dt, null);
   sight.draw(mode === 'paused' ? 0 : dt, inside ? pilot.grey : 0, inside ? pilot.red : 0, inside ? view.boresight.x : width / 2, inside ? view.boresight.y : height / 2, mode === 'flying' && pilot.out > 0);
@@ -991,4 +1178,4 @@ requestAnimationFrame(frame);
 // The voices come last. If a flight has begun meanwhile, the line on the air is heard from where it is.
 void sound.tune().then(() => { if (mode === 'flying') radio.resume(); });
 
-if (import.meta.env.DEV) Object.assign(window, { sim: { get jet() { return craft.jet; }, flight, way, start, clamp, radio, sound, renderer, world, eye, range, strike, pilot, nextView } });
+if (import.meta.env.DEV) Object.assign(window, { sim: { get jet() { return craft.jet; }, flight, way, start, clamp, radio, sound, renderer, world, eye, range, strike, pilot, nextView, record, openFilm, writeFilm, filmSound, teacher, land: () => { stopped = 1; }, get film() { return film; } } });

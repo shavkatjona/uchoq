@@ -163,16 +163,19 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
       if (idle > 0.35 && tilt !== null && Math.abs(tilt) < 0.1) c.roll = clamp(-tilt * 0.9, -0.08, 0.08);
       c.throttle = clamp(c.throttle + axis(['ShiftLeft', 'Equal', 'KeyE'], ['KeyQ', 'Minus']) * dt * 0.5, 0, 1);
     },
-    show() {
+    /** `other`: somebody else has the stick, and it is seen moving by itself */
+    show(other = false) {
       const c = get();
       lever.style.transform = `translateY(${-c.throttle * (throttle.clientHeight - GRIP)}px)`;
       const wet = c.throttle > AB_GATE, power = wet ? 'Forsaj' : `${Math.round(c.throttle * 100)}%`, says = lever.querySelector('small')!;
       if (says.textContent !== power) { says.textContent = power; throttle.classList.toggle('burner', wet); }
       throttle.setAttribute('aria-valuenow', String(Math.round(c.throttle * 100)));
       const r = stick.clientWidth * 0.3;
-      knob.style.transform = `translate(${clamp(pad.x + soft.x, -1, 1) * r}px,${clamp(pad.y + soft.y, -1, 1) * r}px)`;
-      bar.style.transform = `translateX(${clamp(push ? foot : soft.z, -1, 1) * Math.max(0, travel())}px)`;
-      if (!grip.hidden) dot.style.transform = `translate(${pad.x * reach * 0.62}px,${pad.y * reach * 0.62}px)`;
+      knob.style.transform = `translate(${(other ? travelled(c.roll) : clamp(pad.x + soft.x, -1, 1)) * r}px,${(other ? travelled(c.pitch) : clamp(pad.y + soft.y, -1, 1)) * r}px)`;
+      bar.style.transform = `translateX(${clamp(other ? c.yaw : push ? foot : soft.z, -1, 1) * Math.max(0, travel())}px)`;
+      if (other !== grip.classList.contains('other')) { grip.classList.toggle('other', other); grip.style.left = grip.style.top = ''; grip.hidden = !other || !stage.classList.contains('desk'); }
+      if (other) dot.style.transform = `translate(${travelled(c.roll) * 60}px,${travelled(c.pitch) * 60}px)`;
+      else if (!grip.hidden) dot.style.transform = `translate(${pad.x * reach * 0.62}px,${pad.y * reach * 0.62}px)`;
       const words = tip.textContent!;
       if (told !== words) { told = words; tip.classList.toggle('alarm', urgent(words)); }
       // The picture on a weapon's button goes with its name.
@@ -184,6 +187,9 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
     },
   };
 }
+
+/** How far the hand has moved for this much of the stick's effect */
+const travelled = (v: number) => Math.sign(v) * Math.abs(v) ** 0.5;
 
 function label(el: HTMLElement, name: string, state: string, on: boolean) {
   const key = name + state;

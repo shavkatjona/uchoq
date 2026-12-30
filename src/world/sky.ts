@@ -130,8 +130,8 @@ export function createClouds(sheet: Texture) {
   return {
     mesh,
     /** Far clouds are drawn first. */
-    sort(eye: Vector3, now: number) {
-      if (now < next) return;
+    sort(eye: Vector3, now: number, must = false) {
+      if (now < next && !must) return;
       next = now + 500;
       list.sort((a, b) => b.p.distanceToSquared(eye) - a.p.distanceToSquared(eye));
       list.forEach((c, i) => { at.setXYZW(i, c.p.x, c.p.y, c.p.z, c.size); kind.setX(i, c.kind); });
