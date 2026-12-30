@@ -63,10 +63,15 @@ export function createBlast() {
   return {
     group,
     clear() { bits.length = 0; },
-    burst(from: Vector3, what: Burst | 'wreck' | 'soot') {
+    burst(from: Vector3, what: Burst | 'wreck' | 'soot' | 'jet') {
       const around = (speed: number, up: number) => { const a = R() * 6.283; return new Vector3(Math.cos(a) * speed, up, Math.sin(a) * speed); };
       if (what === 'air') {
         for (let i = 0; i < 16; i++) add({ at: from, move: around(R() * 26, (R() - 0.5) * 40), life: 3 + R() * 3, size: 3, full: 12 + R() * 10, pace: 1.6, hot: i < 8 ? 0.5 : 0, tone: ASH, drag: 1.6, lift: 0 });
+        return;
+      }
+      if (what === 'jet') {
+        for (let i = 0; i < 30; i++) add({ at: from, move: around(R() * 34, (R() - 0.4) * 50), life: 3.5 + R() * 4, size: 4, full: 13 + R() * 13, pace: 1.6, hot: i % 4 ? 0.7 + R() * 0.8 : 0, tone: i % 3 ? SOOT : ASH, drag: 1.5, lift: 2 });
+        for (let i = 0; i < 8; i++) add({ at: from, move: around(24 + R() * 40, (R() - 0.3) * 50), life: 3.4, size: 1, full: 1.6, tone: SOOT, drag: 0.2, lift: -9.8, trail: { every: 0.09, due: 0, tone: SOOT } });
         return;
       }
       if (what === 'soot') { add({ at: from, move: around(R() * 5, 9 + R() * 8), life: 6 + R() * 3, size: 5, full: 22 + R() * 12, pace: 0.5, hot: 0.5 + R() * 0.5, tone: SOOT, drag: 0.7, lift: 6 }); return; }

@@ -3,6 +3,7 @@ import lines from './radio-lines.json';
 import { FEET, GEAR_LENGTH, KNOTS, type Flight } from './sim/flight';
 import { STOP, bendAhead, type Route } from './sim/field';
 import { CROSSINGS, RUN } from './sim/gorge';
+import type { Duel } from './sim/duel';
 import type { Range } from './sim/range';
 import type { Strike } from './sim/strike';
 import { RUNWAY, inbound } from './sim/terrain-height';
@@ -24,7 +25,7 @@ const ANSWER = 0.3, REST = 1.1;
 /** When the jet warns of the ground by itself */
 const falling = (f: Flight) => f.pullUp;
 
-export interface Moment { flight: Flight; plane: Plane; mission: Mission; elapsed: number; range: Range; strike: Strike; way?: Route; /** The instructor flies and talks, and the tower keeps quiet */ taught?: boolean }
+export interface Moment { flight: Flight; plane: Plane; mission: Mission; elapsed: number; range: Range; strike: Strike; duel?: Duel; way?: Route; /** The instructor flies and talks, and the tower keeps quiet */ taught?: boolean }
 
 /**
  * The radio: a tower that follows the flight and the player who answers it. Only one voice at a time.
@@ -117,6 +118,7 @@ export class Radio {
     this.wind = ` Yo'lak ${dir > 0 ? 12 : 30}${kt > 1 ? `, shamol ${tail && Math.abs(b.z) > Math.abs(b.x) ? 'orqadan' : b.x * dir > 0 ? 'chapdan' : "o'ngdan"} ${kt} kt` : ''}.`;
     if (m.taught) { this.teach(m.flight, m.elapsed); return; }
     if (m.mission === 'strike') this.gorge(m);
+    else if (m.mission === 'duel') this.fight(m);
     else {
       if (m.mission === 'range') this.practice(m);
       this.tower(m);
@@ -238,6 +240,20 @@ export class Radio {
     if (range.burst > this.bursts) { this.bursts = range.burst; this.again('pop', !this.on, 6, CHAT, 1, () => [(['h_pop1', 'h_pop2', 'h_pop3'] as const)[range.burst % 3]]); }
     this.once('ten', range.left < 10.6, ALARM, 1, ['h_ten']);
     this.once('end', range.left === 0, ALARM, 3, ['h_rangeend']);
+  }
+
+  private fight({ flight: f, duel: d, elapsed }: Moment) {
+    if (!d) return;
+    const alone = d.alive.length > 0;
+    if (d.mark === 0) this.once('duel', elapsed > 1 && alone, CALL, 5, ['h_duel', 'p_duel']);
+    this.once(`fight${d.mark}`, d.mark > 0 && alone, CALL, 5, [d.alive.length > 1 ? 'h_dueltwo' : 'h_duelnext', 'p_ok1']);
+    if (d.downed > this.bursts) { this.bursts = d.downed; if (d.phase === 'fight') this.call(ALARM, 2.5, [(['h_splash', 'h_pop1', 'h_pop2'] as const)[d.downed % 3]]); }
+    this.again('missile', this.held('threat', (d.threat(f)?.far ?? Infinity) < 2000, 0.05), 5, ALARM, 1.5, () => [(['h_missile1', 'h_missile2'] as const)[this.missiles++ % 2]], () => !!d.threat(f));
+    this.again('behind', this.held('behind', !!d.behind(f) && !d.threat(f), 0.6), 11, ALARM, 1.5, () => ['h_behind'], () => !!d.behind(f));
+    this.again('flare', d.decoys.left < this.flares && this.flares < Infinity, 6, ALARM, 1.5, () => ['p_flare']);
+    this.flares = d.decoys.left;
+    this.once('done', d.phase === 'done', CALL, 14, ['h_duelend', 'p_duelend']);
+    if (d.phase === 'lost') this.over('h_lost');
   }
 
   private gorge({ flight: f, strike: s, elapsed }: Moment) {

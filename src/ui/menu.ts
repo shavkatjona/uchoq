@@ -49,6 +49,12 @@ export const MISSIONS: Card[] = [
     keys: [NOSE, TURN, [['R'], 'bombani tashlash'], [['Probel'], "issiq tuzoq: raketani chalg'itadi"]], touch: [STICK_T, [['rocket'], 'Tashlash tugmasi: bomba'], [['fire'], "Tuzoq tugmasi: raketani chalg'itadi"]],
   },
   {
+    id: 'duel', name: 'Havo jangi', about: "Uch bosqichda to'rtta raqib samolyot. Ular o'zi uchadi, qochadi, orqangizga o'tadi va sizga ham otadi.", level: 3, time: '3 daqiqa atrofida',
+    goal: "To'rtta raqib samolyotni urib tushiring.",
+    tasks: ["Raqibni ramkada ushlab turing: romb chiqsa, raketa oting", "Yaqinda doirachani uning ustiga keltirib, to'pdan oting", "Sizga raketa kelsa, tuzoq tashlab, keskin buriling"],
+    keys: [NOSE, TURN, [['R'], 'raketa'], [['Probel'], "to'p"], [['T'], "issiq tuzoq: raketani chalg'itadi"]], touch: [STICK_T, [['rocket'], 'Raketa tugmasi: romb chiqqanda bosing'], [['fire'], "Otish tugmasi: yaqindan to'p"], [['key'], "Tuzoq tugmasi: raketani chalg'itadi"]],
+  },
+  {
     id: 'free', name: 'Erkin parvoz', about: "Tog'lar orasida, havoda boshlaysiz. Baho ham, shoshilish ham yo'q.", level: 1, time: 'Cheklanmagan',
     goal: "Istagan tomoningizga uching.",
     tasks: ["Vodiy va tog'larni aylanib chiqing", "Tezlikni oshirib, past uchib ko'ring", "Xohlasangiz, aerodromga qaytib qo'ning"],
@@ -62,6 +68,11 @@ const SAID: Record<PlaneId, string> = {
   f16: "Yengil va eng chaqqoni. Qo'nishda tezroq keladi, e'tibor so'raydi.",
   f35: "Yangi avlod. Ko'rsatkichlar katta ekranda va shlemning oynasida.",
   f18: "Ikki dvigatelli, og'ir. Eng sekin va bosiq qo'nadi.",
+};
+/** Modes that are flown in one jet only, and why */
+const ONLY: Partial<Record<Mission, [PlaneId, string]>> = {
+  strike: ['f18', 'Bu missiya faqat F/A-18E bilan uchiladi: bombalar shunga osilgan.'],
+  duel: ['f35', 'Havo jangi F-35A bilan uchiladi: nishon belgilari uning shlemida.'],
 };
 const comma = (x: number) => x.toFixed(1).replace('.', ',');
 
@@ -114,7 +125,7 @@ function ways(list: Way[], desk: boolean) {
 const ALL_KEYS: Way[] = [
   NOSE, TURN, [['Sichqoncha'], 'bosib suring: bu ham dastak'], POWER, [['G', 'F', 'B'], 'shassi, zakrilka, tormoz'], PEDAL,
   [['Enter'], 'dvigatelni yoqish'],
-  [['Probel', 'R'], "otish va raketa, missiyada tuzoq va bomba"], [['C'], "ichkaridan yoki tashqaridan ko'rish"], [['J', 'L'], "boshni chapga, o'ngga va orqaga burish"], [["O'ng tugma"], 'sichqonchada bosib suring: atrofga, orqaga va tepaga qaraysiz'], [['V'], 'kabina ekranlariga qarash'], [['Esc'], 'pauza'],
+  [['Probel', 'R'], "otish va raketa, tog' missiyasida tuzoq va bomba"], [['T'], 'havo jangida tuzoq'], [['C'], "ichkaridan yoki tashqaridan ko'rish"], [['J', 'L'], "boshni chapga, o'ngga va orqaga burish"], [["O'ng tugma"], 'sichqonchada bosib suring: atrofga, orqaga va tepaga qaraysiz'], [['V'], 'kabina ekranlariga qarash'], [['Esc'], 'pauza'],
 ];
 const ALL_TOUCH: Way[] = [
   STICK_T, POWER_T, [['pedal'], "Pedal: burunni chapga, o'ngga siljitadi. Yerda samolyotni buradi"], [['key'], "Shassi: g'ildiraklar. Zakrilka: sekin uchishga yordam. Tormoz"], [['fire'], "Otish, missiyada tuzoq"], [['rocket'], "Raketa, missiyada bomba"], [['glance'], "Osmonga barmoq qo'yib suring: atrofga qaraysiz"],
@@ -147,7 +158,7 @@ export function createMenu(hooks: Hooks) {
   { const m = hooks.saved('mission'), p = hooks.saved('plane'); if (known(m)) mission = m; if (jetName(p)) plane = p; }
   const card = () => MISSIONS.find((c) => c.id === mission)!;
   /** The mission is flown in one jet only; the player's own choice comes back afterwards. */
-  const jet = (): PlaneId => (mission === 'strike' ? 'f18' : plane);
+  const jet = (): PlaneId => (ONLY[mission]?.[0] ?? plane);
 
   function radio(pick: () => void, ...inside: Node[]) {
     const b = el('button', '', ...inside) as HTMLButtonElement;
@@ -165,11 +176,11 @@ export function createMenu(hooks: Hooks) {
   jets.replaceChildren(...jetButtons.map((x) => x.b)); modes.replaceChildren(...modeButtons.map((x) => x.b));
 
   function draw() {
-    const c = card(), p = PLANES[jet()], only = mission === 'strike';
-    for (const { id, b } of jetButtons) { const on = id === jet(); b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; b.disabled = only && !on; }
+    const c = card(), p = PLANES[jet()], only = ONLY[mission];
+    for (const { id, b } of jetButtons) { const on = id === jet(); b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; b.disabled = !!only && !on; }
     for (const { id, b } of modeButtons) { const on = id === mission; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; b.firstElementChild!.textContent = hooks.best(id, plane); }
     $('jet-name').textContent = p.name;
-    $('jet-said').textContent = only ? 'Bu missiya faqat F/A-18E bilan uchiladi: bombalar shunga osilgan.' : SAID[jet()];
+    $('jet-said').textContent = only ? only[1] : SAID[jet()];
     $('figures').replaceChildren(...figures(p).filter((_, i) => i !== 1 && i !== 4).map(([n, v]) => el('div', '', el('dt', '', n), el('dd', '', v))));
     const words = el('p', wrong ? 'wrong' : '', wrong || c.about);
     if (wrong) words.setAttribute('role', 'alert');

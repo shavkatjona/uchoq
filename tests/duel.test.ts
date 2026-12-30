@@ -1,0 +1,80 @@
+import { appendFileSync, readFileSync } from 'node:fs';
+import { Quaternion, Vector3 } from 'three';
+import { describe, expect, it } from 'vitest';
+import { PLANES } from '../src/planes';
+import { DUEL, Duel, FOES, type Event } from '../src/sim/duel';
+import { Flares } from '../src/sim/flares';
+import { Flight, clamp } from '../src/sim/flight';
+import { groundHeight, setRelief } from '../src/sim/terrain-height';
+
+setRelief(JSON.parse(readFileSync('public/terrain.json', 'utf8')));
+
+/** The same dice every time */
+const dice = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+
+function steer(f: Flight, to: Vector3) {
+  const back = new Quaternion().copy(f.quat).invert(), way = f.vel.clone().normalize();
+  const turn = to.clone().sub(f.pos).normalize().sub(way).multiplyScalar(f.speed * 0.9).add(new Vector3(0, 9.81, 0));
+  const b = turn.applyQuaternion(back), bank = Math.atan2(b.x, Math.max(b.y, 0.5));
+  f.controls.roll = clamp(bank * 1.6, -0.8, 0.8);
+  f.controls.pitch = clamp((b.y - 9.81 * Math.max(0, new Vector3(0, 1, 0).applyQuaternion(back).y)) / 45, -0.5, 1);
+}
+
+interface How { missiles?: boolean; gun?: boolean; flares?: boolean; idle?: boolean; dt?: number; from?: number }
+function fight(seed: number, { missiles = true, gun = true, flares = true, idle = false, dt = 1 / 30, from = 0 }: How = {}) {
+  const f = new Flight(), d = new Duel(groundHeight, dice(seed)), said: Event[] = [];
+  f.spec = PLANES.f35.flight; d.start(f, PLANES.f35.gun, from);
+  let load = 0, low = Infinity, last = -9;
+  for (let t = 0; t < 420 && !f.crash && d.phase === 'fight'; t += dt) {
+    f.controls.throttle = 1; f.fuel = 4000;
+    const e = d.target;
+    if (idle) steer(f, f.pos.clone().add(f.vel).setY(2600)); else {
+      const to = e ? e.pos.clone().addScaledVector(e.vel, Math.min(1.2, e.pos.distanceTo(f.pos) / 1000)) : f.pos.clone().add(f.vel).setY(2600);
+      // With the gun: the ring is brought onto the jet.
+      if (e && !missiles && e.pos.distanceTo(f.pos) < 1500) { to.copy(e.pos).addScaledVector(e.pos.clone().sub(d.lead(f, e, new Vector3())), 4); f.controls.throttle = clamp((e.pos.distanceTo(f.pos) - 450) / 200 + (e.vel.length() - f.speed) / 40, 0, 1); }
+      if (f.heightAboveGround < 700) to.setY(f.pos.y + 1500);
+      steer(f, to);
+    }
+    f.update(dt);
+    if (missiles && !idle && d.lock >= 1 && !d.missiles.some((m) => m.foe)) d.launch(f);
+    const m = d.threat(f); if (flares && m && m.far < 1000 && t - last > 1.5) { last = t; d.flare(f); }
+    d.update(dt, f, gun && !idle && d.onTarget(f), () => {}, (what) => said.push(what));
+    for (const a of d.alive) { load = Math.max(load, a.load); low = Math.min(low, a.pos.y - groundHeight(a.pos.x, a.pos.z)); expect(Number.isFinite(a.pos.x + a.vel.y + a.quat.w)).toBe(true); }
+  }
+  if (process.env.TALK) appendFileSync(process.env.TALK, [seed, JSON.stringify({ missiles, gun, flares, idle, dt }), f.crash ?? d.phase, d.phase === 'lost' ? d.why : '', 'downed', d.downed, 't', d.time.toFixed(0), 'left', d.missilesLeft, d.decoys.left, 'life', d.health.toFixed(2), 'load', load.toFixed(1), 'low', low.toFixed(0), said.filter((s) => s !== 'hit' && s !== 'struck').join(' ')].join(' ') + '\n');
+  return { f, d, said, load, low };
+}
+
+describe('the fight in the air', () => {
+  it('can be won with missiles and flares, at any frame rate', () => {
+    const all = [1, 2, 3, 4, 5, 6].map((s) => fight(s, { dt: s % 2 ? 1 / 30 : 1 / 12 }));
+    expect(all.filter((r) => r.d.phase === 'done').length).toBeGreaterThanOrEqual(4);
+    for (const r of all) { if (r.d.phase === 'done') expect(r.d.downed).toBe(FOES); expect(r.load).toBeLessThanOrEqual(9); }
+  });
+
+  it('is lost by one who only flies straight on', () => {
+    for (const s of [1, 2, 3]) expect(fight(s, { idle: true, flares: false }).d.phase).toBe('lost');
+  });
+
+  it('gun alone brings jets down too', () => {
+    expect([1, 2, 3].map((s) => fight(s, { missiles: false }).d.downed).reduce((a, b) => a + b)).toBeGreaterThan(1);
+  });
+
+  it('is taken up again at the fight that was lost', () => {
+    const f = new Flight(), d = new Duel(groundHeight, dice(1)); d.start(f, PLANES.f35.gun, 2);
+    expect([d.mark, d.downed, d.foes.length, d.missilesLeft]).toEqual([2, 2, 2, DUEL.missiles]);
+  });
+});
+
+describe('flares', () => {
+  it('leave in pairs, fall behind and below the jet, and sink ever more slowly', () => {
+    const f = new Flight(); f.startInAir(2000, 230); const s = new Flares([1, -1, 0], dice(3)); s.reset(2);
+    expect(s.throw(f)).toBe(true); let pairs = 1;
+    for (let i = 0; i < 60; i++) { f.pos.addScaledVector(f.vel, 1 / 30); pairs += s.update(1 / 30, f); }
+    expect([pairs, s.list.length, s.left]).toEqual([4, 8, 1]);
+    for (const a of s.list) { expect(a.at.z - f.pos.z).toBeGreaterThan(60); expect(a.at.y).toBeLessThan(f.pos.y - 20); }
+    expect(Math.abs(s.list[0].way.z)).toBeLessThan(90);
+    for (let i = 0; i < 200; i++) s.update(1 / 30, f);
+    expect(s.list.length).toBe(0);
+  });
+});

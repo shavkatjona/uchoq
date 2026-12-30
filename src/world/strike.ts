@@ -8,7 +8,7 @@ import { concreteSkin, createBridges } from './bridges';
 import { createBunker } from './bunker';
 import type { createSmoke } from './gunfire';
 
-const paint = (color: string) => withAir(new MeshLambertMaterial({ color }));
+export const paint = (color: string) => withAir(new MeshLambertMaterial({ color }));
 
 function bombShape(dark: MeshLambertMaterial, band: MeshLambertMaterial) {
   const m = new Group(), add = (g: BufferGeometry, s = dark) => m.add(new Mesh(g, s));
@@ -35,7 +35,7 @@ function launcher(green: MeshLambertMaterial, white: MeshLambertMaterial) {
   return m;
 }
 
-function missileShape(white: MeshLambertMaterial, dark: MeshLambertMaterial, halo: CanvasTexture) {
+export function missileShape(white: MeshLambertMaterial, dark: MeshLambertMaterial, halo: CanvasTexture) {
   const m = new Group(), add = (g: BufferGeometry, s: MeshLambertMaterial) => m.add(new Mesh(g, s));
   add(new CylinderGeometry(0.3, 0.3, 5.4, 12).rotateX(Math.PI / 2), white); add(new ConeGeometry(0.3, 1.2, 12).rotateX(Math.PI / 2).translate(0, 0, 3.3), dark);
   add(new BoxGeometry(2.2, 0.05, 0.9).translate(0, 0, -2.2), dark); add(new BoxGeometry(0.05, 2.2, 0.9).translate(0, 0, -2.2), dark);
@@ -45,7 +45,7 @@ function missileShape(white: MeshLambertMaterial, dark: MeshLambertMaterial, hal
   return m;
 }
 
-function haloPicture() {
+export function haloPicture() {
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const g = c.getContext('2d')!, r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   r.addColorStop(0, '#fff'); r.addColorStop(0.18, 'rgba(255,255,255,.95)'); r.addColorStop(0.4, 'rgba(255,255,255,.28)'); r.addColorStop(1, 'rgba(255,255,255,0)');
@@ -60,7 +60,6 @@ export function createStrikeScene(smoke: ReturnType<typeof createSmoke>) {
   const halo = haloPicture(), green = paint('#4d5540');
   let bridges: Group | null = null;
   const sites: Group[] = [], missiles = Array.from({ length: STRIKE.missiles }, () => missileShape(white, dark, halo));
-  const flares = Array.from({ length: STRIKE.flares * 2 }, () => { const s = new Sprite(new SpriteMaterial({ map: halo, color: '#ffe2a8', blending: AdditiveBlending, depthWrite: false, transparent: true })); s.visible = false; s.renderOrder = 8; return s; });
   const trails = new WeakMap<object, Vector3>();
   /** Puffs along the way since the last frame, evenly, however long the frame was */
   const trail = (key: object, now: Vector3, step: number, puff: (p: Vector3) => void) => {
@@ -69,7 +68,7 @@ export function createStrikeScene(smoke: ReturnType<typeof createSmoke>) {
     if (n || !trails.has(key)) trails.set(key, now.clone());
   };
   const still = new Vector3();
-  group.add(...missiles, ...flares);
+  group.add(...missiles);
   const bombs = Array.from({ length: STRIKE.bombs + 1 }, () => bombShape(dark, red));
   group.add(...bombs);
   const forward = new Vector3(0, 0, 1), way = new Vector3();
@@ -100,13 +99,6 @@ export function createStrikeScene(smoke: ReturnType<typeof createSmoke>) {
         if (!b) return;
         m.position.copy(b.at); m.quaternion.setFromUnitVectors(forward, b.way);
         trail(b, b.at, 13, (p) => smoke.puff(p, still, 3.4, 3.6, 4.6, 0.9));
-      });
-      flares.forEach((m, i) => {
-        const b = s.flares[i];
-        m.visible = !!b;
-        if (!b) return;
-        m.position.copy(b.at); m.scale.setScalar((5 + Math.random() * 2.5) * Math.min(1, (4 - b.age) * 0.8));
-        trail(b, b.at, 9, (p) => smoke.puff(p, still, 2, 1.4, 2.6, 0.6));
       });
     },
   };

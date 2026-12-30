@@ -2,7 +2,7 @@ import {
   BufferAttribute, BufferGeometry, Color, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, PlaneGeometry, Points, ShaderMaterial, Vector3,
 } from 'three';
 import type { Flight } from '../sim/flight';
-import type { Range } from '../sim/range';
+import type { Ball, Gun } from '../sim/gun';
 
 const TRACERS = 48, PUFFS = 420;
 
@@ -91,7 +91,7 @@ export function createGunfire(smoke: ReturnType<typeof createSmoke>) {
   let due = 0;
   return {
     group,
-    update(dt: number, range: Range, f: Flight, eye: Vector3) {
+    update(dt: number, range: Gun, f: Flight, eye: Vector3, theirs: Ball[] = []) {
       let n = 0;
       range.muzzle(f, port);
       // Seen from the jet, a round leaves along its own speed less the jet's, so the light is drawn that way, and never behind the port.
@@ -110,6 +110,12 @@ export function createGunfire(smoke: ReturnType<typeof createSmoke>) {
         if (gone < hold * 1.5) y.copy(move);
         y.normalize();
         line(b.at, Math.min(hold, gone), Math.max(0.035, to.copy(eye).sub(b.at).length() * 0.006), 1);
+      }
+      // Rounds of others come from anywhere, so they are only as long as their own flight.
+      for (const b of theirs) {
+        if (n >= TRACERS - 1) break;
+        y.copy(b.move).sub(f.vel); const hold = y.length() / 26; y.normalize();
+        line(b.at, Math.min(hold, b.age * 900 + 1), Math.max(0.05, to.copy(eye).sub(b.at).length() * 0.005), 1);
       }
       // Between two tracers the other rounds still leave a short glow at the port.
       if (range.firing) {

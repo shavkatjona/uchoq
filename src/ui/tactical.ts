@@ -5,12 +5,15 @@ import { BEARING } from '../world/air';
 import { relief } from './mfd';
 
 const W = 712, H = 558, RANGE_KM = 15;
-const CYAN = '#5fd4f5', BLUE = '#4aa3ff', WHITE = '#eef4f6', GREEN = '#59f08a';
+const CYAN = '#5fd4f5', BLUE = '#4aa3ff', WHITE = '#eef4f6', GREEN = '#59f08a', RED = '#ff5a45';
 
 /**
  * The F-35's tactical picture, 10 by 7 inches, half of its screen: dark ground, range rings, a compass rose
  * and the jet itself in blue.
  */
+/** What the radar and the eyes of the jet have found: the main loop writes it, the map shows it */
+export const contacts: { at: Vector3; vel: Vector3; kind: 'jet' | 'chosen' | 'missile' }[] = [];
+
 export function createTactical() {
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
@@ -55,6 +58,17 @@ export function createTactical() {
       g.beginPath();
       [[0, -21], [5, -6], [19, 7], [19, 12], [5, 9], [10, 20], [-10, 20], [-5, 9], [-19, 12], [-19, 7], [-5, -6]].forEach(([x, y], i) => { if (i) g.lineTo(cx + x, cy + y); else g.moveTo(cx + x, cy + y); });
       g.fill();
+
+      // Others: red arrows with a line of ten seconds, the chosen one in a ring, a missile that comes as a dot. Beyond the rose they sit on its rim.
+      for (const o of contacts) {
+        const dx = o.at.x - f.pos.x, dz = o.at.z - f.pos.z, away = Math.hypot(dx, dz), a = Math.atan2(dx, -dz) - heading, out = Math.min(away * k, rose);
+        const x = cx + Math.sin(a) * out, y = cy - Math.cos(a) * out, turn = Math.atan2(o.vel.x, -o.vel.z) - heading;
+        g.save(); g.translate(x, y); g.scale(small ? 1.7 : 1, small ? 1.7 : 1); g.strokeStyle = g.fillStyle = RED; g.lineWidth = 4;
+        if (o.kind === 'missile') { g.beginPath(); g.arc(0, 0, 7, 0, 7); g.fill(); g.restore(); continue; }
+        if (o.kind === 'chosen') { g.beginPath(); g.arc(0, 0, 24, 0, 7); g.stroke(); }
+        g.rotate(turn); g.beginPath(); g.moveTo(0, -14); g.lineTo(0, -14 - Math.hypot(o.vel.x, o.vel.z) * 10 * k); g.stroke();
+        g.beginPath(); g.moveTo(0, -17); g.lineTo(12, 12); g.lineTo(0, 6); g.lineTo(-12, 12); g.closePath(); g.fill(); g.restore();
+      }
 
       // Wind on the ground, where there is any: the arrow points where it blows to.
       const wind = (f as Flight & { breeze?: Vector3 }).breeze, blow = wind ? Math.hypot(wind.x, wind.z) : 0;

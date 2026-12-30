@@ -126,3 +126,11 @@ u_flare|Hozir burunni sekin ko'taraman va tortqini pastga tushiraman.
 u_touch|Tegdik. Yumshoq tushdik, chunki yerga yaqin pasayishni sekinlatdim.
 u_brake|Tortqi oxirigacha pastda, burun o'zi tushadi, endi tormoz bosaman.
 u_points|Yumshoqlikka ellik ball, yo'lak o'rtasiga yigirma besh, aniq joyga tushganga yana yigirma besh ball beriladi. Endi navbat sizga, o'zingiz qo'nib ko'ring.
+h_duel|Lochin bir, radarda begona samolyot. Ro'parangizda, yetti kilometr.
+h_duelnext|Yana bittasi yaqinlashyapti. Hushyor bo'ling.
+h_dueltwo|Diqqat, endi ikkitasi birdan kelyapti!
+h_behind|Orqangizda! Keskin buriling!
+h_splash|Urildi! Barakalla!
+h_duelend|Osmon toza, Lochin bir. Zo'r ishladingiz, uyga qayting.
+p_duel|Ko'rdim, qarshisiga boryapman.
+p_duelend|Tushundim, qaytyapman.

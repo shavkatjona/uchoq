@@ -109,9 +109,11 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
 
   let wanted = false;
   rocket.addEventListener('pointerdown', () => { wanted = true; });
+  let thrown = false;
+  $('decoy').addEventListener('pointerdown', () => { thrown = true; });
 
   const keys: Record<string, () => void> = {
-    KeyR: () => { wanted = shooting(); },
+    KeyR: () => { wanted = shooting(); }, KeyT: () => { thrown = shooting(); },
     KeyG: act.gear, KeyF: act.flaps, KeyB: act.brake, KeyC: onCamera, Space: () => { if (!shooting()) act.brake(); },
   };
   addEventListener('keydown', (e) => {
@@ -140,6 +142,7 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
     fire: () => active() && shooting() && (pressed || held.has('Space')),
     /** True once for each press */
     rocket: () => { const now = wanted && active() && shooting(); wanted = false; return now; },
+    decoy: () => { const now = thrown && active() && shooting(); thrown = false; return now; },
     update(dt: number) {
       const c = get();
       const axis = (plus: string[], minus: string[]) =>

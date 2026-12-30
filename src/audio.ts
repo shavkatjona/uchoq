@@ -375,6 +375,12 @@ export class Sound {
     this.burst('bandpass', 750, 1.5, 0.9, 0.6); this.burst('highpass', 3200, 0.35, 0.6);
   }
 
+  /** A pair of flares leaves its boxes: a dry thump in the floor, then the hiss as they catch fire */
+  flare() {
+    if (!this.ctx) return;
+    this.burst('lowpass', 240, 1.5, 0.12); this.burst('bandpass', 1100, 0.7, 0.07); this.burst('highpass', 2600, 0.16, 0.5);
+  }
+
   /** A bomb goes off, some way below and behind */
   blast(hit: boolean) {
     if (!this.ctx) return;

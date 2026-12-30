@@ -5,6 +5,7 @@ import { PLANES, type PlaneId } from '../src/planes';
 import { Radio, type Line } from '../src/radio';
 import lines from '../src/radio-lines.json';
 import { Flight, clamp, scoreLanding } from '../src/sim/flight';
+import { Duel } from '../src/sim/duel';
 import { RUN, floor, middle } from '../src/sim/gorge';
 import { Range } from '../src/sim/range';
 import { Strike } from '../src/sim/strike';
@@ -115,6 +116,22 @@ describe('radio', () => {
     });
     expect(s.phase).toBe('done'); expect(clash).toBe(0);
     inOrder(said, ['h_gorge', 'b_in', 'b_bridge1', 'b_low', 'p_lead', 'b_bridge2', 'b_ridge', 'p_drop', 'h_hit', 'p_done', 'h_done']);
+  });
+
+  it('tells of every jet that comes, of a missile behind, and of a clear sky', () => {
+    const f = new Flight(), d = new Duel(groundHeight, () => 0.5), radio = new Radio(() => {}, () => {}), s = new Strike(), r = new Range(groundHeight);
+    f.spec = PLANES.f35.flight; d.start(f, PLANES.f35.gun); radio.start();
+    for (let t = 0; t < 90 && d.phase === 'fight'; t += 1 / 30) {
+      steer(f, f.pos.clone().add(f.vel).setY(2600)); f.update(1 / 30);
+      // Every jet has twelve seconds, then it is taken out of the sky.
+      if (d.time % 14 > 12) for (const e of d.alive) { e.life = 0; d.downed++; }
+      d.missiles.length = 0; d.health = 1; d.update(1 / 30, f, false, () => {}, () => {});
+      radio.update(1 / 30, { flight: f, plane: PLANES.f35, mission: 'duel', elapsed: t, range: r, strike: s, duel: d });
+    }
+    for (let i = 0; i < 300; i++) radio.update(1 / 30, { flight: f, plane: PLANES.f35, mission: 'duel', elapsed: 99, range: r, strike: s, duel: d });
+    expect(d.phase).toBe('done');
+    inOrder(radio.log.map((l) => l.id), ['h_duel', 'p_duel', 'h_duelnext', 'h_dueltwo', 'h_duelend', 'p_duelend']);
+    expect(radio.log.some((l) => l.id === 'p_flare')).toBe(false);
   });
 
   it('goes quiet after a crash, but for one call', () => {

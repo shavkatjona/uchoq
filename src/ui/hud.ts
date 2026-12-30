@@ -1,6 +1,8 @@
 import { Quaternion, Vector3, type PerspectiveCamera } from 'three';
 import { clamp, FEET, GEAR_LENGTH, KNOTS, type Flight } from '../sim/flight';
 import { inbound } from '../sim/terrain-height';
+import { FOES, REACH, SIGHT, type Duel } from '../sim/duel';
+import type { Gun } from '../sim/gun';
 import { RANGE, type Range } from '../sim/range';
 import { floor, middle, RUN } from '../sim/gorge';
 import type { Strike } from '../sim/strike';
@@ -15,6 +17,7 @@ const GREEN = { usual: ['#62ff9c', '#00240e', 4], snow: ['#12d866', '#002a10', 3
 const WORDS = '"Barlow Semi Condensed","Roboto Condensed","Arial Narrow",Arial,sans-serif';
 const INK = '#f1f4f5', DIM = '#aeb9c0', AMBER = '#ffb53d', RED = '#ff6a4a', OK = '#5be39a';
 type Cell = { name: string; value: string; unit?: string; more?: string; color?: string };
+const metres = (far: number) => (far > 950 ? `${(far / 1000).toFixed(1)} km` : `${Math.round(far / 10) * 10} m`);
 const minutes = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 /** The one warning that matters most now, and its size */
@@ -71,6 +74,81 @@ export function createHud(canvas: HTMLCanvasElement) {
   /** Where the counters of a mission stand: under the round buttons at the right, or in the middle of an upright phone, below the radio */
   const corner = (across: number, top: number, inside: boolean) => (w > h ? [w - 12 - across, top + 60] : [(w - across) / 2, top + (inside ? 108 : 168)]);
 
+  type Place = (p: Vector3) => { x: number; y: number; behind: boolean };
+  /** Where a point of the world is on the screen */
+  const placing = (eye: PerspectiveCamera, high: number) => (p: Vector3) => {
+    v.copy(p).applyMatrix4(eye.matrixWorldInverse);
+    const behind = v.z > -1, far = -v.z;
+    if (behind) v.z = -1;
+    v.applyMatrix4(eye.projectionMatrix);
+    return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * high, behind, far };
+  };
+
+  /** Funnel: as wide at every distance as something of this size, in metres, would look there. In straight flight it shrinks behind the ring and says nothing. */
+  const funnel = (r: Gun, f: Flight, place: Place, size: number, pixels: number) => {
+    const left: [number, number][] = [], right: [number, number][] = [];
+    for (let s = 0.14; s < 0.9; s += 0.05) {
+      if (!r.trace(s, dir)) break;
+      const p = place(dir), half = size / dir.distanceTo(f.pos) * pixels;
+      if (p.behind) continue;
+      left.push([p.x - half, p.y]); right.push([p.x + half, p.y]);
+    }
+    const from = left[0], to = left[left.length - 1];
+    if (from && Math.hypot(from[0] + right[0][0] - to[0] - right[right.length - 1][0], from[1] + right[0][1] - to[1] - right[right.length - 1][1]) > 60) for (const side of [left, right]) {
+      g.beginPath(); side.forEach(([x, y], i) => { if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke();
+    }
+  };
+
+  /** A cross where the gun points */
+  const cross = (f: Flight, place: Place) => {
+    const c = place(dir.set(0, 0, -2000).applyQuaternion(f.quat).add(f.pos));
+    g.beginPath(); g.moveTo(c.x - 8, c.y); g.lineTo(c.x + 8, c.y); g.moveTo(c.x, c.y - 8); g.lineTo(c.x, c.y + 8); g.stroke();
+    return c;
+  };
+
+  /** Ring and dot where the rounds go, and an arc that shortens as the distance does */
+  const RING = 23;
+  const ringAt = (a: { x: number; y: number }, share: number) => {
+    g.beginPath(); g.arc(a.x, a.y, RING, 0, 7); g.stroke();
+    g.beginPath(); g.arc(a.x, a.y, 2.2, 0, 7); g.fill();
+    g.lineWidth = 4; g.beginPath(); g.arc(a.x, a.y, RING - 4, -Math.PI / 2, -Math.PI / 2 + clamp(share, 0, 1) * Math.PI * 2); g.stroke();
+    g.lineWidth = 1.8; g.beginPath();
+    for (let i = 0; i < 4; i++) { const q = i * Math.PI / 2; g.moveTo(a.x + Math.cos(q) * RING, a.y + Math.sin(q) * RING); g.lineTo(a.x + Math.cos(q) * (RING + 5), a.y + Math.sin(q) * (RING + 5)); }
+    g.stroke();
+  };
+
+  /** Two squares, the outer one dashed, and the distance */
+  const frame = (x: number, y: number, s: number, far: number, bold: boolean) => {
+    g.lineWidth = bold ? 3.4 : 2.2; g.strokeRect(x - s, y - s, s * 2, s * 2);
+    g.lineWidth = 1.6; g.setLineDash([7, 5]); g.strokeRect(x - s * 1.7, y - s * 1.7, s * 3.4, s * 3.4); g.setLineDash([]);
+    g.font = '700 14px Arial, sans-serif'; text(metres(far), x, y + s * 1.7 + 17);
+  };
+
+  /** Out of sight: a line from the cross towards it, and by how many degrees to turn */
+  const pointer = (at: Vector3, f: Flight, c: { x: number; y: number }) => {
+    const q = v.copy(at).sub(f.pos).applyQuaternion(back.copy(f.quat).invert()), off = Math.acos(clamp(-q.z / q.length(), -1, 1)) / DEG;
+    const way = Math.atan2(-q.y, q.x), sx = Math.cos(way), sy = Math.sin(way), tip = 92;
+    g.lineWidth = 2.2; g.beginPath(); g.moveTo(c.x + sx * 34, c.y + sy * 34); g.lineTo(c.x + sx * tip, c.y + sy * tip); g.stroke();
+    g.save(); g.translate(c.x + sx * tip, c.y + sy * tip); g.rotate(way);
+    g.beginPath(); g.moveTo(12, 0); g.lineTo(-5, -7); g.lineTo(-5, 7); g.closePath(); g.fill(); g.restore();
+    g.font = '700 15px Arial, sans-serif'; text(`${Math.round(off)}°`, c.x + sx * (tip + 28), c.y + sy * (tip + 28) + 5);
+  };
+
+  /** A missile that comes: itself in a red diamond, or an arrow towards it, and in a plate how far it still is. Gives back how high that plate is. */
+  const incoming = (at: Vector3, far: number, f: Flight, eye: PerspectiveCamera, place: Place, high: number, top: number, low: number, x: number, under: number, across: number) => {
+    const m = 40, p = place(at), cx = w / 2, cy = Math.min(high, h) * 0.45;
+    g.strokeStyle = g.fillStyle = RED; g.lineWidth = 2.4; g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 5;
+    if (!p.behind && p.x > m && p.x < w - m && p.y > top && p.y < low) {
+      g.beginPath(); g.moveTo(p.x, p.y - 15); g.lineTo(p.x + 15, p.y); g.lineTo(p.x, p.y + 15); g.lineTo(p.x - 15, p.y); g.closePath(); g.stroke();
+    } else {
+      dir.copy(at).sub(f.pos).applyQuaternion(back.copy(eye.quaternion).invert());
+      const a = Math.atan2(-dir.y, dir.x), r = Math.min(w, high) * 0.3;
+      g.save(); g.translate(cx + Math.cos(a) * r, cy + Math.sin(a) * r); g.rotate(a); g.beginPath(); g.moveTo(18, 0); g.lineTo(-9, -12); g.lineTo(-9, 12); g.closePath(); g.fill(); g.restore();
+    }
+    if (Math.floor(performance.now() / 160) % 4) cells([{ name: 'RAKETA', value: (far / 1000).toFixed(1), unit: 'km', color: RED }], x, under, across);
+    return 46;
+  };
+
   const places: Record<string, [number, number, number, number]> = {};
   return {
     resize(width: number, height: number, ratio: number) {
@@ -107,52 +185,16 @@ export function createHud(canvas: HTMLCanvasElement) {
      * of the family of sights it comes from: a cross where the gun points, a funnel along the path of the rounds, and a ring with
      * a dot at the balloon's distance, whose thick arc shortens as the balloon comes nearer.
      */
-    drawHelmet(r: Range, f: Flight, place: (p: Vector3) => { x: number; y: number; behind: boolean }, high: number, top: number, zoom: number, inside: boolean) {
+    drawHelmet(r: Range, f: Flight, place: Place, high: number, top: number, zoom: number, inside: boolean) {
       const near = r.marked(f), far = near.at.distanceTo(f.pos), t = place(near.at), m = 34, low = Math.min(high, h) - m;
       const ready = r.rounds > 0, good = ready && r.onTarget(near, f);
       g.strokeStyle = g.fillStyle = ink; g.lineWidth = 1.8; g.shadowColor = edge;
-      // Funnel: as wide at every distance as a balloon would look there
-      const left: [number, number][] = [], right: [number, number][] = [];
-      for (let s = 0.14; s < 0.9; s += 0.05) {
-        if (!r.trace(s, dir)) break;
-        const p = place(dir), half = RANGE.radius / dir.distanceTo(f.pos) * high / 2 * zoom;
-        if (p.behind) continue;
-        left.push([p.x - half, p.y]); right.push([p.x + half, p.y]);
-      }
-      // In straight flight it shrinks behind the ring and says nothing.
-      const from = left[0], to = left[left.length - 1];
-      if (inside && from && Math.hypot(from[0] + right[0][0] - to[0] - right[right.length - 1][0], from[1] + right[0][1] - to[1] - right[right.length - 1][1]) > 60) for (const side of [left, right]) {
-        g.beginPath(); side.forEach(([x, y], i) => { if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke();
-      }
-      // Gun cross
-      const c = place(dir.set(0, 0, -2000).applyQuaternion(f.quat).add(f.pos));
-      g.beginPath(); g.moveTo(c.x - 8, c.y); g.lineTo(c.x + 8, c.y); g.moveTo(c.x, c.y - 8); g.lineTo(c.x, c.y + 8); g.stroke();
-      // Ring, dot and distance arc
-      r.aim(f, clamp(far, 200, 1500), dir);
-      const a = place(dir), ring = 23;
-      g.beginPath(); g.arc(a.x, a.y, ring, 0, 7); g.stroke();
-      g.beginPath(); g.arc(a.x, a.y, 2.2, 0, 7); g.fill();
-      const part = clamp(far / 1500, 0, 1) * Math.PI * 2;
-      g.lineWidth = 4; g.beginPath(); g.arc(a.x, a.y, ring - 4, -Math.PI / 2, -Math.PI / 2 + part); g.stroke();
-      g.lineWidth = 1.8; g.beginPath();
-      for (let i = 0; i < 4; i++) { const q = i * Math.PI / 2; g.moveTo(a.x + Math.cos(q) * ring, a.y + Math.sin(q) * ring); g.lineTo(a.x + Math.cos(q) * (ring + 5), a.y + Math.sin(q) * (ring + 5)); }
-      g.stroke();
-
-      if (!t.behind && t.x > m && t.x < w - m && t.y > top + 16 && t.y < low) {
-        const s = Math.max(12, RANGE.radius * 1.25 / far * high / 2 * zoom);
-        g.lineWidth = good ? 3.4 : 2.2; g.strokeRect(t.x - s, t.y - s, s * 2, s * 2);
-        g.lineWidth = 1.6; g.setLineDash([7, 5]); g.strokeRect(t.x - s * 1.7, t.y - s * 1.7, s * 3.4, s * 3.4); g.setLineDash([]);
-        g.font = '700 14px Arial, sans-serif'; text(far > 950 ? `${(far / 1000).toFixed(1)} km` : `${Math.round(far / 10) * 10} m`, t.x, t.y + s * 1.7 + 17);
-      } else {
-        // Out of sight: a line from the cross towards it, and by how many degrees to turn
-        const q = v.copy(near.at).sub(f.pos).applyQuaternion(back.copy(f.quat).invert()), off = Math.acos(clamp(-q.z / q.length(), -1, 1)) / DEG;
-        const way = Math.atan2(-q.y, q.x), sx = Math.cos(way), sy = Math.sin(way), tip = 92;
-        g.lineWidth = 2.2; g.beginPath(); g.moveTo(c.x + sx * 34, c.y + sy * 34); g.lineTo(c.x + sx * tip, c.y + sy * tip); g.stroke();
-        g.save(); g.translate(c.x + sx * tip, c.y + sy * tip); g.rotate(way);
-        g.beginPath(); g.moveTo(12, 0); g.lineTo(-5, -7); g.lineTo(-5, 7); g.closePath(); g.fill(); g.restore();
-        g.font = '700 15px Arial, sans-serif'; text(`${Math.round(off)}°`, c.x + sx * (tip + 28), c.y + sy * (tip + 28) + 5);
-      }
-      if (good && Math.floor(performance.now() / 120) % 3) { g.font = '700 19px Arial, sans-serif'; text('OTING', a.x, a.y - ring - 12); }
+      if (inside) funnel(r, f, place, RANGE.radius, high / 2 * zoom);
+      const c = cross(f, place), a = place(r.aim(f, clamp(far, 200, 1500), dir));
+      ringAt(a, far / 1500);
+      if (!t.behind && t.x > m && t.x < w - m && t.y > top + 16 && t.y < low) frame(t.x, t.y, Math.max(12, RANGE.radius * 1.25 / far * high / 2 * zoom), far, good);
+      else pointer(near.at, f, c);
+      if (good && Math.floor(performance.now() / 120) % 3) { g.font = '700 19px Arial, sans-serif'; text('OTING', a.x, a.y - RING - 12); }
     },
 
     /**
@@ -160,13 +202,7 @@ export function createHud(canvas: HTMLCanvasElement) {
      * a bomb let go now would fall, on a line from the point the jet is flying to. Over the target it says when to let go.
      */
     drawStrike(s: Strike, f: Flight, eye: PerspectiveCamera, high: number, top: number, view: View | null) {
-      const place = (p: Vector3) => {
-        v.copy(p).applyMatrix4(eye.matrixWorldInverse);
-        const behind = v.z > -1, far = -v.z;
-        if (behind) v.z = -1;
-        v.applyMatrix4(eye.projectionMatrix);
-        return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * high, behind, far };
-      };
+      const place = placing(eye, high);
       g.save();
       g.beginPath(); g.rect(0, 0, w, view ? view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale - 42 : high); g.clip();
       g.strokeStyle = g.fillStyle = ink; g.shadowColor = edge; g.shadowBlur = blur; g.lineJoin = 'round';
@@ -206,20 +242,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       let under = 6 + (s.phase === 'home' ? cells([{ name: 'NISHON', value: 'Urildi', color: OK }], x, y, across)
         : cells([{ name: 'NISHON', value: togo.toFixed(1), unit: 'km' }, { name: 'VAQT', value: minutes(clock), color: clock <= 20 ? AMBER : INK }], x, y, across / 2));
       const threat = s.threat(f);
-      if (threat) {
-        // The missile itself in a diamond, or an arrow towards it, and how far it still is
-        const m = 40, p = place(threat.missile.at), red = RED, cx = w / 2, cy = Math.min(high, h) * 0.45;
-        g.strokeStyle = g.fillStyle = red; g.lineWidth = 2.4; g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 5;
-        if (!p.behind && p.x > m && p.x < w - m && p.y > top && p.y < low) {
-          g.beginPath(); g.moveTo(p.x, p.y - 15); g.lineTo(p.x + 15, p.y); g.lineTo(p.x, p.y + 15); g.lineTo(p.x - 15, p.y); g.closePath(); g.stroke();
-        } else {
-          dir.copy(threat.missile.at).sub(f.pos).applyQuaternion(back.copy(eye.quaternion).invert());
-          const a = Math.atan2(-dir.y, dir.x), r = Math.min(w, high) * 0.3;
-          g.save(); g.translate(cx + Math.cos(a) * r, cy + Math.sin(a) * r); g.rotate(a); g.beginPath(); g.moveTo(18, 0); g.lineTo(-9, -12); g.lineTo(-9, 12); g.closePath(); g.fill(); g.restore();
-        }
-        if (Math.floor(performance.now() / 160) % 4) cells([{ name: 'RAKETA', value: (threat.far / 1000).toFixed(1), unit: 'km', color: RED }], x, under, across);
-        under += 46;
-      }
+      if (threat) under += incoming(threat.missile.at, threat.far, f, eye, place, high, top, low, x, under, across);
       if (s.seen > 0.02 && s.phase !== 'home') {
         const color = s.visible ? RED : AMBER, long = across - 78;
         plate(x, under, across, 26);
@@ -231,13 +254,7 @@ export function createHud(canvas: HTMLCanvasElement) {
 
     /** Target practice: a ring where the balls go, a mark on the nearest balloon, time and score. Drawn over either view. */
     drawRange(r: Range, f: Flight, eye: PerspectiveCamera, high: number, top: number, helmet = false, inside = false) {
-      const place = (p: Vector3) => {
-        v.copy(p).applyMatrix4(eye.matrixWorldInverse);
-        const behind = v.z > -1;
-        if (behind) v.z = -1;
-        v.applyMatrix4(eye.projectionMatrix);
-        return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * high, behind };
-      };
+      const place = placing(eye, high);
       g.save();
       g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 5;
       if (helmet) this.drawHelmet(r, f, place, high, top, eye.projectionMatrix.elements[5], inside); else {
@@ -251,7 +268,7 @@ export function createHud(canvas: HTMLCanvasElement) {
           g.moveTo(t.x + x * s, t.y + y * s * 0.55); g.lineTo(t.x + x * s, t.y + y * s); g.lineTo(t.x + x * s * 0.55, t.y + y * s);
         }
         g.stroke();
-        g.font = '700 14px Arial, sans-serif'; text(far > 950 ? `${(far / 1000).toFixed(1)} km` : `${Math.round(far / 10) * 10} m`, t.x, t.y + s + 17);
+        g.font = '700 14px Arial, sans-serif'; text(metres(far), t.x, t.y + s + 17);
       } else {
         // Out of sight: an arrow at the edge shows which way to turn.
         const a = Math.atan2(t.y - high / 2, t.x - w / 2);
@@ -272,10 +289,53 @@ export function createHud(canvas: HTMLCanvasElement) {
       g.restore();
     },
 
+    /**
+     * The fight, in the same green: every jet in a frame, the seeker's circle that closes round the chosen one until it holds,
+     * and near enough for the gun the ring, which has to lie on the jet.
+     */
+    drawDuel(d: Duel, f: Flight, eye: PerspectiveCamera, high: number, top: number, view: View | null) {
+      const place = placing(eye, high), zoom = eye.projectionMatrix.elements[5], pixels = high / 2 * zoom, m = 34;
+      const end = view ? view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale : high, low = view ? end - 62 : Math.min(high, h) - m;
+      const seen = (p: { x: number; y: number; behind: boolean }) => !p.behind && p.x > m && p.x < w - m && p.y > top + 16 && p.y < low;
+      g.save();
+      g.beginPath(); g.rect(0, 0, w, view ? end - 42 : high); g.clip();
+      g.strokeStyle = g.fillStyle = ink; g.shadowColor = edge; g.shadowBlur = blur; g.lineJoin = 'round'; g.lineWidth = 1.8;
+      const c = cross(f, place), blink = Math.floor(performance.now() / 120) % 3 > 0;
+      for (const e of d.alive) {
+        if (e === d.target) continue;
+        const p = place(e.pos), s = Math.max(9, 8 / e.pos.distanceTo(f.pos) * pixels);
+        if (seen(p)) { g.lineWidth = 1.6; g.strokeRect(p.x - s, p.y - s, s * 2, s * 2); g.font = '700 13px Arial, sans-serif'; text(metres(e.pos.distanceTo(f.pos)), p.x, p.y + s + 15); }
+      }
+      const e = d.target;
+      if (e) {
+        const far = e.pos.distanceTo(f.pos), p = place(e.pos), gun = far < REACH * 1.15 && f.vel.dot(dir.copy(e.pos).sub(f.pos)) > 0, good = d.onTarget(f), held = d.lock >= 1, s = Math.max(13, 9 / far * pixels);
+        if (gun && view) funnel(d, f, place, 6, pixels);
+        if (gun) ringAt(place(d.lead(f, e, dir)), far / REACH);
+        if (seen(p)) {
+          frame(p.x, p.y, s, far, good);
+          if (far < SIGHT && d.missilesLeft) {
+            // Four strokes close in on the jet; held, they become a diamond round it.
+            g.lineWidth = 2.4; g.beginPath();
+            if (held) { const k = s * 2.1; g.moveTo(p.x, p.y - k); g.lineTo(p.x + k, p.y); g.lineTo(p.x, p.y + k); g.lineTo(p.x - k, p.y); g.closePath(); }
+            else if (d.lock > 0) for (let i = 0; i < 4; i++) { const q = i * Math.PI / 2, k = s * 2.1 + (1 - d.lock) * 60; g.moveTo(p.x + Math.cos(q) * k, p.y + Math.sin(q) * k); g.lineTo(p.x + Math.cos(q) * (k + 14), p.y + Math.sin(q) * (k + 14)); }
+            g.stroke();
+          }
+          const say = good ? 'OTING' : held && d.missilesLeft && far > 700 && !d.missiles.some((x) => x.foe === e && !x.after) ? 'RAKETA' : '';
+          if (say && blink) { g.font = '700 20px Arial, sans-serif'; text(say, p.x, p.y - s * 2.1 - 12); }
+        } else pointer(e.pos, f, c);
+      }
+      const across = 184, [x, y] = corner(across, top, !!view), hurt = Math.round(d.health * 100), clock = Math.floor(d.time);
+      let under = 6 + cells([{ name: 'URILDI', value: `${d.downed} / ${FOES}` }, hurt < 100 ? { name: 'SAMOLYOT', value: `${hurt}%`, color: hurt <= 40 ? RED : AMBER } : { name: 'VAQT', value: minutes(clock) }], x, y, across / 2);
+      const threat = d.threat(f);
+      if (threat) under += incoming(threat.missile.at, threat.far, f, eye, place, high, top, low, x, under, across);
+      else if (d.behind(f) && blink) cells([{ name: 'RAQIB', value: 'Orqangizda', color: RED }], x, under, across);
+      g.restore();
+    },
+
     /** Where the signs stood when last drawn: x, y, width, height. The lesson points at them. */
     places,
 
-    draw(f: Flight, eye: PerspectiveCamera, view: View, range?: Range) {
+    draw(f: Flight, eye: PerspectiveCamera, view: View, range?: Gun & { missilesLeft?: number }) {
       g.clearRect(0, 0, w, h);
       const project = (direction: Vector3) => {
         v.copy(direction).applyQuaternion(q.copy(eye.quaternion).invert());
@@ -407,7 +467,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       if (glass.helmet) {
         text(`GS ${Math.round(Math.hypot(f.vel.x, f.vel.z) * KNOTS)}`, lx, boxY + 64 * u, 'left');
         // Weapon, rounds, and whether it may fire
-        if (range) [['A-A'], [`TO'P ${range.rounds}`], [range.loading ? `KUTING ${Math.ceil(range.loading)}` : 'TAYYOR']].forEach(([s], i) => text(s, lx, boxY + (84 + i * 13) * u, 'left'));
+        if (range) [['A-A'], ...(range.missilesLeft === undefined ? [] : [[`RAKETA ${range.missilesLeft}`]]), [`TO'P ${range.rounds}`], [range.loading ? `KUTING ${Math.ceil(range.loading)}` : 'TAYYOR']].slice(0, range.missilesLeft === undefined || range.loading ? 4 : 3).forEach(([s], i) => text(s, lx, boxY + (84 + i * 13) * u, 'left'));
         // Bank scale below, with a pointer
         const by = nose.y + 30 * u, br_ = 66 * u;
         g.beginPath();

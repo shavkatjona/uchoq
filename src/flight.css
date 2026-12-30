@@ -69,16 +69,16 @@
 #stick:active{cursor:grabbing}#stick:active #knob{filter:brightness(1.25)}
 
 /* Weapons: a steel ring round a lit cap */
-#fire,#rocket{--lit:#ff7a4d;--cap:#a93313;--deep:#571405;position:absolute;left:16px;bottom:calc(var(--console) + var(--b) + 12px);width:84px;height:84px;padding:0;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:600;font-size:15px;line-height:1.05;touch-action:none;text-shadow:0 1px 2px #0009;
+#fire,#rocket,#decoy{--lit:#ff7a4d;--cap:#a93313;--deep:#571405;position:absolute;left:16px;bottom:calc(var(--console) + var(--b) + 12px);width:84px;height:84px;padding:0;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:600;font-size:15px;line-height:1.05;touch-action:none;text-shadow:0 1px 2px #0009;
   background:radial-gradient(closest-side,var(--cap),var(--deep) 77%,#08090a 79% 83%,#59646b 85%,#2b3238 93%,#171b1f);box-shadow:inset 0 1px 0 #ffffff40,0 0 0 1px #05070a,0 0 0 2px #ffffff33,0 4px 12px #0009}
 #rocket{--lit:#8cc4ff;--cap:#2c5a86;--deep:#122a42;left:108px}
-#fire svg,#rocket svg{order:-1;width:20px;height:20px;margin-bottom:1px}
-#fire b,#rocket b{font-size:20px;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums}
+#fire svg,#rocket svg,#decoy svg{order:-1;width:20px;height:20px;margin-bottom:1px}
+#fire b,#rocket b,#decoy b{font-size:20px;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums}
 #fire:not([data-kind=Tuzoq]) .flare,#fire[data-kind=Tuzoq] .gun,#rocket:not([data-kind=Tashlash]) .bomb,#rocket[data-kind=Tashlash] .missile{display:none}
-#fire[data-kind=Tuzoq]{--lit:#ffd27a;--cap:#9a6410;--deep:#4a2d04}
-#fire:active,#rocket:active:not(:disabled){--deep:var(--cap);box-shadow:0 0 0 1px #05070a,0 0 0 3px var(--lit),0 0 18px var(--lit)}
+#decoy{left:200px}#fire[data-kind=Tuzoq],#decoy{--lit:#ffd27a;--cap:#9a6410;--deep:#4a2d04}
+#fire:active,:is(#rocket,#decoy):active:not(:disabled){--deep:var(--cap);box-shadow:0 0 0 1px #05070a,0 0 0 3px var(--lit),0 0 18px var(--lit)}
 #rocket[data-kind=Tashlash]{font-size:14px}
-#rocket:disabled{--cap:#2a3035;--deep:#1b2024;color:#8c979e}
+#rocket:disabled,#decoy:disabled{--cap:#2a3035;--deep:#1b2024;color:#8c979e}
 
 /* The start button: a guarded switch, seen only while the engine is cold */
 #engine{position:absolute;z-index:3;left:50%;translate:-50% 0;bottom:calc(var(--console) + var(--b) + 14px);min-height:60px;padding:0 22px 0 18px;display:flex;align-items:center;gap:11px;border-radius:12px;white-space:nowrap;font-size:20px;font-weight:700;color:#10161a;
@@ -101,6 +101,7 @@
 /* Both weapons lie under the left thumb: the right one never has to let go of the stick. */
 .wide #fire{left:calc(var(--l) + 196px);bottom:calc(var(--b) + 16px)}
 .wide #rocket{left:calc(var(--l) + 290px);right:auto;bottom:calc(var(--b) + 16px)}
+.wide #decoy{left:calc(var(--l) + 196px);bottom:calc(var(--b) + 110px)}
 
 /* Computer: keys and the mouse fly the jet, so the touch stick goes and the rest shrinks into a corner. */
 .desk :is(#stick,#pedals){display:none}
@@ -110,11 +111,11 @@
 .desk #keys button{min-height:44px;padding:0 9px 0 22px;display:flex;align-items:center;gap:7px}
 .desk #keys small{margin-right:auto}
 .desk #hint{max-width:min(36cqw,460px);font-size:17px;padding:8px 16px 8px 19px}
-.desk :is(#keys button,#top button,#fire,#rocket):hover{filter:brightness(1.18)}
-.desk :is(#fire,#rocket){left:auto;bottom:20px;width:112px;height:112px;right:24px;font-size:16px}
-.desk #rocket{right:150px}
-.desk :is(#fire,#rocket) b{font-size:22px}
-.desk :is(#fire,#rocket) kbd{margin-top:3px;padding:3px 7px;font-size:12px}
+.desk :is(#keys button,#top button,#fire,#rocket,#decoy):hover{filter:brightness(1.18)}
+.desk :is(#fire,#rocket,#decoy){left:auto;bottom:20px;width:112px;height:112px;right:24px;font-size:16px}
+.desk #rocket{right:150px}.desk #decoy{right:276px}
+.desk :is(#fire,#rocket,#decoy) b{font-size:22px}
+.desk :is(#fire,#rocket,#decoy) kbd{margin-top:3px;padding:3px 7px;font-size:12px}
 #grip{position:absolute;width:160px;height:160px;margin:-80px;border-radius:50%;border:1.5px solid #ffffff80;box-shadow:0 0 0 1px #0006,inset 0 0 0 1px #0006;pointer-events:none}
 #grip.other{left:auto;top:auto;right:34px;bottom:40px;margin:0}#grip.other::after{content:"Dastak";position:absolute;left:0;right:0;bottom:-24px;text-align:center;font-weight:600;font-size:15px;color:#f1f4f5;text-shadow:0 1px 2px #000}
 #flight.taught #controls>*{pointer-events:none!important}#stage:has(#flight[hidden]) #grip{display:none}#radio[data-who=Ustoz]{background:#0c1013d9;font-size:17px;padding:7px 13px}.wide:not(.desk) #radio[data-who=Ustoz]{left:auto;right:calc(var(--r) + 8px);max-width:36cqw;font-size:14.5px;padding:6px 11px}.desk #radio[data-who=Ustoz]{font-size:19px;max-width:min(28cqw,440px);padding:9px 15px}

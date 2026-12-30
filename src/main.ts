@@ -28,7 +28,6 @@ import { createLesson, type Step } from './ui/lesson';
 import { SHOWN, Teacher } from './sim/teacher';
 import { MISSIONS, createMenu, help, line, meter } from './ui/menu';
 import { createMap, createScreens } from './ui/mfd';
-import { createTactical } from './ui/tactical';
 import { createSight } from './ui/sight';
 import { Pilot, wobble } from './sim/pilot';
 import { Range } from './sim/range';
@@ -40,6 +39,10 @@ import { createAirport } from './world/airport';
 import { SUN_COLOR, SUN_DIR } from './world/air';
 import { createClouds, createSky } from './world/sky';
 import { createStrikeScene } from './world/strike';
+import { Duel } from './sim/duel';
+import { createDuelScene } from './world/duel';
+import { contacts, createTactical } from './ui/tactical';
+import { createFlareScene } from './world/flares';
 import { createSpeed } from './world/speed';
 import { createTerrain } from './world/terrain';
 
@@ -94,9 +97,9 @@ const sky = createSky(assets.detail), clouds = createClouds(assets.clouds), rush
 const vapour = createVapour(assets.detail, assets.clouds);
 world.add(sky, land.group, airport.group, clouds.mesh, rush.group, vapour.group);
 const range = new Range(groundHeight), smoke = createSmoke(), gunfire = createGunfire(smoke), balloons = createBalloons(smoke);
-balloons.group.add(gunfire.group); world.add(smoke.points);
-const strike = new Strike(), ground = createStrikeScene(smoke);
-world.add(balloons.group, ground.group);
+world.add(smoke.points, gunfire.group);
+const strike = new Strike(), ground = createStrikeScene(smoke), decoys = createFlareScene(), duel = new Duel(groundHeight), rivals = createDuelScene(decoys);
+world.add(balloons.group, ground.group, decoys.group, rivals.group);
 
 // The jet's metal mirrors the same sky.
 const mirror = new PMREMGenerator(renderer), skyOnly = new Scene();
@@ -204,7 +207,7 @@ let wasOnGround = true;
 const controls = createControls(() => flight.controls, () => turned, () => mode === 'flying' && !taught && !(mission === 'learn' && lesson.still), nextView, () => {
   if (film) return; // Escape closes the film, and the game behind it stays as it was
   if (mode === 'flying') pause(); else if (mode === 'paused') resume();
-}, () => mission === 'range' || mission === 'strike', () => (flight.onGround ? null : flight.attitude().bank), () => flight.gear);
+}, () => mission === 'range' || mission === 'strike' || mission === 'duel', () => (flight.onGround ? null : flight.attitude().bank), () => flight.gear);
 
 /** Cockpit, behind the jet, beside its way, and the cockpit again */
 function nextView() {
@@ -473,6 +476,9 @@ function watchEnd() {
   eye.up.set(0, 1, 0); eye.lookAt(flight.pos.x, flight.pos.y + (lost ? 12 : 0.4), flight.pos.z);
 }
 
+/** How far the outside camera has dropped back, 0 to 1 */
+let aback = 0;
+
 /** The menu's camera: where it stands round the jet, how high, and how many metres of the scene fill the free part of the screen */
 const spot = { round: 2.45, up: 2.6, across: 19, x: 0, y: 0, k: 0 };
 /** It sways before the jet's nose, slowly. With the last words before the flight open it comes nearer. */
@@ -521,7 +527,10 @@ function placeCamera(dt: number) {
       course.applyAxisAngle(v.set(0, 1, 0), clamp(turn * (1 - Math.exp(-dt * 5 * level ** 2)), -1.5 * dt, 1.5 * dt));
     }
     // Left behind a little when the jet speeds up.
-    const far = 24 - 4.5 * widened + 0.45 * pull;
+    // While flares leave, the camera drops back to see them fall away, and then closes up again.
+    const thrown = (mission === 'strike' ? strike.flares : mission === 'duel' ? duel.decoys.list : []).some((a) => a.age < 1.5);
+    aback += ((thrown ? 1 : 0) - aback) * (snap ? 1 : 1 - Math.exp(-dt * (thrown ? 3.2 : 1.3)));
+    const far = 24 - 4.5 * widened + 0.45 * pull + 70 * aback;
     // A finger or the right mouse button walks the camera round the jet. Let go, and it comes back.
     const drag = controls.look(), ease = snap ? 1 : 1 - Math.exp(-dt * 7), free = drag.y > -9000;
     round.x += ((free ? clamp(-drag.x * 0.009, -Math.PI, Math.PI) : 0) - round.x) * ease;
@@ -529,7 +538,7 @@ function placeCamera(dt: number) {
     const aside = Math.min(1, Math.hypot(round.x, round.y) * 2.5);
     // At the shelter there is a wall behind the jet: there it is seen from the front, and the camera walks back as it rolls out.
     const door = way.active ? 2.45 * (1 - smooth((way.at - 6) / 40)) : 0;
-    camPos.copy(course).applyAxisAngle(v.set(0, 1, 0), round.x + door).multiplyScalar(-far * Math.cos(round.y)).setY(4.6 - 0.8 * widened + far * Math.sin(round.y));
+    camPos.copy(course).applyAxisAngle(v.set(0, 1, 0), round.x + door).multiplyScalar(-far * Math.cos(round.y)).setY(4.6 - 0.8 * widened + 5 * aback + far * Math.sin(round.y));
     snap = false;
     eye.position.copy(flight.pos).add(camPos);
     eye.position.y = Math.max(eye.position.y, groundHeight(eye.position.x, eye.position.z) + 2.5);
@@ -552,7 +561,7 @@ function placeCamera(dt: number) {
   eye.quaternion.copy(flight.quat);
   const s = roughness() * 0.0042;
   // The gun is a buzz through the whole seat, too fast for a swing.
-  const buzz = mission === 'range' && mode === 'flying' && range.firing ? 0.0011 : 0;
+  const buzz = mode === 'flying' && gunner()?.firing ? 0.0011 : 0;
   headTilt.set(wobble(clock * 18, 7) * s + (Math.random() - 0.5) * buzz, wobble(clock * 15, 8) * s * 0.5 + (Math.random() - 0.5) * buzz, wobble(clock * 11, 9) * s * 0.6, 1).normalize();
   eye.quaternion.multiply(headTilt);
   straight.copy(eye.quaternion);
@@ -588,13 +597,15 @@ function start(m: Mission, from = 0, show = false) {
   elapsed = 0; shake = 0; snap = true; outside = false;
   wasOnGround = flight.onGround;
   vapour.clear();
-  balloons.clear(); smoke.clear(); balloons.group.visible = m === 'range';
+  balloons.clear(); smoke.clear(); decoys.clear(); balloons.group.visible = m === 'range';
   land.gorge(m === 'strike'); hud.snow(m === 'strike'); sky.material.uniforms.winter.value = m === 'strike' ? 1 : 0; ground.group.visible = m === 'strike';
   if (m === 'strike') { strike.start(flight, from); ground.clear(strike); bringLeader(); } else if (leader) leader.group.visible = false;
   $('fire').firstElementChild!.textContent = m === 'strike' ? 'Tuzoq' : 'Otish';
   $('rocket').firstElementChild!.textContent = m === 'strike' ? 'Tashlash' : 'Raketa';
   if (m === 'range') { flight.startInAir(750, 200, 0.88); range.start(flight, craft.plane.gun); }
-  $('fire').hidden = $('rocket').hidden = m !== 'range' && m !== 'strike';
+  rivals.group.visible = m === 'duel'; rivals.clear(); contacts.length = 0;
+  if (m === 'duel') duel.start(flight, craft.plane.gun, from);
+  $('fire').hidden = $('rocket').hidden = m !== 'range' && m !== 'strike' && m !== 'duel'; $('decoy').hidden = m !== 'duel'; ($('rocket') as HTMLButtonElement).disabled = false;
   $('menu').hidden = true; $('dialog').hidden = true; $('flight').hidden = false; $('flight').classList.toggle('taught', taught); $('controls').inert = taught; $('spot').hidden = true;
   sound.start(); void sound.tune(); radio.start(from > 0); $('hint').textContent = '';
   aim();
@@ -604,7 +615,7 @@ function start(m: Mission, from = 0, show = false) {
 function menu() {
   lesson.stop(); way.active = false;
   mode = 'menu'; snap = true; outside = false; radio.silence();
-  balloons.group.visible = ground.group.visible = false; land.gorge(false); sky.material.uniforms.winter.value = 0; smoke.clear();
+  balloons.group.visible = ground.group.visible = rivals.group.visible = false; contacts.length = 0; land.gorge(false); sky.material.uniforms.winter.value = 0; smoke.clear();
   if (leader) leader.group.visible = false;
   flight.startOnRunway();
   $('dialog').hidden = true; $('flight').hidden = true;
@@ -663,7 +674,7 @@ function watch(seconds: number, show: () => void) {
 
 /** The button that takes a failed flight up again near the place where it failed */
 function goOn() {
-  const from = mission === 'strike' ? strike.mark : mission === 'learn' ? lesson.at : mission === 'landing' && flight.pos.z < RUNWAY.aimZ + SHORT + 300 ? 1 : 0;
+  const from = mission === 'strike' ? strike.mark : mission === 'duel' ? duel.mark : mission === 'learn' ? lesson.at : mission === 'landing' && flight.pos.z < RUNWAY.aimZ + SHORT + 300 ? 1 : 0;
   if (mission === 'takeoff' && !midway && saved('begin') !== 'runway') return { text: "Yo'lakdan davom etish", go: () => start(mission, 1) };
   return from ? { text: 'Shu joydan davom etish', go: () => start(mission, from) } : undefined;
 }
@@ -715,6 +726,9 @@ function advice(t: Touchdown, s: LandingScore) {
   return lost > 2 ? [el('p', text, 'advice')] : [];
 }
 
+/** The gun of the mode that is flown, if it has one */
+const gunner = () => (mission === 'range' ? range : mission === 'duel' ? duel : null);
+
 /** The gun is felt in the hand as well, on phones that can. */
 let rattled = 0;
 function rattle() { if (clock - rattled > 0.09) { rattled = clock; thump('light'); } }
@@ -736,6 +750,23 @@ const LOST: Record<Lost, [string, string]> = {
   late: ['Vaqt tugadi', "Tortqini oshirib, tezroq uching."],
   missed: ['Bomba nishonga tegmadi', "Do'nglikdan oshgach, burunni biroz tushiring. Doiracha nishon ustiga kelib, TASHLA yozuvi chiqqanda bombani tashlang."],
 };
+
+/** The fight is over, one way or the other */
+function fought() {
+  contacts.length = 0;
+  if (duel.phase === 'lost') {
+    mode = 'over'; sound.crash(); thump('heavy'); rivals.show('kill', flight.pos);
+    watch(2.4, () => dialog(duel.why === 'hit' ? 'Raketa tegdi' : 'Samolyotingiz urib tushirildi', [el('p', duel.why === 'hit' ? "Raketa yaqinlashganda tuzoq tashlang va keskin buriling." : "Raqib orqangizga o'tib oldi. Uni ko'rsangiz, darhol keskin buriling: u nishonga ololmay qoladi.")], false, goOn()));
+    return;
+  }
+  mode = 'over';
+  const best = Number(saved('best-duel')) || 0, time = Math.round(duel.time), record = !midway && (!best || time < best), words = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  if (record) save('best-duel', String(time));
+  const dl = document.createElement('dl');
+  dl.append(line('Qolgan raketa', `${duel.missilesLeft} ta`), line('Samolyotingiz holati', `${Math.round(duel.health * 100)}%`));
+  if (record || best) dl.append(line('Eng yaxshi vaqt', words(record ? time : best)));
+  dialog('Osmon sizniki!', [el('p', words(time), 'score'), ...(midway ? [el('p', 'Rekord faqat boshidan oxirigacha uchilganda yoziladi.')] : []), ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta');
+}
 
 /** When the mission ended, and how many seconds of the hit are still to be shown before the result */
 let ended = 0, replay = 0;
@@ -806,11 +837,11 @@ const steps = createMenu({
   best(m, jet) {
     const points = m === 'landing' ? Number(saved(bestKey(jet))) || 0 : Number(saved(`best-${m}`)) || 0;
     if (m === 'learn') return saved('learnt') ? "O'tilgan" : '';
-    return points ? m === 'landing' ? `Rekord ${points} ball` : m === 'range' ? `Rekord ${points} ta` : `${points} s ortgan` : '';
+    return points ? m === 'landing' ? `Rekord ${points} ball` : m === 'range' ? `Rekord ${points} ta` : m === 'duel' ? `Rekord ${Math.floor(points / 60)}:${String(points % 60).padStart(2, '0')}` : `${points} s ortgan` : '';
   },
   fetchJets() { for (const id of Object.keys(PLANES) as PlaneId[]) if (!hangar.has(id)) void fetchJet(id).catch(() => { /* asked for again when it is chosen */ }); },
   // The mountains wear winter pictures that nothing else needs.
-  prepare: async (m) => { if (m === 'strike') await loadWinter(); return true; },
+  prepare: async (m) => { if (m === 'strike') await loadWinter(); if (m === 'duel' && !rivals.ready) rivals.prepare(await fetchJet('f16'), reflections); return true; },
   desk: () => desk,
   moved() { if (mode === 'menu') aim(); },
 });
@@ -1040,11 +1071,12 @@ function frame(now: number) {
     if (FILMED.includes(mission) && !flight.crash) record.push(elapsed, flight);
     if (controls.rocket()) {
       if (mission === 'strike') { if (strike.drop(flight)) { sound.clunk(); thump('medium'); } }
+      else if (mission === 'duel') { if (duel.launch(flight)) { sound.whoosh(); thump('medium'); } }
       else if (range.launch(flight)) { sound.whoosh(); thump('light'); }
     }
     if (mission === 'strike') {
       const press = controls.fire();
-      if (press && !pressed && strike.flare(flight)) { sound.whoosh(); thump('light'); }
+      if (press && !pressed && strike.flare(flight)) { sound.flare(); thump('light'); }
       pressed = press;
       strike.update(dt, flight, (at, what) => {
         ground.burst(at, what);
@@ -1052,10 +1084,31 @@ function frame(now: number) {
         if (what !== 'air' || near > 0) sound.blast(what === 'hit');
         shake = Math.max(shake, near); if (near > 0.4) thump('heavy');
       }, () => sound.whoosh());
+      for (let i = 0; i < strike.thrown; i++) sound.flare();
       const threat = strike.threat(flight);
       if (threat && clock > beep) { sound.lock(); beep = clock + clamp(threat.far / 4000, 0.12, 0.6); }
     }
     if (mission === 'range') range.update(dt, flight, controls.fire(), rattle, (at, colour) => { balloons.burst(at, colour); sound.pop(); thump('light'); });
+    if (mission === 'duel') {
+      if (controls.decoy() && duel.flare(flight)) { sound.flare(); thump('light'); }
+      const held = duel.lock >= 1;
+      duel.update(dt, flight, controls.fire(), rattle, (what, at) => {
+        rivals.show(what, at);
+        const near = clamp(1.4 - at.distanceTo(flight.pos) / 700, 0, 1);
+        if (what === 'kill') { sound.blast(false); thump('medium'); shake = Math.max(shake, near); }
+        else if (what === 'launch') sound.whoosh();
+        else if (what === 'hit') sound.pop();
+        else if (what === 'struck') { sound.clunk(); thump('medium'); shake = Math.max(shake, 0.8); }
+        else if (what === 'air' && near > 0) { sound.blast(false); shake = Math.max(shake, near); }
+      });
+      if (!held && duel.lock >= 1) sound.click();
+      for (let i = 0; i < duel.thrown; i++) sound.flare();
+      const threat = duel.threat(flight);
+      if (threat && clock > beep) { sound.lock(); beep = clock + clamp(threat.far / 4000, 0.12, 0.6); }
+      contacts.length = 0;
+      for (const e of duel.alive) contacts.push({ at: e.pos, vel: e.vel, kind: e === duel.target ? 'chosen' : 'jet' });
+      for (const m of duel.missiles) if (!m.foe) contacts.push({ at: m.at, vel: m.way, kind: 'missile' });
+    }
     shake = Math.max(0, shake - dt * 2);
     watching = false; verdict = null;
     if (!outside) passing = false;
@@ -1077,10 +1130,10 @@ function frame(now: number) {
   const { jet, cockpit, screens } = craft;
   jet.group.position.copy(flight.pos);
   jet.group.quaternion.copy(flight.quat);
-  jet.update(flight, clock); jet.bombs(mode === 'menu' ? 2 : flight.stores); jet.gun(dt, mission === 'range' && mode === 'flying' && range.firing);
+  jet.update(flight, clock); jet.bombs(mode === 'menu' ? 2 : flight.stores); jet.gun(dt, mode === 'flying' && !!gunner()?.firing);
 
   const inside = mode !== 'menu' && !outside;
-  jet.group.visible = !inside && !(watching && flight.crash === 'terrain');
+  jet.group.visible = !inside && !(watching && (flight.crash === 'terrain' || (mission === 'duel' && duel.phase === 'lost')));
   if (wreck?.group.visible) {
     wreck.group.visible = watching;
     // It burns on: soot keeps rising from the spot.
@@ -1095,7 +1148,11 @@ function frame(now: number) {
   eye.updateMatrixWorld();
   if (mode === 'flying') vapour.update(dt, flight, eye.position, clock);
   land.update(eye.position);
-  if (balloons.group.visible && mode !== 'paused') { balloons.update(dt, range, clock); if (mode !== 'flying') range.firing = false; gunfire.update(dt, range, flight, eye.position); }
+  if (balloons.group.visible && mode !== 'paused') { balloons.update(dt, range, clock); if (mode !== 'flying') range.firing = false; }
+  if (rivals.group.visible && mode !== 'paused') { if (mode !== 'flying') { duel.firing = false; duel.shells.length = 0; } rivals.update(dt, duel, clock, renderer.domElement.height / 2); }
+  const gun = mode === 'menu' ? null : gunner();
+  gunfire.group.visible = !!gun;
+  if (gun && mode !== 'paused') gunfire.update(dt, gun, flight, eye.position, gun === duel ? duel.shells : undefined);
   if (ground.group.visible && mode !== 'paused') {
     ground.update(dt, strike, renderer.domElement.height / 2);
     if (leader) {
@@ -1104,7 +1161,9 @@ function frame(now: number) {
       leader.update(leading, clock); leader.bombs(strike.lead.dropped ? 1 : 2);
     }
   }
-  smoke.points.visible = balloons.group.visible || ground.group.visible;
+  decoys.group.visible = ground.group.visible || rivals.group.visible;
+  if (decoys.group.visible && mode !== 'paused') decoys.update(dt, mission === 'duel' ? duel.flares : [strike.flares], renderer.domElement.height / 2);
+  smoke.points.visible = balloons.group.visible || ground.group.visible || rivals.group.visible;
   if (smoke.points.visible && mode !== 'paused') smoke.update(dt, renderer.domElement.height / 2);
   rush.group.visible = mode !== 'menu';
   rush.update(eye.position, watching || (outside && passing) ? STILL : flight.vel, width, canvasHeight);
@@ -1129,7 +1188,7 @@ function frame(now: number) {
   if (mode === 'flying') {
     controls.show(taught);
     hud.wake(inside ? flight.power : 1);
-    if (inside) hud.draw(flight, eye, view, mission === 'range' && craft.plane.id === 'f35' ? range : undefined);
+    if (inside) hud.draw(flight, eye, view, mission === 'duel' ? duel : mission === 'range' && craft.plane.id === 'f35' ? range : undefined);
     else hud.drawOutside(flight, $('top').offsetTop + (wide && !(desk && width < 1000) ? 0 : wide ? 54 : 84));
     if (mission === 'range') {
       hud.drawRange(range, flight, eye, canvasHeight, $('top').offsetTop, craft.plane.id === 'f35', inside);
@@ -1146,14 +1205,21 @@ function frame(now: number) {
       if (count.textContent !== left) count.textContent = left;
       ($('rocket') as HTMLButtonElement).disabled = !strike.carried;
     }
-    const text = taught ? "Ustoz uchyapti, siz qarab turing" : pilot.out > 0 ? "Ko'z oldingiz qorong'ilashdi: qo'yib yuboring, o'tib ketadi" : pilot.tired > 0.6 && flight.load > 6 ? "Ko'zingiz qorong'ilashyapti: burilishni bo'shating" : (mission === 'strike' && !flight.stalling && !(flight.pullUp && strike.phase === 'run') && strike.hint(flight, desk, elapsed)) || hint(flight, craft.plane, mission, elapsed, desk, way);
+    if (mission === 'duel') {
+      hud.drawDuel(duel, flight, eye, canvasHeight, $('top').offsetTop, inside ? view : null);
+      const set = (id: string, text: string) => { if ($(id).textContent !== text) $(id).textContent = text; };
+      set('fire-count', duel.loading ? `${Math.ceil(duel.loading)} s` : String(duel.rounds)); set('rocket-count', String(duel.missilesLeft)); set('decoy-count', String(duel.decoys.left));
+      ($('rocket') as HTMLButtonElement).disabled = !duel.missilesLeft; ($('decoy') as HTMLButtonElement).disabled = !duel.decoys.left;
+    }
+    const text = taught ? "Ustoz uchyapti, siz qarab turing" : pilot.out > 0 ? "Ko'z oldingiz qorong'ilashdi: qo'yib yuboring, o'tib ketadi" : pilot.tired > 0.6 && flight.load > 6 ? "Ko'zingiz qorong'ilashyapti: burilishni bo'shating" : (mission === 'strike' && !flight.stalling && !(flight.pullUp && strike.phase === 'run') && strike.hint(flight, desk, elapsed)) || (mission === 'duel' && !flight.stalling && !flight.pullUp && duel.hint(flight, desk)) || hint(flight, craft.plane, mission, elapsed, desk, way);
     if ($('hint').textContent !== text) { $('hint').textContent = text; $('radio').style.top = `${$('top').offsetTop + Math.max(44, $('hint').offsetHeight) + 6}px`; }
     if (mission === 'learn') lesson.update(dt, flight, controls.look(), true);
-    else radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike, way, taught });
+    else radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike, duel, way, taught });
     if (taught) point(inside);
     $('engine').hidden = !flight.cold;
     if (flight.crash) crashed(flight.crash);
     else if (mission === 'range' && range.left === 0) practised();
+    else if (mission === 'duel' && duel.phase !== 'fight') fought();
     else if (mission === 'strike' && (strike.phase === 'done' || strike.phase === 'lost')) struck();
     else if (stopped > 0.6 && mission !== 'learn') landed();
   }
@@ -1167,7 +1233,7 @@ function frame(now: number) {
   // Someone who stands still hears the jet come and go.
   const far = eye.position.distanceTo(flight.pos), away = v.copy(eye.position).sub(flight.pos).dot(flight.vel) / Math.max(far, 1);
   sound.update(flight, craft.plane.sound, mode === 'flying', outside, pilot.strain, outside && passing ? { far, coming: away } : undefined);
-  sound.gun(mode === 'flying' && mission === 'range' && range.firing, craft.plane.gun.rate, outside);
+  sound.gun(mode === 'flying' && !!gunner()?.firing, craft.plane.gun.rate, outside);
 }
 
 $('loading').remove();
@@ -1179,4 +1245,4 @@ requestAnimationFrame(frame);
 // The voices come last. If a flight has begun meanwhile, the line on the air is heard from where it is.
 void sound.tune().then(() => { if (mode === 'flying') radio.resume(); });
 
-if (import.meta.env.DEV) Object.assign(window, { sim: { get jet() { return craft.jet; }, flight, way, start, clamp, radio, sound, renderer, world, eye, range, strike, pilot, nextView, record, openFilm, writeFilm, filmSound, teacher, land: () => { stopped = 1; }, get film() { return film; } } });
+if (import.meta.env.DEV) Object.assign(window, { sim: { get jet() { return craft.jet; }, flight, way, start, clamp, radio, sound, renderer, world, eye, range, strike, duel, pilot, nextView, record, openFilm, writeFilm, filmSound, teacher, land: () => { stopped = 1; }, get film() { return film; } } });

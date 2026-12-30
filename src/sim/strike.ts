@@ -1,5 +1,6 @@
 import { Euler, Quaternion, Vector3 } from 'three';
 import { clamp, type Flight } from './flight';
+import { Flares, type Flare } from './flares';
 import { CROSSINGS, RUN, SITES, blocked, floor, gorge, middle } from './gorge';
 import { groundHeight, setGorge } from './terrain-height';
 
@@ -19,7 +20,6 @@ const HOT = 4, LURE = 2000;
 
 export type Bomb = { at: Vector3; way: Vector3; help: Vector3; own: boolean };
 export type Missile = { at: Vector3; way: Vector3; age: number; after: Flare | null };
-export type Flare = { at: Vector3; way: Vector3; age: number };
 export type Lost = 'seen' | 'late' | 'missed' | 'hit';
 
 /** What went off: a missile, a bomb beside the target, the leader's bomb on its roof, or the player's inside it */
@@ -59,13 +59,17 @@ export class Strike {
   readonly bombs: Bomb[] = [];
   readonly spot = new Vector3();
   readonly missiles: Missile[] = [];
-  readonly flares: Flare[] = [];
+  /** The boxes are under the air intakes. */
+  readonly decoys = new Flares([0.95, -0.75, -1.2]);
+  get flares(): Flare[] { return this.decoys.list; }
+  get flaresLeft() { return this.decoys.left; }
+  /** Pairs of flares that left in the last frame */
+  thrown = 0;
   readonly sites = SITES.map(() => new Vector3());
   /** The jet in front */
   readonly lead = { pos: new Vector3(), quat: new Quaternion(), speed: 225, dropped: false };
   /** True once the leader's bomb has opened the roof */
   open = false;
-  flaresLeft = 0;
   private launched = 0; private wait = 0; private readonly was = new Vector3();
   left = 0; carried = 0; seen = 0; pull = 0; near = Infinity;
   /** Metres from the target at which the last hit fell, and why the mission was lost */
@@ -83,7 +87,7 @@ export class Strike {
     this.target.set(middle(RUN.target), 0, RUN.target); this.target.y = groundHeight(this.target.x, this.target.z);
     this.phase = 'run'; this.left = STRIKE.seconds; this.carried = STRIKE.bombs; this.bombs.length = 0;
     this.seen = this.pull = 0; this.near = Infinity; this.visible = this.open = false;
-    this.missiles.length = this.flares.length = 0; this.launched = 0; this.wait = 1.2; this.flaresLeft = STRIKE.flares;
+    this.missiles.length = this.launched = 0; this.wait = 1.2; this.decoys.reset(STRIKE.flares);
     SITES.forEach(([z, side], i) => { const x = middle(z) + side * 680; this.sites[i].set(x, groundHeight(x, z), z); });
     f.startInAir(0, 225, 0.72);
     this.mark = from; this.news = 0;
@@ -129,13 +133,7 @@ export class Strike {
   private rail(z: number) { const { y } = rail(), u = clamp((z - FIRST) / D, 0, COUNT - 1.001), i = Math.floor(u); return y[i] + (y[i + 1] - y[i]) * (u - i); }
   private slope(z: number) { return new Vector3(middle(z + 20) - middle(z - 20), this.rail(z + 20) - this.rail(z - 20), 40).normalize(); }
 
-  /** Two flares, thrown down and to the sides */
-  flare(f: Flight) {
-    if (!this.flaresLeft || this.phase === 'done' || this.phase === 'lost') return false;
-    this.flaresLeft--;
-    for (const s of [-1, 1]) this.flares.push({ at: f.pos.clone(), way: new Vector3(s * 22, -26, 8).applyQuaternion(f.quat).addScaledVector(f.vel, 0.75), age: 0 });
-    return true;
-  }
+  flare(f: Flight) { return this.phase !== 'done' && this.phase !== 'lost' && this.decoys.throw(f); }
 
   /** The missile that is nearest to the jet and still after it, in metres */
   threat(f: Flight) {
@@ -146,11 +144,7 @@ export class Strike {
 
   /** Launchers fire at a jet that has come up over the walls. Each missile bends towards it, or towards a fresh flare. */
   private defend(dt: number, f: Flight, onBurst: (at: Vector3, what: Burst) => void, onLaunch: (at: Vector3) => void) {
-    for (let i = this.flares.length - 1; i >= 0; i--) {
-      const a = this.flares[i];
-      a.way.multiplyScalar(Math.exp(-dt * 0.9)); a.way.y -= G * dt; a.at.addScaledVector(a.way, dt);
-      if ((a.age += dt) > 4.6) this.flares.splice(i, 1);
-    }
+    this.thrown = this.decoys.update(dt, f);
     if (this.phase === 'home' && this.launched < STRIKE.missiles && f.pos.y > this.target.y + 260 && (this.wait -= dt) <= 0) {
       // Not from right below, and never from behind a jet that is already far away
       const ready = this.sites.filter((s) => { const d = s.distanceTo(f.pos); return d > 900 && d < 5200; });

@@ -118,8 +118,16 @@
   "u_touch": [276.938, 5.12, "Tegdik. Yumshoq tushdik, chunki yerga yaqin pasayishni sekinlatdim."],
   "u_brake": [282.178, 4.88, "Tortqi oxirigacha pastda, burun o'zi tushadi, endi tormoz bosaman."],
   "u_points": [287.178, 10.24, "Yumshoqlikka ellik ball, yo'lak o'rtasiga yigirma besh, aniq joyga tushganga yana yigirma besh ball beriladi. Endi navbat sizga, o'zingiz qo'nib ko'ring."],
+  "h_duel": [297.538, 5.4, "Lochin bir, radarda begona samolyot. Ro'parangizda, yetti kilometr."],
+  "h_duelnext": [303.058, 2.76, "Yana bittasi yaqinlashyapti. Hushyor bo'ling."],
+  "h_dueltwo": [305.938, 3.48, "Diqqat, endi ikkitasi birdan kelyapti!"],
+  "h_behind": [309.538, 2.36, "Orqangizda! Keskin buriling!"],
+  "h_splash": [312.018, 2.12, "Urildi! Barakalla!"],
+  "h_duelend": [314.258, 4.52, "Osmon toza, Lochin bir. Zo'r ishladingiz, uyga qayting."],
   "p_start": [null, 3.934, "Hisor, men Lochin bir. Dvigatelni yoqishga ruxsat bering."],
   "p_taxi": [null, 3.686, "Dvigatel ishlayapti. Yo'lakka yurishga ruxsat bering."],
   "p_go": [null, 1.702, "Tushundim, yuryapman."],
-  "p_short": [null, 3.128, "Hisor, yo'lak oldidaman. Uchishga tayyorman."]
+  "p_short": [null, 3.128, "Hisor, yo'lak oldidaman. Uchishga tayyorman."],
+  "p_duel": [null, 2.26, "Ko'rdim, qarshisiga boryapman."],
+  "p_duelend": [null, 1.764, "Tushundim, qaytyapman."]
 }
