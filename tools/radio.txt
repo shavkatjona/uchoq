@@ -112,3 +112,4 @@ p_start|Hisor, men Lochin bir. Dvigatelni yoqishga ruxsat bering.
 p_taxi|Dvigatel ishlayapti. Yo'lakka yurishga ruxsat bering.
 p_go|Tushundim, yuryapman.
 p_short|Hisor, yo'lak oldidaman. Uchishga tayyorman.
+h_other|Lochin bir, narigi tomondan kelyapsiz. Yo'lak bo'sh, davom eting.

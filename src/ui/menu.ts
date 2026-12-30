@@ -97,6 +97,7 @@ export const line = (name: string, value: string) => el('div', 'fact', el('dt', 
 const ICONS: Record<string, string> = {
   stick: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="14.5" r="3.6" fill="currentColor"/>',
   lever: '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M5 9h14" stroke-width="4"/>',
+  pedal: '<rect x="2" y="8" width="20" height="8" rx="2"/><path d="M12 6.5v11" stroke-width="5"/>',
   key: '<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M8 12h8"/>',
   fire: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2" fill="currentColor"/>',
   rocket: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v9M8.8 10.2 12 7l3.2 3.2"/>',
@@ -116,7 +117,7 @@ const ALL_KEYS: Way[] = [
   [['Probel', 'R'], "otish va raketa, missiyada tuzoq va bomba"], [['C'], "ichkaridan yoki tashqaridan ko'rish"], [['J', 'L'], "boshni chapga, o'ngga va orqaga burish"], [["O'ng tugma"], 'sichqonchada bosib suring: atrofga, orqaga va tepaga qaraysiz'], [['V'], 'kabina ekranlariga qarash'], [['Esc'], 'pauza'],
 ];
 const ALL_TOUCH: Way[] = [
-  STICK_T, POWER_T, [['key'], "Shassi: g'ildiraklar. Zakrilka: sekin uchishga yordam. Tormoz"], [['fire'], "Otish, missiyada tuzoq"], [['rocket'], "Raketa, missiyada bomba"], [['glance'], "Osmonga barmoq qo'yib suring: atrofga qaraysiz"],
+  STICK_T, POWER_T, [['pedal'], "Pedal: burunni chapga, o'ngga siljitadi. Yerda samolyotni buradi"], [['key'], "Shassi: g'ildiraklar. Zakrilka: sekin uchishga yordam. Tormoz"], [['fire'], "Otish, missiyada tuzoq"], [['rocket'], "Raketa, missiyada bomba"], [['glance'], "Osmonga barmoq qo'yib suring: atrofga qaraysiz"],
 ];
 export const help = (desk: boolean) => ways(desk ? ALL_KEYS : ALL_TOUCH, desk);
 

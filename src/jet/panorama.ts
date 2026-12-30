@@ -8,6 +8,7 @@ import type { DrawPanel, PanelSpec } from './cockpit';
 export const PANORAMA: PanelSpec = {
   boresight: { x: 557, y: 500 }, windowBottom: 1100, screensBottom: 1545, focal: 0.95, wide: { top: 345, bottom: 1326 }, dials: { top: 980, bottom: 1540 }, rails: -112,
   parts: { map: [202, 1030, 356, 279], fuel: [409, 990, 96, 40], state: [559, 1229, 89, 80] },
+  few: { state: [559, 1229, 237, 80] },
   symbols: {
     outline: [[-900, 0], [2016, 0], [2016, 1060], [1046, 1060], [1017, 915], [785, 800], [334, 800], [109, 915], [70, 1060], [-900, 1060]],
     left: 280, right: 834, top: 362, helmet: true,
@@ -31,13 +32,21 @@ export function fuelFlow() {
   };
 }
 
+type Write = (s: string, x: number, y: number, size: number, color?: string, align?: CanvasTextAlign) => void;
+
+/** What is wrong, in a word or two, and whether it is dangerous */
+function alarm(f: Flight): [string, boolean] {
+  const low = f.lowFuel, danger = f.pullUp || f.stalling || low || f.wheelsForgotten || f.gearTooFast || f.tooFast;
+  return [f.pullUp ? 'YER YAQIN' : f.stalling ? 'TEZLIK KAM' : f.wheelsForgotten ? 'SHASSI YOPIQ' : f.gearTooFast ? 'SHASSI: TEZ' : f.tooFast ? 'TEZLIK KATTA' : f.gearJammed ? 'SHASSI SINIQ' : low ? "YOQILG'I KAM" : f.afterburner > 0.05 ? 'FORSAJ' : f.controls.brake ? 'TORMOZ' : '', danger];
+}
+
 /** The F-35's screen: strip, tactical picture, flight and engine, in the sizes published for the real one. */
 export function panoramaPanel(map: ReturnType<typeof createTactical>): DrawPanel {
   const burn = fuelFlow();
-  return (g, f) => {
+  return (g, f, small) => {
     const { pitch, bank, heading } = f.attitude();
     const kt = f.indicated * KNOTS, ft = f.altitude * FEET;
-    const text = (s: string, x: number, y: number, size: number, color = WHITE, align: CanvasTextAlign = 'center') => {
+    const text: Write = (s, x, y, size, color = WHITE, align = 'center') => {
       g.font = `600 ${size}px Arial, sans-serif`; g.fillStyle = color; g.textAlign = align; g.fillText(s, x, y);
     };
     g.textBaseline = 'middle';
@@ -49,6 +58,8 @@ export function panoramaPanel(map: ReturnType<typeof createTactical>): DrawPanel
     g.fillStyle = '#04080b'; g.fillRect(X0, Y0, X1 - X0, Y1 - Y0);
     g.drawImage(map.canvas, X0, BAR, MID - X0, Y1 - BAR);
 
+    if (small) few(g, f, text);
+    else {
     // Strip: thrust, where 100 is full dry power and 150 the full burner, then fuel, wheels, warnings and the way home
     const thrust = Math.round(f.afterburner > 0 ? 100 + 50 * f.afterburner : Math.min(f.rpm / 0.92, 1) * 100);
     const y = (Y0 + BAR) / 2;
@@ -71,8 +82,7 @@ export function panoramaPanel(map: ReturnType<typeof createTactical>): DrawPanel
       g.beginPath(); g.arc(X0 + 331 + dx, y + dy, 6, 0, 7);
       if (f.gear > 0.99) { g.fillStyle = GREEN; g.fill(); } else { g.strokeStyle = moving ? AMBER : '#4a5a66'; g.lineWidth = 2.5; g.stroke(); }
     }
-    const danger = f.pullUp || f.stalling || low || f.wheelsForgotten || f.gearTooFast || f.tooFast;
-    const warning = f.pullUp ? 'YER YAQIN' : f.stalling ? 'TEZLIK KAM' : f.wheelsForgotten ? 'SHASSI YOPIQ' : f.gearTooFast ? 'SHASSI: TEZ' : f.tooFast ? 'TEZLIK KATTA' : f.gearJammed ? 'SHASSI SINIQ' : low ? "YOQILG'I KAM" : f.afterburner > 0.05 ? 'FORSAJ' : f.controls.brake ? 'TORMOZ' : '';
+    const [warning, danger] = alarm(f);
     if (warning) {
       g.fillStyle = danger ? '#a01b12' : '#4a3506'; g.fillRect(MID + 5, Y0 + 5, THIRD - MID - 10, BAR - Y0 - 10);
       text(warning, (MID + THIRD) / 2, y, 20, danger ? '#fff' : AMBER);
@@ -133,6 +143,7 @@ export function panoramaPanel(map: ReturnType<typeof createTactical>): DrawPanel
       for (const [x, y, sx, sy] of [[a, b, 1, 1], [c, b, -1, 1], [a, d, 1, -1], [c, d, -1, -1]]) { g.moveTo(x + sx * 4, y + sy * 15); g.lineTo(x + sx * 4, y + sy * 4); g.lineTo(x + sx * 15, y + sy * 4); }
       g.stroke();
     }
+    }
     // The seam between the two units
     g.fillStyle = '#000'; g.fillRect(MID - 2, Y0, 4, Y1 - Y0);
     if (f.power < 1) { g.fillStyle = `rgba(3,6,8,${1 - f.power})`; g.fillRect(X0, Y0, X1 - X0, Y1 - Y0); }
@@ -150,6 +161,46 @@ export function panoramaPanel(map: ReturnType<typeof createTactical>): DrawPanel
     text(String(Math.round(kt)), 495, 1514, 25, WHITE, 'left'); text(String(Math.round(ft / 10) * 10), 619, 1514, 25, WHITE, 'right');
     g.restore();
   };
+}
+
+/**
+ * The same screen on a phone, where all of it is as wide as two thumbs: the same places, but only what is read in flight,
+ * in figures about 11 pixels high.
+ */
+function few(g: CanvasRenderingContext2D, f: Flight, text: Write) {
+  const { pitch, bank, heading } = f.attitude(), y = (Y0 + BAR) / 2 + 1, low = f.lowFuel, moving = f.gear > 0.01 && f.gear < 0.99;
+  const thrust = Math.round(f.afterburner > 0 ? 100 + 50 * f.afterburner : Math.min(f.rpm / 0.92, 1) * 100);
+  g.fillStyle = '#0d151b'; g.fillRect(X0, Y0, X1 - X0, BAR - Y0);
+  g.fillStyle = '#1d2a33'; g.fillRect(X0 + 98, y - 9, 96, 18);
+  g.fillStyle = thrust > 100 ? AMBER : GREEN; g.fillRect(X0 + 98, y - 9, 96 * thrust / 150, 18);
+  text(`${thrust}%`, X0 + 90, y, 34, WHITE, 'right');
+  text(`${(f.fuel / 1000).toFixed(1)} t`, X0 + 296, y, 34, low ? RED : WHITE, 'right');
+  for (const [dx, dy] of [[0, -9], [-12, 9], [12, 9]]) {
+    g.beginPath(); g.arc(X0 + 331 + dx, y + dy, 7.5, 0, 7);
+    if (f.gear > 0.99) { g.fillStyle = GREEN; g.fill(); } else { g.strokeStyle = moving ? AMBER : '#4a5a66'; g.lineWidth = 3; g.stroke(); }
+  }
+  const [warning, danger] = alarm(f);
+  if (warning) {
+    g.fillStyle = danger ? '#a01b12' : '#4a3506'; g.fillRect(MID + 4, Y0 + 3, X1 - MID - 8, BAR - Y0 - 6);
+    text(warning, (MID + X1) / 2, y, 34, danger ? '#fff' : AMBER);
+  } else {
+    const h = Math.round(((heading + BEARING) * 180 / Math.PI + 360) % 360) || 360;
+    text("YO'NALISH", MID + 14, y, 28, DIM, 'left'); text(`${String(h).padStart(3, '0')}°`, X1 - 12, y, 35, CYAN, 'right');
+  }
+  horizon(g, MID, BAR, THIRD - MID, SUB - BAR, (MID + THIRD) / 2, (BAR + SUB) / 2 - 16, pitch, bank, 3.1);
+  g.fillStyle = 'rgba(4,8,11,.8)'; g.fillRect(MID, SUB - 42, THIRD - MID, 42);
+  text(String(Math.round(f.indicated * KNOTS)), MID + 9, SUB - 20, 35, WHITE, 'left'); text(String(Math.round(f.altitude * FEET / 10) * 10), THIRD - 9, SUB - 20, 35, WHITE, 'right');
+  const ex = (THIRD + X1) / 2, ey = BAR + 96, r = 72, from = Math.PI * 0.75, sweep = Math.PI * 1.5;
+  g.lineWidth = 14; g.lineCap = 'butt'; g.strokeStyle = '#1d2a33'; g.beginPath(); g.arc(ex, ey, r, from, from + sweep); g.stroke();
+  g.strokeStyle = thrust > 100 ? AMBER : GREEN; g.beginPath(); g.arc(ex, ey, r, from, from + sweep * thrust / 150 + 0.001); g.stroke();
+  text(String(thrust), ex, ey, 54); text('TORTQI', ex, SUB - 23, 29, DIM);
+  const w = (X1 - MID) / 3, at = (i: number) => MID + w * (i + 0.5);
+  text('SHASSI', at(0), SUB + 20, 26, DIM); text(moving ? '...' : f.gear > 0.5 ? 'OCHIQ' : 'YOPIQ', at(0), SUB + 54, 33, moving ? AMBER : f.gear > 0.5 ? GREEN : WHITE);
+  text('ZAKR.', at(1), SUB + 20, 26, DIM); text(`${Math.round(f.flaps * 100)}%`, at(1), SUB + 54, 36, f.flaps > 0.01 ? GREEN : WHITE);
+  text('G', at(2), SUB + 20, 26, DIM); text(f.load.toFixed(1), at(2), SUB + 54, 38, Math.abs(f.load) > 7.5 ? AMBER : WHITE);
+  g.strokeStyle = LINE; g.lineWidth = 3; g.beginPath();
+  for (const [a, b, c, d] of [[X0, BAR, X1, BAR], [X0 + 205, Y0, X0 + 205, BAR], [X0 + 305, Y0, X0 + 305, BAR], [THIRD, BAR, THIRD, SUB], [MID, SUB, X1, SUB], [MID + w, SUB, MID + w, Y1], [MID + w * 2, SUB, MID + w * 2, Y1]]) { g.moveTo(a, b); g.lineTo(c, d); }
+  g.stroke();
 }
 
 /** The jet from above. A bar by each moving surface shows which way it is turned, and how far. */

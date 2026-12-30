@@ -4,12 +4,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { PLANES, type PlaneId } from '../src/planes';
 import { Radio, type Line } from '../src/radio';
 import lines from '../src/radio-lines.json';
-import { Flight, clamp } from '../src/sim/flight';
+import { Flight, clamp, scoreLanding } from '../src/sim/flight';
 import { RUN, floor, middle } from '../src/sim/gorge';
 import { Range } from '../src/sim/range';
 import { Strike } from '../src/sim/strike';
-import { RUNWAY, groundHeight, setGorge, setRelief } from '../src/sim/terrain-height';
-import type { Mission } from '../src/ui/coach';
+import { RUNWAY, groundHeight, inbound, setGorge, setRelief } from '../src/sim/terrain-height';
+import { hint, type Mission } from '../src/ui/coach';
 
 setRelief(JSON.parse(readFileSync('public/terrain.json', 'utf8')));
 afterEach(() => setGorge(null));
@@ -78,6 +78,28 @@ describe('radio', () => {
     expect(clash).toBe(0);
     inOrder(said, ['p_land', 'h_land', 'h_wheels', 'p_wheels', 'h_five', 'h_three', 'h_cleared', 'p_cleared', 'h_one', 'p_ok1', 'h_home', 'p_home']);
     expect(said).not.toContain('h_around');
+  });
+
+  it('talks the jet down from the far end too, with that end\'s name and wind', () => {
+    let words = '';
+    const { said, clash, f } = talk('landing', 'f35', 170, (f) => { f.setWind(4, 0.6); f.startOnFinal(); f.pos.set(-60, f.pos.y, -f.pos.z); f.vel.z *= -1; f.vel.x = 0; f.quat.premultiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI)); }, (f) => {
+      const togo = -f.pos.z - RUNWAY.aimZ, path = Math.max(togo, 0) * 0.0524 + 2, c = f.controls;
+      words ||= hint(f, PLANES.f35, 'landing', 20);
+      if (f.onGround) { c.throttle = 0; c.brake = true; c.pitch = 0; c.roll = 0; return; }
+      steer(f, new Vector3(0, Math.max(togo - 700, 0) * 0.0524 + 3, f.pos.z + 700));
+      if (f.pos.y < 25) c.pitch = clamp((-1.2 - f.vel.y) * 0.25, -0.2, 0.7);
+      c.throttle = clamp(0.45 + (78 - f.indicated) * 0.05 + (path - f.pos.y) * 0.002, 0.05, 1);
+    });
+    expect(clash).toBe(0); expect(f.crash).toBeNull(); expect(f.touchdown!.south).toBe(true); expect(scoreLanding({ ...f.touchdown!, z: -RUNWAY.aimZ }).zone).toBe(25);
+    inOrder(said, ['h_other', 'p_ok2', 'h_five', 'h_three', 'h_cleared', 'p_cleared', 'h_home']);
+    expect(said).not.toContain('h_land'); expect(words).not.toMatch(/Orqaga|orqaga|Qayta/);
+  });
+
+  it('does not take a jet that flies back beside the runway for one that lands from the far end', () => {
+    const f = new Flight(); f.startInAir(300, 100, 0.5);
+    for (const z of [-7000, -4000, -2000]) { f.pos.set(-1500, 300, z); f.vel.set(0, 0, 100); expect(inbound(f.pos, f.vel, Math.PI).lined).toBe(false); }
+    f.pos.set(-200, 300, -6000); expect(inbound(f.pos, f.vel, Math.PI).lined).toBe(true);
+    f.pos.x = 0; expect(inbound(f.pos, f.vel, Math.PI / 2).dir).toBe(1);
   });
 
   it('leads the jet through the gorge, over the target and out', () => {

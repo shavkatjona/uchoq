@@ -44,6 +44,14 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
   throttle.addEventListener('pointerdown', (e) => { throttle.setPointerCapture(e.pointerId); setThrottle(e); });
   throttle.addEventListener('pointermove', (e) => { if (throttle.hasPointerCapture(e.pointerId)) setThrottle(e); });
 
+  // The pedals spring back as soon as the thumb leaves them.
+  const pedals = $('pedals'), bar = $('bar');
+  let push: { id: number; x: number } | null = null, foot = 0;
+  const travel = () => pedals.clientWidth / 2 - bar.offsetWidth / 2 - 3;
+  pedals.addEventListener('pointerdown', (e) => { pedals.setPointerCapture(e.pointerId); push = { id: e.pointerId, x: across(e) }; });
+  pedals.addEventListener('pointermove', (e) => { if (push?.id === e.pointerId) foot = clamp((across(e) - push.x) / travel(), -1, 1); });
+  for (const kind of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) pedals.addEventListener(kind, (e) => { if (push?.id === e.pointerId) { push = null; foot = 0; } });
+
   const look = { x: 0, y: 0 };
   let glance: { id: number; x: number; y: number } | null = null;
   // With a mouse: press anywhere on the view and drag, as if holding the stick there. The wheel moves the throttle.
@@ -74,7 +82,7 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
   // Looking around: a finger on the open view, or the right mouse button. Let go, and the head comes back.
   stage.addEventListener('pointerdown', (e) => {
     const mouse = e.pointerType === 'mouse';
-    if (!active() || glance || (mouse ? e.button !== 2 : (e.target as Element).closest('button,#throttle,#stick'))) return;
+    if (!active() || glance || (mouse ? e.button !== 2 : (e.target as Element).closest('button,#throttle,#stick,#pedals'))) return;
     glance = { id: e.pointerId, x: across(e), y: down(e) };
     if (mouse) stage.setPointerCapture(e.pointerId);
   });
@@ -145,7 +153,7 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
       const k = 1 - Math.exp(-dt * 24);
       hand.x += (pad.x - hand.x) * k; hand.y += (pad.y - hand.y) * k;
       c.roll = clamp(curve(hand.x, 2) + soft.x, -1, 1);
-      const kz = axis(['KeyX'], ['KeyZ']);
+      const kz = clamp(axis(['KeyX'], ['KeyZ']) + curve(foot, 1.3), -1, 1);
       soft.z += (kz - soft.z) * (1 - Math.exp(-dt * (kz ? 3.5 : 9)));
       c.yaw = Math.abs(soft.z) < 0.01 ? 0 : soft.z;
       c.pitch = clamp(curve(hand.y) + soft.y, -1, 1);
@@ -163,6 +171,7 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
       throttle.setAttribute('aria-valuenow', String(Math.round(c.throttle * 100)));
       const r = stick.clientWidth * 0.3;
       knob.style.transform = `translate(${clamp(pad.x + soft.x, -1, 1) * r}px,${clamp(pad.y + soft.y, -1, 1) * r}px)`;
+      bar.style.transform = `translateX(${clamp(push ? foot : soft.z, -1, 1) * Math.max(0, travel())}px)`;
       if (!grip.hidden) dot.style.transform = `translate(${pad.x * reach * 0.62}px,${pad.y * reach * 0.62}px)`;
       const words = tip.textContent!;
       if (told !== words) { told = words; tip.classList.toggle('alarm', urgent(words)); }

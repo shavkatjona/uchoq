@@ -412,7 +412,7 @@ function lay(a: Assets) {
   // Beside the runway: boards with the exits' names, wind socks, the lamps' stands and the landing beam's aerials
   for (const z of EXITS) for (const s of [-1, 1]) { b.at(38, z + s * 17); b.box(0, 0.25, 0, 0.35, 1.1, 2.6, plain(0.6, 0.4, 0.03), dark); }
   for (let i = 1; i < 9; i++) for (const s of [-1, 1]) { b.at(s * 36, L - i * 305); b.box(0, 0.2, 0, 0.3, 1.3, 1.2, dark); }
-  for (const x of [-46, -40, -34, -28]) { b.at(x, RUNWAY.aimZ); b.box(0, 0.4, 0, 1.3, 0.5, 1.6, plain(0.6, 0.3, 0.03)); }
+  for (const e of [-1, 1]) for (const x of [-46, -40, -34, -28]) { b.at(x * e, RUNWAY.aimZ * e); b.box(0, 0.4, 0, 1.3, 0.5, 1.6, plain(0.6, 0.3, 0.03)); }
   for (let i = 1; i <= 30; i++) { b.at(0, L + 30 * i); b.bar([-3, 1.1, 0], [3, 1.1, 0], 0.14, plain(0.6, 0.3, 0.03)); for (const s of [-1, 1]) b.bar([s * 2, 0, 0], [s * 2, 1.1, 0], 0.12, grey); }
   for (const e of [-1, 1]) { b.at(0, e * (L + (e > 0 ? 960 : 260))); for (let i = -7; i <= 7; i++) { b.box(i * 2.6, 0, 0, 0.25, 2.6, 0.25, i % 2 ? white : plain(0.6, 0.12, 0.03)); b.box(i * 2.6, 2.3, 0, 1.6, 0.12, 0.12, white); } b.box(0, 1.2, 0, 37, 0.15, 0.15, grey); }
   b.at(-120, RUNWAY.aimZ); b.box(0, 0, 0, 3, 2.6, 4, white); b.bar([4, 0, 0], [4, 14, 0], 0.4, plain(0.6, 0.12, 0.03));
@@ -534,8 +534,8 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
   const guide = lights(chain.flatMap(([x, z]) => [x, 0.12, z]), new Array(chain.length * 3).fill(0), 0.42), guideTint = guide.geometry.getAttribute('tint') as BufferAttribute;
   guide.visible = false; group.add(guide);
 
-  // PAPI: four lamps left of the runway that turn from white to red below the 3 degree slope.
-  const papi = lights([-46, -40, -34, -28].flatMap((x) => [x, 1, RUNWAY.aimZ]), new Array(12).fill(1), 3.4);
+  // PAPI: at each end four lamps left of the runway that turn from white to red below the 3 degree slope.
+  const papi = lights([1, -1].flatMap((e) => [-46, -40, -34, -28].flatMap((x) => [x * e, 1, RUNWAY.aimZ * e])), new Array(24).fill(1), 3.4);
   group.add(papi);
   const papiTint = papi.geometry.getAttribute('tint') as BufferAttribute;
   // Listed from the outside in: the lamp nearest the runway asks for the steepest path, so the red ones grow from its side.
@@ -551,8 +551,10 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
       (under.wheel.value as Vector3).fromArray(WHEELS[plane]);
       // From 25 km the buildings are smaller than a pixel.
       halls.visible = eye.x * eye.x + eye.z * eye.z < 25_000 ** 2;
-      const angle = Math.atan2(eye.y, Math.max(eye.z - RUNWAY.aimZ, 1)) * 180 / Math.PI;
-      slopes.forEach((s, i) => (angle > s ? papiTint.setXYZ(i, 1, 0.97, 0.9) : papiTint.setXYZ(i, 1, 0.06, 0.03)));
+      [1, -1].forEach((e, n) => {
+        const angle = Math.atan2(eye.y, Math.max(eye.z * e - RUNWAY.aimZ, 1)) * 180 / Math.PI;
+        slopes.forEach((s, i) => (angle > s ? papiTint.setXYZ(n * 4 + i, 1, 0.97, 0.9) : papiTint.setXYZ(n * 4 + i, 1, 0.06, 0.03)));
+      });
       papiTint.needsUpdate = true;
       guide.visible = way.active;
       if (way.active) {

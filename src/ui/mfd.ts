@@ -40,10 +40,10 @@ export function createMap(w: number, h: number) {
   const land = shared ??= relief();
   return {
     canvas,
-    draw(f: Flight) {
+    draw(f: Flight, small = false) {
       const { heading } = f.attitude();
       const scale = Math.max(w, h) / 17_000;
-      const cx = w / 2, cy = h * 0.6;
+      const cx = w / 2, cy = h * (small ? 0.43 : 0.6), ring = small ? 82 : 98;
       b.fillStyle = '#0e241c'; b.fillRect(0, 0, w, h);
       b.save();
       b.translate(cx, cy); b.rotate(-heading); b.scale(scale, scale); b.translate(-f.pos.x, -f.pos.z);
@@ -56,19 +56,19 @@ export function createMap(w: number, h: number) {
       b.restore();
 
       b.strokeStyle = 'rgba(93,255,140,.45)'; b.lineWidth = 1.5;
-      b.beginPath(); b.arc(cx, cy, 98, 0, 7); b.stroke();
+      b.beginPath(); b.arc(cx, cy, ring, 0, 7); b.stroke();
       b.fillStyle = GREEN; b.textAlign = 'center';
       [['N', 0], ['E', 1], ['S', 2], ['W', 3]].forEach(([t, i]) => {
         const r = (i as number) * Math.PI / 2 - heading - BEARING;
-        b.font = '700 20px Arial, sans-serif';
-        b.fillText(t as string, cx + Math.sin(r) * 114, cy - Math.cos(r) * 114 + 7);
+        b.font = `700 ${small ? 42 : 20}px Arial, sans-serif`;
+        b.fillText(t as string, cx + Math.sin(r) * (ring + 16), cy - Math.cos(r) * (ring + 16) + (small ? 15 : 7));
       });
       b.fillStyle = '#fff';
       b.beginPath(); b.moveTo(cx, cy - 15); b.lineTo(cx + 11, cy + 12); b.lineTo(cx, cy + 5); b.lineTo(cx - 11, cy + 12); b.fill();
 
       // Wind on the ground: the arrow points where it blows to.
       const blow = Math.hypot(f.breeze.x, f.breeze.z);
-      if (blow > 0.5) {
+      if (blow > 0.5 && !small) {
         b.save();
         b.translate(30, 34); b.rotate(Math.atan2(f.breeze.x, -f.breeze.z) - heading);
         b.strokeStyle = b.fillStyle = CYAN; b.lineWidth = 4;
@@ -80,6 +80,11 @@ export function createMap(w: number, h: number) {
       }
 
       const km = Math.hypot(f.pos.x, f.pos.z) / 1000;
+      if (small) {
+        b.fillStyle = 'rgba(3,12,8,.8)'; b.fillRect(0, h - 58, w, 58);
+        b.fillStyle = '#fff'; b.font = '700 46px Arial, sans-serif'; b.fillText(`${km.toFixed(km < 10 ? 1 : 0)} km`, w / 2, h - 13);
+        return;
+      }
       b.fillStyle = 'rgba(3,12,8,.75)'; b.fillRect(0, h - 38, w, 38);
       b.fillStyle = '#fff'; b.font = '700 21px Arial, sans-serif';
       b.textAlign = 'left'; b.fillText(`${km.toFixed(1)} km`, 14, h - 12);
@@ -108,26 +113,36 @@ export function createScreens() {
     a.fillText(label, cx, cy + 50);
   }
 
-  function row(y: number, label: string, value: string, color: string) {
-    a.textAlign = 'left'; a.fillStyle = GREEN; a.font = '600 21px Arial, sans-serif';
-    a.fillText(label, 20, y);
-    a.textAlign = 'right'; a.fillStyle = color; a.font = '700 24px Arial, sans-serif';
-    a.fillText(value, S - 20, y);
+  function row(y: number, label: string, value: string, color: string, small = false) {
+    const edge = small ? 8 : 20;
+    a.textAlign = 'left'; a.fillStyle = GREEN; a.font = `600 ${small ? 38 : 21}px Arial, sans-serif`;
+    a.fillText(label, edge, y);
+    a.textAlign = 'right'; a.fillStyle = color; a.font = `700 ${small ? 45 : 24}px Arial, sans-serif`;
+    a.fillText(value, S - edge, y);
   }
 
   return {
     left, right: map.canvas,
-    draw(f: Flight) {
+    draw(f: Flight, small = false) {
       a.fillStyle = '#050c08'; a.fillRect(0, 0, S, S);
+      const moving = f.gear > 0.01 && f.gear < 0.99;
+      map.draw(f, small);
+      if (small) {
+        // On a phone the whole screen is as wide as a thumb: four lines, each as large as it goes
+        row(58, 'G', f.load.toFixed(1), Math.abs(f.load) > 7.2 ? AMBER : '#fff', true);
+        row(136, 'SHASSI', moving ? '...' : f.gear > 0.5 ? 'OCHIQ' : 'YOPIQ', moving ? AMBER : GREEN, true);
+        row(214, 'ZAKR.', `${Math.round(f.flaps * 100)}%`, GREEN, true);
+        row(292, "YOQ.", `${(f.fuel / 1000).toFixed(1)} t`, f.lowFuel ? RED : '#fff', true);
+        a.strokeStyle = DIM; a.lineWidth = 2; a.beginPath(); for (const y of [80, 158, 236]) { a.moveTo(6, y); a.lineTo(S - 6, y); } a.stroke();
+        return;
+      }
       gauge(86, f.rpm, String(Math.round(f.turns())), 'RPM %', 0.92);
       gauge(234, f.load / 9, f.load.toFixed(1), 'G', 0.8);
       a.strokeStyle = DIM; a.lineWidth = 1.5; a.strokeRect(10, 160, S - 20, 150);
-      const moving = f.gear > 0.01 && f.gear < 0.99;
       row(190, 'SHASSI', moving ? '...' : f.gear > 0.5 ? 'OCHIQ' : 'YOPIQ', moving ? AMBER : GREEN);
       row(226, 'ZAKRILKA', `${Math.round(f.flaps * 100)}%`, GREEN);
       row(262, "YOQILG'I", `${Math.round(f.fuel)} kg`, f.lowFuel ? RED : '#fff');
       row(298, 'FORSAJ', f.afterburner > 0.05 ? 'YONIQ' : "O'CHIQ", f.afterburner > 0.05 ? AMBER : DIM);
-      map.draw(f);
     },
   };
 }

@@ -1,7 +1,7 @@
 /* Everything on the screen during a flight. The parts look like the cockpit's own: dark metal, a small lamp for the state,
    a lit edge, so they can be read over snow and over dark rock alike. */
 #flight,#radio{--ink:#f1f4f5;--dim:#aeb9c0;--green:#5be39a;--amber:#ffb53d;--red:#ff6a4a;
-  --metal:linear-gradient(#30373d,#20262b 45%,#171b1f);--glass:#0c1013c7;
+  --console:clamp(196px,26.5%,250px);--metal:linear-gradient(#30373d,#20262b 45%,#171b1f);--glass:#0c1013c7;
   --edge:inset 0 1px 0 #ffffff2b,inset 0 -1px 0 #0009,0 0 0 1px #05070a,0 0 0 2px #ffffff26,0 3px 8px #0007}
 #flight svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #flight kbd{border-radius:5px;background:linear-gradient(#3a4249,#22282d);box-shadow:inset 0 1px 0 #ffffff33,0 0 0 1px #05070a,0 2px 0 #05070a;color:var(--ink)}
@@ -22,7 +22,7 @@
 .wide #radio{left:calc(var(--l) + 64px);right:auto;margin:0;max-width:min(31cqw,420px);text-align:left;text-wrap:pretty}.desk #radio{font-size:17px}
 
 /* Console */
-#controls{position:absolute;inset:auto 0 0;height:calc(clamp(168px,23.5%,230px) + var(--b));padding:12px 14px calc(12px + var(--b));display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:12px;background:linear-gradient(#0b0f1300,#0b0f13d9 22%,#0b0f13)}
+#controls{position:absolute;inset:auto 0 0;height:calc(var(--console) + var(--b));padding:12px 14px calc(12px + var(--b));display:grid;grid-template:minmax(0,1fr) 38px/64px minmax(0,1fr) auto;gap:10px 12px;background:linear-gradient(#0b0f1300,#0b0f13d9 22%,#0b0f13)}
 
 /* Throttle: a slot with marks, the burner's zone behind a gate at the top, and a grip that says how much */
 #throttle{position:relative;border-radius:10px;background:linear-gradient(90deg,#14181b,#23292e 50%,#14181b);box-shadow:var(--edge);touch-action:none;cursor:ns-resize}
@@ -40,8 +40,8 @@
 #throttle:active #lever{filter:brightness(1.12)}
 
 /* Switches: the lamp and the word beside the name tell the state */
-#keys{display:grid;gap:9px}
-#keys button{position:relative;min-height:46px;padding:0 6px 0 20px;border-radius:8px;text-align:left;background:var(--metal);box-shadow:var(--edge);font-weight:600;line-height:1.15}
+#keys{display:grid;gap:7px}
+#keys button{position:relative;min-height:38px;padding:0 6px 0 20px;border-radius:8px;text-align:left;background:var(--metal);box-shadow:var(--edge);font-weight:600;line-height:1.15}
 #keys button::before{content:"";position:absolute;left:8px;top:10px;bottom:10px;width:5px;border-radius:3px;background:#0a0d0f;box-shadow:inset 0 0 0 1px #4d575e}
 #keys small{display:block;font-size:14px;font-weight:600;color:var(--dim)}
 #keys .on::before{background:var(--lamp);box-shadow:0 0 9px var(--lamp)}
@@ -49,8 +49,16 @@
 #gear,#flaps{--lamp:var(--green)}#brake{--lamp:var(--amber)}
 #keys button:active{background:linear-gradient(#13171a,#20262b);box-shadow:inset 0 2px 5px #000b,0 0 0 1px #05070a,0 0 0 2px #ffffff40}
 
+/* Pedals: a bar that springs back to its middle, under the thumb that also holds the throttle */
+#pedals{grid-area:2/1/3/3;position:relative;border-radius:10px;background:linear-gradient(#14181b,#23292e 50%,#14181b);box-shadow:var(--edge);touch-action:none;cursor:ew-resize}
+#pedals::before{content:"";position:absolute;inset:50% 12px auto;height:8px;margin-top:-4px;border-radius:4px;background:#040608;box-shadow:0 0 0 1px #3b454c}
+#pedals svg{position:absolute;top:50%;width:18px;height:18px;margin-top:-9px;color:#c3ccd2}#pedals svg:first-child{left:5px}#pedals svg:nth-child(2){right:5px}
+#bar{position:absolute;z-index:1;top:3px;bottom:3px;left:50%;width:64px;margin-left:-32px;border-radius:7px;display:grid;place-items:center;color:#11161a;font-size:14px;font-weight:700;
+  background:linear-gradient(90deg,#8d979d,#dfe4e6 18%,#f4f6f7 50%,#dfe4e6 82%,#8d979d);box-shadow:inset 0 0 0 1px #ffffff55,0 0 0 1px #05070a,0 3px 8px #000b}
+#pedals:active #bar{filter:brightness(1.12)}
+
 /* Stick */
-#stick{position:relative;height:100%;aspect-ratio:1;max-width:46cqw;border-radius:50%;touch-action:none;cursor:grab;
+#stick{grid-area:1/3/3/4;position:relative;height:100%;max-height:46cqw;align-self:center;aspect-ratio:1;max-width:46cqw;border-radius:50%;touch-action:none;cursor:grab;
   background:radial-gradient(closest-side,#0a0d0f 38%,#161b1f 60%,#1d2328 84%,#333b41 87%,#22292e 97%,#12161a);box-shadow:0 0 0 1px #05070a,0 0 0 2px #ffffff26,0 4px 12px #0008}
 /* Four arrows, one path */
 #stick::before{content:"";position:absolute;inset:7.5%;background:#9aa6ad;clip-path:polygon(50% 0,54.5% 5.5%,45.5% 5.5%,50% 0,50% 50%,100% 50%,94.5% 45.5%,94.5% 54.5%,100% 50%,50% 50%,50% 100%,45.5% 94.5%,54.5% 94.5%,50% 100%,50% 50%,0 50%,5.5% 54.5%,5.5% 45.5%,0 50%,50% 50%)}
@@ -61,7 +69,7 @@
 #stick:active{cursor:grabbing}#stick:active #knob{filter:brightness(1.25)}
 
 /* Weapons: a steel ring round a lit cap */
-#fire,#rocket{--lit:#ff7a4d;--cap:#a93313;--deep:#571405;position:absolute;left:16px;bottom:calc(clamp(168px,23.5%,230px) + var(--b) + 12px);width:84px;height:84px;padding:0;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:600;font-size:15px;line-height:1.05;touch-action:none;text-shadow:0 1px 2px #0009;
+#fire,#rocket{--lit:#ff7a4d;--cap:#a93313;--deep:#571405;position:absolute;left:16px;bottom:calc(var(--console) + var(--b) + 12px);width:84px;height:84px;padding:0;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:600;font-size:15px;line-height:1.05;touch-action:none;text-shadow:0 1px 2px #0009;
   background:radial-gradient(closest-side,var(--cap),var(--deep) 77%,#08090a 79% 83%,#59646b 85%,#2b3238 93%,#171b1f);box-shadow:inset 0 1px 0 #ffffff40,0 0 0 1px #05070a,0 0 0 2px #ffffff33,0 4px 12px #0009}
 #rocket{--lit:#8cc4ff;--cap:#2c5a86;--deep:#122a42;left:108px}
 #fire svg,#rocket svg{order:-1;width:20px;height:20px;margin-bottom:1px}
@@ -73,7 +81,7 @@
 #rocket:disabled{--cap:#2a3035;--deep:#1b2024;color:#8c979e}
 
 /* The start button: a guarded switch, seen only while the engine is cold */
-#engine{position:absolute;z-index:3;left:50%;translate:-50% 0;bottom:calc(clamp(168px,23.5%,230px) + var(--b) + 14px);min-height:60px;padding:0 22px 0 18px;display:flex;align-items:center;gap:11px;border-radius:12px;white-space:nowrap;font-size:20px;font-weight:700;color:#10161a;
+#engine{position:absolute;z-index:3;left:50%;translate:-50% 0;bottom:calc(var(--console) + var(--b) + 14px);min-height:60px;padding:0 22px 0 18px;display:flex;align-items:center;gap:11px;border-radius:12px;white-space:nowrap;font-size:20px;font-weight:700;color:#10161a;
   background:linear-gradient(#ffe0a8,#ffb53d 14%,#ffc561 50%,#dd9414);box-shadow:inset 0 1px 0 #fff9,0 0 0 1px #05070a,0 0 0 4px #ffb53d4d,0 6px 18px #000b;animation:start 1.3s ease-in-out infinite alternate}
 @keyframes start{to{box-shadow:inset 0 1px 0 #fff9,0 0 0 1px #05070a,0 0 0 8px #ffb53d33,0 6px 18px #000b}}
 #engine[hidden]{display:none}#engine svg{width:28px;height:28px;stroke-width:2.6}#engine kbd{display:none}
@@ -83,19 +91,21 @@
 /* Phone held sideways */
 .wide #top{inset:calc(var(--t) + 8px) calc(var(--r) + 12px) auto calc(var(--l) + 12px)}
 .wide #hint{flex:0 1 auto;max-width:min(28cqw,300px);margin-right:auto;font-size:15px}
-.wide #controls{height:auto;inset:auto 0 0;padding:0 calc(var(--r) + 16px) calc(var(--b) + 12px) calc(var(--l) + 14px);grid-template-columns:62px 98px auto;justify-content:start;align-items:end;background:none;pointer-events:none}
+.wide #keys{gap:9px}.wide #keys button{min-height:46px}
+.wide #controls{height:auto;inset:auto 0 0;padding:0 calc(var(--r) + 16px) calc(var(--b) + 12px) calc(var(--l) + 14px);grid-template:auto auto/62px 104px auto;gap:9px 12px;justify-content:start;align-items:end;background:none;pointer-events:none}
 .wide #controls>*{pointer-events:auto}
-.wide #throttle{height:clamp(170px,54cqh,260px)}
-.wide #stick{position:absolute;right:calc(var(--r) + 16px);bottom:calc(var(--b) + 12px);width:clamp(150px,44cqh,220px);height:auto;max-width:none;
+.wide #throttle{grid-area:1/1/3/2;height:clamp(170px,54cqh,260px)}
+.wide #pedals{grid-area:1/2;height:38px}.wide #keys{grid-area:2/2}.wide #bar{width:48px;margin-left:-24px;font-size:13px}.wide #pedals svg{width:14px}
+.wide #stick{grid-area:auto;max-height:none;position:absolute;right:calc(var(--r) + 16px);bottom:calc(var(--b) + 12px);width:clamp(150px,44cqh,220px);height:auto;max-width:none;
   background:radial-gradient(closest-side,#0a0d0fb0 38%,#161b1f9c 60%,#1d2328a8 84%,#4a545bd9 87%,#22292ed9 97%,#12161a)}
 /* Both weapons lie under the left thumb: the right one never has to let go of the stick. */
-.wide #fire{left:calc(var(--l) + 190px);bottom:calc(var(--b) + 16px)}
-.wide #rocket{left:calc(var(--l) + 284px);right:auto;bottom:calc(var(--b) + 16px)}
+.wide #fire{left:calc(var(--l) + 196px);bottom:calc(var(--b) + 16px)}
+.wide #rocket{left:calc(var(--l) + 290px);right:auto;bottom:calc(var(--b) + 16px)}
 
 /* Computer: keys and the mouse fly the jet, so the touch stick goes and the rest shrinks into a corner. */
-.desk #stick{display:none}
-.desk #controls{padding:0 0 18px 20px;grid-template-columns:58px 190px;gap:12px}
-.desk #throttle{height:168px}
+.desk :is(#stick,#pedals){display:none}
+.desk #controls{padding:0 0 18px 20px;grid-template:auto/58px 190px;gap:12px}
+.desk #throttle{grid-area:auto;height:168px}.desk #keys{grid-area:auto}
 .desk #keys{gap:8px}
 .desk #keys button{min-height:44px;padding:0 9px 0 22px;display:flex;align-items:center;gap:7px}
 .desk #keys small{margin-right:auto}

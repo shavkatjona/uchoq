@@ -28,6 +28,27 @@ export type Burst = 'air' | 'ground' | 'open' | 'hit';
 const GAP = 270;
 
 /**
+ * The leader's height along the gorge, every `D` metres: 150 m over the floor, but bent no harder than a pilot pulls, about 6 g
+ * upwards and 4 g over a crest at the usual 230 m/s. So it leaves the floor well before a ridge instead of jumping over it.
+ */
+const D = 20, FIRST = -48_000, COUNT = 960, UP = 9e-4, OVER = 8e-4;
+let track: { y: Float64Array; rolls: number[] } | null = null;
+function rail() {
+  if (track) return track;
+  const y = new Float64Array(COUNT), at = (i: number) => FIRST + i * D, reach = 80;
+  for (let i = 0; i < COUNT; i++) { let sum = 0; for (let k = -13; k <= 13; k++) sum += floor(at(i) + k * D); y[i] = sum / 27 + 150; }
+  // First the lowest line over the floor that bends no harder than allowed over a crest, then the lowest over that which bends no harder in a pull-up
+  const most = (line: Float64Array, bend: number) => line.map((_, i) => { let top = -Infinity; for (let k = -reach; k <= reach; k++) top = Math.max(top, line[clamp(i + k, 0, COUNT - 1)] - bend * (k * D) ** 2 / 2); return top; });
+  const high = most(most(y, OVER), UP);
+  const line = high.map((_, i) => { let low = Infinity; for (let k = -reach; k <= reach; k++) low = Math.min(low, high[clamp(i + k, 0, COUNT - 1)] + UP * (k * D) ** 2 / 2); return low; });
+  const soft = line.map((_, i) => { let sum = 0; for (let k = -6; k <= 6; k++) sum += line[clamp(i + k, 0, COUNT - 1)]; return sum / 13; });
+  // Where the path falls away faster than the jet would by itself, it flies on its back: half a roll at each end of such a stretch.
+  const rolls: number[] = []; let back = false;
+  for (let i = 4; i < COUNT - 4; i++) { const falls: boolean = (soft[i + 4] + soft[i - 4] - 2 * soft[i]) / (4 * D) ** 2 < -(back ? 1 : 1.6) * G / 230 ** 2; if (falls !== back) { back = falls; rolls.push(at(i)); } }
+  return (track = { y: soft, rolls });
+}
+
+/**
  * The gorge mission: low between the walls where the radar cannot see, up over a ridge, a bomb on the target at the bottom
  * of the bowl behind it, then a hard pull over the far wall, away from the missiles that wait there, and home.
  * Another jet leads the way; its bomb opens the bunker for the player's. The target is an empty bunker on a practice ground.
@@ -85,7 +106,7 @@ export class Strike {
     this.lead.speed = 225; this.lead.dropped = from >= ESCAPE; this.lead.pos.z = z + GAP; this.guide(0, f);
   }
 
-  /** The leader follows the middle of the gorge, rolls over on its back across the ridge as pilots do, and waits for nobody but the player. */
+  /** The leader follows the middle of the gorge, rolls over on its back across a ridge as pilots do, and waits for nobody but the player. */
   private guide(dt: number, f: Flight) {
     const l = this.lead, gap = l.pos.z - f.pos.z;
     l.speed += (clamp(f.speed + (GAP - gap) * 0.35, 130, 400) - l.speed) * Math.min(1, dt * 1.5);
@@ -93,7 +114,7 @@ export class Strike {
     l.pos.set(middle(z), this.rail(z), z);
     const turn = Math.atan2(this.slope(z + 60).x, this.slope(z + 60).z) - Math.atan2(this.slope(z - 60).x, this.slope(z - 60).z);
     const s = (a: number, b: number) => { const t = clamp((z - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-    const roll = Math.atan(turn / 120 * l.speed ** 2 / G) + Math.PI * (s(RUN.ridge - 700, RUN.ridge - 150) + s(RUN.ridge + 250, RUN.ridge + 800));
+    const roll = Math.atan(turn / 120 * l.speed ** 2 / G) + Math.PI * rail().rolls.reduce((sum, at) => sum + s(at - 170, at + 170), 0);
     l.quat.setFromEuler(new Euler(Math.asin(way.y) + 0.04 * Math.cos(roll), Math.atan2(-way.x, -way.z), roll, 'YXZ'));
     if (!l.dropped && this.target.z > z) {
       const down = l.pos.y - this.target.y, vy = way.y * l.speed, t = (vy + Math.sqrt(Math.max(0, vy * vy + 2 * G * down))) / G;
@@ -105,7 +126,7 @@ export class Strike {
     }
   }
 
-  private rail(z: number) { return (floor(z - 260) + floor(z - 130) + floor(z) + floor(z + 130) + floor(z + 260)) / 5 + 150; }
+  private rail(z: number) { const { y } = rail(), u = clamp((z - FIRST) / D, 0, COUNT - 1.001), i = Math.floor(u); return y[i] + (y[i + 1] - y[i]) * (u - i); }
   private slope(z: number) { return new Vector3(middle(z + 20) - middle(z - 20), this.rail(z + 20) - this.rail(z - 20), 40).normalize(); }
 
   /** Two flares, thrown down and to the sides */

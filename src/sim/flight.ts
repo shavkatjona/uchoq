@@ -44,6 +44,8 @@ export interface Touchdown {
   speed: number;
   x: number;
   z: number;
+  /** From the far end of the runway, which has its own touchdown marks */
+  south?: boolean;
   /** Speed against the jet's usual approach speed */
   fast: number;
   /** Metres a second at which this jet's legs still take the ground softly */
@@ -490,7 +492,7 @@ export class Flight {
     else if (pitch < -0.05) this.crash = 'nose';
     // After a bounce the hardest contact counts, but another try is a new landing.
     if (!this.touchdown || this.airTime > 8 || sinkRate > this.touchdown.sinkRate) {
-      this.touchdown = { sinkRate, bank, speed: this.indicated, x: this.pos.x, z: this.pos.z, fast: this.indicated / this.spec.approach.speed, soft: jet.soft, tail: pitch > jet.tail };
+      this.touchdown = { sinkRate, bank, speed: this.indicated, x: this.pos.x, z: this.pos.z, fast: this.indicated / this.spec.approach.speed, soft: jet.soft, tail: pitch > jet.tail, south: this.vel.z > 0 };
     }
   }
 
@@ -511,7 +513,7 @@ export interface LandingScore { total: number; sink: number; centre: number; zon
 export function scoreLanding(t: Touchdown): LandingScore {
   const sink = Math.round(50 * clamp(1 - (t.sinkRate - (t.soft ?? 0.8)) / 4.2, 0, 1));
   const centre = Math.round(25 * clamp(1 - (Math.abs(t.x) - 2) / 18, 0, 1));
-  const zone = Math.round(25 * clamp(1 - (Math.abs(t.z - RUNWAY.aimZ) - 120) / 900, 0, 1));
+  const zone = Math.round(25 * clamp(1 - (Math.abs((t.south ? -t.z : t.z) - RUNWAY.aimZ) - 120) / 900, 0, 1));
   const fast = Math.round(40 * clamp((t.fast - 1.1) / 0.25, 0, 1));
   const tail = t.tail ? 20 : 0;
   return { total: Math.max(0, sink + centre + zone - fast - tail), sink, centre, zone, fast, tail };

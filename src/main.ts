@@ -935,7 +935,7 @@ function frame(now: number) {
   }
   if (inside && now > nextDials) {
     nextDials = now + 32;
-    if (now > nextPanel) { nextPanel = now + 100; screens.draw(flight); }
+    if (now > nextPanel) { nextPanel = now + 100; screens.draw(flight, cockpit.small); }
     cockpit.draw(flight);
     cockpit.light(flight.quat);
   }

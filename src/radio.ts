@@ -5,7 +5,7 @@ import { STOP, bendAhead, type Route } from './sim/field';
 import { CROSSINGS, RUN } from './sim/gorge';
 import type { Range } from './sim/range';
 import type { Strike } from './sim/strike';
-import { RUNWAY } from './sim/terrain-height';
+import { RUNWAY, inbound } from './sim/terrain-height';
 import type { Mission } from './ui/coach';
 
 export type Line = keyof typeof lines;
@@ -39,7 +39,7 @@ export class Radio {
   private seen = new Set<string>();
   private last = new Map<string, number>();
   private since = new Map<string, number>();
-  private chats = 0; private pause = 60; private bursts = 0; private flares = 0; private missiles = 0; private away = false; private fault = false;
+  private chats = 0; private pause = 60; private bursts = 0; private flares = 0; private missiles = 0; private away = false; private end: 1 | -1 = 1; private fault = false;
 
   constructor(private readonly play: (from: number, length: number) => void = () => {}, private readonly stop: () => void = () => {}) {}
 
@@ -47,7 +47,7 @@ export class Radio {
   start(midway = false) {
     this.silence();
     this.clock = this.free = this.quiet = this.chats = this.bursts = this.missiles = 0; this.pause = 60; this.flares = Infinity; this.away = this.fault = false;
-    this.seen.clear(); if (midway) for (const k of ['in', 'final']) this.seen.add(k); this.last.clear(); this.since.clear(); this.log.length = 0;
+    this.end = 1; this.seen.clear(); if (midway) for (const k of ['in', 'final']) this.seen.add(k); this.last.clear(); this.since.clear(); this.log.length = 0;
   }
 
   silence() { this.queue.length = 0; if (this.on) this.stop(); this.on = null; this.who = this.text = ''; }
@@ -99,7 +99,7 @@ export class Radio {
     const next = talk.lines.shift()!, id = typeof next === 'function' ? next() : next, [from, length, text] = lines[id] as [number | null, number, string];
     talk.until = this.clock + length + 6;
     this.on = { id, from: this.clock, talk };
-    this.who = NAMES[id[0]]; this.text = id === 'h_clear' || id === 'h_cleared' || id === 'h_lineup' ? text + this.wind : text; this.log.push({ at: this.clock, id });
+    this.who = NAMES[id[0]]; this.text = id === 'h_clear' || id === 'h_cleared' || id === 'h_lineup' || id === 'h_other' ? text + this.wind : text; this.log.push({ at: this.clock, id });
     if (from !== null) this.play(from, length);
   }
 
@@ -108,7 +108,8 @@ export class Radio {
 
   private listen(m: Moment) {
     const b = m.flight.breeze, kt = Math.round(Math.hypot(b.x, b.z) * KNOTS);
-    this.wind = ` Yo'lak 12${kt > 1 ? `, shamol ${b.x > 0 ? 'chapdan' : "o'ngdan"} ${kt} kt` : ''}.`;
+    const { dir } = inbound(m.flight.pos, m.flight.vel, m.flight.attitude().heading), tail = b.z * dir < -1.5;
+    this.wind = ` Yo'lak ${dir > 0 ? 12 : 30}${kt > 1 ? `, shamol ${tail && Math.abs(b.z) > Math.abs(b.x) ? 'orqadan' : b.x * dir > 0 ? 'chapdan' : "o'ngdan"} ${kt} kt` : ''}.`;
     if (m.mission === 'strike') this.gorge(m);
     else {
       if (m.mission === 'range') this.practice(m);
@@ -133,7 +134,8 @@ export class Radio {
   }
 
   private tower({ flight: f, plane, mission, elapsed, way }: Moment) {
-    const c = f.controls, up = !f.onGround, ft = f.heightAboveGround * FEET, kt = f.indicated * KNOTS, togo = f.pos.z - RUNWAY.aimZ;
+    const c = f.controls, up = !f.onGround, ft = f.heightAboveGround * FEET, kt = f.indicated * KNOTS;
+    const { dir, togo, side: across, lined } = inbound(f.pos, f.vel, f.attitude().heading);
     const home = Math.hypot(f.pos.x, f.pos.z), flying = () => !f.onGround;
 
     if (mission === 'takeoff') {
@@ -151,16 +153,18 @@ export class Radio {
     if (mission === 'free') this.once('free', elapsed > 2, CALL, 5, ['p_free', 'h_free', 'p_ok2'], flying);
 
     // On the way in the tower talks the pilot down.
-    const north = Math.cos(f.attitude().heading) > 0.8;
     // With the wheels still up it counts as coming only when it is low, slow and sinking towards the runway.
     const slope = Math.atan2(f.pos.y - GEAR_LENGTH, togo) * 180 / Math.PI, sinking = togo < 6000 && ft < 1500 && kt < 260 && f.vel.y < -1;
-    const coming = up && north && togo > 0 && togo < 9000 && Math.abs(f.pos.x) < togo * 0.5 + 60 && ft < 3500 && (mission === 'landing' || c.gearDown || sinking || this.seen.has('wheels')) && mission !== 'range' && !(mission === 'takeoff' && !this.seen.has('back'));
+    const coming = up && lined && togo < 9000 && ft < 3500 && (mission === 'landing' || c.gearDown || sinking || this.seen.has('wheels')) && mission !== 'range' && !(mission === 'takeoff' && !this.seen.has('back'));
     // After a take-off it can come back only once it has been away.
-    if (mission === 'takeoff' && togo > 2000) this.seen.add('back');
+    if (mission === 'takeoff' && (f.pos.z > 3100 || home > 5000)) this.seen.add('back');
     if (coming) {
+      // The other end: everything starts again, and the tower says that it has noticed.
+      if (dir !== this.end) { this.end = dir; for (const k of ['final', 'other', 'five', 'wheels', 'opened', 'three', 'cleared', 'one', 'waveoff']) this.seen.delete(k); }
       if (togo > 2500) this.seen.delete('waveoff');
       this.seen.delete('around'); this.seen.delete('down'); this.seen.delete('home');
-      this.once('final', togo > 6000 && togo < 8200 && c.gearDown, CALL, 3, ['p_land', 'h_land'], flying);
+      if (dir < 0) this.once('other', togo > 1500 && togo < 8200, CALL, 5, ['h_other', 'p_ok2'], flying);
+      else this.once('final', togo > 6000 && togo < 8200 && c.gearDown, CALL, 3, ['p_land', 'h_land'], flying);
       this.once('five', togo < 5100 && togo > 4000, CALL, 3, ['h_five'], flying);
       this.once('wheels', togo < 5700, CALL, 9, ['h_wheels', () => (f.gear > 0.98 ? 'p_wheels' : c.gearDown ? 'p_opening' : 'p_ok1')], flying);
       this.once('three', togo < 3050 && togo > 2400, CALL, 3, ['h_three'], flying);
@@ -174,14 +178,14 @@ export class Radio {
       // One correction at a time, and time to carry it out
       const idle = !this.on && !this.queue.length;
       if (idle && togo > 700 && togo < 6500 && this.clock - this.quiet > 3) {
-        const side = Math.abs(f.pos.x) > 25 + togo * 0.03, turn = this.chats++ % 2;
-        const say: Line = kt < plane.approach[0] - 3 ? 'h_slow' : slope < 2.2 ? (turn ? 'h_low1' : 'h_low2') : slope > 4 ? (turn ? 'h_high2' : 'h_high1') : kt > plane.approach[1] + 8 ? 'h_fast' : side ? (f.pos.x > 0 ? 'h_left' : 'h_right') : 'h_good';
+        const side = Math.abs(across) > 25 + togo * 0.03, turn = this.chats++ % 2;
+        const say: Line = kt < plane.approach[0] - 3 ? 'h_slow' : slope < 2.2 ? (turn ? 'h_low1' : 'h_low2') : slope > 4 ? (turn ? 'h_high2' : 'h_high1') : kt > plane.approach[1] + 8 ? 'h_fast' : side ? (across > 0 ? 'h_left' : 'h_right') : 'h_good';
         // Praise once in a while, or as soon as a fault is put right
         const fine = say === 'h_good', right = this.fault; this.fault = !fine;
         this.again('advice', !fine || right || this.clock - (this.last.get('advice') ?? -9) > 18, 7, CHAT, 1, () => (fine ? [say] : [say, turn ? 'p_ok1' : 'p_ok3']), flying);
       }
     }
-    const missed = up && ft > 120 && togo < -1900 && togo > -6000 && (this.seen.has('cleared') || this.seen.has('waveoff')) && Math.abs(f.pos.x) < 1500;
+    const past = f.pos.z * this.end - RUNWAY.aimZ, missed = up && ft > 120 && past < -1900 && past > -6000 && (this.seen.has('cleared') || this.seen.has('waveoff')) && Math.abs(f.pos.x) < 1500;
     if (missed) { if (!this.seen.has('waveoff')) this.once('around', true, CALL, 5, ['h_around', 'p_around'], flying); for (const k of ['final', 'five', 'wheels', 'opened', 'three', 'cleared', 'one']) this.seen.delete(k); }
 
     const t = f.touchdown;

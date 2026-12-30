@@ -21,7 +21,7 @@ takes = json.loads((SRC / 'takes.json').read_text())
 # The jet warns of the ground by itself, with its own sound: the tower keeps quiet then.
 UNUSED = {'h_up1', 'h_up2', 'h_turn'}
 # Shortest pause between two lines, in seconds
-PAUSE = {'h2': 0.3, 'h4': 0.7}
+PAUSE = {'h2': 0.3, 'h4': 0.7, 'h5': 1.5}
 rng = np.random.default_rng(5)
 band = butter(4, [320, 3300], 'band', fs=RATE, output='sos')
 

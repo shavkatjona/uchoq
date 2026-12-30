@@ -17,7 +17,7 @@ export function createTactical() {
   const g = canvas.getContext('2d')!, land = relief();
   return {
     canvas,
-    draw(f: Flight) {
+    draw(f: Flight, small = false) {
       const { heading } = f.attitude(), cx = W / 2, cy = H * 0.555, rose = 238, k = rose / (RANGE_KM * 1000);
       const text = (s: string, x: number, y: number, size: number, color = WHITE, align: CanvasTextAlign = 'center') => {
         g.font = `600 ${size}px Arial, sans-serif`; g.fillStyle = color; g.textAlign = align; g.fillText(s, x, y);
@@ -45,7 +45,7 @@ export function createTactical() {
       g.stroke();
       for (let d = 0; d < 360; d += 30) {
         const a = d * Math.PI / 180 - heading - BEARING, name = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[d];
-        text(name ?? String(d / 10), cx + Math.sin(a) * (rose - 40), cy - Math.cos(a) * (rose - 40), name ? 34 : 27, name ? WHITE : CYAN);
+        if (name || !small) text(name ?? String(d / 10), cx + Math.sin(a) * (rose - (small ? 54 : 40)), cy - Math.cos(a) * (rose - (small ? 54 : 40)), small ? 60 : name ? 34 : 27, name ? WHITE : CYAN);
       }
 
       // The jet, with a line as long as the way it covers in 15 seconds
@@ -60,19 +60,25 @@ export function createTactical() {
       const wind = (f as Flight & { breeze?: Vector3 }).breeze, blow = wind ? Math.hypot(wind.x, wind.z) : 0;
       if (wind && blow > 0.5) {
         g.save();
-        g.translate(W - 118, 34); g.rotate(Math.atan2(wind.x, -wind.z) - heading);
+        g.translate(W - (small ? 190 : 118), small ? 44 : 34); if (small) g.scale(1.6, 1.6); g.rotate(Math.atan2(wind.x, -wind.z) - heading);
         g.strokeStyle = g.fillStyle = GREEN; g.lineWidth = 5;
         g.beginPath(); g.moveTo(0, 21); g.lineTo(0, -6); g.stroke();
         g.beginPath(); g.moveTo(0, -23); g.lineTo(10, -4); g.lineTo(-10, -4); g.fill();
         g.restore();
-        text(`${Math.round(blow * KNOTS)} kt`, W - 18, 35, 32, GREEN, 'right');
+        text(`${Math.round(blow * KNOTS)} kt`, W - 18, small ? 46 : 35, small ? 58 : 32, GREEN, 'right');
+      }
+      const bearing = ((Math.atan2(-f.pos.x, f.pos.z) + BEARING) * 180 / Math.PI + 720) % 360, course = `${String(Math.round(bearing) || 360).padStart(3, '0')}°`, home = Math.hypot(f.pos.x, f.pos.z) / 1000;
+      if (small) {
+        // A few large figures in the corners the rose leaves free
+        text(`${RANGE_KM} km`, 18, 46, 52, CYAN, 'left');
+        text(course, 18, H - 40, 62, CYAN, 'left'); text(`${home.toFixed(home < 10 ? 1 : 0)} km`, W - 18, H - 40, 62, WHITE, 'right');
+        return;
       }
       text('XARITA', 24, 32, 32, CYAN, 'left'); text(`${RANGE_KM} km`, 24, 68, 32, WHITE, 'left');
 
       // Which way home, and how far
-      const bearing = ((Math.atan2(-f.pos.x, f.pos.z) + BEARING) * 180 / Math.PI + 720) % 360;
       text("YO'LAK", 24, H - 66, 29, CYAN, 'left');
-      text(`${String(Math.round(bearing) || 360).padStart(3, '0')}°  ${(Math.hypot(f.pos.x, f.pos.z) / 1000).toFixed(1)} km`, 24, H - 30, 34, WHITE, 'left');
+      text(`${course}  ${home.toFixed(1)} km`, 24, H - 30, 34, WHITE, 'left');
     },
   };
 }

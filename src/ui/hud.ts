@@ -1,6 +1,6 @@
 import { Quaternion, Vector3, type PerspectiveCamera } from 'three';
 import { clamp, FEET, GEAR_LENGTH, KNOTS, type Flight } from '../sim/flight';
-import { RUNWAY } from '../sim/terrain-height';
+import { inbound } from '../sim/terrain-height';
 import { RANGE, type Range } from '../sim/range';
 import { floor, middle, RUN } from '../sim/gorge';
 import type { Strike } from '../sim/strike';
@@ -361,10 +361,10 @@ export function createHud(canvas: HTMLCanvasElement) {
       }
 
       // Glide slope and centre line, when lined up for landing
-      const togo = f.pos.z - RUNWAY.aimZ;
-      if (togo > 300 && togo < 16_000 && Math.abs(f.pos.x) < togo * 0.5 && Math.cos(heading) > 0.5 && !f.onGround && f.controls.gearDown) {
+      const { togo, side, dir: way, lined } = inbound(f.pos, f.vel, heading), coming = way > 0 ? Math.abs(side) < togo * 0.5 && Math.cos(heading) > 0.5 : lined;
+      if (togo > 300 && togo < 16_000 && coming && !f.onGround && f.controls.gearDown) {
         const vertical = Math.atan2(f.pos.y - GEAR_LENGTH, togo) / DEG - 3;
-        const lateral = Math.atan2(f.pos.x, togo + 1500) / DEG;
+        const lateral = Math.atan2(side, togo + 1500) / DEG;
         const clip = (x: number, m: number) => Math.max(-m, Math.min(m, x));
         const span = 26 * u;
         const gx = br.x - 54 * u, gy = nose.y;

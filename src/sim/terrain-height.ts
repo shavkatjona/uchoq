@@ -2,6 +2,18 @@
 
 export const RUNWAY = { halfLength: 1400, halfWidth: 23, aimZ: 1100 };
 
+/**
+ * The runway as a jet sees it that flies along it. `dir` is 1 on the way north, from the usual end, and -1 from the other one;
+ * `togo` is how far the touchdown marks still lie ahead, `side` how far right of the middle line it is.
+ * `lined`: it really comes in to land. From the far end only a path that leads to the runway counts, or every round of the field would.
+ */
+export function inbound(pos: { x: number; z: number }, vel: { x: number; z: number }, heading: number) {
+  const dir: 1 | -1 = Math.cos(heading) < -0.5 ? -1 : 1, togo = pos.z * dir - RUNWAY.aimZ, side = pos.x * dir, pace = -vel.z * dir;
+  const straight = Math.abs(Math.cos(heading)) > 0.8 && togo > 0;
+  const meets = pace > 20 && Math.abs(side + vel.x * dir / pace * togo) < 450;
+  return { dir, togo, side, lined: straight && (dir > 0 ? Math.abs(side) < togo * 0.5 + 60 : Math.abs(side) < togo * 0.3 + 60 && meets) };
+}
+
 interface Packed { span: number; n: number; step: number; data: string }
 export interface ReliefData { grids: Packed[] }
 export interface Grid { span: number; n: number; h: Float32Array }

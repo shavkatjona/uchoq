@@ -105,6 +105,7 @@
   "h_easy": [189.227, 2.251, "Sekinroq yuring, burilish yaqin."],
   "h_strayed": [191.598, 3.624, "Lochin bir, yo'ldan chiqdingiz. Yashil chiroqlarga qayting."],
   "h_lineup": [195.342, 3.196, "Lochin bir, yo'lakka chiqing. Uchishga ruxsat."],
+  "h_other": [198.658, 4.76, "Lochin bir, narigi tomondan kelyapsiz. Yo'lak bo'sh, davom eting."],
   "p_start": [null, 3.934, "Hisor, men Lochin bir. Dvigatelni yoqishga ruxsat bering."],
   "p_taxi": [null, 3.686, "Dvigatel ishlayapti. Yo'lakka yurishga ruxsat bering."],
   "p_go": [null, 1.702, "Tushundim, yuryapman."],

@@ -18,6 +18,8 @@ export interface PanelSpec {
   dials: { top: number; bottom: number };
   /** The screens the lesson points at: x, y, width, height */
   parts: Record<'map' | 'fuel' | 'state', [number, number, number, number]>;
+  /** The same where a phone's simpler screens have them elsewhere */
+  few?: Partial<PanelSpec['parts']>;
   /** Held sideways the canopy's bow is left out: above this line only the glass in the middle is shown. */
   sides?: string;
   /** How far down the struts sit that carry the picture's sides on to the edge of a wide screen. */
@@ -53,7 +55,8 @@ export interface View {
 }
 
 /** Draws the live instruments; the context is already scaled to the picture's grid. */
-export type DrawPanel = (g: CanvasRenderingContext2D, f: Flight) => void;
+/** `small`: on a phone, where only a few large figures can be read. */
+export type DrawPanel = (g: CanvasRenderingContext2D, f: Flight, small: boolean) => void;
 
 export function createCockpit(url: string, spec: PanelSpec, drawPanel: DrawPanel) {
   const root = document.getElementById('cockpit')!;
@@ -62,7 +65,7 @@ export function createCockpit(url: string, spec: PanelSpec, drawPanel: DrawPanel
   const rails = document.getElementById('rails')!;
   const canvas = document.getElementById('dials') as HTMLCanvasElement;
   const g = canvas.getContext('2d')!;
-  let k = 1, rest = 0;
+  let k = 1, rest = 0, small = false;
   const inv = new Quaternion(), sun = new Vector3();
   let lastShade = -1;
 
@@ -79,6 +82,7 @@ export function createCockpit(url: string, spec: PanelSpec, drawPanel: DrawPanel
       // In a squarish computer window the width is what limits the picture: the screens must stay in sight.
       // Upright, a little of both sides stays off the screen: the head leans in a turn, and the picture must not end in sight.
       const scale = wide ? Math.min(height / (spec.wide.bottom - spec.wide.top), width / 800) : width / (GRID.w * 0.915);
+      small = scale < 0.55;
       const top = wide ? height - spec.wide.bottom * scale : Math.min(controlsTop - spec.screensBottom * scale, 80);
       const left = (width - GRID.w * scale) / 2;
       root.classList.toggle('wide', wide);
@@ -100,9 +104,11 @@ export function createCockpit(url: string, spec: PanelSpec, drawPanel: DrawPanel
         scale, left, top, focal: spec.focal * GRID.w * scale, lens: spec.focal * GRID.w * scale, bottom: wide ? height : Math.ceil(top + spec.windowBottom * scale),
         reach: wide ? { x: Math.min(880 * scale - left, 0.45 * spec.focal * GRID.w * scale), up: 0.3 * spec.focal * GRID.w * scale, down: Math.max(0, spec.screensBottom + 14 - spec.wide.bottom) * scale + 0.02 * height }
           : { x: 0.24 * width, up: 60, down: 40 },
-        boresight: { x: left + spec.boresight.x * scale, y: top + spec.boresight.y * scale }, symbols: spec.symbols, parts: spec.parts,
+        boresight: { x: left + spec.boresight.x * scale, y: top + spec.boresight.y * scale }, symbols: spec.symbols, parts: small ? { ...spec.parts, ...spec.few } : spec.parts,
       };
     },
+
+    get small() { return small; },
 
     /** The pilot turns the head: the picture slides by as much as the world behind it. */
     slide(x: number, y: number, turn = '') { root.style.transform = `${turn}translate(${x.toFixed(1)}px,${(rest + y).toFixed(1)}px)`; },
@@ -116,7 +122,7 @@ export function createCockpit(url: string, spec: PanelSpec, drawPanel: DrawPanel
       g.clearRect(0, 0, canvas.width, canvas.height);
       g.setTransform(k, 0, 0, k, 0, -spec.dials.top * k);
 
-      drawPanel(g, f);
+      drawPanel(g, f, small);
     },
 
     /** The sun stands still in the world, so its light moves over the panel as the jet turns. */
