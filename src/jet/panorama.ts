@@ -62,10 +62,11 @@ export function panoramaPanel(map: ReturnType<typeof createTactical>): DrawPanel
       g.beginPath(); g.arc(X0 + 331 + dx, y + dy, 6, 0, 7);
       if (f.gear > 0.99) { g.fillStyle = GREEN; g.fill(); } else { g.strokeStyle = moving ? AMBER : '#4a5a66'; g.lineWidth = 2.5; g.stroke(); }
     }
-    const warning = f.stalling ? 'TEZLIK KAM' : low ? "YOQILG'I KAM" : f.afterburner > 0.05 ? 'FORSAJ' : f.controls.brake ? 'TORMOZ' : '';
+    const danger = f.pullUp || f.stalling || low;
+    const warning = f.pullUp ? 'YER YAQIN' : f.stalling ? 'TEZLIK KAM' : low ? "YOQILG'I KAM" : f.afterburner > 0.05 ? 'FORSAJ' : f.controls.brake ? 'TORMOZ' : '';
     if (warning) {
-      g.fillStyle = f.stalling || low ? '#a01b12' : '#4a3506'; g.fillRect(MID + 5, Y0 + 5, THIRD - MID - 10, BAR - Y0 - 10);
-      text(warning, (MID + THIRD) / 2, y, 20, f.stalling || low ? '#fff' : AMBER);
+      g.fillStyle = danger ? '#a01b12' : '#4a3506'; g.fillRect(MID + 5, Y0 + 5, THIRD - MID - 10, BAR - Y0 - 10);
+      text(warning, (MID + THIRD) / 2, y, 20, danger ? '#fff' : AMBER);
     } else text('XABAR YO\'Q', (MID + THIRD) / 2, y, 18, DIM);
     const h = Math.round(((heading + BEARING) * 180 / Math.PI + 360) % 360) || 360;
     text('R', THIRD + 10, y, 18, DIM, 'left'); text(f.heightAboveGround < 1500 ? String(Math.round(Math.max(0, f.heightAboveGround) * FEET / 10) * 10) : '----', THIRD + 92, y, 22, GREEN, 'right');
@@ -100,7 +101,7 @@ export function panoramaPanel(map: ReturnType<typeof createTactical>): DrawPanel
 
     // Four small portals
     const w = (X1 - MID) / 4, at = (i: number) => MID + w * (i + 0.5);
-    text('SHASSI', at(0), SUB + 13, 16, DIM); text(moving ? '...' : f.controls.gearDown ? 'OCHIQ' : 'YOPIQ', at(0), SUB + 32, 21, moving ? AMBER : f.controls.gearDown ? GREEN : WHITE);
+    text('SHASSI', at(0), SUB + 13, 16, DIM); text(moving ? '...' : f.gear > 0.5 ? 'OCHIQ' : 'YOPIQ', at(0), SUB + 32, 21, moving ? AMBER : f.gear > 0.5 ? GREEN : WHITE);
     text('ZAKRILKA', at(0), SUB + 51, 15, DIM); text(`${Math.round(f.flaps * 100)}%`, at(0), SUB + 69, 21, f.flaps > 0.01 ? GREEN : WHITE);
     text('G', MID + w + 10, SUB + 25, 20, DIM, 'left'); text(f.load.toFixed(1), MID + w * 2 - 9, SUB + 25, 27, Math.abs(f.load) > 7.5 ? AMBER : WHITE, 'right');
     text('M', MID + w + 10, SUB + 57, 20, DIM, 'left'); text(f.mach.toFixed(2), MID + w * 2 - 8, SUB + 57, 25, f.mach > 1 ? CYAN : WHITE, 'right');

@@ -34,9 +34,9 @@ const VALLEY = [1398, 1276, 1226, 1166, 1124, 1110, 1060, 1015, 980, 935, 890, 8
 const step01 = (a: number, b: number, x: number) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
 const hump = (z: number, at: number, wide: number) => Math.exp(-(((z - at) / wide) ** 2));
 
-/** The middle of the gorge: bends of about 2 km radius, straight for the last stretch before the target */
+/** The middle of the gorge: straight for the first seconds, bends of 1.1 km radius and more, straight again before the target */
 export function middle(z: number) {
-  const bend = 430 * step01(-47_500, -46_000, z) * (1 - step01(-40_200, -38_200, z));
+  const bend = 430 * step01(-46_500, -43_800, z) * (1 - step01(-40_200, -38_200, z));
   return -1500 - 500 * step01(-48_000, -34_000, z) + bend * Math.sin((z + 47_000) / 6200 * Math.PI * 2);
 }
 

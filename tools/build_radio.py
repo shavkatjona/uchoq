@@ -2,7 +2,7 @@
 """Cuts the spoken takes into single lines, gives them the sound of a cockpit radio, and joins them
 into one file with a list of where each line starts.
 
-    python3 tools/build_radio.py <folder with h1.mp3, h2.mp3, p.mp3, b.mp3 and takes.json>
+    python3 tools/build_radio.py <folder with h1.mp3, h2.mp3, h3.mp3, p.mp3, b.mp3 and takes.json>
 
 takes.json names the lines of each take in the order they are spoken. Texts are in tools/radio.txt.
 The player's lines (p_) are timed but left out of the recording: they appear in writing only.
@@ -19,7 +19,7 @@ SRC = Path(sys.argv[1])
 texts = dict(l.split('|', 1) for l in (ROOT / 'tools/radio.txt').read_text().splitlines() if l and l[0] != '#')
 takes = json.loads((SRC / 'takes.json').read_text())
 # The jet warns of the ground by itself, with its own sound: the tower keeps quiet then.
-UNUSED = {'h_up1', 'h_up2'}
+UNUSED = {'h_up1', 'h_up2', 'h_turn'}
 # Shortest pause between two lines, in seconds
 PAUSE = {'h2': 0.3}
 rng = np.random.default_rng(5)

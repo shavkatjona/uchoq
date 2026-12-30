@@ -14,6 +14,7 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   const north = Math.cos(heading) > 0.8;
   const togo = f.pos.z - RUNWAY.aimZ;
 
+  if (f.pullUp && f.heightAboveGround > 3) return by("Yer yaqin! Dastakni pastga torting", "Yer yaqin! S ni bosib turing");
   if (f.stalling) return by("Tezlik kam! Tortqini oshiring, dastakni bo'shating", "Tezlik kam! S ni qo'yib yuboring, Shift ni bosib turing");
   if (mission === 'range' && elapsed < 9) return by('Halqani shar ustiga keltirib, Otishni bosing', 'Halqani shar ustiga keltirib, Probelni bosing');
   if (mission === 'range' && elapsed < 18) return by("Raketani bosing: sharga o'zi boradi", "R ni bosing: raketa belgilangan sharga o'zi boradi");
@@ -60,4 +61,4 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
 }
 
 /** Hints that cannot wait: their box turns red. */
-export const urgent = (text: string) => /^(Tezlik kam!|Raketa kelyapti|Radar sizni)/.test(text);
+export const urgent = (text: string) => /^(Yer yaqin!|Tezlik kam!|Raketa |Hozir! (Tuzoq|Probel)|Radar sizni)/.test(text);

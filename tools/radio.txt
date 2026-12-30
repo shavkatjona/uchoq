@@ -49,7 +49,8 @@ h_hurry|Vaqt kam qoldi. Tezroq!
 h_drop|Hozir! Tashlang!
 h_hit|Nishon urildi! Yuqoriga, yuqoriga!
 h_missile1|Raketa uchdi! Tuzoq tashlang!
-h_missile2|Yana raketa! Keskin buriling!
+h_missile2|Yana raketa! Yana tuzoq tashlang!
+h_waveoff|Lochin bir, qo'nmang! Qayta aylaning!
 h_out|Lochin bir, tog'lardan chiqdingiz. Osmon toza.
 h_done|Barakalla, Lochin bir! Sizni kutyapmiz.
 h_lostseen|Radar payqab qoldi. Vazifa to'xtatildi.
@@ -101,3 +102,4 @@ b_first|Tashladim!
 b_open|Tom ochildi! Navbat sizniki.
 b_missile|Raketa ortingizda! Tuzoq!
 b_home|Zo'r uchdingiz, Lochin bir.
+h_turn|Yana raketa! Keskin buriling!

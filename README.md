@@ -6,7 +6,7 @@ Realistik jet simulyator. Telegram Mini App sifatida, telefonda tik ekranda ishl
 - Vertikal ham, gorizontal ham o'ynaladi. Telefon ekrani burilmasa, menyudagi tugma o'yinning o'zini 90 gradusga aylantiradi.
 - Joy haqiqiy: Shahrisabz vodiysi, sun'iy yo'ldosh rasmi va relyefi bilan. Aerodromning o'zi o'ylab topilgan.
 - Kompyuterda butun oynada ochiladi. W A S D yoki strelkalar, sichqonchani bosib surish, Shift va Q (tortqi), G, F, B, C, Esc.
-- Uch samolyot: F-16 uslubidagi yengil samolyot, F-35A va ikki dvigatelli F/A-18E. Har birining fayllari (1,3 MB atrofida) faqat tanlanganda yuklanadi. Tog' missiyasi F/A-18E da uchiladi.
+- Uch samolyot: F-16 uslubidagi yengil samolyot, F-35A va ikki dvigatelli F/A-18E. Har birining fayllari (1 MB atrofida) faqat tanlanganda yuklanadi. Tog' missiyasi F/A-18E da uchiladi.
 - Parvozgacha uch qadam: rejim, samolyot, tayyorgarlik (`src/ui/menu.ts`). Avval uchgan odam "Darhol uchish" bilan bir bosishda uchadi. Klaviaturada: strelkalar, Enter, Esc. Ovoz, yonlama o'ynash va butun ekran "Sozlamalar"da.
 - To'rt rejim: uchish, qo'nish (100 ballik baho), nishon mashqi (90 soniyada sharlarni yorish, 6 ta mushak raketa shargacha o'zi boradi), erkin parvoz.
 

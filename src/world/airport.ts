@@ -557,7 +557,8 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
   const papi = lights([-46, -40, -34, -28].flatMap((x) => [x, 1, RUNWAY.aimZ]), new Array(12).fill(1), 3.4);
   group.add(papi);
   const papiTint = papi.geometry.getAttribute('tint') as BufferAttribute;
-  const slopes = [3.5, 3.17, 2.83, 2.5];
+  // Listed from the outside in: the lamp nearest the runway asks for the steepest path, so the red ones grow from its side.
+  const slopes = [2.5, 2.83, 3.17, 3.5];
 
   return {
     group,

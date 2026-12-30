@@ -63,7 +63,7 @@
 /* Weapons: a steel ring round a lit cap */
 #fire,#rocket{--lit:#ff7a4d;--cap:#a93313;--deep:#571405;position:absolute;left:16px;bottom:calc(clamp(168px,23.5%,230px) + var(--b) + 12px);width:84px;height:84px;padding:0;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:600;font-size:15px;line-height:1.05;touch-action:none;text-shadow:0 1px 2px #0009;
   background:radial-gradient(closest-side,var(--cap),var(--deep) 77%,#08090a 79% 83%,#59646b 85%,#2b3238 93%,#171b1f);box-shadow:inset 0 1px 0 #ffffff40,0 0 0 1px #05070a,0 0 0 2px #ffffff33,0 4px 12px #0009}
-#rocket{--lit:#8cc4ff;--cap:#2c5a86;--deep:#122a42;left:auto;right:16px}
+#rocket{--lit:#8cc4ff;--cap:#2c5a86;--deep:#122a42;left:108px}
 #fire svg,#rocket svg{order:-1;width:20px;height:20px;margin-bottom:1px}
 #fire b,#rocket b{font-size:20px;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums}
 #fire:not([data-kind=Tuzoq]) .flare,#fire[data-kind=Tuzoq] .gun,#rocket:not([data-kind=Tashlash]) .bomb,#rocket[data-kind=Tashlash] .missile{display:none}
@@ -80,8 +80,9 @@
 .wide #throttle{height:clamp(170px,54cqh,260px)}
 .wide #stick{position:absolute;right:calc(var(--r) + 16px);bottom:calc(var(--b) + 12px);width:clamp(150px,44cqh,220px);height:auto;max-width:none;
   background:radial-gradient(closest-side,#0a0d0fb0 38%,#161b1f9c 60%,#1d2328a8 84%,#4a545bd9 87%,#22292ed9 97%,#12161a)}
-.wide #fire{left:auto;right:calc(var(--r) + clamp(150px,44cqh,220px) + 30px);bottom:calc(var(--b) + 16px)}
-.wide #rocket{right:calc(var(--r) + clamp(150px,44cqh,220px) + 126px);bottom:calc(var(--b) + 16px)}
+/* Both weapons lie under the left thumb: the right one never has to let go of the stick. */
+.wide #fire{left:calc(var(--l) + 190px);bottom:calc(var(--b) + 16px)}
+.wide #rocket{left:calc(var(--l) + 284px);right:auto;bottom:calc(var(--b) + 16px)}
 
 /* Computer: keys and the mouse fly the jet, so the touch stick goes and the rest shrinks into a corner. */
 .desk #stick{display:none}
@@ -92,7 +93,7 @@
 .desk #keys small{margin-right:auto}
 .desk #hint{max-width:min(36cqw,460px);font-size:17px;padding:8px 16px 8px 19px}
 .desk :is(#keys button,#top button,#fire,#rocket):hover{filter:brightness(1.18)}
-.desk :is(#fire,#rocket){bottom:20px;width:112px;height:112px;right:24px;font-size:16px}
+.desk :is(#fire,#rocket){left:auto;bottom:20px;width:112px;height:112px;right:24px;font-size:16px}
 .desk #rocket{right:150px}
 .desk :is(#fire,#rocket) b{font-size:22px}
 .desk :is(#fire,#rocket) kbd{margin-top:3px;padding:3px 7px;font-size:12px}
