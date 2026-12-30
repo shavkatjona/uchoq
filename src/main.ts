@@ -11,7 +11,7 @@ import { createJet } from './jet/model';
 import { PANORAMA, panoramaPanel } from './jet/panorama';
 import { createVapour } from './jet/vapour';
 import { PLANES, type PlaneId } from './planes';
-import { Flight, clamp, scoreLanding, type CrashReason } from './sim/flight';
+import { Flight, KNOTS, clamp, scoreLanding, type CrashReason } from './sim/flight';
 import { RUNWAY, groundHeight, setRelief } from './sim/terrain-height';
 import { Radio } from './radio';
 import { startTelegram, thump } from './telegram';
@@ -182,7 +182,7 @@ let wasOnGround = true;
 
 const controls = createControls(() => flight.controls, () => turned, () => mode === 'flying', nextView, () => {
   if (mode === 'flying') pause(); else if (mode === 'paused') resume();
-}, () => mission === 'range' || mission === 'strike', () => (flight.onGround ? null : flight.attitude().bank));
+}, () => mission === 'range' || mission === 'strike', () => (flight.onGround ? null : flight.attitude().bank), () => flight.gear);
 
 /** Cockpit, behind the jet, beside its way, and the cockpit again */
 function nextView() {
@@ -547,6 +547,7 @@ const CRASH: Record<CrashReason, [string, string]> = {
   bank: ['Qanot yerga tegdi', "Yerga tegishdan oldin qanotlarni tekislang."],
   nose: ["Avval burun g'ildiragi tegdi", "Oxirgi 10 metrda burunni biroz tepada ushlang: orqa g'ildiraklar birinchi tegsin."],
   bridge: ["Ko'prikka urildingiz", "Ko'prikning tagidan, ustunlari orasidan o'ting."],
+  grass: ["Yo'lakka emas, o'tga qo'ndingiz", "G'ildiraklar yumshoq yerga botadi. Yo'lak boshidagi oq chiziqlarni mo'ljal qilib, o'rtasiga qo'ning."],
   offRunway: ["Yo'lakdan chiqib ketdingiz", "Yerda ohista buriling va yo'lakning o'rtasidan chiqmang."],
 };
 
@@ -591,6 +592,7 @@ function landed() {
   dl.append(meter('Yumshoqlik', `${Math.abs(t.sinkRate).toFixed(1).replace('.', ',')} m/s bilan tegdi`, s.sink / 50, `${s.sink} / 50`),
     meter("O'rta chiziq", `${Math.abs(t.x).toFixed(1).replace('.', ',')} m yonda`, s.centre / 25, `${s.centre} / 25`),
     meter("Mo'ljal", `${Math.round(Math.abs(t.z - 1100))} m narida`, s.zone / 25, `${s.zone} / 25`));
+  if (s.fast) dl.append(line('Tezlik katta edi', `${Math.round(t.speed * KNOTS)} kt, −${s.fast} ball`));
   const title = s.total >= 85 ? "A'lo qo'nish!" : s.total >= 60 ? "Yaxshi qo'nish" : "Qo'ndingiz";
   watch(1.6, () => dialog(title, [score, ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta'));
 }
@@ -611,7 +613,7 @@ function practised() {
 }
 
 const LOST: Record<Lost, [string, string]> = {
-  hit: ['Raketa tegdi', "Raketa yaqinlashganda tuzoq tashlang va keskin buriling: raketa tuzoqning ortidan ketadi."],
+  hit: ['Raketa tegdi', "Raketa yaqinlashganda tuzoq tashlang: raketa tuzoqning ortidan ketadi."],
   seen: ["Radar sizni ko'rib qoldi", "Tog' orasida pastroq uching. Yashil ramkalardan o'tsangiz, radar ko'rmaydi."],
   late: ['Vaqt tugadi', "Tortqini oshirib, tezroq uching."],
   missed: ['Bomba nishonga tegmadi', "Do'nglikdan oshgach, burunni biroz tushiring. Doiracha nishon ustiga kelib, TASHLA yozuvi chiqqanda bombani tashlang."],
@@ -829,7 +831,7 @@ function frame(now: number) {
       if (count.textContent !== left) count.textContent = left;
       ($('rocket') as HTMLButtonElement).disabled = !strike.carried;
     }
-    const text = (mission === 'strike' && !flight.stalling && strike.hint(flight, desk, elapsed)) || hint(flight, craft.plane, mission, elapsed, desk);
+    const text = (mission === 'strike' && !flight.stalling && !(flight.pullUp && strike.phase === 'run') && strike.hint(flight, desk, elapsed)) || hint(flight, craft.plane, mission, elapsed, desk);
     if ($('hint').textContent !== text) { $('hint').textContent = text; $('radio').style.top = `${$('top').offsetTop + Math.max(44, $('hint').offsetHeight) + 6}px`; }
     radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike });
     if (flight.crash) crashed(flight.crash);

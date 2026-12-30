@@ -17,8 +17,8 @@ type Talk = { lines: (Line | (() => Line))[]; rank: number; until: number; still
 /** Seconds between a call and its answer, and between two talks */
 const ANSWER = 0.3, REST = 1.1;
 
-/** Seconds from the ground at this rate: when the jet warns of it by itself */
-const falling = (f: Flight) => !f.onGround && f.vel.y < -12 && f.heightAboveGround / -f.vel.y < 9;
+/** When the jet warns of the ground by itself */
+const falling = (f: Flight) => f.pullUp;
 
 export interface Moment { flight: Flight; plane: Plane; mission: Mission; elapsed: number; range: Range; strike: Strike }
 
@@ -133,27 +133,37 @@ export class Radio {
 
     // On the way in the tower talks the pilot down.
     const north = Math.cos(f.attitude().heading) > 0.8;
-    const coming = up && north && togo > 0 && togo < 9000 && Math.abs(f.pos.x) < togo * 0.5 + 60 && ft < 3500 && (mission === 'landing' || c.gearDown) && mission !== 'range' && !(mission === 'takeoff' && !this.seen.has('bye'));
+    // With the wheels still up it counts as coming only when it is low, slow and sinking towards the runway.
+    const slope = Math.atan2(f.pos.y - GEAR_LENGTH, togo) * 180 / Math.PI, sinking = togo < 6000 && ft < 1500 && kt < 260 && f.vel.y < -1;
+    const coming = up && north && togo > 0 && togo < 9000 && Math.abs(f.pos.x) < togo * 0.5 + 60 && ft < 3500 && (mission === 'landing' || c.gearDown || sinking || this.seen.has('wheels')) && mission !== 'range' && !(mission === 'takeoff' && !this.seen.has('back'));
+    // After a take-off it can come back only once it has been away.
+    if (mission === 'takeoff' && togo > 2000) this.seen.add('back');
     if (coming) {
+      if (togo > 2500) this.seen.delete('waveoff');
       this.seen.delete('around'); this.seen.delete('down'); this.seen.delete('home');
+      this.once('final', togo > 6000 && togo < 8200 && c.gearDown, CALL, 3, ['p_land', 'h_land'], flying);
       this.once('five', togo < 5100 && togo > 4000, CALL, 3, ['h_five'], flying);
-      this.once('wheels', togo < 5700, CALL, 9, ['h_wheels', () => (f.gear > 0.98 ? 'p_wheels' : 'p_opening')], flying);
+      this.once('wheels', togo < 5700, CALL, 9, ['h_wheels', () => (f.gear > 0.98 ? 'p_wheels' : c.gearDown ? 'p_opening' : 'p_ok1')], flying);
       this.once('three', togo < 3050 && togo > 2400, CALL, 3, ['h_three'], flying);
-      this.once('cleared', togo < 2700, CALL, 9, ['h_cleared', 'p_cleared'], flying);
+      // Nobody is cleared to land without wheels, from far too high or much too fast.
+      const fit = c.gearDown && slope < 5.5 && kt < plane.approach[1] + 40;
+      this.once('cleared', togo < 2700 && togo > 500 && fit, CALL, 9, ['h_cleared', 'p_cleared'], () => !f.onGround && c.gearDown);
       this.once('one', togo < 1050 && togo > 600, CALL, 2, ['h_one'], flying);
-      this.again('nowheels', !c.gearDown && togo < 2000 && ft < 900, 7, ALARM, 2, () => ['h_nowheels', 'p_opening'], flying);
+      this.again('nowheels', !c.gearDown && togo < 2000 && ft < 900, 7, ALARM, 2, () => ['h_nowheels'], () => !c.gearDown);
+      this.once('opened', this.seen.has('wheels') && c.gearDown && f.gear < 0.9 && f.gear > 0.05, CALL, 2, ['p_opening'], flying);
+      this.once('waveoff', !fit && togo < 1100 && togo > 350 && ft < 900, ALARM, 2, ['h_waveoff', 'p_around'], flying);
       // One correction at a time, and time to carry it out
       const idle = !this.on && !this.queue.length;
       if (idle && togo > 700 && togo < 6500 && this.clock - this.quiet > 3) {
-        const slope = Math.atan2(f.pos.y - GEAR_LENGTH, togo) * 180 / Math.PI, side = Math.abs(f.pos.x) > 25 + togo * 0.03, turn = this.chats++ % 2;
+        const side = Math.abs(f.pos.x) > 25 + togo * 0.03, turn = this.chats++ % 2;
         const say: Line = kt < plane.approach[0] - 3 ? 'h_slow' : slope < 2.2 ? (turn ? 'h_low1' : 'h_low2') : slope > 4 ? (turn ? 'h_high2' : 'h_high1') : kt > plane.approach[1] + 8 ? 'h_fast' : side ? (f.pos.x > 0 ? 'h_left' : 'h_right') : 'h_good';
         // Praise once in a while, or as soon as a fault is put right
         const fine = say === 'h_good', right = this.fault; this.fault = !fine;
         this.again('advice', !fine || right || this.clock - (this.last.get('advice') ?? -9) > 18, 7, CHAT, 1, () => (fine ? [say] : [say, turn ? 'p_ok1' : 'p_ok3']), flying);
       }
     }
-    const missed = up && ft > 120 && togo < -700 && togo > -6000 && this.seen.has('cleared') && Math.abs(f.pos.x) < 1500;
-    if (missed) { this.once('around', true, CALL, 5, ['h_around', 'p_around'], flying); for (const k of ['five', 'wheels', 'three', 'cleared', 'one']) this.seen.delete(k); }
+    const missed = up && ft > 120 && togo < -700 && togo > -6000 && (this.seen.has('cleared') || this.seen.has('waveoff')) && Math.abs(f.pos.x) < 1500;
+    if (missed) { if (!this.seen.has('waveoff')) this.once('around', true, CALL, 5, ['h_around', 'p_around'], flying); for (const k of ['final', 'five', 'wheels', 'opened', 'three', 'cleared', 'one']) this.seen.delete(k); }
 
     const t = f.touchdown;
     if (t && f.onGround) {
@@ -208,7 +218,7 @@ export class Radio {
       this.once('hit', true, ALARM, 3, ['h_hit', 'p_climb']);
       const threat = s.missiles.some((x) => !x.after);
       if (threat) this.seen.delete('escape');
-      this.again('missile', this.held('threat', threat, 0.15), 4.5, ALARM, 1.5, () => [(['h_missile1', 'b_missile', 'h_missile2'] as const)[this.missiles++ % 3]], () => s.missiles.some((x) => !x.after));
+      this.again('missile', this.held('threat', (s.threat(f)?.far ?? Infinity) < 2000, 0.05), 4.5, ALARM, 1.5, () => [(['h_missile1', 'b_missile', 'h_missile2'] as const)[this.missiles++ % 3]], () => s.missiles.some((x) => !x.after));
       this.again('flare', s.flaresLeft < this.flares, 6, ALARM, 1.5, () => ['p_flare']);
       this.once('escape', this.missiles > 0 && this.held('clear', !threat, 3.2), CALL, 3, ['p_escape']);
       this.once('out', z > RUN.wall + 1500 && !s.missiles.length, CALL, 12, ['b_home', 'h_out'], () => !s.missiles.some((x) => !x.after));

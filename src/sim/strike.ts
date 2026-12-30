@@ -15,7 +15,7 @@ const MARKS = [RUN.start, -43_500, -39_700], ESCAPE = MARKS.length;
 /** A missile's speed, how fast it can turn in radians a second, seconds it burns, and how near it has to come */
 const FAST = 430, TURN = 0.62, BURN = 9, FUSE = 13;
 /** A flare draws a missile off while it is this young, if the missile is this near */
-const HOT = 2.4, LURE = 1300;
+const HOT = 4, LURE = 2000;
 
 export type Bomb = { at: Vector3; way: Vector3; help: Vector3; own: boolean };
 export type Missile = { at: Vector3; way: Vector3; age: number; after: Flare | null };
@@ -87,7 +87,7 @@ export class Strike {
   /** The leader follows the middle of the gorge, rolls over on its back across the ridge as pilots do, and waits for nobody but the player. */
   private guide(dt: number, f: Flight) {
     const l = this.lead, gap = l.pos.z - f.pos.z;
-    l.speed += (clamp(f.speed + (GAP - gap) * 0.35, 130, 330) - l.speed) * Math.min(1, dt * 1.5);
+    l.speed += (clamp(f.speed + (GAP - gap) * 0.35, 130, 400) - l.speed) * Math.min(1, dt * 1.5);
     const z = l.pos.z + l.speed * dt * (this.slope(l.pos.z).z), way = this.slope(z);
     l.pos.set(middle(z), this.rail(z), z);
     const turn = Math.atan2(this.slope(z + 60).x, this.slope(z + 60).z) - Math.atan2(this.slope(z - 60).x, this.slope(z - 60).z);
@@ -127,7 +127,7 @@ export class Strike {
     for (let i = this.flares.length - 1; i >= 0; i--) {
       const a = this.flares[i];
       a.way.multiplyScalar(Math.exp(-dt * 0.9)); a.way.y -= G * dt; a.at.addScaledVector(a.way, dt);
-      if ((a.age += dt) > 4) this.flares.splice(i, 1);
+      if ((a.age += dt) > 4.6) this.flares.splice(i, 1);
     }
     if (this.phase === 'home' && this.launched < STRIKE.missiles && f.pos.y > this.target.y + 260 && (this.wait -= dt) <= 0) {
       // Not from right below, and never from behind a jet that is already far away
@@ -211,6 +211,7 @@ export class Strike {
 
     for (let i = this.bombs.length - 1; i >= 0; i--) {
       const b = this.bombs[i];
+      if (!b) continue;
       // Small steps, so that at any frame rate it meets the ground and not the inside of a hill
       const n = Math.ceil(dt / 0.02);
       for (let k = 0; k < n; k++) {
@@ -221,6 +222,8 @@ export class Strike {
         const away = b.at.distanceTo(this.target), hit = away < BLAST;
         this.bombs.splice(i, 1);
         if (hit && !b.own) this.open = true;
+        // The two bombs fall close together: the leader's is always the one that opens the roof.
+        if (hit && b.own && !this.open) { this.open = this.lead.dropped = true; this.bombs.length = 0; onBurst(b.at.clone(), 'open'); }
         if (hit && b.own) { this.near = Math.min(this.near, away); this.phase = 'home'; }
         onBurst(b.at, !hit ? 'ground' : b.own ? 'hit' : 'open');
         break;
@@ -237,7 +240,9 @@ export class Strike {
   private lose(why: Lost) { this.phase = 'lost'; this.why = why; }
 
   hint(f: Flight, desk: boolean, elapsed: number) {
-    if (this.threat(f)) return desk ? 'Raketa kelyapti! Probelni bosib, keskin buriling' : 'Raketa kelyapti! Tuzoqni bosib, keskin buriling';
+    const threat = this.threat(f);
+    // Too early a flare has burnt out before the missile is near enough to follow it.
+    if (threat) return threat.far > LURE ? 'Raketa uchdi! Yaqinlashsin, tayyor turing' : desk ? 'Hozir! Probelni bosing: tuzoq' : 'Hozir! Tuzoqni bosing';
     if (this.visible) return 'Radar sizni ko\'ryapti! Pastroq uching';
     if (this.news && this.phase === 'run') return "Nuqta saqlandi: xato qilsangiz, shu yerdan davom etasiz";
     if (this.phase === 'home') return f.pos.z < RUN.wall + 300 ? (desk ? 'Tegdi! S ni bosib turing, balandlang' : 'Tegdi! Dastakni pastga torting, balandlang') : 'Tog\'dan chiqdingiz. To\'g\'ri uching';

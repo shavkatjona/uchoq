@@ -110,7 +110,7 @@ export function classicPanel(left: HTMLCanvasElement, right: HTMLCanvasElement, 
     // Small display above the right-hand gauges
     g.font = '700 17px "Courier New", monospace'; g.textAlign = 'left'; g.textBaseline = 'middle';
     const moving = f.gear > 0.01 && f.gear < 0.99;
-    g.fillStyle = moving ? '#ffb52e' : f.controls.gearDown ? '#4dff7c' : '#2f7f48';
+    g.fillStyle = moving ? '#ffb52e' : f.gear > 0.5 ? '#4dff7c' : '#2f7f48';
     for (const x of [812, 834, 823]) { g.beginPath(); g.arc(x, x === 823 ? 1139 : 1157, 7, 0, 7); g.fill(); }
     g.fillStyle = f.flaps > 0.01 ? '#4dff7c' : '#2f7f48'; g.fillText(`FLP${String(Math.round(f.flaps * 100)).padStart(3)}`, 858, 1139);
     g.fillStyle = f.controls.brake ? '#ffb52e' : '#2f7f48'; g.fillText('BRAKE', 858, 1159);

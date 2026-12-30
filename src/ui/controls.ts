@@ -7,7 +7,7 @@ const $ = (id: string) => document.getElementById(id)!;
 const GRIP = 42;
 
 /** Touch controls and keyboard. Writes straight into the flight's controls. */
-export function createControls(get: () => Controls, turned: () => boolean, active: () => boolean, onCamera: () => void, onPause: () => void, shooting: () => boolean, bank: () => number | null = () => null) {
+export function createControls(get: () => Controls, turned: () => boolean, active: () => boolean, onCamera: () => void, onPause: () => void, shooting: () => boolean, bank: () => number | null = () => null, wheels: () => number = () => Number(get().gearDown)) {
   const throttle = $('throttle'), lever = $('lever'), stick = $('stick'), knob = $('knob');
   const gear = $('gear'), flaps = $('flaps'), brake = $('brake');
   // When the game is drawn a quarter turn round, so are the finger's movements.
@@ -154,7 +154,8 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
       if (told !== words) { told = words; tip.classList.toggle('alarm', urgent(words)); }
       // The picture on a weapon's button goes with its name.
       for (const b of [trigger, rocket]) { const name = b.querySelector('span')!.textContent!; if (b.dataset.kind !== name) b.dataset.kind = name; }
-      label(gear, 'Shassi', c.gearDown ? 'ochiq' : 'yopiq', c.gearDown);
+      const out = wheels();
+      label(gear, 'Shassi', out > 0.99 ? 'ochiq' : out < 0.01 ? 'yopiq' : c.gearDown ? 'ochilyapti' : "yig'ilyapti", out > 0.99);
       label(flaps, 'Zakrilka', `${c.flaps * 100}%`, c.flaps > 0);
       label(brake, 'Tormoz', c.brake ? 'yoniq' : "o'chiq", c.brake);
     },

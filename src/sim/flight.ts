@@ -39,9 +39,11 @@ export interface Touchdown {
   speed: number;
   x: number;
   z: number;
+  /** Speed against the jet's usual approach speed */
+  fast: number;
 }
 
-export type CrashReason = 'terrain' | 'hard' | 'gear' | 'bank' | 'nose' | 'offRunway' | 'bridge';
+export type CrashReason = 'terrain' | 'hard' | 'gear' | 'bank' | 'nose' | 'offRunway' | 'grass' | 'bridge';
 
 export class Flight {
   spec: FlightSpec = PLANES.f16.flight;
@@ -71,6 +73,8 @@ export class Flight {
   /** Air density in kg/m3. */
   density = 1.15;
   onGround = false;
+  private ahead = false;
+  private lookout = 0;
   airTime = 0;
   crash: CrashReason | null = null;
   touchdown: Touchdown | null = null;
@@ -94,8 +98,14 @@ export class Flight {
   get heightAboveGround() { return this.pos.y - groundHeight(this.pos.x, this.pos.z) - GEAR_LENGTH; }
   /** What every altimeter shows: metres above the runway. */
   get altitude() { return Math.max(0, this.pos.y - GEAR_LENGTH); }
+  /** Sinking fast with the ground a few seconds away, or high ground ahead that only a pull right now still clears */
+  get pullUp() { return !this.onGround && ((this.vel.y < -12 && this.heightAboveGround / -this.vel.y < (this.controls.gearDown ? 9 : 5)) || this.ahead); }
   get afterburner() { return Math.max(0, (this.rpm - AB_GATE) / (1 - AB_GATE)); }
-  get stalling() { return !this.onGround && this.alpha > this.spec.maxAlpha - 0.06 && this.speed > 20; }
+  /** Too slow to fly on: far below the approach speed, or the wing at its limit and hardly carrying the jet. A hard turn at speed is neither. */
+  get stalling() {
+    return !this.onGround && this.speed > 20 && ((this.alpha > this.spec.maxAlpha - 0.06 && this.load < 1.5)
+      || (this.heightAboveGround > 15 && this.indicated > 1 && this.indicated < this.spec.approach.speed * 0.75));
+  }
 
   /** pitch and bank in radians, heading 0..2π */
   attitude() {
@@ -113,6 +123,7 @@ export class Flight {
     this.rpm = controls.throttle;
     this.fuel = fuel;
     this.crash = null;
+    this.ahead = false; this.lookout = 0;
     this.touchdown = null;
     this.airTime = 0;
     this.time = 0;
@@ -153,6 +164,29 @@ export class Flight {
     // Equal steps that fill the frame exactly, so the motion is as even as the frames are.
     const time = Math.min(dt, 0.5), n = Math.max(1, Math.ceil(time / STEP - 0.05));
     for (let i = 0; i < n && !this.crash; i++) this.step(time / n);
+    if ((this.lookout -= time) <= 0) { this.lookout = 0.1; this.ahead = this.blocked(); }
+  }
+
+  /**
+   * As the real ground warning does: follows the path a moment further as it bends now, then a firm pull with level wings,
+   * and looks whether that path meets the ground. With the wheels out the jet is meant to come near it.
+   */
+  private blocked() {
+    const V = this.vel.length();
+    if (this.onGround || this.controls.gearDown || V < 60) return false;
+    const { bank } = this.attitude(), jet = this.spec, dt = 0.2;
+    let x = this.pos.x, y = this.pos.y, z = this.pos.z, climb = Math.asin(clamp(this.vel.y / V, -1, 1)), course = Math.atan2(this.vel.x, -this.vel.z);
+    // How the path bends now, and how hard this speed lets the jet pull
+    const pace = Math.max(Math.hypot(this.vel.x, this.vel.z), 1), turn = this.force.x * Math.cos(course) + this.force.z * Math.sin(course);
+    const veer = turn / this.mass / pace, lift = this.force.y / this.mass - G, sink = clamp(lift / V, -0.3, 0.3);
+    const pull = Math.min(5, jet.maxLoad, 0.5 * this.density * V * V * jet.wingArea * 1.1 / (this.mass * G));
+    const react = 1.2 + 0.35 * Math.min(Math.abs(bank), 2.5), room = Math.min(8, this.heightAboveGround * 0.5);
+    for (let t = 0; t < 9; t += dt) {
+      if (t < react) { climb += sink * dt; course += veer * dt; } else climb = Math.min(climb + Math.max(pull - Math.cos(climb), 0.3) * G / V * dt, Math.max(climb, 0.95));
+      x += Math.sin(course) * Math.cos(climb) * V * dt; z -= Math.cos(course) * Math.cos(climb) * V * dt; y += Math.sin(climb) * V * dt;
+      if (y - GEAR_LENGTH < groundHeight(x, z) + room) return true;
+    }
+    return false;
   }
 
   private step(dt: number) {
@@ -349,12 +383,14 @@ export class Flight {
     const { bank, pitch } = this.attitude();
     const sinkRate = -this.vel.y;
     if (!this.onAirfield()) this.crash = 'terrain';
+    // Grass does not carry the narrow wheels of a jet that comes down on it at full weight and speed.
+    else if (!this.onPavement()) this.crash = 'grass';
     else if (sinkRate > 6) this.crash = 'hard';
     else if (Math.abs(bank) > 0.3) this.crash = 'bank';
     else if (pitch < -0.05) this.crash = 'nose';
-    // After a bounce the hardest contact counts.
-    if (!this.touchdown || sinkRate > this.touchdown.sinkRate) {
-      this.touchdown = { sinkRate, bank, speed: this.indicated, x: this.pos.x, z: this.pos.z };
+    // After a bounce the hardest contact counts, but another try is a new landing.
+    if (!this.touchdown || this.airTime > 8 || sinkRate > this.touchdown.sinkRate) {
+      this.touchdown = { sinkRate, bank, speed: this.indicated, x: this.pos.x, z: this.pos.z, fast: this.indicated / this.spec.approach.speed };
     }
   }
 
@@ -367,14 +403,15 @@ export class Flight {
   }
 }
 
-export interface LandingScore { total: number; sink: number; centre: number; zone: number }
+export interface LandingScore { total: number; sink: number; centre: number; zone: number; fast: number }
 
-/** 0..100: half for softness, the rest for the centre line and the touchdown zone. */
+/** 0..100: half for softness, the rest for the centre line and the touchdown zone. Too much speed takes up to 40 away: it wears brakes and tyres. */
 export function scoreLanding(t: Touchdown): LandingScore {
   const sink = Math.round(50 * clamp(1 - (t.sinkRate - 0.8) / 4.2, 0, 1));
   const centre = Math.round(25 * clamp(1 - (Math.abs(t.x) - 2) / 18, 0, 1));
   const zone = Math.round(25 * clamp(1 - (Math.abs(t.z - RUNWAY.aimZ) - 120) / 900, 0, 1));
-  return { total: sink + centre + zone, sink, centre, zone };
+  const fast = Math.round(40 * clamp((t.fast - 1.1) / 0.25, 0, 1));
+  return { total: Math.max(0, sink + centre + zone - fast), sink, centre, zone, fast };
 }
 
 export function clamp(x: number, a: number, b: number) { return Math.min(b, Math.max(a, x)); }

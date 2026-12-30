@@ -206,9 +206,8 @@ export class Sound {
     set(this.motor.gain, travel ? (pass ? 0.3 * near : 1.1) : 0);
 
     // Stall: fast beeps. Ground ahead: a slower two-tone alarm.
-    const sinking = !f.onGround && f.vel.y < -12 && f.heightAboveGround / -f.vel.y < 9;
     this.warnTone.frequency.setValueAtTime(f.stalling ? 880 : Math.floor(t * 4) % 2 ? 1150 : 760, t);
-    set(this.warn.gain, pass ? 0 : f.stalling ? (Math.floor(t * 8) % 2 ? 0.1 : 0) : sinking ? 0.1 : 0, 0.008);
+    set(this.warn.gain, pass ? 0 : f.stalling ? (Math.floor(t * 8) % 2 ? 0.1 : 0) : f.pullUp ? 0.1 : 0, 0.008);
   }
 
   /** One breath ahead at a time. Calm it is hardly noticed; under load the air is held for three seconds and changed in one gasp. */

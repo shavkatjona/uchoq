@@ -110,7 +110,7 @@ export function createScreens() {
       gauge(234, f.load / 9, f.load.toFixed(1), 'G', 0.8);
       a.strokeStyle = DIM; a.lineWidth = 1.5; a.strokeRect(10, 160, S - 20, 150);
       const moving = f.gear > 0.01 && f.gear < 0.99;
-      row(190, 'SHASSI', moving ? '...' : f.controls.gearDown ? 'OCHIQ' : 'YOPIQ', moving ? AMBER : GREEN);
+      row(190, 'SHASSI', moving ? '...' : f.gear > 0.5 ? 'OCHIQ' : 'YOPIQ', moving ? AMBER : GREEN);
       row(226, 'ZAKRILKA', `${Math.round(f.flaps * 100)}%`, GREEN);
       row(262, "YOQILG'I", `${Math.round(f.fuel)} kg`, f.fuel < 500 ? RED : '#fff');
       row(298, 'FORSAJ', f.afterburner > 0.05 ? 'YONIQ' : "O'CHIQ", f.afterburner > 0.05 ? AMBER : DIM);

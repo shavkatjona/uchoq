@@ -404,7 +404,7 @@ export function createHud(canvas: HTMLCanvasElement) {
         font(18, 700); text('STALL', cx, nose.y - 34 * u);
       } else if (!f.onGround && !f.controls.gearDown && f.heightAboveGround < 200 && f.vel.y < -2 && f.speed < 110) {
         font(15, 700); text('SHASSI!', cx, nose.y - 34 * u);
-      } else if (!f.onGround && f.vel.y < -12 && f.heightAboveGround / -f.vel.y < 9) {
+      } else if (f.pullUp) {
         font(18, 700); text('PULL UP', cx, nose.y - 34 * u);
       }
       g.restore();
