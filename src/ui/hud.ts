@@ -83,6 +83,9 @@ export function createHud(canvas: HTMLCanvasElement) {
 
     clear() { g.clearRect(0, 0, w, h); },
 
+    /** Without current the glass is empty; when it comes the symbols flicker up. */
+    wake(power: number) { const o = power >= 1 ? '' : String(power * (Math.random() < 0.3 ? 0.5 : 1)); if (canvas.style.opacity !== o) canvas.style.opacity = o; },
+
     /** Plain numbers for the outside view: the same units as in the cockpit, and everyday ones below. */
     drawOutside(f: Flight, top: number) {
       g.clearRect(0, 0, w, h);

@@ -1,5 +1,6 @@
 import { Euler, Quaternion, Vector3 } from 'three';
 import { PLANES, type FlightSpec } from '../planes';
+import { PARKING, blocked, paved } from './field';
 import { RUNWAY, groundHeight } from './terrain-height';
 
 /**
@@ -51,7 +52,7 @@ export interface Touchdown {
   tail?: boolean;
 }
 
-export type CrashReason = 'terrain' | 'hard' | 'gear' | 'bank' | 'nose' | 'offRunway' | 'grass' | 'bridge';
+export type CrashReason = 'terrain' | 'hard' | 'gear' | 'bank' | 'nose' | 'offRunway' | 'grass' | 'bridge' | 'building';
 
 export class Flight {
   spec: FlightSpec = PLANES.f16.flight;
@@ -67,6 +68,11 @@ export class Flight {
   airbrake = 0;
   rpm = 0;
   fuel = 3000;
+  /** How far each engine has been started, 0 cold to 1 idling. With one engine both numbers are the same. */
+  spool: [number, number] = [1, 1];
+  starting = false;
+  /** Current for the screens: 0 without a generator, 1 when they are awake */
+  power = 1;
   /** The gear doors were torn at speed: the wheels stay out until the next flight. */
   gearJammed = false;
   /** Where the control surfaces stand now, in radians. Positive turns a trailing edge down. */
@@ -122,6 +128,15 @@ export class Flight {
   get afterburner() { return Math.max(0, (this.rpm - AB_GATE) / (1 - AB_GATE)); }
   /** Wheels out, or on their way out, faster than the legs and doors are built for */
   get gearTooFast() { return !this.onGround && !this.gearJammed && this.controls.gearDown && this.indicated > this.spec.gearSpeed; }
+  /** Nobody has pressed the start button yet */
+  get cold() { return !this.starting && this.spool[0] === 0; }
+  get running() { return this.spool[1] === 1; }
+  /** Turns of an engine as a share of its idle: the starter drags it round, then the flame takes over. */
+  turning(i: 0 | 1) { const t = this.spool[i], k = clamp((t - 0.3) / 0.7, 0, 1); return t < 0.3 ? t * 0.9 : 0.27 + 0.73 * k * k * (3 - 2 * k); }
+  /** The same as the dial shows it, in percent */
+  turns(i: 0 | 1 = 0) { return 60 * this.turning(i) + 40 * this.rpm; }
+  /** The start button */
+  ignite() { if (this.cold && this.fuel > 0) this.starting = true; }
   get lowFuel() { return this.fuel < Math.max(this.spec.fuel * 0.15, 700); }
   /** Faster than the airframe is built for */
   get tooFast() { return this.indicated > this.spec.topSpeed; }
@@ -162,6 +177,7 @@ export class Flight {
     this.airbrake = 0;
     this.rpm = controls.throttle;
     this.fuel = fuel;
+    this.spool = [1, 1]; this.starting = false; this.power = 1;
     this.gearJammed = false;
     this.overspeed = 0;
     this.indicated = 0;
@@ -182,6 +198,15 @@ export class Flight {
     this.quat.identity();
     this.strut = 0.15;
     this.onGround = true;
+  }
+
+  /** In front of a shelter, engine off, wheels braked */
+  startParked() {
+    this.startOnRunway();
+    this.controls.brake = true;
+    this.pos.x = PARKING.x; this.pos.z = PARKING.z;
+    this.quat.setFromAxisAngle(new Vector3(0, 1, 0), -Math.PI / 2);
+    this.spool = [0, 0]; this.power = 0;
   }
 
   startOnFinal(distance = 7000) {
@@ -249,7 +274,14 @@ export class Flight {
     const fold = clamp((jet.flapSpeed[1] - this.indicated) / (jet.flapSpeed[1] - jet.flapSpeed[0]), 0, 1);
     this.flaps = approach(this.flaps, c.flaps * fold, dt / 3);
     this.airbrake = approach(this.airbrake, c.brake && V > 15 ? 1 : 0, dt / 0.8);
-    this.rpm += ((this.fuel > 0 ? c.throttle : 0) - this.rpm) * dt / 1.3;
+    if (this.starting) {
+      const twin = jet.engines === 2, s = this.spool, length = twin ? 9 : 13;
+      s[0] = Math.min(1, s[0] + dt / length);
+      if (!twin) s[1] = s[0]; else if (s[0] === 1) s[1] = Math.min(1, s[1] + dt / length);
+      if (this.running) this.starting = false;
+    }
+    this.power = approach(this.power, this.turning(0) > 0.55 ? 1 : 0, dt / 1.6);
+    this.rpm += ((this.fuel > 0 && this.running ? c.throttle : 0) - this.rpm) * dt / 1.3;
 
     // Air data: standard atmosphere, with the airfield 669 m above the sea
     this.time += dt;
@@ -309,9 +341,10 @@ export class Flight {
     const dryLapse = Math.pow(sigma, 1.15) * Math.max(0.2, 1 + (0.75 * thin - 0.05) * ram);
     const wetLapse = Math.pow(sigma, 1.05) * Math.max(0.2, 1 + (0.17 + 1.1 * thin) * ram);
     // Less air through the engine, less fuel to burn with it.
-    this.fuel = Math.max(0, this.fuel - (jet.burn[0] + jet.burn[1] * this.rpm + jet.burn[2] * this.afterburner) * dryLapse * dt);
+    const lit = (this.turning(0) + this.turning(1)) / 2;
+    this.fuel = Math.max(0, this.fuel - lit * (jet.burn[0] + jet.burn[1] * this.rpm + jet.burn[2] * this.afterburner) * dryLapse * dt);
     const dry = Math.min(this.rpm / AB_GATE, 1);
-    const military = ((this.fuel > 0 ? 2500 : 0) + (jet.dryThrust - 2500) * Math.pow(dry, 1.4)) * dryLapse;
+    const military = ((this.fuel > 0 ? 2500 * lit : 0) + (jet.dryThrust - 2500) * Math.pow(dry, 1.4)) * dryLapse;
     this.force.addScaledVector(this.fwd, military + (jet.burnerThrust * wetLapse - military) * this.afterburner);
 
     // Wheels
@@ -324,10 +357,10 @@ export class Flight {
       if (this.crash) return;
       const normal = Math.max(0, (squash * 64.3 - this.vel.y * 11.1) * (jet.dryMass + jet.fuel));
       this.force.y += normal;
-      const paved = this.onPavement();
+      const hard = this.onPavement();
       const flatF = this.tmp.set(this.fwd.x, 0, this.fwd.z).normalize();
       const vf = this.vel.x * flatF.x + this.vel.z * flatF.z;
-      const mu = (paved ? 0.02 : 0.14) + (c.brake ? (paved ? 0.42 : 0.2) : 0);
+      const mu = (hard ? 0.02 : 0.14) + (c.brake ? (hard ? 0.42 : 0.2) : 0);
       const roll = Math.min(mu * normal, m * Math.abs(vf) / dt) * Math.sign(vf);
       const sx = -flatF.z, sz = flatF.x;
       const vs = this.vel.x * sx + this.vel.z * sz;
@@ -336,7 +369,8 @@ export class Flight {
       this.force.x -= roll * flatF.x + side * sx;
       this.force.z -= roll * flatF.z + side * sz;
       this.airTime = 0;
-      if (!paved && V > 25 && !this.onAirfield()) this.crash = 'offRunway';
+      if (!hard && V > 25 && !this.onAirfield()) this.crash = 'offRunway';
+      if (this.pos.x > 170 && V > 0.5 && (blocked(this.pos.x, this.pos.z, 4.5) || blocked(this.pos.x + flatF.x * 7, this.pos.z + flatF.z * 7, 1.2))) { this.crash = 'building'; return; }
     } else {
       this.airTime += dt;
       if (this.pos.y - ground < 1.0) {
@@ -397,7 +431,7 @@ export class Flight {
       // Too slow for the tail to carry the nose: it comes down even with the stick held back.
       if (pitch > 0) qc -= 0.12 * clamp((46 - this.indicated) / 8, 0, 1);
       pc = -bank * 5;
-      rc = clamp(c.roll + c.yaw, -1, 1) * 0.45 * clamp(V / 6, 0, 1) * clamp(1.05 - V / 70, 0.07, 1);
+      rc = clamp(c.roll + c.yaw, -1, 1) * 0.45 * clamp(V / 4.5, 0, 1) * clamp(1.05 - V / 70, 0.07, 1);
       // After a landing with the nose into the wind the tyres swing it round to where the jet is going.
       if (this.touchdown && V > 10) rc += clamp(this.skid * 3, -0.35, 0.35);
     } else {
@@ -450,7 +484,7 @@ export class Flight {
     const sinkRate = -this.vel.y, jet = this.spec;
     if (!this.onAirfield()) this.crash = 'terrain';
     // Grass does not carry the narrow wheels of a jet that comes down on it at full weight and speed.
-    else if (!this.onPavement()) this.crash = 'grass';
+    else if (!this.onRunway()) this.crash = 'grass';
     else if (sinkRate > jet.hard) this.crash = 'hard';
     else if (Math.abs(bank) > 0.3) this.crash = 'bank';
     else if (pitch < -0.05) this.crash = 'nose';
@@ -460,7 +494,9 @@ export class Flight {
     }
   }
 
-  onPavement() {
+  onPavement() { return this.onRunway() || paved(this.pos.x, this.pos.z, 1); }
+
+  private onRunway() {
     return Math.abs(this.pos.x) < RUNWAY.halfWidth + 3 && Math.abs(this.pos.z) < RUNWAY.halfLength + 60;
   }
 

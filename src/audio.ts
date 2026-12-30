@@ -60,6 +60,7 @@ export class Sound {
   private bingo = false;
   private gear = 0;
   private flaps = 0;
+  private flame = 2;
 
   /** Must be called from a tap: phones refuse to start sound at any other time. */
   start() {
@@ -186,14 +187,14 @@ export class Sound {
     if (!active) { set(this.breath.gain, 0, 0.05); return; }
     if (outside) { set(this.breath.gain, 0, 0.05); this.next = 0; } else this.breathe(strain);
 
-    const ab = f.afterburner, thin = f.density / 1.225, running = f.fuel > 0 ? 1 : 0.06;
+    const ab = f.afterburner, thin = f.density / 1.225, n = (f.turning(0) + f.turning(1)) / 2, running = f.fuel > 0 ? 0.35 * Math.min(n * 6, 1) + 0.65 * n : 0.06;
     // From the ground: higher while it comes, lower once it has gone; the fan is heard ahead of the jet, the roar behind it.
     const doppler = pass ? Math.min(2, 340 / (340 - Math.min(pass.coming, 200))) : 1, ahead = pass ? pass.coming / Math.max(f.speed, 30) : 0;
     const near = pass ? Math.min(1.5, (70 / Math.max(pass.far, 20)) ** 0.7) : 1;
     set(this.canopy.frequency, pass ? 1500 + 12_000 * Math.min(1, 60 / pass.far) : outside ? 14_000 : 1900);
     // Thin air carries less sound. An engine without fuel winds down to a whisper.
     set(this.engine.gain, (outside ? 1.35 : 1.05) * thin ** 0.6 * running * near, f.fuel > 0 ? 0.08 : 1.2);
-    set(this.cabin.gain, outside ? 0 : 0.06);
+    set(this.cabin.gain, outside ? 0 : 0.06 * f.power);
     set(this.tyres.gain, f.onGround ? (pass ? 0.2 * near : 0.7) * Math.min(f.speed / 75, 1) ** 1.3 : 0);
     set(this.buffet.gain, f.onGround ? 0 : 1.2 * Math.min(1, Math.max(0, f.alpha - 0.2) / 0.12) * Math.min(1, thin * (f.speed / 120) ** 2) * (pass ? 0.3 * near : 1));
     // Lighting the burner is an event: a thump, then the roar.
@@ -204,7 +205,7 @@ export class Sound {
     set(this.roarTone.frequency, (520 + 500 * f.rpm) * voice.tone * doppler);
     set(this.crackle.gain, ab * 0.45 * (1 - 0.5 * ahead));
     for (const w of this.whines) {
-      set(w.osc.frequency, (620 + 1300 * f.rpm) * w.pitch * voice.whine * doppler);
+      set(w.osc.frequency, (90 + 530 * n + 1300 * f.rpm) * w.pitch * voice.whine * doppler);
       set(w.gain.gain, w.level * voice.fan * (1 - 0.45 * f.rpm) * (1 + ahead));
     }
 
@@ -215,7 +216,12 @@ export class Sound {
     // Hydraulics while the gear or the flaps travel
     const travel = Math.abs(f.gear - this.gear) + Math.abs(f.flaps - this.flaps) > 1e-5;
     this.gear = f.gear; this.flaps = f.flaps;
-    set(this.motor.gain, travel ? (pass ? 0.3 * near : 1.1) : 0);
+    // The little starter turbine howls until the engine carries itself.
+    const starter = f.starting && Math.min(f.turning(0), 1) < 0.6 || (f.starting && f.spool[0] === 1 && f.turning(1) < 0.6);
+    set(this.motor.gain, travel ? (pass ? 0.3 * near : 1.1) : starter ? 0.5 : 0);
+    const flame = Number(f.spool[0] > 0.3) + Number(f.spool[1] > 0.3);
+    if (flame > this.flame && f.starting) this.burst('lowpass', 420, 1.6, 0.9);
+    this.flame = flame;
 
     // Stall: fast beeps. Ground ahead: a voice. Fuel only just enough for the way home: the voice, once.
     const spoken = !!this.words.pullup && !this.speaker; // while the radio talks, the tone warns instead

@@ -119,7 +119,7 @@ export function createScreens() {
     left, right: map.canvas,
     draw(f: Flight) {
       a.fillStyle = '#050c08'; a.fillRect(0, 0, S, S);
-      gauge(86, f.rpm, String(Math.round(60 + 40 * f.rpm)), 'RPM %', 0.92);
+      gauge(86, f.rpm, String(Math.round(f.turns())), 'RPM %', 0.92);
       gauge(234, f.load / 9, f.load.toFixed(1), 'G', 0.8);
       a.strokeStyle = DIM; a.lineWidth = 1.5; a.strokeRect(10, 160, S - 20, 150);
       const moving = f.gear > 0.01 && f.gear < 0.99;

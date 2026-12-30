@@ -4,6 +4,7 @@ import {
 } from 'three';
 import type { Assets, ParkedJet } from '../assets';
 import type { PlaneId } from '../planes';
+import { EXITS, LINED, PAVED, SHELTERS, STANDS, TAXI, along, type Route, type Strip } from '../sim/field';
 import { RUNWAY } from '../sim/terrain-height';
 import { AIR, SUN_DIR } from './air';
 import { grit } from './grit';
@@ -11,35 +12,10 @@ import { Builder, M, solidMaterial, type Skin } from './solid';
 
 const L = RUNWAY.halfLength, W = RUNWAY.halfWidth;
 
-/** Where taxiways leave the runway, jets park, shelters stand and wind socks hang */
-const EXITS = [-L + 70, -420, 420, L - 70], STANDS = [-120, -96, -72, -48, 60, 84, 108], SHELTERS = [440, 570, 700, 830], SOCKS = [[60, 960], [-60, -960]];
+/** Where wind socks hang */
+const SOCKS = [[60, 960], [-60, -960]];
 
 // ---------------------------------------------------------------- paving
-
-/** What a strip is made of */
-const RUN = 0, TAXI = 1, SLABS = 2, ROAD = 3, DIRT = 4;
-
-interface Strip { x: number; z: number; w: number; l: number; kind: number; soft?: number }
-
-/** Every paved strip. Later ones lie on top. */
-const PAVED: Strip[] = (() => {
-  const s: Strip[] = [], road = (x: number, z: number, w: number, l: number) => s.push({ x, z, w, l, kind: ROAD, soft: 0.4 });
-  const add = (x: number, z: number, w: number, l: number, kind: number) => {
-    s.push({ x, z, w, l, kind, soft: kind === RUN ? 0.15 : 0.3 });
-  };
-  road(500, 330, 7, 1500); road(440, 215, 120, 7); road(440, -345, 120, 7); road(388, 120, 26, 150);
-  add(150, 0, 20, L * 2 - 60, TAXI);
-  for (const z of EXITS) add(85, z, 150, 22, TAXI);
-  add(259, 690, 20, 700, TAXI); add(204, 1030, 128, 20, TAXI);
-  add(265, 0, 220, 700, SLABS); add(383, -222, 24, 230, SLABS);
-  for (const z of SHELTERS) { add(236, z, 30, 26, SLABS); add(282, z, 30, 26, SLABS); }
-  add(0, 0, W * 2 + 6, L * 2 + 120, RUN);
-  // Bare earth and gravel run out from under every edge into the grass.
-  return [...s.map((p) => ({ ...p, w: p.w + 9, l: p.l + 9, kind: DIRT, soft: 6 })), ...s];
-})();
-
-/** Whether a spot is paved, or so close to paving that nothing grows there. */
-export const paved = (x: number, z: number, margin = 2) => PAVED.some((p) => p.kind !== DIRT && Math.abs(x - p.x) < p.w / 2 + margin && Math.abs(z - p.z) < p.l / 2 + margin);
 
 function paving(a: Assets) {
   const p: number[] = [], side: number[] = [], size: number[] = [], index: number[] = [];
@@ -202,7 +178,7 @@ function markings(a: Assets) {
   line([[366, -345], [366, 345]], 0.35, RED);
   line([[259, 342], [259, 1010]], 0.3, YELLOW);
   line([...bend(259, 1010, -20, 20, false), [170, 1030]], 0.3, YELLOW);
-  line(bend(170, 1030, -20, -20, true), 0.3, YELLOW);
+  for (const s of [1, -1]) line(bend(170, 1030, -20, s * 20, true), 0.3, YELLOW);
   for (const z of SHELTERS) for (const s of [1, -1]) line(bend(259, z + 12, s * 12, -12, false).concat([[259 + s * 40, z]]), 0.25, YELLOW);
   for (let z = -410; z < 1060; z += 12) bar(500, z, 0.15, 5, WHITE);
 
@@ -553,6 +529,11 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
   const lamps = lights(p, c, 0.6);
   group.add(lamps);
 
+  // Green lamps in the middle of the way to the runway: they are lit ahead of the jet and go out behind it.
+  const every = 12, chain = Array.from({ length: Math.floor((LINED + 24) / every) }, (_, i) => along((i + 1) * every));
+  const guide = lights(chain.flatMap(([x, z]) => [x, 0.12, z]), new Array(chain.length * 3).fill(0), 0.42), guideTint = guide.geometry.getAttribute('tint') as BufferAttribute;
+  guide.visible = false; group.add(guide);
+
   // PAPI: four lamps left of the runway that turn from white to red below the 3 degree slope.
   const papi = lights([-46, -40, -34, -28].flatMap((x) => [x, 1, RUNWAY.aimZ]), new Array(12).fill(1), 3.4);
   group.add(papi);
@@ -563,7 +544,7 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
   return {
     group,
     wind: wind.set,
-    update(eye: Vector3, pixelRatio: number, time: number, jet: { pos: Vector3; quat: Quaternion; heightAboveGround: number }, plane: PlaneId) {
+    update(eye: Vector3, pixelRatio: number, time: number, jet: { pos: Vector3; quat: Quaternion; heightAboveGround: number }, plane: PlaneId, way: Route) {
       wind.time.value = time;
       const { x, y, z, w } = jet.quat;
       (under.jet.value as Vector4).set(jet.pos.x, jet.pos.z, Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)), Math.max(0, 1 - jet.heightAboveGround / 6));
@@ -573,7 +554,12 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
       const angle = Math.atan2(eye.y, Math.max(eye.z - RUNWAY.aimZ, 1)) * 180 / Math.PI;
       slopes.forEach((s, i) => (angle > s ? papiTint.setXYZ(i, 1, 0.97, 0.9) : papiTint.setXYZ(i, 1, 0.06, 0.03)));
       papiTint.needsUpdate = true;
-      for (const l of [lamps, papi]) (l.material as ShaderMaterial).uniforms.scale.value = pixelRatio;
+      guide.visible = way.active;
+      if (way.active) {
+        chain.forEach((_, i) => { const far = (i + 1) * every - way.at, k = far < 2 ? 0 : far < 170 ? 1.2 : 0.25; guideTint.setXYZ(i, 0.08 * k, k, 0.32 * k); });
+        guideTint.needsUpdate = true;
+      }
+      for (const l of [lamps, papi, guide]) (l.material as ShaderMaterial).uniforms.scale.value = pixelRatio;
     },
   };
 }

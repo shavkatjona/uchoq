@@ -25,7 +25,7 @@ export const MISSIONS: Card[] = [
     keys: [NOSE, TURN, POWER, [['Enter'], 'keyingi izoh']], touch: [STICK_T, POWER_T],
   },
   {
-    id: 'takeoff', name: 'Uchish', about: "Yo'lakda tezlik olib, havoga ko'tarilasiz.", level: 1, time: 'Cheklanmagan',
+    id: 'takeoff', name: 'Uchish', about: "Dvigatelni yoqib, yo'lakkacha o'zingiz borasiz va havoga ko'tarilasiz.", level: 1, time: 'Cheklanmagan',
     goal: "Yo'lakdan havoga ko'tariling.",
     tasks: ["Tortqini oxirigacha oshiring", "Yozuv chiqqanda burunni ohista ko'taring", "Shassini, ya'ni g'ildiraklarni yig'ing"],
     keys: [POWER, NOSE, TURN, [['G'], "shassini yig'ish"]], touch: [POWER_T, STICK_T, [['key'], "Shassi tugmasi: g'ildiraklarni yig'adi"]],
@@ -112,7 +112,8 @@ function ways(list: Way[], desk: boolean) {
 }
 const ALL_KEYS: Way[] = [
   NOSE, TURN, [['Sichqoncha'], 'bosib suring: bu ham dastak'], POWER, [['G', 'F', 'B'], 'shassi, zakrilka, tormoz'], PEDAL,
-  [['Probel', 'R'], "otish va raketa, missiyada tuzoq va bomba"], [['C'], "ichkaridan yoki tashqaridan ko'rish"], [["O'ng tugma"], 'sichqonchada bosib suring: atrofga qaraysiz'], [['V'], 'kabina ekranlariga qarash'], [['Esc'], 'pauza'],
+  [['Enter'], 'dvigatelni yoqish'],
+  [['Probel', 'R'], "otish va raketa, missiyada tuzoq va bomba"], [['C'], "ichkaridan yoki tashqaridan ko'rish"], [['J', 'L'], "boshni chapga, o'ngga va orqaga burish"], [["O'ng tugma"], 'sichqonchada bosib suring: atrofga, orqaga va tepaga qaraysiz'], [['V'], 'kabina ekranlariga qarash'], [['Esc'], 'pauza'],
 ];
 const ALL_TOUCH: Way[] = [
   STICK_T, POWER_T, [['key'], "Shassi: g'ildiraklar. Zakrilka: sekin uchishga yordam. Tormoz"], [['fire'], "Otish, missiyada tuzoq"], [['rocket'], "Raketa, missiyada bomba"], [['glance'], "Osmonga barmoq qo'yib suring: atrofga qaraysiz"],
@@ -171,8 +172,19 @@ export function createMenu(hooks: Hooks) {
     $('figures').replaceChildren(...figures(p).filter((_, i) => i !== 1 && i !== 4).map(([n, v]) => el('div', '', el('dt', '', n), el('dd', '', v))));
     const words = el('p', wrong ? 'wrong' : '', wrong || c.about);
     if (wrong) words.setAttribute('role', 'alert');
-    about.replaceChildren(words, el('dl', '', level(c.level), line('Vaqti', c.time)));
+    about.replaceChildren(words, el('dl', '', level(c.level), line('Vaqti', c.time)), ...(mission === 'takeoff' ? [from_()] : []));
     for (const b of [next, go]) { b.setAttribute('aria-busy', String(busy)); b.firstElementChild!.textContent = busy ? 'Yuklanmoqda' : wrong ? 'Qayta urinish' : 'Boshlash'; }
+  }
+
+  /** Take-off: from the parking place with a cold engine, or straight from the runway */
+  const parked = () => hooks.saved('begin') !== 'runway';
+  function from_() {
+    const box = el('div'); box.id = 'from'; box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', 'Qayerdan boshlash');
+    for (const [name, on] of [["To'xtash joyidan", true], ["Yo'lakdan", false]] as const) {
+      const b = radio(() => { hooks.save('begin', on ? 'parking' : 'runway'); refresh(); }, document.createTextNode(name));
+      b.setAttribute('aria-checked', String(parked() === on)); box.append(b);
+    }
+    return box;
   }
 
   function level(n: number) {
@@ -214,7 +226,9 @@ export function createMenu(hooks: Hooks) {
   function explain() {
     const c = card(), desk = hooks.desk();
     $('brief-title').textContent = c.goal;
-    $('brief-body').replaceChildren(el('ol', '', ...c.tasks.map((t) => el('li', '', t))), el('h3', '', desk ? 'Asosiy tugmalar' : 'Boshqaruv'), ways(desk ? c.keys : c.touch, desk));
+    const cold = mission === 'takeoff' && parked();
+    const tasks = cold ? ['Dvigatelni yoqing', "Yashil chiroqlar bo'ylab, sekin yurib, yo'lakka chiqing", ...c.tasks] : c.tasks;
+    $('brief-body').replaceChildren(el('ol', '', ...tasks.map((t) => el('li', '', t))), el('h3', '', desk ? 'Asosiy tugmalar' : 'Boshqaruv'), ways([...(cold && desk ? [[['Enter'], 'dvigatelni yoqish'], [['B'], 'tormoz']] as Way[] : []), ...(desk ? c.keys : c.touch)], desk));
     brief.hidden = false; brief.querySelector('.scroll')!.scrollTop = 0;
     if (desk) go.focus({ preventScroll: true });
     hooks.moved();

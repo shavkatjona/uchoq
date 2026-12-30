@@ -30,7 +30,8 @@ export function hornetPanel(map: HTMLCanvasElement): DrawPanel {
       g.save();
       g.beginPath(); g.roundRect(x, y, w, h, r); g.clip();
       g.fillStyle = '#040a07'; g.fillRect(x, y, w, h);
-      inside();
+      if (f.power > 0) inside();
+      if (f.power < 1) { g.fillStyle = `rgba(4,8,6,${1 - f.power})`; g.fillRect(x, y, w, h); }
       const s = g.createLinearGradient(x, y, x + w, y + h);
       s.addColorStop(0, 'rgba(200,220,255,.10)'); s.addColorStop(0.35, 'rgba(200,220,255,.03)'); s.addColorStop(0.36, 'rgba(0,0,0,0)');
       g.fillStyle = s; g.fillRect(x, y, w, h);

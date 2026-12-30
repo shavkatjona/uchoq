@@ -105,7 +105,11 @@ export function createCockpit(url: string, spec: PanelSpec, drawPanel: DrawPanel
     },
 
     /** The pilot turns the head: the picture slides by as much as the world behind it. */
-    slide(x: number, y: number) { root.style.transform = `translate(${x.toFixed(1)}px,${(rest + y).toFixed(1)}px)`; },
+    slide(x: number, y: number, turn = '') { root.style.transform = `${turn}translate(${x.toFixed(1)}px,${(rest + y).toFixed(1)}px)`; },
+    /** With the head turned far enough nothing of the picture is left to see. */
+    hide(on: boolean) { root.style.visibility = on ? 'hidden' : ''; },
+    /** While the head is turned the picture's sides melt into the cockpit drawn behind it. */
+    melt(on: boolean) { root.classList.toggle('turned', on); },
 
     draw(f: Flight) {
       g.setTransform(1, 0, 0, 1, 0, 0);

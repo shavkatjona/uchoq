@@ -103,3 +103,12 @@ b_open|Tom ochildi! Navbat sizniki.
 b_missile|Raketa ortingizda! Tuzoq!
 b_home|Zo'r uchdingiz, Lochin bir.
 h_turn|Yana raketa! Keskin buriling!
+h_start|Lochin bir, Hisor. Dvigatelni yoqishga ruxsat.
+h_taxi|Lochin bir, yashil chiroqlar bo'ylab yo'lakka yuring.
+h_easy|Sekinroq yuring, burilish yaqin.
+h_strayed|Lochin bir, yo'ldan chiqdingiz. Yashil chiroqlarga qayting.
+h_lineup|Lochin bir, yo'lakka chiqing. Uchishga ruxsat.
+p_start|Hisor, men Lochin bir. Dvigatelni yoqishga ruxsat bering.
+p_taxi|Dvigatel ishlayapti. Yo'lakka yurishga ruxsat bering.
+p_go|Tushundim, yuryapman.
+p_short|Hisor, yo'lak oldidaman. Uchishga tayyorman.

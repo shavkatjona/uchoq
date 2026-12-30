@@ -1,6 +1,7 @@
 import type { Plane } from './planes';
 import lines from './radio-lines.json';
 import { FEET, GEAR_LENGTH, KNOTS, type Flight } from './sim/flight';
+import { STOP, bendAhead, type Route } from './sim/field';
 import { CROSSINGS, RUN } from './sim/gorge';
 import type { Range } from './sim/range';
 import type { Strike } from './sim/strike';
@@ -20,7 +21,7 @@ const ANSWER = 0.3, REST = 1.1;
 /** When the jet warns of the ground by itself */
 const falling = (f: Flight) => f.pullUp;
 
-export interface Moment { flight: Flight; plane: Plane; mission: Mission; elapsed: number; range: Range; strike: Strike }
+export interface Moment { flight: Flight; plane: Plane; mission: Mission; elapsed: number; range: Range; strike: Strike; way?: Route }
 
 /**
  * The radio: a tower that follows the flight and the player who answers it. Only one voice at a time.
@@ -98,7 +99,7 @@ export class Radio {
     const next = talk.lines.shift()!, id = typeof next === 'function' ? next() : next, [from, length, text] = lines[id] as [number | null, number, string];
     talk.until = this.clock + length + 6;
     this.on = { id, from: this.clock, talk };
-    this.who = NAMES[id[0]]; this.text = id === 'h_clear' || id === 'h_cleared' ? text + this.wind : text; this.log.push({ at: this.clock, id });
+    this.who = NAMES[id[0]]; this.text = id === 'h_clear' || id === 'h_cleared' || id === 'h_lineup' ? text + this.wind : text; this.log.push({ at: this.clock, id });
     if (from !== null) this.play(from, length);
   }
 
@@ -119,14 +120,27 @@ export class Radio {
     this.again('stall', !falling(f) && this.held('stall', f.stalling && !f.onGround, 0.8), 14, ALARM, 1, () => ['h_stall']);
   }
 
-  private tower({ flight: f, plane, mission, elapsed }: Moment) {
+  /** From the parking place to the runway */
+  private taxi(f: Flight, way: Route, elapsed: number) {
+    const rolling = () => way.active;
+    this.seen.add('ask');
+    this.once('start', elapsed > 1.5, CALL, 6, ['p_start', 'h_start'], () => way.active && !f.running);
+    this.once('taxi', f.running, CALL, 12, ['p_taxi', 'h_taxi', 'p_go'], () => way.active && way.at < STOP - 60);
+    const bend = bendAhead(way.at);
+    this.again('easy', !!bend && bend.far < 45 && bend.far > 8 && f.speed > 11, 14, CALL, 2, () => ['h_easy', 'p_ok3'], rolling);
+    this.again('strayed', this.held('strayed', Math.abs(way.off) > 15, 2), 18, CALL, 3, () => ['h_strayed', 'p_ok3'], () => way.active && Math.abs(way.off) > 8);
+    this.once('short', way.at > STOP - 130, CALL, 12, ['p_short', 'h_lineup', 'p_clear'], () => f.onGround && f.speed < 40);
+  }
+
+  private tower({ flight: f, plane, mission, elapsed, way }: Moment) {
     const c = f.controls, up = !f.onGround, ft = f.heightAboveGround * FEET, kt = f.indicated * KNOTS, togo = f.pos.z - RUNWAY.aimZ;
     const home = Math.hypot(f.pos.x, f.pos.z), flying = () => !f.onGround;
 
     if (mission === 'takeoff') {
+      if (way?.active) { this.taxi(f, way, elapsed); return; }
       const rolling = () => f.onGround && f.speed < 65;
       this.once('ask', elapsed > 1.5, CALL, 5, ['p_ask', 'h_clear', 'p_clear'], rolling);
-      this.once('wait', elapsed > 30 && f.onGround && f.speed < 3, CALL, 5, ['h_wait', 'p_ok3'], rolling);
+      this.once('wait', this.held('wait', elapsed > 5 && f.onGround && f.speed < 3, 25), CALL, 5, ['h_wait', 'p_ok3'], rolling);
       this.once('air', up && ft > 60, CALL, 8, ['h_air', 'p_air'], flying);
       this.once('gear', up && ft > 900 && c.gearDown, CALL, 5, ['h_gear', 'p_ok3'], () => c.gearDown);
       this.once('folded', up && ft > 100 && f.gear < 0.02, CALL, 10, ['p_gear'], flying);

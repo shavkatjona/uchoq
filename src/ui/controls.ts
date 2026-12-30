@@ -126,6 +126,8 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
   let idle = 0;
   return {
     /** How far the view is dragged, in pixels; V looks down at the screens. */
+    /** Keys that turn the head: 1 to the left, -1 to the right */
+    turn: () => Number(held.has('KeyJ')) - Number(held.has('KeyL')),
     look: () => (held.has('KeyV') ? { x: 0, y: -9999 } : look),
     fire: () => active() && shooting() && (pressed || held.has('Space')),
     /** True once for each press */

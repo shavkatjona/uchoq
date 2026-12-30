@@ -30,6 +30,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #glow{overflow:hidden;mix-blend-mode:screen}
 #sweep{position:absolute;inset:-30% -60%;background:radial-gradient(42% 26% at 50% 60%,#5a4a3399,#3a302266 45%,#0000 75%)}
 #dials{inset:auto 0 auto 0}
+#cockpit.turned{-webkit-mask:linear-gradient(90deg,#0000 1%,#000 12%,#000 88%,#0000 99%);mask:linear-gradient(90deg,#0000 1%,#000 12%,#000 88%,#0000 99%)}#rails{transition:opacity .18s}#cockpit.turned #rails{opacity:0}
 
 #rails{top:0;height:100%;overflow:visible}
 /* Sideways the canopy is one clear bubble: the bow at the top of the picture is cut away. */
@@ -174,6 +175,7 @@ dt{color:var(--dim)}
 #go{grid-row:5;padding:4px 14px 8px;display:grid;gap:12px}
 #about p{min-height:2.64em;text-wrap:pretty}#about .wrong{color:#ffb08a;font-weight:700}
 #about dl{margin-top:5px;display:flex;flex-wrap:wrap;gap:2px 22px;font-size:16px}
+#from{margin-top:9px;display:inline-flex;gap:3px;padding:3px;border-radius:11px;background:#0d1216b8;box-shadow:0 0 0 1px #ffffff2b}#from button{min-height:40px;padding:0 14px;border-radius:8px;font-size:16px;font-weight:600;color:#c9d2d7}#from [aria-checked=true]{background:#ffb53d;color:#14191d}
 #signs{display:flex;gap:9px}#next{flex:1;min-height:60px;font-size:23px}#guide{font-size:18px;min-height:60px;padding-inline:15px}
 #credit{grid-row:6;padding:0 14px calc(var(--b) + 8px);font-size:12px;line-height:1.25;color:#b6c1c8;text-align:center}
 @container(max-height:740px){#stage:not(.wide) #modes button{height:136px;flex-basis:138px}#stage:not(.wide) #jet-said{display:none}#stage:not(.wide) #go{gap:9px}}

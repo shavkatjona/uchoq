@@ -99,5 +99,14 @@
   "b_missile": [172.034, 2.234, "Raketa ortingizda! Tuzoq!"],
   "b_home": [174.388, 1.8, "Zo'r uchdingiz, Lochin bir."],
   "h_waveoff": [176.309, 2.724, "Lochin bir, qo'nmang! Qayta aylaning!"],
-  "h_missile2": [179.153, 2.716, "Yana raketa! Yana tuzoq tashlang!"]
+  "h_missile2": [179.153, 2.716, "Yana raketa! Yana tuzoq tashlang!"],
+  "h_start": [181.988, 3.751, "Lochin bir, Hisor. Dvigatelni yoqishga ruxsat."],
+  "h_taxi": [185.86, 3.247, "Lochin bir, yashil chiroqlar bo'ylab yo'lakka yuring."],
+  "h_easy": [189.227, 2.251, "Sekinroq yuring, burilish yaqin."],
+  "h_strayed": [191.598, 3.624, "Lochin bir, yo'ldan chiqdingiz. Yashil chiroqlarga qayting."],
+  "h_lineup": [195.342, 3.196, "Lochin bir, yo'lakka chiqing. Uchishga ruxsat."],
+  "p_start": [null, 3.934, "Hisor, men Lochin bir. Dvigatelni yoqishga ruxsat bering."],
+  "p_taxi": [null, 3.686, "Dvigatel ishlayapti. Yo'lakka yurishga ruxsat bering."],
+  "p_go": [null, 1.702, "Tushundim, yuryapman."],
+  "p_short": [null, 3.128, "Hisor, yo'lak oldidaman. Uchishga tayyorman."]
 }

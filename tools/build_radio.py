@@ -21,7 +21,7 @@ takes = json.loads((SRC / 'takes.json').read_text())
 # The jet warns of the ground by itself, with its own sound: the tower keeps quiet then.
 UNUSED = {'h_up1', 'h_up2', 'h_turn'}
 # Shortest pause between two lines, in seconds
-PAUSE = {'h2': 0.3}
+PAUSE = {'h2': 0.3, 'h4': 0.7}
 rng = np.random.default_rng(5)
 band = butter(4, [320, 3300], 'band', fs=RATE, output='sos')
 
@@ -72,6 +72,9 @@ for name, ids in takes.items():
         y = radio(x[int(max(a - 0.03, 0) * RATE):int((b + 0.06) * RATE)], id[0])
         lines[id] = [round(at / RATE, 3), round(len(y) / RATE, 3), texts[id]]
         parts += [y, silence]; at += len(y) + len(silence)
+# Words of the player that nobody has spoken: as long as reading them takes
+for id in texts:
+    if id[0] == 'p' and id not in lines: lines[id] = [None, round(max(1.7, len(texts[id]) * 0.062 + 0.4), 3), texts[id]]
 assert set(lines) | UNUSED == set(texts), set(lines) ^ set(texts)
 
 whole = np.clip(np.concatenate(parts), -1, 1).astype(np.float32)

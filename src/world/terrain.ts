@@ -6,7 +6,7 @@ import { WINTER, loadWinter, type Assets } from '../assets';
 import { RUN, creek, floor, gorge, middle } from '../sim/gorge';
 import { groundHeight, inGorge, setGorge } from '../sim/terrain-height';
 import { AIR, SUN_DIR, withAir } from './air';
-import { paved } from './airport';
+import { paved } from '../sim/field';
 import { cloudShade } from './sky';
 import { Builder, M } from './solid';
 import town from './town.json';

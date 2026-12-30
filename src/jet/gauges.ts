@@ -92,15 +92,15 @@ export function classicPanel(left: HTMLCanvasElement, right: HTMLCanvasElement):
     needle(136, 1356, 57, clamp(kt / 900, 0, 1) * T * 2 * 0.9); hub(136, 1356);
     needle(287, 1356, 40, (ft / 10_000) * T * 2, '#f2f0e4', 8); needle(287, 1356, 57, ((ft % 1000) / 1000) * T * 2, '#f2f0e4', 4); hub(287, 1356);
     needle(285, 1205, 56, clamp(fpm / 6000, -1, 1) * T * 0.75 - T / 2); hub(285, 1205);
-    needle(828, 1357, 57, (-0.75 + 1.5 * (0.6 + 0.4 * f.rpm)) * T); hub(828, 1357);
+    needle(828, 1357, 57, (-0.75 + 1.5 * f.turns() / 100) * T); hub(828, 1357);
     needle(980, 1355, 57, (-0.75 + 1.5 * clamp(f.fuel / f.spec.fuel, 0, 1.03)) * T, f.lowFuel ? '#ff6a4a' : undefined); hub(980, 1355);
     for (const [x, y] of [[136, 1356], [287, 1356], [285, 1205], [828, 1357], [980, 1355]]) dome(x, y, 57);
 
     horizon(557, 1578, 68, pitch, bank);
     compass(555, 1807, 75, heading + BEARING);
 
-    g.drawImage(left, 106, 1483, 226, 244);
-    g.drawImage(right, 785, 1483, 226, 244);
+    g.fillStyle = '#050708'; g.fillRect(106, 1483, 226, 244); g.fillRect(785, 1483, 226, 244);
+    g.globalAlpha = f.power; g.drawImage(left, 106, 1483, 226, 244); g.drawImage(right, 785, 1483, 226, 244); g.globalAlpha = 1;
     for (const x of [105, 784]) {
       const s = g.createLinearGradient(x, 1481, x + 230, 1729);
       s.addColorStop(0, 'rgba(200,220,255,.10)'); s.addColorStop(0.35, 'rgba(200,220,255,.03)'); s.addColorStop(0.36, 'rgba(0,0,0,0)');

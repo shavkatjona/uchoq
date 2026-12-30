@@ -105,7 +105,7 @@ export function panoramaPanel(map: ReturnType<typeof createTactical>): DrawPanel
     g.strokeStyle = WHITE; g.lineWidth = 3;
     const m = from + sweep * 2 / 3; g.beginPath(); g.moveTo(ex + Math.cos(m) * 48, ey + Math.sin(m) * 48); g.lineTo(ex + Math.cos(m) * 65, ey + Math.sin(m) * 65); g.stroke();
     text(String(thrust), ex, ey - 6, 38); text('TORTQI', ex, ey + 27, 16, DIM);
-    text('RPM', THIRD + 12, SUB - 43, 19, DIM, 'left'); text(`${Math.round(60 + 40 * f.rpm)}%`, X1 - 12, SUB - 43, 21, WHITE, 'right');
+    text('RPM', THIRD + 12, SUB - 43, 19, DIM, 'left'); text(`${Math.round(f.turns())}%`, X1 - 12, SUB - 43, 21, WHITE, 'right');
     text('kg/daq', THIRD + 12, SUB - 17, 19, DIM, 'left'); text(String(Math.round(flow)), X1 - 12, SUB - 17, 21, VIOLET, 'right');
 
     // Four small portals
@@ -135,6 +135,7 @@ export function panoramaPanel(map: ReturnType<typeof createTactical>): DrawPanel
     }
     // The seam between the two units
     g.fillStyle = '#000'; g.fillRect(MID - 2, Y0, 4, Y1 - Y0);
+    if (f.power < 1) { g.fillStyle = `rgba(3,6,8,${1 - f.power})`; g.fillRect(X0, Y0, X1 - X0, Y1 - Y0); }
     // Daylight on the glass
     const s = g.createLinearGradient(X0, Y0, X1, Y1);
     s.addColorStop(0, 'rgba(190,215,255,.09)'); s.addColorStop(0.3, 'rgba(190,215,255,.025)'); s.addColorStop(0.301, 'rgba(0,0,0,0)');

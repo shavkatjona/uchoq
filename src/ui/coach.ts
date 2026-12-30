@@ -1,11 +1,12 @@
 import { FEET, GEAR_LENGTH, KNOTS, type Flight } from '../sim/flight';
 import type { Plane } from '../planes';
+import { LINED, STOP, bendAhead, type Route } from '../sim/field';
 import { RUNWAY } from '../sim/terrain-height';
 
 export type Mission = 'takeoff' | 'landing' | 'free' | 'range' | 'strike' | 'learn';
 
 /** One short instruction for the moment, for people who have never flown a simulator. */
-export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number, desk = false): string {
+export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number, desk = false, way?: Route): string {
   // The same advice, in keys or in fingers
   const by = (touch: string, keys: string) => (desk ? keys : touch);
   const c = f.controls;
@@ -23,6 +24,8 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   if (mission !== 'strike' && Math.hypot(f.pos.x, f.pos.z) > 38_000) return 'Aerodrom uzoqda qoldi. Orqaga buriling';
 
   if (f.fuel <= 0 && !f.onGround) return "Yoqilg'i tugadi: burunni pastroq tutib, tekis joyga sirpanib boring";
+
+  if (way?.active) return rolling(f, way, by);
 
   if (f.onGround) {
     if (f.touchdown && c.throttle > 0.8 && kt > 80) return by('Qayta uchyapsiz: dastakni ohista pastga torting', "Qayta uchyapsiz: S ni ohista bosing");
@@ -69,8 +72,28 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   }
   if (f.lowFuel && !approach) return "Yoqilg'i kam: aerodromga qayting";
   if (mission === 'free' && elapsed < 9) return by("Dastak yonga: burilish. Pastga: ko'tarilish", "A va D: burilish. S: ko'tarilish, W: pasayish");
+  if (mission === 'free' && elapsed < 17) return by("Osmonga barmoq qo'yib suring: yonga va orqaga qaraysiz", "J va L ni bosib turing: yonga va orqaga qaraysiz");
   return '';
 }
 
+/** From the parking place to the runway: one thing at a time */
+function rolling(f: Flight, way: Route, by: (touch: string, keys: string) => string): string {
+  const c = f.controls, V = f.speed;
+  if (f.cold) return by('Dvigatelni yoqish tugmasini bosing', 'Enter ni bosing: dvigatel yonadi');
+  if (!f.running) {
+    const i = f.spec.engines === 2 && f.spool[0] === 1 ? 1 : 0, name = f.spec.engines === 2 ? (i ? 'Ikkinchi dvigatel' : 'Birinchi dvigatel') : 'Dvigatel';
+    return `${name} ${f.spool[i] < 0.3 ? "aylanyapti, hozir o't oladi" : "yondi, kuch to'playapti"}: ${Math.round(f.turns(i as 0 | 1) / 5) * 5}%`;
+  }
+  const bend = bendAhead(way.at), side = bend && bend.way > 0 ? "o'ngga" : 'chapga';
+  if (V > 15) return by("Juda tez: tortqini tushiring, tormozni bosing", 'Juda tez: Q ni bosib turing, B bilan tormozlang');
+  if (c.brake) return V > 1 && ((bend && bend.far < 60 && V > 8) || V > 13) ? 'Sekinlayapti. Tormozni ushlab turing' : by("Tormozni o'chiring: samolyot yuradi", "B ni bosing: tormoz o'chadi");
+  if (V < 2 && c.throttle < 0.17) return by('Tortqini 20% gacha suring', 'Shift ni bosing: tortqi 20% ga chiqsin');
+  if (Math.abs(way.off) > 5) return `Yashil chiroqlar ${way.off > 0 ? 'chapda: chapga' : "o'ngda: o'ngga"} buriling`;
+  if (bend && bend.far < 60 && V > 8.5) return `Oldinda burilish: tortqini tushirib, sekinlang`;
+  if (bend && bend.far < 14) return by(`Yashil chiroqlar bo'ylab ${side} buriling`, `Yashil chiroqlar bo'ylab ${side} buriling: ${bend.way > 0 ? 'D' : 'A'}`);
+  if (way.at > STOP - 40 && way.at < LINED) return "Yo'lak bo'sh: yo'lakka chiqing";
+  return `Yashil chiroqlar bo'ylab yuring, yo'lakkacha ${Math.max(10, Math.round((LINED - way.at) / 10) * 10)} m`;
+}
+
 /** Hints that cannot wait: their box turns red. */
-export const urgent = (text: string) => /^(Yer yaqin!|Tezlik kam!|Tezlik haddan|Juda tez|Ko'z|Raketa |Hozir! (Tuzoq|Probel)|Radar sizni)/.test(text);
+export const urgent = (text: string) => /^(Yer yaqin!|Tezlik kam!|Tezlik haddan|Juda tez(?!:)|Ko'z|Raketa |Hozir! (Tuzoq|Probel)|Radar sizni)/.test(text);

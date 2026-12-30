@@ -72,6 +72,14 @@
 #rocket[data-kind=Tashlash]{font-size:14px}
 #rocket:disabled{--cap:#2a3035;--deep:#1b2024;color:#8c979e}
 
+/* The start button: a guarded switch, seen only while the engine is cold */
+#engine{position:absolute;z-index:3;left:50%;translate:-50% 0;bottom:calc(clamp(168px,23.5%,230px) + var(--b) + 14px);min-height:60px;padding:0 22px 0 18px;display:flex;align-items:center;gap:11px;border-radius:12px;white-space:nowrap;font-size:20px;font-weight:700;color:#10161a;
+  background:linear-gradient(#ffe0a8,#ffb53d 14%,#ffc561 50%,#dd9414);box-shadow:inset 0 1px 0 #fff9,0 0 0 1px #05070a,0 0 0 4px #ffb53d4d,0 6px 18px #000b;animation:start 1.3s ease-in-out infinite alternate}
+@keyframes start{to{box-shadow:inset 0 1px 0 #fff9,0 0 0 1px #05070a,0 0 0 8px #ffb53d33,0 6px 18px #000b}}
+#engine[hidden]{display:none}#engine svg{width:28px;height:28px;stroke-width:2.6}#engine kbd{display:none}
+.wide #engine{bottom:calc(var(--b) + 18px)}
+.desk #engine{bottom:26px;min-height:64px;font-size:22px}.desk #engine kbd{display:block;padding:4px 9px;font-size:14px}#engine:active{filter:brightness(1.15)}
+
 /* Phone held sideways */
 .wide #top{inset:calc(var(--t) + 8px) calc(var(--r) + 12px) auto calc(var(--l) + 12px)}
 .wide #hint{flex:0 1 auto;max-width:min(28cqw,300px);margin-right:auto;font-size:15px}
