@@ -826,6 +826,7 @@ function openFilm() {
   if (record.count < 60) return;
   const shots = cut(record), give = hold(flight), shown = craft.jet.group.visible, burning = !!wreck?.group.visible;
   film = { shots, long: lengthOf(shots), at: 0, t: -1, take: -1, clock: 0, cameras: createCameras(record), back() { give(); craft.jet.group.visible = shown; if (wreck) wreck.group.visible = burning; vapour.clear(); } };
+  $('radio').hidden = true; $('radio').lastElementChild!.textContent = '';
   $('dialog').hidden = true; craft.cockpit.show(false); hud.clear(); faceFront(); sight.open();
   $('flight').hidden = true;
   if (wreck) wreck.group.visible = false;

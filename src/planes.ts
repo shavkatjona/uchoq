@@ -38,6 +38,8 @@ export interface FlightSpec {
   soft: number;
   hard: number;
   tail: number;
+  /** Where the jet can touch the ground, metres behind its middle: main wheels, how far they stand to the side, nose wheel, and the lowest part of the tail with its depth */
+  feet: { main: number; side: number; nose: number; tail: [number, number] };
   /** Highest angle to the air the computer allows, radians */
   maxAlpha: number;
   maxLoad: number;
@@ -88,6 +90,7 @@ export const PLANES: Record<PlaneId, Plane> = {
       dryMass: 9200, fuel: 3000, startFuel: 3000, wingArea: 28, wingSpan: 9.6, dryThrust: 76_000, burnerThrust: 125_000, burn: [0.12, 1.71, 5.3],
       liftSlope: 3.7, vortexLift: 0.45, flapLift: 0.05, drag: 0.02, liftDrag: 0.125, waveDrag: 0.044, dragRise: 0.86, brakeDrag: 0.07, gearSpeed: 154, flapSpeed: [123, 190],
       topSpeed: 411, soft: 0.8, hard: 6, tail: 0.262,
+      feet: { main: 1.6, side: 1.18, nose: -1.9, tail: [6.9, 0.53] },
       maxAlpha: 0.42, maxLoad: 9, minLoad: -3, roll: [2.6, 1.6], answer: [0.14, 0.2], approach: { speed: 85, pitch: 0.14, throttle: 0.4, fuel: 3000, angle: 0.196 },
     },
     look: {
@@ -109,6 +112,7 @@ export const PLANES: Record<PlaneId, Plane> = {
       dryMass: 13_290, fuel: 8278, startFuel: 4200, wingArea: 42.7, wingSpan: 10.7, dryThrust: 105_000, burnerThrust: 168_000, burn: [0.15, 2.64, 7.05],
       liftSlope: 2.9, vortexLift: 0.3, flapLift: 0.03, drag: 0.02, liftDrag: 0.215, waveDrag: 0.051, dragRise: 0.86, brakeDrag: 0.05, gearSpeed: 154, flapSpeed: [123, 190],
       topSpeed: 360, soft: 0.8, hard: 6, tail: 0.3,
+      feet: { main: 1.15, side: 2.04, nose: -4.7, tail: [6.8, 0.2] },
       maxAlpha: 0.87, maxLoad: 9, minLoad: -3, roll: [1.9, 0.8], answer: [0.18, 0.24], approach: { speed: 80, pitch: 0.18, throttle: 0.45, fuel: 2500, angle: 0.227 },
     },
     look: {
@@ -131,7 +135,8 @@ export const PLANES: Record<PlaneId, Plane> = {
     flight: {
       engines: 2, dryMass: 14_552, fuel: 6668, startFuel: 4500, wingArea: 46.5, wingSpan: 13.6, dryThrust: 116_000, burnerThrust: 196_000, burn: [0.2, 2.45, 7.1],
       liftSlope: 3.6, vortexLift: 0.9, flapLift: 0.75, drag: 0.0265, liftDrag: 0.155, waveDrag: 0.055, dragRise: 0.84, brakeDrag: 0.06, gearSpeed: 128.6, flapSpeed: [123, 190],
-      topSpeed: 401, soft: 3, hard: 7.5, tail: 0.3,
+      topSpeed: 401, soft: 3, hard: 7.5, tail: 0.27,
+      feet: { main: 1.13, side: 1.56, nose: -4.54, tail: [6.3, 0.51] },
       maxAlpha: 0.61, maxLoad: 7.5, minLoad: -3, roll: [2.2, 1.73], answer: [0.18, 0.2], approach: { speed: 62.5, pitch: 0.07, throttle: 0.4, fuel: 2200, angle: 0.141 },
     },
     look: {

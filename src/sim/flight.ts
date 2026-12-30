@@ -16,6 +16,8 @@ const SLAT = 0.42;
 const FIELD_ELEVATION = 669;
 export const AB_GATE = 0.92;
 export const GEAR_LENGTH = 2.0;
+/** Half the height of a main wheel */
+const TYRE = 0.38;
 const STEP = 1 / 120;
 /** kg */
 const BOMB = 920;
@@ -122,7 +124,17 @@ export class Flight {
 
   get mass() { return this.spec.dryMass + this.fuel + this.stores * BOMB; }
   get speed() { return this.vel.length(); }
-  get heightAboveGround() { return this.pos.y - groundHeight(this.pos.x, this.pos.z) - GEAR_LENGTH; }
+  get heightAboveGround() { return this.pos.y - groundHeight(this.pos.x, this.pos.z) - (this.gear > 0.95 ? this.reach() : GEAR_LENGTH); }
+
+  /**
+   * How far below the middle of the jet its lowest tyre is. With the nose up the main wheels, which stand behind the middle, hang
+   * deeper, and in a bank one of them does. `tail`: the same for the tail pipe, which nothing springs.
+   */
+  private reach(tail = false) {
+    const { pitch, bank } = this.attitude(), s = Math.sin(pitch), c = Math.cos(pitch) * Math.cos(bank), { main, side, nose, tail: [far, deep] } = this.spec.feet;
+    if (tail) return far * s + deep * c;
+    return TYRE + (GEAR_LENGTH - TYRE) * c + Math.max(main * s + side * Math.abs(Math.sin(bank)), nose * s);
+  }
   /** What every altimeter shows: metres above the runway, less than nothing over lower ground. On the wheels it is 0. */
   get altitude() { const h = this.pos.y - GEAR_LENGTH; return this.onGround || Math.abs(h) < 0.5 ? 0 : h; }
   /** Sinking fast with the ground a few seconds away, or high ground ahead that only a pull right now still clears */
@@ -351,7 +363,7 @@ export class Flight {
 
     // Wheels
     const ground = groundHeight(this.pos.x, this.pos.z);
-    const squash = ground + GEAR_LENGTH - this.pos.y;
+    const press = ground + this.reach() - this.pos.y, squash = Math.max(press, ground + this.reach(true) + 0.12 - this.pos.y);
     const m = this.mass;
     const touching = squash > 0 && this.gear > 0.95;
     if (touching) {
@@ -382,7 +394,7 @@ export class Flight {
     }
     this.onGround = touching;
     // On the ground the wheels stay on it exactly; in the air the legs stretch out again.
-    if (touching) this.strut = clamp(squash, 0, 0.32); else this.strut += (-0.04 - this.strut) * Math.min(1, dt * 25);
+    if (touching) this.strut = clamp(press, 0, 0.32); else this.strut += (-0.04 - this.strut) * Math.min(1, dt * 25);
 
     // Felt load factor, before gravity
     this.load += (this.force.dot(this.up) / (m * G) - this.load) * dt * 8;

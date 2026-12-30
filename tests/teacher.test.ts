@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { PLANES, type PlaneId } from '../src/planes';
 import { Radio } from '../src/radio';
@@ -45,6 +46,22 @@ describe('the instructor', () => {
       expect(radio.log.map((l) => l.id)).toEqual(['u_hi', 'u_path', 'u_aim', 'u_centre', 'u_speed', 'u_slope', 'u_calm', 'u_ready', 'u_flare', 'u_touch', 'u_brake', 'u_points']);
       expect(Math.abs(at('u_flare') - round)).toBeLessThan(2.5);
       expect(at('u_touch') - touched).toBeLessThan(2);
+    }
+  });
+
+  for (const id of Object.keys(PLANES) as PlaneId[]) it(`keeps wheels and tail of the ${id} out of the runway, however high the nose is`, () => {
+    for (const pitch of [0, 0.1, 0.2, 0.3, 0.36]) {
+      const f = new Flight(), { main, tail } = PLANES[id].flight.feet; f.spec = PLANES[id].flight; f.startOnFinal();
+      f.pos.set(0, 3.6, 900); f.vel.set(0, -1.2, -f.spec.approach.speed * 0.9); f.quat.setFromAxisAngle(new Vector3(1, 0, 0), pitch);
+      f.controls.throttle = 0;
+      for (let t = 0; t < 14 && !f.crash; t += 1 / 60) {
+        f.controls.pitch = pitch > 0.25 && t < 1 ? 1 : 0; f.update(1 / 60);
+        const now = f.attitude().pitch, below = (z: number, y: number) => f.pos.y + z * -Math.sin(now) - y * Math.cos(now);
+        // The legs give way a little, the tail does not.
+        expect(below(main, 2 - Math.max(0, f.strut))).toBeGreaterThan(-0.05);
+        expect(below(...tail)).toBeGreaterThan(-0.06);
+      }
+      expect(f.touchdown).toBeTruthy();
     }
   });
 });

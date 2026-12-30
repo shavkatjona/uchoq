@@ -1,4 +1,5 @@
 import {
+  Quaternion,
   AdditiveBlending, BufferGeometry, CircleGeometry, Color, CylinderGeometry, DoubleSide, FramebufferTexture, FrontSide, Group, InterleavedBuffer,
   InterleavedBufferAttribute, BufferAttribute, Mesh, MeshBasicMaterial, MeshStandardMaterial, OrthographicCamera, PlaneGeometry,
   CanvasTexture, Scene, ShaderMaterial, Sprite, SpriteMaterial, Vector2, Vector3, WebGLRenderTarget, type Material, type Object3D, type WebGLRenderer,
@@ -6,6 +7,7 @@ import {
 import type { JetFiles } from '../assets';
 import type { LookSpec, Plane } from '../planes';
 import { clamp, type Flight } from '../sim/flight';
+import { groundHeight } from '../sim/terrain-height';
 import { SUN_DIR } from '../world/air';
 
 interface Part { name: string; twin: 0 | 1 | 2; v: [number, number]; i: [number, number]; pivot: [number, number, number]; axis: [number, number, number] }
@@ -385,6 +387,7 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
     }),
     [0, 1.2, 2.6, 7.2, 0.5],
   ]);
+  const flat = new Quaternion(), course = new Quaternion(), UP = new Vector3(0, 1, 0);
   const glow = new Group(); glow.name = 'glow'; group.add(glow); glow.add(underneath);
   // A part that one jet has and another lacks is simply not there.
   const turn = (name: string, angle: number) => { const p = parts.get(name); p?.mesh.quaternion.setFromAxisAngle(p.axis, angle); };
@@ -471,7 +474,12 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
       // drawn after them, or they would cover the feet of the tyres.
       skin.transparent = f.onGround;
       for (const k of ['wellN', 'wellR', 'wellL']) { const w = parts.get(k); if (w) (w.mesh.material as Material).transparent = f.onGround; }
-      underneath.visible = f.onGround; underneath.position.y = strut - 2 + 0.03;
+      underneath.visible = f.onGround; 
+      if (f.onGround) {
+        // The dark spots lie flat on the ground, whatever the jet above them does.
+        flat.copy(f.quat).invert(); underneath.position.set(0, groundHeight(f.pos.x, f.pos.z) + 0.03 - f.pos.y, 0).applyQuaternion(flat);
+        underneath.quaternion.copy(flat).multiply(course.setFromAxisAngle(UP, -f.attitude().heading));
+      }
       // Positive angles turn a trailing edge down on both sides.
       for (const [side, sign] of [['R', 1], ['L', -1]] as const) {
         // Without a separate air brake the flaps rise and both rudders turn outwards.
