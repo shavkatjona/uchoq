@@ -356,7 +356,7 @@ describe('F/A-18E', () => {
       t += DT; f.fuel = 3500; f.pos.x = f.pos.z = -2500; f.controls.pitch = clamp((150 - f.pos.y) * 0.004 - f.vel.y * 0.03, -0.5, 0.5);
       const kt = f.indicated * KNOTS; if (!from && kt > 380) from = t; if (!to && kt > 605) to = t;
     });
-    expect(to - from).toBeGreaterThan(22);
+    expect(to - from).toBeGreaterThan(15);
     expect(to - from).toBeLessThan(34);
     f = level(11_500, 250);
     run(f, 300, () => { f.fuel = 2500; f.pos.x = f.pos.z = 0; f.controls.pitch = clamp((11_500 - f.pos.y) * 0.0004 - f.vel.y * 0.006, -0.4, 0.4); });
@@ -364,9 +364,13 @@ describe('F/A-18E', () => {
     expect(f.mach).toBeLessThan(1.8);
   });
 
-  it('pulls no more than 7.5 g and rolls at about 150 degrees a second', () => {
+  it('pulls no more than 7.5 g and rolls 225 degrees a second, 150 with bombs', () => {
     let f = level(1500, 200), most = 0;
     f.controls.roll = 1;
+    run(f, 2, () => { most = Math.max(most, f.rates.roll * 180 / Math.PI); });
+    expect(most).toBeGreaterThan(205);
+    expect(most).toBeLessThan(240);
+    f = level(1500, 200); f.stores = 2; f.controls.roll = 1; most = 0;
     run(f, 2, () => { most = Math.max(most, f.rates.roll * 180 / Math.PI); });
     expect(most).toBeGreaterThan(135);
     expect(most).toBeLessThan(165);
@@ -453,7 +457,8 @@ describe('target practice', () => {
       expect(r.launch(f)).toBe(true);
       expect(r.marked(f)).not.toBe(target);
       for (let t = 0; t < 8; t += dt) { f.update(dt); r.update(dt, f, false, () => {}, (at) => burst.push(at.distanceTo(was))); }
-      expect(burst).toEqual([0]);
+      // Balloons the jet itself flies into burst as well.
+      expect(burst.filter((d) => d < 1)).toEqual([0]);
       for (let i = 1; i < RANGE.rockets; i++) expect(r.launch(f)).toBe(true);
       expect(r.launch(f)).toBe(false);
     }

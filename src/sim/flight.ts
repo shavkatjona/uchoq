@@ -16,6 +16,8 @@ const FIELD_ELEVATION = 669;
 export const AB_GATE = 0.92;
 export const GEAR_LENGTH = 2.0;
 const STEP = 1 / 120;
+/** kg */
+const BOMB = 920;
 
 export const KNOTS = 1.94384;
 export const FEET = 3.28084;
@@ -25,6 +27,8 @@ export interface Controls {
   pitch: number;
   /** -1 left .. 1 right */
   roll: number;
+  /** -1 nose to the left .. 1 to the right: the pedals */
+  yaw: number;
   throttle: number;
   gearDown: boolean;
   /** 0, 0.5 or 1 */
@@ -41,6 +45,10 @@ export interface Touchdown {
   z: number;
   /** Speed against the jet's usual approach speed */
   fast: number;
+  /** Metres a second at which this jet's legs still take the ground softly */
+  soft?: number;
+  /** The nose was so high that the tail scraped the runway */
+  tail?: boolean;
 }
 
 export type CrashReason = 'terrain' | 'hard' | 'gear' | 'bank' | 'nose' | 'offRunway' | 'grass' | 'bridge';
@@ -53,7 +61,7 @@ export class Flight {
   /** pitch up, yaw right, roll right (rad/s) */
   rates = { pitch: 0, yaw: 0, roll: 0 };
 
-  controls: Controls = { pitch: 0, roll: 0, throttle: 0, gearDown: true, flaps: 0, brake: false };
+  controls: Controls = { pitch: 0, roll: 0, yaw: 0, throttle: 0, gearDown: true, flaps: 0, brake: false };
   gear = 1;
   flaps = 0;
   airbrake = 0;
@@ -82,6 +90,10 @@ export class Flight {
   touchdown: Touchdown | null = null;
 
   private time = 0;
+  /** Where in the uneven air a flight begins, so that no two are alike */
+  phase = 0;
+  /** Bombs under the wings: their weight, their drag, and a slower roll */
+  stores = 0;
   /** Steady wind 10 m above the runway, m/s: where the air moves to. */
   readonly breeze = new Vector3();
   private overspeed = 0;
@@ -100,17 +112,21 @@ export class Flight {
   private readonly force = new Vector3();
   private readonly tmp = new Vector3();
 
-  get mass() { return this.spec.dryMass + this.fuel; }
+  get mass() { return this.spec.dryMass + this.fuel + this.stores * BOMB; }
   get speed() { return this.vel.length(); }
   get heightAboveGround() { return this.pos.y - groundHeight(this.pos.x, this.pos.z) - GEAR_LENGTH; }
-  /** What every altimeter shows: metres above the runway. */
-  get altitude() { return Math.max(0, this.pos.y - GEAR_LENGTH); }
+  /** What every altimeter shows: metres above the runway, less than nothing over lower ground. On the wheels it is 0. */
+  get altitude() { const h = this.pos.y - GEAR_LENGTH; return this.onGround || Math.abs(h) < 0.5 ? 0 : h; }
   /** Sinking fast with the ground a few seconds away, or high ground ahead that only a pull right now still clears */
   get pullUp() { return !this.onGround && ((this.vel.y < -12 && this.heightAboveGround / -this.vel.y < (this.controls.gearDown ? 9 : 5)) || this.ahead); }
   get afterburner() { return Math.max(0, (this.rpm - AB_GATE) / (1 - AB_GATE)); }
   /** Wheels out, or on their way out, faster than the legs and doors are built for */
   get gearTooFast() { return !this.onGround && !this.gearJammed && this.controls.gearDown && this.indicated > this.spec.gearSpeed; }
-  get lowFuel() { return this.fuel < this.spec.fuel * 0.15; }
+  get lowFuel() { return this.fuel < Math.max(this.spec.fuel * 0.15, 700); }
+  /** Faster than the airframe is built for */
+  get tooFast() { return this.indicated > this.spec.topSpeed; }
+  /** Low, slow and sinking with the wheels still folded: everything points to a landing that would be made on the belly */
+  get wheelsForgotten() { return !this.onGround && !this.controls.gearDown && this.heightAboveGround < 250 && this.vel.y < -2 && this.indicated < this.spec.approach.speed * 1.25; }
   /** Too slow to fly on: far below the approach speed, or the wing at its limit and hardly carrying the jet. A hard turn at speed is neither. */
   get stalling() {
     return !this.onGround && this.speed > 20 && ((this.alpha > this.spec.maxAlpha - 0.06 && this.load < 1.5)
@@ -153,13 +169,14 @@ export class Flight {
     this.ahead = false; this.lookout = 0;
     this.touchdown = null;
     this.airTime = 0;
-    this.time = 0;
+    this.time = this.phase;
+    this.stores = 0;
     this.strut = 0;
     this.surfaces = { flap: controls.flaps * 0.35, aileron: 0, elevator: 0, rudder: 0, slat: 0 };
   }
 
   startOnRunway() {
-    this.reset({ pitch: 0, roll: 0, throttle: 0, gearDown: true, flaps: 0.5, brake: false });
+    this.reset({ pitch: 0, roll: 0, yaw: 0, throttle: 0, gearDown: true, flaps: 0.5, brake: false });
     this.pos.set(0, GEAR_LENGTH - 0.15, RUNWAY.halfLength - 112);
     this.vel.set(0, 0, 0);
     this.quat.identity();
@@ -169,7 +186,7 @@ export class Flight {
 
   startOnFinal(distance = 7000) {
     const { speed, pitch, throttle, fuel } = this.spec.approach;
-    this.reset({ pitch: 0, roll: 0, throttle, gearDown: true, flaps: 1, brake: false }, fuel);
+    this.reset({ pitch: 0, roll: 0, yaw: 0, throttle, gearDown: true, flaps: 1, brake: false }, fuel);
     const slope = 0.0524;
     this.pos.set(distance > 5000 ? 60 : 20, distance * slope + GEAR_LENGTH, RUNWAY.aimZ + distance);
     this.vel.set(0, -speed * slope, -speed);
@@ -180,7 +197,7 @@ export class Flight {
   }
 
   startInAir(height = 1500, speed = 190, throttle = 0.6) {
-    this.reset({ pitch: 0, roll: 0, throttle, gearDown: false, flaps: 0, brake: false });
+    this.reset({ pitch: 0, roll: 0, yaw: 0, throttle, gearDown: false, flaps: 0, brake: false });
     this.pos.set(-2500, height, 9000);
     this.vel.set(0, 0, -speed);
     this.quat.setFromAxisAngle(new Vector3(1, 0, 0), 0.02);
@@ -275,7 +292,7 @@ export class Flight {
     cl = clamp(cl, -1.1, 1.9);
     const rise = clamp((this.mach - jet.dragRise) / 0.2, 0, 1);
     const waveDrag = jet.waveDrag * rise * rise * (3 - 2 * rise) / Math.max(1, 1 + (this.mach - 1.06) * 0.6);
-    const cd = jet.drag + (this.gearJammed ? 0.01 : 0) + jet.liftDrag * cushion * cl * cl + 0.022 * this.gear + 0.035 * this.flaps
+    const cd = jet.drag + 0.003 * this.stores + (this.gearJammed ? 0.01 : 0) + jet.liftDrag * cushion * cl * cl + 0.022 * this.gear + 0.035 * this.flaps
       + jet.brakeDrag * this.airbrake + waveDrag + 1.6 * over + 2.2 * past;
 
     this.force.set(0, 0, 0);
@@ -372,14 +389,15 @@ export class Flight {
     let qc: number, pc: number, rc: number;
 
     if (this.onGround) {
-      qc = c.pitch * 0.16 * clamp((V - 45) / 20, 0, 1);
+      // The nose comes up at the speed this wing needs, sooner in a wind from ahead.
+      qc = c.pitch * 0.16 * clamp((this.indicated - jet.approach.speed * 0.6) / 20, 0, 1);
       if (c.pitch < 0.15) qc -= pitch * 1.2;
       if (pitch <= 0) qc = Math.max(qc, -pitch * 5);
       if (pitch > 0.21) qc = Math.min(qc, 0);
       // Too slow for the tail to carry the nose: it comes down even with the stick held back.
       if (pitch > 0) qc -= 0.12 * clamp((46 - this.indicated) / 8, 0, 1);
       pc = -bank * 5;
-      rc = c.roll * 0.45 * clamp(V / 6, 0, 1) * clamp(1.05 - V / 70, 0.07, 1);
+      rc = clamp(c.roll + c.yaw, -1, 1) * 0.45 * clamp(V / 6, 0, 1) * clamp(1.05 - V / 70, 0.07, 1);
       // After a landing with the nose into the wind the tyres swing it round to where the jet is going.
       if (this.touchdown && V > 10) rc += clamp(this.skid * 3, -0.35, 0.35);
     } else {
@@ -387,7 +405,7 @@ export class Flight {
       qc = c.pitch * maxPitchRate * authority;
       if (qc > 0) qc *= clamp((jet.maxAlpha - 0.02 - this.alpha) / 0.08, 0, 1);
       if (qc < 0) qc *= clamp((this.alpha + 0.24) / 0.08, 0, 1);
-      pc = c.roll * (jet.roll[0] + jet.roll[1] * clamp((q - 4000) / 8000, 0, 1)) * authority * (1 - 0.5 * this.gear) * clamp(1.6 - 0.924 * this.alpha / jet.maxAlpha, 0.5, 1);
+      pc = c.roll * (jet.roll[0] + jet.roll[1] * clamp((q - 4000) / 8000, 0, 1)) * authority * (1 - 0.5 * this.gear) * (1 - 0.165 * this.stores) * clamp(1.6 - 0.924 * this.alpha / jet.maxAlpha, 0.5, 1);
 
       // Turn coordination: a banked jet keeps turning level, as fly-by-wire jets do.
       const help = clamp((1.75 - Math.abs(bank)) / 0.5, 0, 1) * authority;
@@ -395,6 +413,14 @@ export class Flight {
       qc += turn * Math.sin(bank);
       rc = turn * Math.cos(bank);
       pc -= turn * Math.tan(clamp(pitch, -1.2, 1.2));
+      // Beyond that, with the stick let go, the computer holds one g towards the jet's own roof: on its back the nose falls to the ground.
+      qc += (1 - this.up.y) * G / Math.max(V, 60) * (1 - help) * authority * (1 - Math.min(Math.abs(c.pitch) * 2, 1));
+      // Pedals: the nose goes aside until the air pushes it back. It takes a little roll with it.
+      rc += c.yaw * 0.3 * clamp(9000 / Math.max(q, 1), 0.25, 1) * authority * (this.alpha > 0.35 ? 1.8 : 1);
+      pc += c.yaw * 0.07 * authority;
+      // At its limit the wing does not let go evenly: one side drops first.
+      if (this.alpha > jet.maxAlpha - 0.02 && authority < 0.8) pc += Math.sin(this.time * 1.7 + this.phase) * 0.5;
+      pc += this.gust.x * 0.012 * authority;
 
       // The flight computer keeps the load within the airframe's limits, -3 to +9 g.
       const lean = this.up.y, perG = G / Math.max(V, 60);
@@ -421,16 +447,16 @@ export class Flight {
 
   private land() {
     const { bank, pitch } = this.attitude();
-    const sinkRate = -this.vel.y;
+    const sinkRate = -this.vel.y, jet = this.spec;
     if (!this.onAirfield()) this.crash = 'terrain';
     // Grass does not carry the narrow wheels of a jet that comes down on it at full weight and speed.
     else if (!this.onPavement()) this.crash = 'grass';
-    else if (sinkRate > 6) this.crash = 'hard';
+    else if (sinkRate > jet.hard) this.crash = 'hard';
     else if (Math.abs(bank) > 0.3) this.crash = 'bank';
     else if (pitch < -0.05) this.crash = 'nose';
     // After a bounce the hardest contact counts, but another try is a new landing.
     if (!this.touchdown || this.airTime > 8 || sinkRate > this.touchdown.sinkRate) {
-      this.touchdown = { sinkRate, bank, speed: this.indicated, x: this.pos.x, z: this.pos.z, fast: this.indicated / this.spec.approach.speed };
+      this.touchdown = { sinkRate, bank, speed: this.indicated, x: this.pos.x, z: this.pos.z, fast: this.indicated / this.spec.approach.speed, soft: jet.soft, tail: pitch > jet.tail };
     }
   }
 
@@ -443,15 +469,16 @@ export class Flight {
   }
 }
 
-export interface LandingScore { total: number; sink: number; centre: number; zone: number; fast: number }
+export interface LandingScore { total: number; sink: number; centre: number; zone: number; fast: number; tail: number }
 
-/** 0..100: half for softness, the rest for the centre line and the touchdown zone. Too much speed takes up to 40 away: it wears brakes and tyres. */
+/** 0..100: half for softness, the rest for the centre line and the touchdown zone. Too much speed takes up to 40 away: it wears brakes and tyres. A scraped tail costs 20. */
 export function scoreLanding(t: Touchdown): LandingScore {
-  const sink = Math.round(50 * clamp(1 - (t.sinkRate - 0.8) / 4.2, 0, 1));
+  const sink = Math.round(50 * clamp(1 - (t.sinkRate - (t.soft ?? 0.8)) / 4.2, 0, 1));
   const centre = Math.round(25 * clamp(1 - (Math.abs(t.x) - 2) / 18, 0, 1));
   const zone = Math.round(25 * clamp(1 - (Math.abs(t.z - RUNWAY.aimZ) - 120) / 900, 0, 1));
   const fast = Math.round(40 * clamp((t.fast - 1.1) / 0.25, 0, 1));
-  return { total: Math.max(0, sink + centre + zone - fast), sink, centre, zone, fast };
+  const tail = t.tail ? 20 : 0;
+  return { total: Math.max(0, sink + centre + zone - fast - tail), sink, centre, zone, fast, tail };
 }
 
 export function clamp(x: number, a: number, b: number) { return Math.min(b, Math.max(a, x)); }

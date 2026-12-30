@@ -62,8 +62,8 @@ export function panoramaPanel(map: ReturnType<typeof createTactical>): DrawPanel
       g.beginPath(); g.arc(X0 + 331 + dx, y + dy, 6, 0, 7);
       if (f.gear > 0.99) { g.fillStyle = GREEN; g.fill(); } else { g.strokeStyle = moving ? AMBER : '#4a5a66'; g.lineWidth = 2.5; g.stroke(); }
     }
-    const danger = f.pullUp || f.stalling || low;
-    const warning = f.pullUp ? 'YER YAQIN' : f.stalling ? 'TEZLIK KAM' : low ? "YOQILG'I KAM" : f.afterburner > 0.05 ? 'FORSAJ' : f.controls.brake ? 'TORMOZ' : '';
+    const danger = f.pullUp || f.stalling || low || f.wheelsForgotten || f.gearTooFast || f.tooFast;
+    const warning = f.pullUp ? 'YER YAQIN' : f.stalling ? 'TEZLIK KAM' : f.wheelsForgotten ? 'SHASSI YOPIQ' : f.gearTooFast ? 'SHASSI: TEZ' : f.tooFast ? 'TEZLIK KATTA' : f.gearJammed ? 'SHASSI SINIQ' : low ? "YOQILG'I KAM" : f.afterburner > 0.05 ? 'FORSAJ' : f.controls.brake ? 'TORMOZ' : '';
     if (warning) {
       g.fillStyle = danger ? '#a01b12' : '#4a3506'; g.fillRect(MID + 5, Y0 + 5, THIRD - MID - 10, BAR - Y0 - 10);
       text(warning, (MID + THIRD) / 2, y, 20, danger ? '#fff' : AMBER);

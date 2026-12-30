@@ -271,7 +271,7 @@ function turnHead(dt: number) {
 function roughness() {
   const air = flight.onGround ? 0 : 1, buffet = clamp((flight.alpha - 0.2) / 0.12, 0, 1) * clamp((flight.speed / 120) ** 2, 0.3, 1);
   return calm * (shake + (1 - air) * Math.min(flight.speed / 90, 1) * (flight.onPavement() ? 0.22 : 1.2) + flight.afterburner * 0.15
-    + air * (buffet * 0.9 + (flight.stalling ? 0.4 : 0) + Math.max(0, flight.load - 5) * 0.1 + haste() ** 2 * (0.25 + 0.5 * clamp(1 - flight.heightAboveGround / 500, 0, 1))));
+    + air * (buffet * 0.9 + (flight.stalling ? 0.4 : 0) + (flight.tooFast ? 1.1 : 0) + Math.max(0, flight.load - 5) * 0.1 + haste() ** 2 * (0.25 + 0.5 * clamp(1 - flight.heightAboveGround / 500, 0, 1))));
 }
 /** Some people feel sick from a shaking picture and have told their device so. */
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.3 : 1;
@@ -318,6 +318,9 @@ let snap = true;
 /** Nose, tail, wing tips and fins, in metres from the middle of the jet, and the same points on the screen */
 const outline = Array.from({ length: 9 }, () => new Vector3());
 const nudge = new Quaternion();
+
+/** How far the outside camera is led round the jet, and up, in radians */
+const round = { x: 0, y: 0 };
 
 /** Turns the outside camera, and moves it back if it must, until the whole jet is on the screen and above the controls. */
 function frameJet() {
@@ -452,13 +455,18 @@ function placeCamera(dt: number) {
     }
     // Left behind a little when the jet speeds up.
     const far = 24 - 4.5 * widened + 0.45 * pull;
-    camPos.copy(course).multiplyScalar(-far).setY(4.6 - 0.8 * widened);
+    // A finger or the right mouse button walks the camera round the jet. Let go, and it comes back.
+    const drag = controls.look(), ease = snap ? 1 : 1 - Math.exp(-dt * 7), free = drag.y > -9000;
+    round.x += ((free ? clamp(-drag.x * 0.009, -Math.PI, Math.PI) : 0) - round.x) * ease;
+    round.y += ((free ? clamp(drag.y * 0.006, -0.15, 1.2) : 0.6) - round.y) * ease;
+    const aside = Math.min(1, Math.hypot(round.x, round.y) * 2.5);
+    camPos.copy(course).applyAxisAngle(v.set(0, 1, 0), round.x).multiplyScalar(-far * Math.cos(round.y)).setY(4.6 - 0.8 * widened + far * Math.sin(round.y));
     snap = false;
     eye.position.copy(flight.pos).add(camPos);
     eye.position.y = Math.max(eye.position.y, groundHeight(eye.position.x, eye.position.z) + 2.5);
-    look.copy(course).multiplyScalar(30).add(flight.pos).setY(flight.pos.y + 1);
+    look.copy(course).multiplyScalar(30 * (1 - aside)).add(flight.pos).setY(flight.pos.y + 1);
     // It leans with the jet in turns, less so when the jet points up or down.
-    v.set(0, 1, 0).applyQuaternion(flight.quat).addScaledVector(course, -v.dot(course)).multiplyScalar(level);
+    v.set(0, 1, 0).applyQuaternion(flight.quat).addScaledVector(course, -v.dot(course)).multiplyScalar(level * (1 - aside));
     eye.up.set(0, 1, 0).lerp(v, 0.35).normalize();
     eye.lookAt(look);
     frameJet();
@@ -492,7 +500,7 @@ const SHORT = 3000;
 
 function start(m: Mission, from = 0) {
   mission = m; midway = from;
-  changeWind();
+  changeWind(); flight.phase = Math.random() * 900;
   if (m === 'takeoff') flight.startOnRunway(); else if (m === 'landing') flight.startOnFinal(from ? SHORT : undefined); else flight.startInAir(420, 235, 0.75); // low and fast, where speed is seen
   mode = 'flying'; replay = 0;
   elapsed = 0; shake = 0; snap = true; outside = false;
@@ -547,7 +555,7 @@ const el = (tag: string, text: string, cls = '') => {
 };
 
 const CRASH: Record<CrashReason, [string, string]> = {
-  terrain: ['Samolyot yerga urildi', "Balandlikni kuzatib boring. Oynada PULL UP yozuvi chiqsa, darhol burunni ko'taring."],
+  terrain: ['Samolyot yerga urildi', "Balandlikni kuzatib boring. Oynada KO'TARIL yozuvi chiqsa, darhol burunni ko'taring."],
   hard: ["Juda qattiq qo'ndingiz", "Yerga yaqinlashganda burunni ohista ko'taring: samolyot sekinroq pasayadi."],
   gear: ['Shassi ochilmagan edi', "Qo'nishdan oldin shassini oching va uchta yashil chiroq yonishini kuting."],
   bank: ['Qanot yerga tegdi', "Yerga tegishdan oldin qanotlarni tekislang."],
@@ -599,6 +607,7 @@ function landed() {
     meter("O'rta chiziq", `${Math.abs(t.x).toFixed(1).replace('.', ',')} m yonda`, s.centre / 25, `${s.centre} / 25`),
     meter("Mo'ljal", `${Math.round(Math.abs(t.z - 1100))} m narida`, s.zone / 25, `${s.zone} / 25`));
   if (s.fast) dl.append(line('Tezlik katta edi', `${Math.round(t.speed * KNOTS)} kt, −${s.fast} ball`));
+  if (s.tail) dl.append(line('Dum yerga tegdi', `burun juda baland, −${s.tail} ball`));
   const title = s.total >= 85 ? "A'lo qo'nish!" : s.total >= 60 ? "Yaxshi qo'nish" : "Qo'ndingiz";
   watch(1.6, () => dialog(title, [score, ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta'));
 }
@@ -733,6 +742,7 @@ function frame(now: number) {
   if (mode === 'flying') {
     elapsed += dt;
     controls.update(dt);
+    if (pilot.out > 0) Object.assign(flight.controls, { pitch: 0, roll: 0, yaw: 0 });
     flight.update(dt);
     if (controls.rocket()) {
       if (mission === 'strike') { if (strike.drop(flight)) { sound.clunk(); thump('medium'); } }
@@ -773,7 +783,7 @@ function frame(now: number) {
   const { jet, cockpit, screens } = craft;
   jet.group.position.copy(flight.pos);
   jet.group.quaternion.copy(flight.quat);
-  jet.update(flight, clock); jet.bombs(mission === 'strike' && mode !== 'menu' ? strike.carried : 2); jet.gun(dt, mission === 'range' && mode === 'flying' && range.firing);
+  jet.update(flight, clock); jet.bombs(mode === 'menu' ? 2 : flight.stores); jet.gun(dt, mission === 'range' && mode === 'flying' && range.firing);
 
   const inside = mode !== 'menu' && !outside;
   jet.group.visible = !inside && !(watching && flight.crash === 'terrain');
@@ -837,7 +847,7 @@ function frame(now: number) {
       if (count.textContent !== left) count.textContent = left;
       ($('rocket') as HTMLButtonElement).disabled = !strike.carried;
     }
-    const text = (mission === 'strike' && !flight.stalling && !(flight.pullUp && strike.phase === 'run') && strike.hint(flight, desk, elapsed)) || hint(flight, craft.plane, mission, elapsed, desk);
+    const text = pilot.out > 0 ? "Ko'z oldingiz qorong'ilashdi: qo'yib yuboring, o'tib ketadi" : pilot.tired > 0.6 && flight.load > 6 ? "Ko'zingiz qorong'ilashyapti: burilishni bo'shating" : (mission === 'strike' && !flight.stalling && !(flight.pullUp && strike.phase === 'run') && strike.hint(flight, desk, elapsed)) || hint(flight, craft.plane, mission, elapsed, desk);
     if ($('hint').textContent !== text) { $('hint').textContent = text; $('radio').style.top = `${$('top').offsetTop + Math.max(44, $('hint').offsetHeight) + 6}px`; }
     radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike });
     if (flight.crash) crashed(flight.crash);
@@ -846,7 +856,7 @@ function frame(now: number) {
     else if (stopped > 0.6) landed();
   }
   if (mode === 'over') radio.update(dt, null);
-  sight.draw(mode === 'paused' ? 0 : dt, inside ? pilot.grey : 0, inside ? pilot.red : 0, inside ? view.boresight.x : width / 2, inside ? view.boresight.y : height / 2);
+  sight.draw(mode === 'paused' ? 0 : dt, inside ? pilot.grey : 0, inside ? pilot.red : 0, inside ? view.boresight.x : width / 2, inside ? view.boresight.y : height / 2, mode === 'flying' && pilot.out > 0);
   const words = mode === 'flying' || replay > 0 ? radio.text : '', talk = $('radio');
   if (talk.lastElementChild!.textContent !== words) { talk.firstElementChild!.textContent = radio.who; talk.lastElementChild!.textContent = words; talk.hidden = !words; talk.dataset.who = radio.who; }
   // Someone who stands still hears the jet come and go.

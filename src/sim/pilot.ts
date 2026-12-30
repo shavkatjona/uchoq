@@ -18,6 +18,8 @@ export class Pilot {
   grey = 0;
   /** The same for a push over the top, when the blood goes to the head */
   red = 0;
+  /** 0..1: how near the pilot is to fainting, and the seconds without senses still to go */
+  tired = 0; out = 0;
   /** 0..1: how hard the pilot has to strain, which is heard in the breath */
   strain = 0;
   /** Pixels at scale 1: the head sunk by the load, thrown down by a knock, left behind by a roll */
@@ -26,7 +28,7 @@ export class Pilot {
   private front = 0; private main = 0; private raised = false;
 
   reset(f: Flight) {
-    this.grey = this.red = this.strain = this.sag = this.jolt = this.sway = this.sink = this.knocked = this.slow = 0;
+    this.tired = this.out = this.grey = this.red = this.strain = this.sag = this.jolt = this.sway = this.sink = this.knocked = this.slow = 0;
     this.front = piece(f.pos.z - NOSE); this.main = piece(f.pos.z); this.raised = false;
   }
 
@@ -35,11 +37,15 @@ export class Pilot {
 
   /** `felt` hears of each knock of the wheels: 0..1, and whether it was the front wheel coming down */
   update(dt: number, f: Flight, felt: (force: number, nose: boolean) => void = () => {}) {
-    // The suit and the straining hold a little over five G. After that the eyes last a few seconds: the edges
+    // The suit and the straining hold about six G. After that the eyes last a few seconds: the edges
     // go first. It never gets quite dark, so that the player always knows where the jet is going.
-    const loss = clamp((f.load - 5.4) / 3.6, 0, 1), push = clamp((-f.load - 0.8) / 2, 0, 1);
+    // Who keeps pulling near nine G for about a quarter of a minute faints, and flies on without hands for some seconds.
+    const loss = clamp((f.load - 5.9) / 3.1, 0, 1), push = clamp((-f.load - 0.8) / 2, 0, 1);
     this.grey += (loss - this.grey) * (1 - Math.exp(-dt / (loss > this.grey ? 1.9 : 0.8)));
     this.red += (push - this.red) * (1 - Math.exp(-dt / (push > this.red ? 1.2 : 0.7)));
+    if (this.out > 0) this.out = Math.max(0, this.out - dt);
+    else if ((this.tired = clamp(this.tired + (f.load > 7 ? (f.load - 6.5) / 2.3 / 15 : -0.12) * dt, 0, 1)) >= 1) { this.out = 4.5; this.tired = 0.3; }
+    if (this.out > 0) this.grey = 1;
     this.strain += (clamp((f.load - 3.2) / 3, 0, 1) - this.strain) * (1 - Math.exp(-dt * 3));
 
     if (f.onGround) {

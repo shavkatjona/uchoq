@@ -437,8 +437,8 @@ function lay(a: Assets) {
   for (const z of EXITS) for (const s of [-1, 1]) { b.at(38, z + s * 17); b.box(0, 0.25, 0, 0.35, 1.1, 2.6, plain(0.6, 0.4, 0.03), dark); }
   for (let i = 1; i < 9; i++) for (const s of [-1, 1]) { b.at(s * 36, L - i * 305); b.box(0, 0.2, 0, 0.3, 1.3, 1.2, dark); }
   for (const x of [-46, -40, -34, -28]) { b.at(x, RUNWAY.aimZ); b.box(0, 0.4, 0, 1.3, 0.5, 1.6, plain(0.6, 0.3, 0.03)); }
-  for (let i = 1; i <= 24; i++) { b.at(0, L + 30 * i); b.bar([-3, 1.1, 0], [3, 1.1, 0], 0.14, plain(0.6, 0.3, 0.03)); for (const s of [-1, 1]) b.bar([s * 2, 0, 0], [s * 2, 1.1, 0], 0.12, grey); }
-  for (const e of [-1, 1]) { b.at(0, e * (L + (e > 0 ? 780 : 260))); for (let i = -7; i <= 7; i++) { b.box(i * 2.6, 0, 0, 0.25, 2.6, 0.25, i % 2 ? white : plain(0.6, 0.12, 0.03)); b.box(i * 2.6, 2.3, 0, 1.6, 0.12, 0.12, white); } b.box(0, 1.2, 0, 37, 0.15, 0.15, grey); }
+  for (let i = 1; i <= 30; i++) { b.at(0, L + 30 * i); b.bar([-3, 1.1, 0], [3, 1.1, 0], 0.14, plain(0.6, 0.3, 0.03)); for (const s of [-1, 1]) b.bar([s * 2, 0, 0], [s * 2, 1.1, 0], 0.12, grey); }
+  for (const e of [-1, 1]) { b.at(0, e * (L + (e > 0 ? 960 : 260))); for (let i = -7; i <= 7; i++) { b.box(i * 2.6, 0, 0, 0.25, 2.6, 0.25, i % 2 ? white : plain(0.6, 0.12, 0.03)); b.box(i * 2.6, 2.3, 0, 1.6, 0.12, 0.12, white); } b.box(0, 1.2, 0, 37, 0.15, 0.15, grey); }
   b.at(-120, RUNWAY.aimZ); b.box(0, 0, 0, 3, 2.6, 4, white); b.bar([4, 0, 0], [4, 14, 0], 0.4, plain(0.6, 0.12, 0.03));
   for (const [x, z] of SOCKS) { b.at(x, z); b.bar([0, 0, 0], [0, 7, 0], 0.16, white); }
   return b.geometry();
@@ -546,7 +546,7 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
   const add = (x: number, z: number, r: number, g: number, b: number, y = 0.5) => { p.push(x, y, z); c.push(r, g, b); };
   for (let z = -L; z <= L; z += 60) for (const s of [1, -1]) add(s * (W + 2), z, 1, 0.85, 0.55);
   for (let x = -W; x <= W; x += 4) { add(x, L + 3, 0.1, 1, 0.35); add(x, -L - 3, 1, 0.12, 0.08); }
-  for (let i = 1; i <= 24; i++) for (let k = -2; k <= 2; k++) add(k * 1.4, L + 30 * i, 1, 0.95, 0.85, 1.2);
+  for (let i = 1; i <= 30; i++) for (let k = -2; k <= 2; k++) add(k * 1.4, L + 30 * i, 1, 0.95, 0.85, 1.2);
   for (let x = -15; x <= 15; x += 2.5) add(x, L + 300, 1, 0.95, 0.85, 1.2);
   // Blue lamps along the taxiways and round the apron
   for (let z = -L + 60; z <= L - 60; z += 40) { add(139, z, 0.1, 0.25, 1); if (Math.abs(z) > 360) add(161, z, 0.1, 0.25, 1); }

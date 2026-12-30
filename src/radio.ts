@@ -98,11 +98,16 @@ export class Radio {
     const next = talk.lines.shift()!, id = typeof next === 'function' ? next() : next, [from, length, text] = lines[id] as [number | null, number, string];
     talk.until = this.clock + length + 6;
     this.on = { id, from: this.clock, talk };
-    this.who = NAMES[id[0]]; this.text = text; this.log.push({ at: this.clock, id });
+    this.who = NAMES[id[0]]; this.text = id === 'h_clear' || id === 'h_cleared' ? text + this.wind : text; this.log.push({ at: this.clock, id });
     if (from !== null) this.play(from, length);
   }
 
+  /** Runway and wind, in writing only: they are not in the recording */
+  private wind = '';
+
   private listen(m: Moment) {
+    const b = m.flight.breeze, kt = Math.round(Math.hypot(b.x, b.z) * KNOTS);
+    this.wind = ` Yo'lak 12${kt > 1 ? `, shamol ${b.x > 0 ? 'chapdan' : "o'ngdan"} ${kt} kt` : ''}.`;
     if (m.mission === 'strike') this.gorge(m);
     else {
       if (m.mission === 'range') this.practice(m);
@@ -162,7 +167,7 @@ export class Radio {
         this.again('advice', !fine || right || this.clock - (this.last.get('advice') ?? -9) > 18, 7, CHAT, 1, () => (fine ? [say] : [say, turn ? 'p_ok1' : 'p_ok3']), flying);
       }
     }
-    const missed = up && ft > 120 && togo < -700 && togo > -6000 && (this.seen.has('cleared') || this.seen.has('waveoff')) && Math.abs(f.pos.x) < 1500;
+    const missed = up && ft > 120 && togo < -1900 && togo > -6000 && (this.seen.has('cleared') || this.seen.has('waveoff')) && Math.abs(f.pos.x) < 1500;
     if (missed) { if (!this.seen.has('waveoff')) this.once('around', true, CALL, 5, ['h_around', 'p_around'], flying); for (const k of ['final', 'five', 'wheels', 'opened', 'three', 'cleared', 'one']) this.seen.delete(k); }
 
     const t = f.touchdown;
@@ -172,8 +177,8 @@ export class Radio {
     }
     if (!up || coming || mission === 'range') return;
 
-    this.again('fast', c.gearDown && kt > 265, 25, CALL, 3, () => ['h_over', 'p_ok3'], flying);
-    this.once('fuel', this.held('fuel', f.fuel < f.spec.fuel * 0.15, 5), CALL, 15, ['h_fuel', 'p_fuel'], flying);
+    this.again('fast', c.gearDown && f.indicated > f.spec.gearSpeed * 0.88, 25, CALL, 3, () => ['h_over', 'p_ok3'], flying);
+    this.once('fuel', this.held('fuel', f.lowFuel, 5), CALL, 15, ['h_fuel', 'p_fuel'], flying);
     this.again('far', home > 36_000, 60, CALL, 8, () => ['h_far', 'p_far'], flying);
     if (home > 15_000) this.away = true;
     if (this.away && home < 9000) { this.away = false; this.call(CALL, 8, ['h_back', 'p_ok2'], flying); }

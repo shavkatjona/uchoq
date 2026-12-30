@@ -8,6 +8,7 @@ Realistik jet simulyator. Telegram Mini App sifatida, telefonda tik ekranda ishl
 - Kompyuterda butun oynada ochiladi. W A S D yoki strelkalar, sichqonchani bosib surish, Shift va Q (tortqi), G, F, B, C, Esc.
 - Uch samolyot: F-16 uslubidagi yengil samolyot, F-35A va ikki dvigatelli F/A-18E. Har birining fayllari (1 MB atrofida) faqat tanlanganda yuklanadi. Tog' missiyasi F/A-18E da uchiladi.
 - Menyu bitta ekranda (`src/ui/menu.ts`): samolyot, rejim va "Boshlash". Rejim birinchi marta ochilganda "qanday uchiladi" kartasi chiqadi, keyin so'ralganda. Rejim rasmlari o'yinning o'zidan olingan (`public/mode-*.webp`). Klaviaturada: chap va o'ng rejimni, tepa va past samolyotni almashtiradi, Enter boshlaydi, Esc yopadi. Ovoz, yonlama o'ynash va butun ekran "Sozlamalar"da.
+- Boshqaruvga qo'shimchalar: Z va X burunni yonga siljitadi (pedal), sichqonchaning o'ng tugmasi yoki barmoq tashqi ko'rinishda kamerani samolyot atrofida aylantiradi. G'ildiraklar ochiq paytda oynadagi qavs qo'nish burchagini ko'rsatadi. 9 G atrofida chorak daqiqa tortgan uchuvchi hushidan ketadi (`src/sim/pilot.ts`). Tezlik chegaralari: F-35A 700 kt, F/A-18E 780 kt (e'lon qilingan), F-16 800 kt va dum burchagi 15° (norasmiy).
 - To'rt rejim: uchish, qo'nish (100 ballik baho), nishon mashqi (90 soniyada sharlarni yorish, 6 ta mushak raketa shargacha o'zi boradi), erkin parvoz.
 
 ```sh

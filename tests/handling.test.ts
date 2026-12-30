@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { PLANES, type PlaneId } from '../src/planes';
+import { Flight, clamp, scoreLanding, type Touchdown } from '../src/sim/flight';
+import { Pilot } from '../src/sim/pilot';
+import { hint } from '../src/ui/coach';
+
+const DT = 1 / 60, ids = Object.keys(PLANES) as PlaneId[];
+const jet = (id: PlaneId, height = 4000, speed = 220, throttle = 0.7) => { const f = new Flight(); f.spec = PLANES[id].flight; f.startInAir(height, speed, throttle); return f; };
+const run = (f: Flight, s: number, each: () => void = () => {}) => { for (let t = 0; t < s && !f.crash; t += DT) { each(); f.update(DT); } };
+
+describe('handling', () => {
+  it.each(ids)('%s left alone on its back lets the nose fall, and nobody hangs in the straps', (id) => {
+    const f = jet(id); f.quat.set(0, 0, 1, 0);
+    run(f, 6);
+    expect(f.load).toBeGreaterThan(0.6);
+    expect(f.attitude().pitch).toBeLessThan(-0.35);
+  });
+
+  it.each(ids)('%s swings its nose with the pedals and straightens without them', (id) => {
+    const f = jet(id); f.controls.yaw = 1;
+    run(f, 2);
+    expect(f.beta).toBeLessThan(-0.04);
+    f.controls.yaw = 0; run(f, 4);
+    expect(Math.abs(f.beta)).toBeLessThan(0.02);
+  });
+
+  it('is lighter and quicker without its bombs', () => {
+    const pace = (stores: number) => { const f = jet('f18', 1000, 200, 0.92); f.stores = stores; const m = f.mass; run(f, 12, () => { f.controls.pitch = clamp(-(f.vel.y + (f.pos.y - 1000) * 0.1) * 0.01, -1, 1); }); return [m, f.speed]; };
+    const [heavy, slow] = pace(2), [light, fast] = pace(0);
+    expect(heavy - light).toBeGreaterThan(1500);
+    expect(fast).toBeGreaterThan(slow + 1);
+  });
+
+  it.each(ids)('%s warns when a dive takes it past its limit, not in level flight', (id) => {
+    const f = jet(id, 1000, 250, 1);
+    run(f, 60, () => { f.controls.pitch = clamp(-(f.vel.y + (f.pos.y - 1000) * 0.1) * 0.01, -1, 1); expect(f.tooFast).toBe(false); });
+    const d = jet(id, 9000, 330, 1); let warned = false;
+    d.quat.setFromAxisAngle(d.pos.clone().set(1, 0, 0), -0.8); d.vel.applyQuaternion(d.quat);
+    run(d, 30, () => { warned ||= d.tooFast; });
+    expect(warned).toBe(true);
+  });
+
+  it('takes the senses only from a pilot who keeps pulling near nine G', () => {
+    const under = (load: number, s: number) => { const p = new Pilot(), f = jet('f16'); f.load = load; let out = 0; for (let t = 0; t < s; t += DT) { p.update(DT, f); if (p.out) out ||= t; } return out; };
+    expect(under(6.8, 60)).toBe(0);
+    expect(under(9, 10)).toBe(0);
+    expect(under(9, 25)).toBeGreaterThan(10);
+  });
+
+  it('judges each jet by its own legs, and takes points for a scraped tail', () => {
+    const t: Touchdown = { sinkRate: 3, bank: 0, speed: 65, x: 0, z: 1100, fast: 1 };
+    expect(scoreLanding({ ...t, soft: PLANES.f18.flight.soft }).total).toBe(100);
+    expect(scoreLanding({ ...t, soft: PLANES.f16.flight.soft }).total).toBeLessThan(80);
+    expect(scoreLanding({ ...t, soft: 3, tail: true }).total).toBe(80);
+  });
+
+  it('does not praise a jet that falls towards the runway', () => {
+    const f = new Flight(); f.startOnFinal(2000); run(f, 0.5); f.vel.y = -14; f.pos.y += 60;
+    expect(hint(f, PLANES.f16, 'landing', 20)).toMatch(/Yer yaqin|Juda tez/);
+  });
+});

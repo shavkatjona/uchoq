@@ -222,8 +222,8 @@ export class Sound {
     if (f.pullUp && !pass) this.say('pullup', 0.25);
     if (!f.lowFuel) this.bingo = false;
     else if (!this.bingo && !f.onGround && !pass && this.say('bingo', 0.5)) this.bingo = true;
-    this.warnTone.frequency.setValueAtTime(f.stalling ? 880 : Math.floor(t * 4) % 2 ? 1150 : 760, t);
-    set(this.warn.gain, pass ? 0 : f.stalling ? (Math.floor(t * 8) % 2 ? 0.1 : 0) : f.pullUp && !spoken ? 0.1 : 0, 0.008);
+    this.warnTone.frequency.setValueAtTime(f.stalling ? 880 : (f.wheelsForgotten || f.tooFast) && !f.pullUp ? 620 : Math.floor(t * 4) % 2 ? 1150 : 760, t);
+    set(this.warn.gain, pass ? 0 : f.stalling ? (Math.floor(t * 8) % 2 ? 0.1 : 0) : f.pullUp && !spoken ? 0.1 : (f.wheelsForgotten || f.tooFast) && !f.pullUp ? (Math.floor(t * 3) % 2 ? 0.07 : 0) : 0, 0.008);
   }
 
   /** One warning at a time, with a pause after each, and never over the radio. */

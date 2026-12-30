@@ -14,7 +14,7 @@ interface Card {
 }
 
 const LEVELS = ['Oson', "O'rta", 'Qiyin'];
-const NOSE: Way = [['S', 'W'], 'burun tepaga, pastga'], TURN: Way = [['A', 'D'], "chapga, o'ngga burilish"], POWER: Way = [['Shift', 'Q'], 'tezroq, sekinroq'];
+const NOSE: Way = [['S', 'W'], 'burun tepaga, pastga'], TURN: Way = [['A', 'D'], "chapga, o'ngga burilish"], POWER: Way = [['Shift', 'Q'], 'tezroq, sekinroq'], PEDAL: Way = [['Z', 'X'], "burunni chapga, o'ngga siljitish"];
 const STICK_T: Way = [['stick'], "O'ngdagi dastak: pastga tortsangiz, burun ko'tariladi"], POWER_T: Way = [['lever'], 'Chapdagi tortqi: tepaga sursangiz, tezlashadi'];
 
 export const MISSIONS: Card[] = [
@@ -65,7 +65,7 @@ export function figures({ id, flight, approach, gun }: Plane): [string, string, 
   const touch = Math.round((approach[0] + approach[1]) / 2 * 1.852 / 5) * 5;
   return [
     ['Tezlik', `${TOP_SPEED[id]} km/soat`, TOP_SPEED[id] / 1600],
-    ["Yonga ag'darilish", `soniyasiga ${roll}°`, roll / 210],
+    ["Yonga ag'darilish", `soniyasiga ${roll}°`, roll / 260],
     ["Og'irlik", `${comma(tons)} tonna`, tons / 21],
     ["Qo'nish tezligi", `${touch} km/soat`, touch / 330],
     ["To'pdagi o'q", `${gun.rounds} ta`, gun.rounds / 560],
@@ -105,8 +105,8 @@ function ways(list: Way[], desk: boolean) {
   }));
 }
 const ALL_KEYS: Way[] = [
-  NOSE, TURN, [['Sichqoncha'], 'bosib suring: bu ham dastak'], POWER, [['G', 'F', 'B'], 'shassi, zakrilka, tormoz'],
-  [['Probel', 'R'], "otish va raketa, missiyada tuzoq va bomba"], [['C'], "ichkaridan yoki tashqaridan ko'rish"], [['V'], 'kabina ekranlariga qarash'], [['Esc'], 'pauza'],
+  NOSE, TURN, [['Sichqoncha'], 'bosib suring: bu ham dastak'], POWER, [['G', 'F', 'B'], 'shassi, zakrilka, tormoz'], PEDAL,
+  [['Probel', 'R'], "otish va raketa, missiyada tuzoq va bomba"], [['C'], "ichkaridan yoki tashqaridan ko'rish"], [["O'ng tugma"], 'sichqonchada bosib suring: atrofga qaraysiz'], [['V'], 'kabina ekranlariga qarash'], [['Esc'], 'pauza'],
 ];
 const ALL_TOUCH: Way[] = [
   STICK_T, POWER_T, [['key'], "Shassi: g'ildiraklar. Zakrilka: sekin uchishga yordam. Tormoz"], [['fire'], "Otish, missiyada tuzoq"], [['rocket'], "Raketa, missiyada bomba"], [['glance'], "Osmonga barmoq qo'yib suring: atrofga qaraysiz"],

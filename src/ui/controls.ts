@@ -44,25 +44,34 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
   throttle.addEventListener('pointerdown', (e) => { throttle.setPointerCapture(e.pointerId); setThrottle(e); });
   throttle.addEventListener('pointermove', (e) => { if (throttle.hasPointerCapture(e.pointerId)) setThrottle(e); });
 
+  const look = { x: 0, y: 0 };
+  let glance: { id: number; x: number; y: number } | null = null;
   // With a mouse: press anywhere on the view and drag, as if holding the stick there. The wheel moves the throttle.
   const stage = $('stage'), grip = $('grip'), reach = 130;
-  stage.addEventListener('pointerdown', (e) => {
-    if (e.pointerType !== 'mouse' || e.button || !active() || !stage.classList.contains('desk') || (e.target as Element).closest('button,#throttle')) return;
+  const seize = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse' || !active() || !stage.classList.contains('desk') || (e.target as Element).closest('button,#throttle')) return;
     stage.setPointerCapture(e.pointerId);
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, r: reach };
     const r = stage.getBoundingClientRect();
     grip.style.left = `${e.clientX - r.left}px`; grip.style.top = `${e.clientY - r.top}px`;
     grip.hidden = false;
+  };
+  stage.addEventListener('pointerdown', (e) => { if (!e.button) seize(e); });
+  // With one mouse button down the browser reports the other only as a movement. While the right one looks around, the stick stays where it is.
+  stage.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse' || !stage.hasPointerCapture(e.pointerId)) return;
+    const left = (e.buttons & 1) > 0, right = (e.buttons & 2) > 0;
+    if (right && !glance) glance = { id: e.pointerId, x: across(e), y: down(e) };
+    else if (!right && glance) { glance = null; look.x = look.y = 0; if (drag) { drag.x = across(e) - pad.x * drag.r; drag.y = down(e) - pad.y * drag.r; } }
+    if (left && !drag) seize(e); else if (!left && drag) { release(e); grip.hidden = true; }
+    if (!right) follow(e);
   });
-  stage.addEventListener('pointermove', (e) => { if (stage.hasPointerCapture(e.pointerId)) follow(e); });
   stage.addEventListener('lostpointercapture', (e) => { release(e); grip.hidden = true; });
   stage.addEventListener('wheel', (e) => {
     if (active()) get().throttle = clamp(get().throttle - clamp(e.deltaY, -60, 60) * 0.0008, 0, 1);
   }, { passive: true });
 
   // Looking around: a finger on the open view, or the right mouse button. Let go, and the head comes back.
-  const look = { x: 0, y: 0 };
-  let glance: { id: number; x: number; y: number } | null = null;
   stage.addEventListener('pointerdown', (e) => {
     const mouse = e.pointerType === 'mouse';
     if (!active() || glance || (mouse ? e.button !== 2 : (e.target as Element).closest('button,#throttle,#stick'))) return;
@@ -113,7 +122,7 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
   document.addEventListener('touchmove', (e) => { if (!(e.target as Element).closest?.('.scroll')) e.preventDefault(); }, { passive: false });
 
   const dot = grip.firstElementChild as HTMLElement;
-  const soft = { x: 0, y: 0 }, hand = { x: 0, y: 0 };
+  const soft = { x: 0, y: 0, z: 0 }, hand = { x: 0, y: 0 };
   let idle = 0;
   return {
     /** How far the view is dragged, in pixels; V looks down at the screens. */
@@ -134,12 +143,15 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
       const k = 1 - Math.exp(-dt * 24);
       hand.x += (pad.x - hand.x) * k; hand.y += (pad.y - hand.y) * k;
       c.roll = clamp(curve(hand.x, 2) + soft.x, -1, 1);
+      const kz = axis(['KeyX'], ['KeyZ']);
+      soft.z += (kz - soft.z) * (1 - Math.exp(-dt * (kz ? 3.5 : 9)));
+      c.yaw = Math.abs(soft.z) < 0.01 ? 0 : soft.z;
       c.pitch = clamp(curve(hand.y) + soft.y, -1, 1);
       // Left almost level, the jet finishes the job, as an autopilot holding the wings does: nobody drifts off by a few degrees.
       idle = drag || kx || ky ? 0 : idle + dt;
       const tilt = bank();
       if (idle > 0.35 && tilt !== null && Math.abs(tilt) < 0.1) c.roll = clamp(-tilt * 0.9, -0.08, 0.08);
-      c.throttle = clamp(c.throttle + axis(['ShiftLeft', 'Equal', 'KeyE'], ['KeyQ', 'Minus', 'KeyZ']) * dt * 0.5, 0, 1);
+      c.throttle = clamp(c.throttle + axis(['ShiftLeft', 'Equal', 'KeyE'], ['KeyQ', 'Minus']) * dt * 0.5, 0, 1);
     },
     show() {
       const c = get();

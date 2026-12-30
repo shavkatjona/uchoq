@@ -6,7 +6,7 @@ import { groundHeight, setGorge, type Patch } from './terrain-height';
  */
 const Z0 = -48_000, Z1 = -29_568;
 /** Where the jet starts, the top of the ridge, the target, and the top of the wall behind it, along the run */
-export const RUN = { start: -47_300, ridge: -37_500, target: -35_300, wall: -33_500, home: -27_500 };
+export const RUN = { start: -47_300, ridge: -37_500, target: -35_300, wall: -33_500, home: -29_300 };
 /** Bridges across the gorge: how high the road lies over the floor, how far the two legs of the wide opening stand from the middle, and how far the road runs */
 export const BRIDGES = { at: [-44_700, -41_000], high: 292, legs: 150, long: 470 };
 /** The old viaduct: height at which its great arch springs, thickness of that arch, and the round arches beside it: distance from pier to pier and half their opening */

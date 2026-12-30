@@ -130,7 +130,7 @@ export class Range {
     }
     for (const balloon of this.balloons) {
       const hit = this.balls.findIndex((b) => this.near(b.from, b.at, balloon.at) < RANGE.radius + 4);
-      if (hit >= 0 || reached.has(balloon)) {
+      if (hit >= 0 || reached.has(balloon) || (!f.onGround && this.near(this.past[1]?.pos ?? f.pos, f.pos, balloon.at) < RANGE.radius + 3)) {
         if (hit >= 0) this.balls.splice(hit, 1);
         this.burst++;
         onBurst(balloon.at.clone(), balloon.colour);

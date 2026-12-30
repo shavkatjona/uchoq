@@ -30,6 +30,12 @@ export interface FlightSpec {
   /** Fastest speed for the wheels, and where the flaps begin and finish folding by themselves; m/s as shown on the instruments */
   gearSpeed: number;
   flapSpeed: [number, number];
+  /** Fastest speed the airframe is built for, m/s as shown on the instruments */
+  topSpeed: number;
+  /** Landing: how fast it may sink and still count as soft, how fast before the legs break (m/s), and the nose angle at which the tail scrapes */
+  soft: number;
+  hard: number;
+  tail: number;
   /** Highest angle to the air the computer allows, radians */
   maxAlpha: number;
   maxLoad: number;
@@ -39,7 +45,7 @@ export interface FlightSpec {
   /** Seconds the jet needs to answer the stick in roll and pitch */
   answer: [number, number];
   /** How the landing mission begins: m/s, nose angle, throttle and kg of fuel */
-  approach: { speed: number; pitch: number; throttle: number; fuel: number };
+  approach: { speed: number; pitch: number; throttle: number; fuel: number; /** Angle to the air that the bracket marks, radians */ angle: number };
 }
 
 export interface LookSpec {
@@ -75,11 +81,12 @@ export const PLANES: Record<PlaneId, Plane> = {
   f16: {
     // 6,000 a minute and 511 rounds (General Dynamics)
     gun: { rate: 100, rounds: 511, speed: 1050, port: [-1.05, 0.38, -2.9] },
-    id: 'f16', name: 'F-16', approach: [150, 184], rotate: 135, sound: { whine: 1, tone: 1, roar: 1, idle: 0, fan: 1 },
+    id: 'f16', name: 'F-16', approach: [148, 174], rotate: 135, sound: { whine: 1, tone: 1, roar: 1, idle: 0, fan: 1 },
     flight: {
       dryMass: 9200, fuel: 3000, startFuel: 3000, wingArea: 28, wingSpan: 9.6, dryThrust: 76_000, burnerThrust: 125_000, burn: [0.12, 1.71, 5.3],
-      liftSlope: 3.7, vortexLift: 0.9, flapLift: 0.05, drag: 0.02, liftDrag: 0.125, waveDrag: 0.044, dragRise: 0.86, brakeDrag: 0.07, gearSpeed: 154, flapSpeed: [123, 190],
-      maxAlpha: 0.33, maxLoad: 9, minLoad: -3, roll: [2.2, 1.1], answer: [0.14, 0.2], approach: { speed: 85, pitch: 0.14, throttle: 0.4, fuel: 3000 },
+      liftSlope: 3.7, vortexLift: 0.45, flapLift: 0.05, drag: 0.02, liftDrag: 0.125, waveDrag: 0.044, dragRise: 0.86, brakeDrag: 0.07, gearSpeed: 154, flapSpeed: [123, 190],
+      topSpeed: 411, soft: 0.8, hard: 6, tail: 0.262,
+      maxAlpha: 0.42, maxLoad: 9, minLoad: -3, roll: [2.6, 1.6], answer: [0.14, 0.2], approach: { speed: 85, pitch: 0.14, throttle: 0.4, fuel: 3000, angle: 0.196 },
     },
     look: {
       cg: 8, nozzle: { y: -0.035, core: 13.45, flame: 14.88, radius: 0.47, swing: 1.5 },
@@ -95,11 +102,12 @@ export const PLANES: Record<PlaneId, Plane> = {
   f35: {
     // 3,300 a minute and 180 rounds (The War Zone, 2024)
     gun: { rate: 55, rounds: 180, speed: 1040, port: [-1.12, 0.5, -3.8], door: true },
-    id: 'f35', name: 'F-35A', approach: [140, 168], rotate: 150, sound: { whine: 0.72, tone: 0.75, roar: 1.45, idle: 0.14, fan: 0.6 },
+    id: 'f35', name: 'F-35A', approach: [141, 163], rotate: 150, sound: { whine: 0.72, tone: 0.75, roar: 1.45, idle: 0.14, fan: 0.6 },
     flight: {
       dryMass: 13_290, fuel: 8278, startFuel: 4200, wingArea: 42.7, wingSpan: 10.7, dryThrust: 105_000, burnerThrust: 168_000, burn: [0.15, 2.64, 7.05],
       liftSlope: 2.9, vortexLift: 0.3, flapLift: 0.03, drag: 0.02, liftDrag: 0.215, waveDrag: 0.051, dragRise: 0.86, brakeDrag: 0.05, gearSpeed: 154, flapSpeed: [123, 190],
-      maxAlpha: 0.87, maxLoad: 9, minLoad: -3, roll: [1.9, 0.8], answer: [0.18, 0.24], approach: { speed: 80, pitch: 0.18, throttle: 0.45, fuel: 2500 },
+      topSpeed: 360, soft: 0.8, hard: 6, tail: 0.3,
+      maxAlpha: 0.87, maxLoad: 9, minLoad: -3, roll: [1.9, 0.8], answer: [0.18, 0.24], approach: { speed: 80, pitch: 0.18, throttle: 0.45, fuel: 2500, angle: 0.227 },
     },
     look: {
       cg: 8.8, nozzle: { y: -0.015, core: 12.65, flame: 14.06, radius: 0.51, swing: 1.4 },
@@ -111,15 +119,17 @@ export const PLANES: Record<PlaneId, Plane> = {
   },
   // Published: empty 32,081 lb, internal fuel 14,700 lb, wing 500 sq ft, two engines of 13,000 / 22,000 lb, 7.5 g. Flown by a
   // journalist (Flight International): 8.1 degrees on approach at 121 to 132 kt, nose up at 120 kt, 225 degrees a second in roll,
-  // 150 with bombs, 380 to 605 kt low down in 29 s, 35 degrees to the air held with ease. Drag is fitted to those.
+  // 150 with bombs, 380 to 605 kt low down in 29 s, 35 degrees to the air held with ease, 12,500 ft/min without the burner.
+  // One drag curve cannot give both that climb and those 29 s, so it lies between: about 8,000 ft/min and 18 s.
   f18: {
     // 6,000 a minute and 412 rounds (General Dynamics)
     gun: { rate: 100, rounds: 412, speed: 1050, port: [0, 0.34, -9.1] },
-    id: 'f18', name: 'F/A-18E', approach: [118, 146], rotate: 122, sound: { whine: 0.9, tone: 0.88, roar: 1.35, idle: 0.1, fan: 0.9 },
+    id: 'f18', name: 'F/A-18E', approach: [115, 136], rotate: 122, sound: { whine: 0.9, tone: 0.88, roar: 1.35, idle: 0.1, fan: 0.9 },
     flight: {
       dryMass: 14_552, fuel: 6668, startFuel: 4500, wingArea: 46.5, wingSpan: 13.6, dryThrust: 116_000, burnerThrust: 196_000, burn: [0.2, 2.45, 7.1],
-      liftSlope: 3.6, vortexLift: 0.9, flapLift: 0.75, drag: 0.028, liftDrag: 0.155, waveDrag: 0.052, dragRise: 0.775, brakeDrag: 0.06, gearSpeed: 154, flapSpeed: [123, 190],
-      maxAlpha: 0.61, maxLoad: 7.5, minLoad: -3, roll: [1.7, 0.92], answer: [0.18, 0.2], approach: { speed: 68, pitch: 0.09, throttle: 0.5, fuel: 2200 },
+      liftSlope: 3.6, vortexLift: 0.9, flapLift: 0.75, drag: 0.028, liftDrag: 0.155, waveDrag: 0.052, dragRise: 0.81, brakeDrag: 0.06, gearSpeed: 128.6, flapSpeed: [123, 190],
+      topSpeed: 401, soft: 3, hard: 7.5, tail: 0.3,
+      maxAlpha: 0.61, maxLoad: 7.5, minLoad: -3, roll: [2.2, 1.73], answer: [0.18, 0.2], approach: { speed: 68, pitch: 0.09, throttle: 0.5, fuel: 2200, angle: 0.141 },
     },
     look: {
       cg: 10.6, nozzle: { x: 0.575, y: -0.03, core: 15.62, flame: 17.27, radius: 0.44, swing: 1.6 },

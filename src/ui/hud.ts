@@ -17,6 +17,18 @@ const INK = '#f1f4f5', DIM = '#aeb9c0', AMBER = '#ffb53d', RED = '#ff6a4a', OK =
 type Cell = { name: string; value: string; unit?: string; more?: string; color?: string };
 const minutes = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
+/** The one warning that matters most now, and its size */
+function warning(f: Flight): [string, number] {
+  const blink = (ms: number) => Math.floor(performance.now() / ms) % 2 > 0;
+  if (f.pullUp) return ["KO'TARIL!", 18];
+  if (f.stalling) return [blink(180) ? 'TEZLIK KAM' : '', 17];
+  if (f.wheelsForgotten) return ['SHASSI!', 15];
+  if (f.gearTooFast) return [`SHASSI ${Math.round(f.spec.gearSpeed * KNOTS / 10) * 10} kt`, 15];
+  if (f.tooFast) return [blink(250) ? 'TEZLIK KATTA' : '', 16];
+  if (f.lowFuel && !f.onGround) return [blink(700) ? "YOQILG'I KAM" : '', 13];
+  return ['', 0];
+}
+
 /**
  * Symbols are conformal: the horizon line lies on the real horizon and the flight path marker
  * shows where the jet is actually going, because both are projected through the pilot's camera.
@@ -81,6 +93,8 @@ export function createHud(canvas: HTMLCanvasElement) {
         { name: 'BALANDLIK', value: String(Math.round(f.altitude * FEET / 10) * 10), unit: 'ft', more: `${Math.round(f.altitude / 5) * 5} m` },
         { name: up < 0 ? 'PASAYISH' : "KO'TARILISH", value: String(Math.abs(up)), unit: 'ft/min', more: `${Math.abs(f.vel.y).toFixed(0)} m/s` },
       ], (from + to) / 2 - each * 1.5, wide ? top : top + 24, each);
+      const [alarm] = warning(f);
+      if (alarm) { g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 6; g.fillStyle = RED; g.font = `700 24px ${WORDS}`; text(alarm, w / 2, h * (wide ? 0.3 : 0.36)); g.shadowBlur = 0; }
     },
 
     /**
@@ -243,9 +257,10 @@ export function createHud(canvas: HTMLCanvasElement) {
         g.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
       }
       r.aim(f, clamp(far, 200, 1500), dir);
-      const a = place(dir);
-      g.strokeStyle = g.fillStyle = ink;
+      const a = place(dir), good = r.rounds > 0 && r.onTarget(near, f);
+      g.strokeStyle = g.fillStyle = ink; g.lineWidth = good ? 3.6 : 2;
       g.beginPath(); g.arc(a.x, a.y, 17, 0, 7); g.stroke();
+      if (good && Math.floor(performance.now() / 120) % 3) { g.font = '700 19px Arial, sans-serif'; text('OTING', a.x, a.y - 28); }
       g.beginPath(); g.arc(a.x, a.y, 2, 0, 7); g.fill();
       }
       const left = Math.ceil(r.left), [x, y] = corner(168, top, inside);
@@ -325,6 +340,13 @@ export function createHud(canvas: HTMLCanvasElement) {
         g.moveTo(p.x + r, p.y); g.lineTo(p.x + 2.6 * r, p.y);
         g.moveTo(p.x, p.y - r); g.lineTo(p.x, p.y - 2 * r);
         g.stroke();
+        // Wheels out: a bracket at the marker's left wing. In its middle the angle to the air is right for landing; above it the jet is too slow, below too fast.
+        if (f.controls.gearDown && !f.onGround) {
+          const off = (f.alpha - f.spec.approach.angle) / DEG, x = p.x - 3.4 * r, tall = 11 * u, mid = p.y - clamp(off * 5.2, -30, 30) * u, good = Math.abs(off) < 2;
+          g.save(); g.lineWidth *= good ? 1.7 : 1;
+          g.beginPath(); g.moveTo(x + 5 * u, mid - tall); g.lineTo(x, mid - tall); g.lineTo(x, mid + tall); g.lineTo(x + 5 * u, mid + tall); g.moveTo(x, mid); g.lineTo(x + 5 * u, mid); g.stroke(); g.restore();
+          font(10.5, 700); text(good ? "TO'G'RI" : off > 0 ? 'SEKIN' : 'TEZ', x - 5 * u, mid + 4 * u, 'right');
+        }
       }
 
       // Glide slope and centre line, when lined up for landing
@@ -400,17 +422,9 @@ export function createHud(canvas: HTMLCanvasElement) {
       g.moveTo(cx, top + 2 * u); g.lineTo(cx - 3.5 * u, top + 8 * u); g.lineTo(cx + 3.5 * u, top + 8 * u); g.closePath();
       g.stroke();
 
-      if (f.stalling && Math.floor(performance.now() / 180) % 2) {
-        font(18, 700); text('STALL', cx, nose.y - 34 * u);
-      } else if (!f.onGround && !f.controls.gearDown && f.heightAboveGround < 200 && f.vel.y < -2 && f.speed < 110) {
-        font(15, 700); text('SHASSI!', cx, nose.y - 34 * u);
-      } else if (f.pullUp) {
-        font(18, 700); text('PULL UP', cx, nose.y - 34 * u);
-      } else if (f.gearTooFast) {
-        font(15, 700); text('SHASSI 300 kt', cx, nose.y - 34 * u);
-      } else if (f.lowFuel && !f.onGround && Math.floor(performance.now() / 700) % 2) {
-        font(13, 700); text("YOQILG'I KAM", cx, nose.y - 34 * u);
-      }
+      // Below the heading tape, even when the nose points at it
+      const [alarm, size] = warning(f);
+      if (alarm) { font(size, 700); text(alarm, cx, Math.max(nose.y - 34 * u, tl.y + 48 * u)); }
       g.restore();
     },
   };
