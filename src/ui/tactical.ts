@@ -12,7 +12,7 @@ const CYAN = '#5fd4f5', BLUE = '#4aa3ff', WHITE = '#eef4f6', GREEN = '#59f08a', 
  * and the jet itself in blue.
  */
 /** What the radar and the eyes of the jet have found: the main loop writes it, the map shows it */
-export const contacts: { at: Vector3; vel: Vector3; kind: 'jet' | 'chosen' | 'missile' }[] = [];
+export const contacts: { at: Vector3; vel: Vector3; kind: 'jet' | 'chosen' | 'missile' | 'friend' }[] = [];
 
 export function createTactical() {
   const canvas = document.createElement('canvas');
@@ -64,6 +64,7 @@ export function createTactical() {
         const dx = o.at.x - f.pos.x, dz = o.at.z - f.pos.z, away = Math.hypot(dx, dz), a = Math.atan2(dx, -dz) - heading, out = Math.min(away * k, rose);
         const x = cx + Math.sin(a) * out, y = cy - Math.cos(a) * out, turn = Math.atan2(o.vel.x, -o.vel.z) - heading;
         g.save(); g.translate(x, y); g.scale(small ? 1.7 : 1, small ? 1.7 : 1); g.strokeStyle = g.fillStyle = RED; g.lineWidth = 4;
+        if (o.kind === 'friend') g.strokeStyle = g.fillStyle = CYAN;
         if (o.kind === 'missile') { g.beginPath(); g.arc(0, 0, 7, 0, 7); g.fill(); g.restore(); continue; }
         if (o.kind === 'chosen') { g.beginPath(); g.arc(0, 0, 24, 0, 7); g.stroke(); }
         g.rotate(turn); g.beginPath(); g.moveTo(0, -14); g.lineTo(0, -14 - Math.hypot(o.vel.x, o.vel.z) * 10 * k); g.stroke();

@@ -1,7 +1,7 @@
 import { Quaternion, Vector3, type PerspectiveCamera } from 'three';
 import { clamp, FEET, GEAR_LENGTH, KNOTS, type Flight } from '../sim/flight';
 import { inbound } from '../sim/terrain-height';
-import { FOES, REACH, SIGHT, type Duel } from '../sim/duel';
+import { FOES, REACH, CONE, type Duel } from '../sim/duel';
 import type { Gun } from '../sim/gun';
 import { RANGE, type Range } from '../sim/range';
 import { floor, middle, RUN } from '../sim/gorge';
@@ -290,45 +290,77 @@ export function createHud(canvas: HTMLCanvasElement) {
     },
 
     /**
-     * The fight, in the same green: every jet in a frame, the seeker's circle that closes round the chosen one until it holds,
-     * and near enough for the gun the ring, which has to lie on the jet.
+     * The fight, in the same green. Radar missile: a dot that has to stay inside the steering circle. Heat missile: the small circle
+     * of its seeker, which wanders from the nose to the jet and settles on it. Beside them a scale: how far the jet is, and from
+     * where a missile reaches it and from where it can hardly miss. Near enough for the gun the ring, which has to lie on the jet.
      */
     drawDuel(d: Duel, f: Flight, eye: PerspectiveCamera, high: number, top: number, view: View | null) {
-      const place = placing(eye, high), zoom = eye.projectionMatrix.elements[5], pixels = high / 2 * zoom, m = 34;
+      const place = placing(eye, high), zoom = eye.projectionMatrix.elements[5], pixels = high / 2 * zoom, m = 34, now = performance.now();
       const end = view ? view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale : high, low = view ? end - 62 : Math.min(high, h) - m;
       const seen = (p: { x: number; y: number; behind: boolean }) => !p.behind && p.x > m && p.x < w - m && p.y > top + 16 && p.y < low;
       g.save();
       g.beginPath(); g.rect(0, 0, w, view ? end - 42 : high); g.clip();
       g.strokeStyle = g.fillStyle = ink; g.shadowColor = edge; g.shadowBlur = blur; g.lineJoin = 'round'; g.lineWidth = 1.8;
-      const c = cross(f, place), blink = Math.floor(performance.now() / 120) % 3 > 0;
+      const c = cross(f, place), blink = Math.floor(now / 120) % 3 > 0;
+      // Friends: a round mark with the name
+      const friend = (at: Vector3, name: string, size: number, bad: boolean) => {
+        const p = place(at), far = at.distanceTo(f.pos); if (!seen(p) || far < 90) return;
+        // One behind the other: the enemy's frame has the say.
+        if (d.target) { const q = place(d.target.pos); if (!q.behind && Math.hypot(q.x - p.x, q.y - p.y) < 34) return; }
+        const s = Math.max(11, size / far * pixels); g.save(); if (bad) g.strokeStyle = g.fillStyle = AMBER; g.lineWidth = 1.5;
+        g.beginPath(); g.arc(p.x, p.y, s, Math.PI, 0); g.stroke(); g.font = '700 13px Arial, sans-serif'; text(name, p.x, p.y - s - 6); if (far > 400) text(metres(far), p.x, p.y + 17); g.restore();
+      };
+      friend(d.plane.pos, 'HUMO', 20, d.plane.shotAt); if (d.mate.life > 0) friend(d.mate.pos, 'BURGUT', 8, d.role === 'chased');
+      const title = (e: Duel['foes'][number]) => (e.ace ? "QUZG'UN" : '');
       for (const e of d.alive) {
         if (e === d.target) continue;
         const p = place(e.pos), s = Math.max(9, 8 / e.pos.distanceTo(f.pos) * pixels);
-        if (seen(p)) { g.lineWidth = 1.6; g.strokeRect(p.x - s, p.y - s, s * 2, s * 2); g.font = '700 13px Arial, sans-serif'; text(metres(e.pos.distanceTo(f.pos)), p.x, p.y + s + 15); }
+        if (seen(p)) { g.lineWidth = 1.6; g.strokeRect(p.x - s, p.y - s, s * 2, s * 2); g.font = '700 13px Arial, sans-serif'; text(metres(e.pos.distanceTo(f.pos)), p.x, p.y + s + 15); if (e.ace) text(title(e), p.x, p.y - s - 6); }
       }
       const e = d.target;
       if (e) {
-        const far = e.pos.distanceTo(f.pos), p = place(e.pos), gun = far < REACH * 1.15 && f.vel.dot(dir.copy(e.pos).sub(f.pos)) > 0, good = d.onTarget(f), held = d.lock >= 1, s = Math.max(13, 9 / far * pixels);
+        const z = d.zone(f, e), far = z.far, p = place(e.pos), gun = far < REACH * 1.15 && f.vel.dot(dir.copy(e.pos).sub(f.pos)) > 0, good = d.onTarget(f), held = d.lock >= 1, s = Math.max(13, 9 / far * pixels), ready = d.ready(f);
         if (gun && view) funnel(d, f, place, 6, pixels);
         if (gun) ringAt(place(d.lead(f, e, dir)), far / REACH);
-        if (seen(p)) {
-          frame(p.x, p.y, s, far, good);
-          if (far < SIGHT && d.missilesLeft) {
-            // Four strokes close in on the jet; held, they become a diamond round it.
-            g.lineWidth = 2.4; g.beginPath();
-            if (held) { const k = s * 2.1; g.moveTo(p.x, p.y - k); g.lineTo(p.x + k, p.y); g.lineTo(p.x, p.y + k); g.lineTo(p.x - k, p.y); g.closePath(); }
-            else if (d.lock > 0) for (let i = 0; i < 4; i++) { const q = i * Math.PI / 2, k = s * 2.1 + (1 - d.lock) * 60; g.moveTo(p.x + Math.cos(q) * k, p.y + Math.sin(q) * k); g.lineTo(p.x + Math.cos(q) * (k + 14), p.y + Math.sin(q) * (k + 14)); }
-            g.stroke();
+        const nose = place(dir.set(0, 0, -4000).applyQuaternion(f.quat).add(f.pos)), off = Math.acos(Math.min(1, dir.sub(f.pos).normalize().dot(v.copy(e.pos).sub(f.pos).normalize())));
+        const R = Math.min(112, Math.min(w, low - top) * 0.24, view ? (view.left + view.symbols.right * view.scale - view.boresight.x) * 0.55 : 112), a = p.behind ? Math.atan2(nose.y - p.y, nose.x - p.x) : Math.atan2(p.y - nose.y, p.x - nose.x);
+        if (d.left[d.chosen] && !nose.behind && d.lock > 0) {
+          if (d.chosen === 'radar') {
+            g.lineWidth = held ? 2.2 : 1.6; if (!held) g.setLineDash([9, 8]);
+            g.beginPath(); g.arc(nose.x, nose.y, R, 0, 7); g.stroke(); g.setLineDash([]);
+            const k = Math.min(1.12, off / CONE('radar')) * R; g.beginPath(); g.arc(nose.x + Math.cos(a) * k, nose.y + Math.sin(a) * k, 4.5, 0, 7); g.fill();
+          } else {
+            // The seeker looks about until it has the jet's heat.
+            const k = held ? 1 : Math.min(1, d.lock * 1.1), stray = held ? 0 : (1 - d.lock) * 26, x = nose.x + ((p.behind ? nose.x : p.x) - nose.x) * k + Math.sin(now / 90) * stray, y = nose.y + ((p.behind ? nose.y : p.y) - nose.y) * k + Math.cos(now / 67) * stray;
+            g.lineWidth = held ? 2.6 : 1.8; if (!held) g.setLineDash([6, 5]); g.beginPath(); g.arc(x, y, Math.max(22, s * 1.7), 0, 7); g.stroke(); g.setLineDash([]);
           }
-          const say = good ? 'OTING' : held && d.missilesLeft && far > 700 && !d.missiles.some((x) => x.foe === e && !x.after) ? 'RAKETA' : '';
-          if (say && blink) { g.font = '700 20px Arial, sans-serif'; text(say, p.x, p.y - s * 2.1 - 12); }
+          // The scale: the bracket is where a missile reaches, its thick part where it can hardly miss.
+          const side = view ? Math.max(nose.x + R + 24, view.left + view.symbols.right * view.scale + 26) : nose.x + R + 24, x = Math.min(w - 58, side), tall = Math.min(150, R * 1.5), y0 = (view ? view.boresight.y + 20 : nose.y) + tall / 2, full = z.most * 1.2, at = (n: number) => y0 - Math.min(1, n / full) * tall;
+          g.lineWidth = 1.6; g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y0 - tall); g.stroke();
+          g.beginPath(); for (const n of [z.least, z.most]) { g.moveTo(x, at(n)); g.lineTo(x + 11, at(n)); } g.stroke();
+          g.lineWidth = 4.5; g.beginPath(); g.moveTo(x + 9, at(z.least)); g.lineTo(x + 9, at(z.sure)); g.stroke();
+          const y = at(far); g.beginPath(); g.moveTo(x - 2, y); g.lineTo(x - 13, y - 6); g.lineTo(x - 13, y + 6); g.closePath(); g.fill();
+          g.font = '700 13px Arial, sans-serif'; text(d.chosen === 'radar' ? 'RADAR' : 'ISSIQ', x + 4, y0 - tall - 8); text((far / 1000).toFixed(1), x + 34, y + 5);
+        }
+        const meets = d.meets;
+        if (meets !== null) { g.font = '700 17px Arial, sans-serif'; text(`TEGADI ${Math.ceil(meets)} s`, nose.behind ? w / 2 : nose.x, nose.behind ? high / 2 : Math.min(low - 6, nose.y + R + 22)); }
+        if (seen(p)) {
+          frame(p.x, p.y, s, far, good); if (e.ace && meets === null) { g.font = '700 14px Arial, sans-serif'; text(title(e), p.x, p.y + s + 50); }
+          if (held && d.left[d.chosen]) { const k = s * 2.1; g.lineWidth = 2.4; g.beginPath(); g.moveTo(p.x, p.y - k); g.lineTo(p.x + k, p.y); g.lineTo(p.x, p.y + k); g.lineTo(p.x - k, p.y); g.closePath(); g.stroke(); }
+          const fired = d.missiles.some((x) => x.own && x.foe === e && !x.after), say = good ? 'OTING' : d.waiting ? '' : ready && !fired ? 'RAKETA' : '';
+          // Steady: it reaches. Flashing: now.
+          if (say && (blink || (say === 'RAKETA' && far > z.sure))) { g.font = `700 ${far > z.sure && !good ? 16 : 21}px Arial, sans-serif`; text(say, p.x, p.y - s * 2.1 - 12); }
         } else pointer(e.pos, f, c);
       }
-      const across = 184, [x, y] = corner(across, top, !!view), hurt = Math.round(d.health * 100), clock = Math.floor(d.time);
-      let under = 6 + cells([{ name: 'URILDI', value: `${d.downed} / ${FOES}` }, hurt < 100 ? { name: 'SAMOLYOT', value: `${hurt}%`, color: hurt <= 40 ? RED : AMBER } : { name: 'VAQT', value: minutes(clock) }], x, y, across / 2);
+      const across = 184, [x, y] = corner(across, top, !!view), hurt = Math.round(d.health * 100), plane = Math.round(d.plane.health * 100);
+      const friendly = d.role === 'chased' ? { name: 'BURGUT', value: `${d.mateLeft} s`, color: d.mateLeft < 20 ? RED : AMBER }
+        : plane < 100 || d.plane.shotAt ? { name: 'HUMO', value: `${plane}%`, color: d.plane.shotAt || plane < 45 ? RED : AMBER } : { name: 'VAQT', value: minutes(Math.floor(d.time)) };
+      let under = 6 + cells([{ name: 'URILDI', value: `${d.downed} / ${FOES}` }, friendly], x, y, across / 2);
+      if (hurt < 100) under = 6 + cells([{ name: 'SAMOLYOTINGIZ', value: `${hurt}%`, color: hurt <= 40 ? RED : AMBER }], x, under, across);
       const threat = d.threat(f);
       if (threat) under += incoming(threat.missile.at, threat.far, f, eye, place, high, top, low, x, under, across);
       else if (d.behind(f) && blink) cells([{ name: 'RAQIB', value: 'Orqangizda', color: RED }], x, under, across);
+      else if (d.spiked && blink) cells([{ name: 'DIQQAT', value: 'Nishonga olyapti', color: AMBER }], x, under, across);
       g.restore();
     },
 

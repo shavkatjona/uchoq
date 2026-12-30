@@ -11,8 +11,8 @@ import { ROUND } from './sim/teacher';
 import type { Mission } from './ui/coach';
 
 export type Line = keyof typeof lines;
-/** Call signs: the tower, the player and the pilot who leads the gorge mission. The instructor sits in the same cockpit. */
-const NAMES: Record<string, string> = { h: 'Hisor', p: 'Siz', b: 'Burgut', u: 'Ustoz' };
+/** Call signs: the tower, the player, the partner, the captain of the passenger plane and the ace on the other side. The instructor sits in the same cockpit. */
+const NAMES: Record<string, string> = { h: 'Hisor', p: 'Siz', b: 'Burgut', u: 'Ustoz', c: 'Humo bir', q: "Quzg'un" };
 /** What the instructor explains on the way in, in this order */
 const TAUGHT: Line[] = ['u_path', 'u_aim', 'u_centre', 'u_speed', 'u_slope', 'u_calm'];
 
@@ -242,18 +242,42 @@ export class Radio {
     this.once('end', range.left === 0, ALARM, 3, ['h_rangeend']);
   }
 
+  /** The story of the air fight. Every line waits for what it speaks of. */
   private fight({ flight: f, duel: d, elapsed }: Moment) {
     if (!d) return;
-    const alone = d.alive.length > 0;
-    if (d.mark === 0) this.once('duel', elapsed > 1 && alone, CALL, 5, ['h_duel', 'p_duel']);
-    this.once(`fight${d.mark}`, d.mark > 0 && alone, CALL, 5, [d.alive.length > 1 ? 'h_dueltwo' : 'h_duelnext', 'p_ok1']);
-    if (d.downed > this.bursts) { this.bursts = d.downed; if (d.phase === 'fight') this.call(ALARM, 2.5, [(['h_splash', 'h_pop1', 'h_pop2'] as const)[d.downed % 3]]); }
+    const act = d.mark, foes = d.alive.length > 0, on = (n: number) => () => d.mark === n && d.phase === 'fight', mate = () => d.mate.life > 0, live = () => d.phase === 'fight';
+    if (act === 0) {
+      this.once('mayday', elapsed > 0.6 && foes, CALL, 6, ['c_help', 'h_mayday', 'b_wing', 'p_mayday'], () => live() && !d.told.awake && foes);
+      this.once('turned', d.told.awake, ALARM, 3, ['b_turned', 'p_duel'], () => foes && live());
+    }
+    if (act === 1) {
+      this.once('twomore', foes, CALL, 5, ['h_twomore'], on(1));
+      this.once('help', d.role === 'chased', ALARM, 6, ['b_help', 'p_help'], () => d.role === 'chased');
+      this.once('hurry', d.role === 'chased' && d.peril > 0.55, ALARM, 6, ['b_hurry'], () => d.role === 'chased');
+      this.once('saved', d.told.saved, ALARM, 12, ['b_saved'], mate);
+    }
+    this.once('down', d.role === 'out' && act === 1 && !mate(), ALARM, 8, ['b_down', 'h_chute'], live);
+    if (act === 2) {
+      this.once('ace', foes, CALL, 6, ['h_ace', 'p_ace', 'q_hello'], () => on(2)() && foes);
+      this.once('shot', d.plane.shotAt, ALARM, 6, ['c_shot'], () => live() && d.plane.health < 1);
+      this.once('burning', d.plane.health < 0.5, ALARM, 6, ['c_fire'], live);
+      this.once('luck', d.told.luck, ALARM, 4, ['q_luck'], () => foes && live());
+      this.once('mine', d.told.mine && d.foes.some((e) => !e.ace && e.life <= 0), ALARM, 5, ['b_mine'], () => mate() && foes);
+    }
+    if (d.phase === 'fight' && !foes && act === 2) this.once('won', true, ALARM, 12, ['q_end', 'c_thanks', 'h_hero', 'p_hero']);
+    if (d.downed > this.bursts) {
+      this.bursts = d.downed; const ace = d.foes.some((e) => e.ace && e.life <= 0);
+      if (d.phase === 'fight' && !ace && !d.told.mine) this.call(ALARM, 2.5, [mate() && d.downed % 2 ? 'b_hit' : (['h_splash', 'h_pop1', 'h_pop2'] as const)[d.downed % 3]]);
+    }
+    const alarm = !!d.threat(f);
     this.again('missile', this.held('threat', (d.threat(f)?.far ?? Infinity) < 2000, 0.05), 5, ALARM, 1.5, () => [(['h_missile1', 'h_missile2'] as const)[this.missiles++ % 2]], () => !!d.threat(f));
-    this.again('behind', this.held('behind', !!d.behind(f) && !d.threat(f), 0.6), 11, ALARM, 1.5, () => ['h_behind'], () => !!d.behind(f));
+    this.again('behind', this.held('behind', !!d.behind(f) && !alarm, 0.6), 14, ALARM, 1.5, () => ['h_behind'], () => !!d.behind(f));
+    this.again('spike', this.held('spike', d.spiked && !alarm && !d.behind(f), 0.8), 18, CALL, 1.5, () => ['h_spike'], () => d.spiked);
     this.again('flare', d.decoys.left < this.flares && this.flares < Infinity, 6, ALARM, 1.5, () => ['p_flare']);
     this.flares = d.decoys.left;
-    this.once('done', d.phase === 'done', CALL, 14, ['h_duelend', 'p_duelend']);
-    if (d.phase === 'lost') this.over('h_lost');
+    const fired = d.missiles.find((m) => m.own && m.lit && m.age < 0.7);
+    this.again('fired', !!fired, 9, CHAT, 1, () => [fired!.kind === 'radar' ? 'p_radar' : 'p_heat']);
+    if (d.phase === 'lost') this.over(d.why === 'plane' ? 'c_lost' : 'h_lost');
   }
 
   private gorge({ flight: f, strike: s, elapsed }: Moment) {

@@ -604,7 +604,7 @@ function start(m: Mission, from = 0, show = false) {
   $('rocket').firstElementChild!.textContent = m === 'strike' ? 'Tashlash' : 'Raketa';
   if (m === 'range') { flight.startInAir(750, 200, 0.88); range.start(flight, craft.plane.gun); }
   rivals.group.visible = m === 'duel'; rivals.clear(); contacts.length = 0;
-  if (m === 'duel') duel.start(flight, craft.plane.gun, from);
+  if (m === 'duel') { rivals.fit(craft.jet.group, reflections); duel.start(flight, craft.plane.gun, from); } else rivals.strip();
   $('fire').hidden = $('rocket').hidden = m !== 'range' && m !== 'strike' && m !== 'duel'; $('decoy').hidden = m !== 'duel'; ($('rocket') as HTMLButtonElement).disabled = false;
   $('menu').hidden = true; $('dialog').hidden = true; $('flight').hidden = false; $('flight').classList.toggle('taught', taught); $('controls').inert = taught; $('spot').hidden = true;
   sound.start(); void sound.tune(); radio.start(from > 0); $('hint').textContent = '';
@@ -615,7 +615,7 @@ function start(m: Mission, from = 0, show = false) {
 function menu() {
   lesson.stop(); way.active = false;
   mode = 'menu'; snap = true; outside = false; radio.silence();
-  balloons.group.visible = ground.group.visible = rivals.group.visible = false; contacts.length = 0; land.gorge(false); sky.material.uniforms.winter.value = 0; smoke.clear();
+  balloons.group.visible = ground.group.visible = rivals.group.visible = false; rivals.strip(); contacts.length = 0; land.gorge(false); sky.material.uniforms.winter.value = 0; smoke.clear();
   if (leader) leader.group.visible = false;
   flight.startOnRunway();
   $('dialog').hidden = true; $('flight').hidden = true;
@@ -754,8 +754,15 @@ const LOST: Record<Lost, [string, string]> = {
 /** The fight is over, one way or the other */
 function fought() {
   contacts.length = 0;
+  sound.seeker(null);
   if (duel.phase === 'lost') {
-    mode = 'over'; sound.crash(); thump('heavy'); rivals.show('kill', flight.pos);
+    mode = 'over';
+    if (duel.why === 'plane') {
+      thump('heavy');
+      watch(5, () => dialog("Humo majburiy qo'nishga ketdi", [el('p', "Quzg'un uni qattiq shikastladi. Avval HUMO yonidagi raqibga uching: siz yaqinlashsangiz, u Humoni qo'yib, sizga buriladi.")], false, goOn()));
+      return;
+    }
+    sound.crash(); thump('heavy'); rivals.show('kill', flight.pos);
     watch(2.4, () => dialog(duel.why === 'hit' ? 'Raketa tegdi' : 'Samolyotingiz urib tushirildi', [el('p', duel.why === 'hit' ? "Raketa yaqinlashganda tuzoq tashlang va keskin buriling." : "Raqib orqangizga o'tib oldi. Uni ko'rsangiz, darhol keskin buriling: u nishonga ololmay qoladi.")], false, goOn()));
     return;
   }
@@ -763,9 +770,9 @@ function fought() {
   const best = Number(saved('best-duel')) || 0, time = Math.round(duel.time), record = !midway && (!best || time < best), words = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   if (record) save('best-duel', String(time));
   const dl = document.createElement('dl');
-  dl.append(line('Qolgan raketa', `${duel.missilesLeft} ta`), line('Samolyotingiz holati', `${Math.round(duel.health * 100)}%`));
+  dl.append(line('Humo holati', `${Math.round(duel.plane.health * 100)}%`), line('Qolgan raketa', `${duel.missilesLeft} ta`), line('Samolyotingiz holati', `${Math.round(duel.health * 100)}%`));
   if (record || best) dl.append(line('Eng yaxshi vaqt', words(record ? time : best)));
-  dialog('Osmon sizniki!', [el('p', words(time), 'score'), ...(midway ? [el('p', 'Rekord faqat boshidan oxirigacha uchilganda yoziladi.')] : []), ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta');
+  dialog('Humo omon qoldi!', [el('p', words(time), 'score'), el('p', duel.mate.life > 0 ? "160 yo'lovchi va sherigingiz Burgut uyga qaytdi." : "160 yo'lovchi uyga qaytdi. Burgut parashyutda tushdi, uni qutqaruvchilar oldi."), ...(midway ? [el('p', 'Rekord faqat boshidan oxirigacha uchilganda yoziladi.')] : []), ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta');
 }
 
 /** When the mission ended, and how many seconds of the hit are still to be shown before the result */
@@ -841,7 +848,7 @@ const steps = createMenu({
   },
   fetchJets() { for (const id of Object.keys(PLANES) as PlaneId[]) if (!hangar.has(id)) void fetchJet(id).catch(() => { /* asked for again when it is chosen */ }); },
   // The mountains wear winter pictures that nothing else needs.
-  prepare: async (m) => { if (m === 'strike') await loadWinter(); if (m === 'duel' && !rivals.ready) rivals.prepare(await fetchJet('f16'), reflections); return true; },
+  prepare: async (m) => { if (m === 'strike') await loadWinter(); if (m === 'duel' && !rivals.ready) rivals.prepare(...await Promise.all([fetchJet('f16'), fetchJet('f35')]), reflections); return true; },
   desk: () => desk,
   moved() { if (mode === 'menu') aim(); },
 });
@@ -1071,7 +1078,7 @@ function frame(now: number) {
     if (FILMED.includes(mission) && !flight.crash) record.push(elapsed, flight);
     if (controls.rocket()) {
       if (mission === 'strike') { if (strike.drop(flight)) { sound.clunk(); thump('medium'); } }
-      else if (mission === 'duel') { if (duel.launch(flight)) { sound.whoosh(); thump('medium'); } }
+      else if (mission === 'duel') { duel.launch(flight); }
       else if (range.launch(flight)) { sound.whoosh(); thump('light'); }
     }
     if (mission === 'strike') {
@@ -1094,19 +1101,27 @@ function frame(now: number) {
       const held = duel.lock >= 1;
       duel.update(dt, flight, controls.fire(), rattle, (what, at) => {
         rivals.show(what, at);
-        const near = clamp(1.4 - at.distanceTo(flight.pos) / 700, 0, 1);
-        if (what === 'kill') { sound.blast(false); thump('medium'); shake = Math.max(shake, near); }
-        else if (what === 'launch') sound.whoosh();
+        const far = at.distanceTo(flight.pos), near = clamp(1.4 - far / 700, 0, 1);
+        if (what === 'kill') { sound.blast(near > 0.3, far); thump('medium'); shake = Math.max(shake, near); }
+        else if (what === 'doors') { sound.clunk(); thump('light'); }
+        else if (what === 'drop') { sound.eject(); thump('medium'); shake = Math.max(shake, 0.35); }
+        else if (what === 'lit') { sound.ignite(outside); thump('heavy'); shake = Math.max(shake, 0.9); }
+        else if (what === 'pass') { sound.pass(); thump('medium'); shake = Math.max(shake, 0.7); }
+        else if (what === 'launch') { if (far < 5000) sound.whoosh(); }
         else if (what === 'hit') sound.pop();
         else if (what === 'struck') { sound.clunk(); thump('medium'); shake = Math.max(shake, 0.8); }
         else if (what === 'air' && near > 0) { sound.blast(false); shake = Math.max(shake, near); }
       });
-      if (!held && duel.lock >= 1) sound.click();
+      if (!held && duel.lock >= 1 && duel.chosen === 'radar') sound.held();
       for (let i = 0; i < duel.thrown; i++) sound.flare();
+      sound.seeker(duel.phase === 'fight' && duel.target && duel.chosen === 'heat' && duel.left.heat ? duel.lock : null);
       const threat = duel.threat(flight);
       if (threat && clock > beep) { sound.lock(); beep = clock + clamp(threat.far / 4000, 0.12, 0.6); }
+      else if (!threat && duel.spiked && clock > beep) { sound.spike(); beep = clock + 0.42; }
       contacts.length = 0;
       for (const e of duel.alive) contacts.push({ at: e.pos, vel: e.vel, kind: e === duel.target ? 'chosen' : 'jet' });
+      if (duel.mate.life > 0) contacts.push({ at: duel.mate.pos, vel: duel.mate.vel, kind: 'friend' });
+      contacts.push({ at: duel.plane.pos, vel: duel.plane.vel, kind: 'friend' });
       for (const m of duel.missiles) if (!m.foe) contacts.push({ at: m.at, vel: m.way, kind: 'missile' });
     }
     shake = Math.max(0, shake - dt * 2);

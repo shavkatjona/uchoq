@@ -27,16 +27,16 @@ function fight(seed: number, { missiles = true, gun = true, flares = true, idle 
   let load = 0, low = Infinity, last = -9;
   for (let t = 0; t < 420 && !f.crash && d.phase === 'fight'; t += dt) {
     f.controls.throttle = 1; f.fuel = 4000;
-    const e = d.target;
+    const e = d.target, shoot = !missiles || !d.missilesLeft;
     if (idle) steer(f, f.pos.clone().add(f.vel).setY(2600)); else {
       const to = e ? e.pos.clone().addScaledVector(e.vel, Math.min(1.2, e.pos.distanceTo(f.pos) / 1000)) : f.pos.clone().add(f.vel).setY(2600);
       // With the gun: the ring is brought onto the jet.
-      if (e && !missiles && e.pos.distanceTo(f.pos) < 1500) { to.copy(e.pos).addScaledVector(e.pos.clone().sub(d.lead(f, e, new Vector3())), 4); f.controls.throttle = clamp((e.pos.distanceTo(f.pos) - 450) / 200 + (e.vel.length() - f.speed) / 40, 0, 1); }
+      if (e && shoot && e.pos.distanceTo(f.pos) < 1500) { to.copy(e.pos).addScaledVector(e.pos.clone().sub(d.lead(f, e, new Vector3())), 4); f.controls.throttle = clamp((e.pos.distanceTo(f.pos) - 450) / 200 + (e.vel.length() - f.speed) / 40, 0, 1); }
       if (f.heightAboveGround < 700) to.setY(f.pos.y + 1500);
       steer(f, to);
     }
     f.update(dt);
-    if (missiles && !idle && d.lock >= 1 && !d.missiles.some((m) => m.foe)) d.launch(f);
+    if (missiles && !idle && d.ready(f) && !d.missiles.some((m) => m.own && !m.after)) d.launch(f);
     const m = d.threat(f); if (flares && m && m.far < 1000 && t - last > 1.5) { last = t; d.flare(f); }
     d.update(dt, f, gun && !idle && d.onTarget(f), () => {}, (what) => said.push(what));
     for (const a of d.alive) { load = Math.max(load, a.load); low = Math.min(low, a.pos.y - groundHeight(a.pos.x, a.pos.z)); expect(Number.isFinite(a.pos.x + a.vel.y + a.quat.w)).toBe(true); }
@@ -62,7 +62,7 @@ describe('the fight in the air', () => {
 
   it('is taken up again at the fight that was lost', () => {
     const f = new Flight(), d = new Duel(groundHeight, dice(1)); d.start(f, PLANES.f35.gun, 2);
-    expect([d.mark, d.downed, d.foes.length, d.missilesLeft]).toEqual([2, 2, 2, DUEL.missiles]);
+    expect([d.mark, d.downed, d.foes.length, d.missilesLeft]).toEqual([2, 3, 2, DUEL.radar + DUEL.heat]);
   });
 });
 

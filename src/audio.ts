@@ -61,6 +61,7 @@ export class Sound {
   private gear = 0;
   private flaps = 0;
   private flame = 2;
+  private growl?: { saw: OscillatorNode; second: OscillatorNode; beat: OscillatorNode; depth: GainNode; tone: BiquadFilterNode; gain: GainNode };
 
   /** Must be called from a tap: phones refuse to start sound at any other time. */
   start() {
@@ -199,7 +200,7 @@ export class Sound {
     const set = (p: AudioParam, v: number, k = 0.08) => p.setTargetAtTime(v, t, k);
     set(this.out.gain, this.muted ? 0 : 1, 0.02);
     set(this.flight.gain, active ? (this.speaker ? 0.4 : 0.65) : 0); // room under the limiter, so that the louder jet is louder
-    if (!active) { set(this.breath.gain, 0, 0.05); return; }
+    if (!active) { this.seeker(null); set(this.breath.gain, 0, 0.05); return; }
     if (outside) { set(this.breath.gain, 0, 0.05); this.next = 0; } else this.breathe(strain);
 
     const ab = f.afterburner, thin = f.density / 1.225, n = (f.turning(0) + f.turning(1)) / 2, running = f.fuel > 0 ? 0.35 * Math.min(n * 6, 1) + 0.65 * n : 0.06;
@@ -382,8 +383,9 @@ export class Sound {
   }
 
   /** A bomb goes off, some way below and behind */
-  blast(hit: boolean) {
+  blast(hit: boolean, far = 0) {
     if (!this.ctx) return;
+    if (far > 700) { this.burst('lowpass', 260, Math.min(1.4, 1800 / far), 2.4, 0.7, Math.min(3, far / 340)); return; }
     this.burst('lowpass', 420, hit ? 2.6 : 1.2, 3.2, 0.7); this.burst('lowpass', 1500, hit ? 1.1 : 0.4, 0.8);
   }
 
@@ -395,6 +397,60 @@ export class Sound {
     o.type = 'square'; o.frequency.setValueAtTime(1180, t); o.frequency.setValueAtTime(880, t + 0.05);
     g.gain.setValueAtTime(0.09, t); g.gain.setValueAtTime(0.09, t + 0.09); g.gain.linearRampToValueAtTime(0, t + 0.1);
     o.connect(g).connect(this.out); o.start(t); o.stop(t + 0.11);
+  }
+
+  /** Somebody's radar rests on the player: one low note, again and again */
+  spike() { this.note([620], 0.09, 0.06); }
+
+  /** The radar holds the jet: two rising notes */
+  held() { this.note([900, 1250], 0.07, 0.05); }
+
+  private note(pitches: number[], length: number, volume: number) {
+    const ctx = this.ctx; if (!ctx) return;
+    const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(), all = length * pitches.length;
+    o.type = 'square'; pitches.forEach((p, i) => o.frequency.setValueAtTime(p, t + i * length));
+    g.gain.setValueAtTime(volume, t); g.gain.setValueAtTime(volume, t + all - 0.01); g.gain.linearRampToValueAtTime(0, t + all);
+    o.connect(g).connect(this.out); o.start(t); o.stop(t + all + 0.01);
+  }
+
+  /**
+   * What a heat seeker hears, in the helmet: a low hoarse growl while it only smells the sky, higher and firmer as it finds the jet,
+   * a clear high tone once it holds. `level` 0 to 1; null shuts it off.
+   */
+  seeker(level: number | null) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    if (!this.growl) {
+      if (level === null) return;
+      const saw = ctx.createOscillator(), second = ctx.createOscillator(), beat = ctx.createOscillator(), depth = ctx.createGain(), wave = ctx.createGain(), tone = ctx.createBiquadFilter(), gain = ctx.createGain();
+      saw.type = second.type = 'sawtooth'; beat.type = 'square'; tone.type = 'bandpass'; tone.Q.value = 1.6; gain.gain.value = 0;
+      beat.connect(depth).connect(wave.gain); saw.connect(wave); second.connect(wave); wave.connect(tone).connect(gain).connect(this.out);
+      for (const o of [saw, second, beat]) o.start();
+      this.growl = { saw, second, beat, depth, tone, gain };
+    }
+    const t = ctx.currentTime, k = level ?? 0, on = k >= 1, w = this.growl, pitch = on ? 760 : 105 + 190 * k;
+    w.saw.frequency.setTargetAtTime(pitch, t, 0.04); w.second.frequency.setTargetAtTime(pitch * 1.013, t, 0.04); w.beat.frequency.setTargetAtTime(on ? 46 : 19 + 14 * k, t, 0.05);
+    w.depth.gain.setTargetAtTime(on ? 0.18 : 0.55, t, 0.03); w.tone.frequency.setTargetAtTime(on ? 1500 : 420 + 500 * k, t, 0.05);
+    w.gain.gain.setTargetAtTime(level === null || this.muted ? 0 : (on ? 0.085 : 0.05 + 0.03 * k) * (this.speaker ? 0.5 : 1), t, 0.04);
+  }
+
+  /** The bay's piston pushes a missile out: a hard knock in the floor */
+  eject() {
+    if (!this.ctx) return;
+    this.burst('lowpass', 190, 2.4, 0.2); this.burst('bandpass', 900, 0.8, 0.06); this.burst('highpass', 2400, 0.25, 0.25);
+  }
+
+  /** Its motor lights: a crack, then a tearing roar that runs away ahead */
+  ignite(outside: boolean) {
+    if (!this.ctx) return;
+    const k = outside ? 1.3 : 1;
+    this.burst('lowpass', 900, 2.6 * k, 0.16); this.burst('bandpass', outside ? 1500 : 850, 2.3 * k, 1.5, 0.5, 0.02); this.burst('lowpass', 420, 2.0 * k, 2.3, 0.7, 0.02); this.burst('highpass', 3000, 0.5 * k, 0.9, 0.7, 0.02);
+  }
+
+  /** Another jet tears past, wing to wing */
+  pass() {
+    if (!this.ctx) return;
+    this.burst('bandpass', 1900, 1.9, 0.75, 0.5); this.burst('lowpass', 500, 2.4, 1.0);
   }
 
   /** The bay doors and the hooks that let a bomb go */

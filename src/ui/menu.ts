@@ -49,7 +49,7 @@ export const MISSIONS: Card[] = [
     keys: [NOSE, TURN, [['R'], 'bombani tashlash'], [['Probel'], "issiq tuzoq: raketani chalg'itadi"]], touch: [STICK_T, [['rocket'], 'Tashlash tugmasi: bomba'], [['fire'], "Tuzoq tugmasi: raketani chalg'itadi"]],
   },
   {
-    id: 'duel', name: 'Havo jangi', about: "Uch bosqichda to'rtta raqib samolyot. Ular o'zi uchadi, qochadi, orqangizga o'tadi va sizga ham otadi.", level: 3, time: '3 daqiqa atrofida',
+    id: 'duel', name: 'Havo jangi', about: "Yo'lovchi samolyoti yordam so'rayapti. Sherigingiz Burgut bilan uni himoya qiling. Oxirida raqiblarning eng zo'ri Quzg'un keladi.", level: 3, time: '4 daqiqa atrofida',
     goal: "To'rtta raqib samolyotni urib tushiring.",
     tasks: ["Raqibni ramkada ushlab turing: romb chiqsa, raketa oting", "Yaqinda doirachani uning ustiga keltirib, to'pdan oting", "Sizga raketa kelsa, tuzoq tashlab, keskin buriling"],
     keys: [NOSE, TURN, [['R'], 'raketa'], [['Probel'], "to'p"], [['T'], "issiq tuzoq: raketani chalg'itadi"]], touch: [STICK_T, [['rocket'], 'Raketa tugmasi: romb chiqqanda bosing'], [['fire'], "Otish tugmasi: yaqindan to'p"], [['key'], "Tuzoq tugmasi: raketani chalg'itadi"]],

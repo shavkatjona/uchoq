@@ -118,20 +118,25 @@ describe('radio', () => {
     inOrder(said, ['h_gorge', 'b_in', 'b_bridge1', 'b_low', 'p_lead', 'b_bridge2', 'b_ridge', 'p_drop', 'h_hit', 'p_done', 'h_done']);
   });
 
-  it('tells of every jet that comes, of a missile behind, and of a clear sky', () => {
-    const f = new Flight(), d = new Duel(groundHeight, () => 0.5), radio = new Radio(() => {}, () => {}), s = new Strike(), r = new Range(groundHeight);
-    f.spec = PLANES.f35.flight; d.start(f, PLANES.f35.gun); radio.start();
-    for (let t = 0; t < 90 && d.phase === 'fight'; t += 1 / 30) {
-      steer(f, f.pos.clone().add(f.vel).setY(2600)); f.update(1 / 30);
-      // Every jet has twelve seconds, then it is taken out of the sky.
-      if (d.time % 14 > 12) for (const e of d.alive) { e.life = 0; d.downed++; }
-      d.missiles.length = 0; d.health = 1; d.update(1 / 30, f, false, () => {}, () => {});
-      radio.update(1 / 30, { flight: f, plane: PLANES.f35, mission: 'duel', elapsed: t, range: r, strike: s, duel: d });
+  it('tells the story of the air fight, with the partner saved or lost', () => {
+    for (const saved of [true, false]) {
+      const f = new Flight(), d = new Duel(groundHeight, () => 0.5), radio = new Radio(() => {}, () => {}), s = new Strike(), r = new Range(groundHeight);
+      f.spec = PLANES.f35.flight; d.start(f, PLANES.f35.gun); radio.start();
+      let since = 0, act = 0;
+      for (let t = 0; t < 400 && d.phase === 'fight'; t += 1 / 30) {
+        steer(f, f.pos.clone().add(f.vel).setY(2600)); f.fuel = 4000; f.controls.throttle = 1; f.update(1 / 30);
+        // Every act is given some time, then its jets are taken out of the sky.
+        if (d.mark !== act) { act = d.mark; since = 0; } since += 1 / 30;
+        if (since > (act === 1 && !saved ? 110 : 45)) for (const e of d.alive) { e.life = 0; d.downed++; }
+        d.missiles.length = 0; d.health = 1; d.update(1 / 30, f, false, () => {}, () => {}); d.missiles.length = 0;
+        radio.update(1 / 30, { flight: f, plane: PLANES.f35, mission: 'duel', elapsed: t, range: r, strike: s, duel: d });
+      }
+      for (let i = 0; i < 900; i++) radio.update(1 / 30, null);
+      const said = radio.log.map((l) => l.id);
+      expect(d.phase).toBe('done');
+      inOrder(said, ['c_help', 'h_mayday', 'b_turned', 'h_twomore', 'b_help', ...(saved ? ['b_saved'] as const : ['b_down', 'h_chute'] as const), 'h_ace', 'q_hello', 'q_end', 'c_thanks', 'h_hero']);
+      expect(said.some((id) => id === 'p_flare' || id === (saved ? 'b_down' : 'b_saved'))).toBe(false);
     }
-    for (let i = 0; i < 300; i++) radio.update(1 / 30, { flight: f, plane: PLANES.f35, mission: 'duel', elapsed: 99, range: r, strike: s, duel: d });
-    expect(d.phase).toBe('done');
-    inOrder(radio.log.map((l) => l.id), ['h_duel', 'p_duel', 'h_duelnext', 'h_dueltwo', 'h_duelend', 'p_duelend']);
-    expect(radio.log.some((l) => l.id === 'p_flare')).toBe(false);
   });
 
   it('goes quiet after a crash, but for one call', () => {
