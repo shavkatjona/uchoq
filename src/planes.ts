@@ -124,12 +124,12 @@ export const PLANES: Record<PlaneId, Plane> = {
   f18: {
     // 6,000 a minute and 412 rounds (General Dynamics)
     gun: { rate: 100, rounds: 412, speed: 1050, port: [0, 0.34, -9.1] },
-    id: 'f18', name: 'F/A-18E', approach: [115, 136], rotate: 122, sound: { whine: 0.9, tone: 0.88, roar: 1.35, idle: 0.1, fan: 0.9 },
+    id: 'f18', name: 'F/A-18E', approach: [113, 127], rotate: 122, sound: { whine: 0.9, tone: 0.88, roar: 1.35, idle: 0.1, fan: 0.9 },
     flight: {
       dryMass: 14_552, fuel: 6668, startFuel: 4500, wingArea: 46.5, wingSpan: 13.6, dryThrust: 116_000, burnerThrust: 196_000, burn: [0.2, 2.45, 7.1],
       liftSlope: 3.6, vortexLift: 0.9, flapLift: 0.75, drag: 0.028, liftDrag: 0.155, waveDrag: 0.052, dragRise: 0.81, brakeDrag: 0.06, gearSpeed: 128.6, flapSpeed: [123, 190],
       topSpeed: 401, soft: 3, hard: 7.5, tail: 0.3,
-      maxAlpha: 0.61, maxLoad: 7.5, minLoad: -3, roll: [2.2, 1.73], answer: [0.18, 0.2], approach: { speed: 68, pitch: 0.09, throttle: 0.5, fuel: 2200, angle: 0.141 },
+      maxAlpha: 0.61, maxLoad: 7.5, minLoad: -3, roll: [2.2, 1.73], answer: [0.18, 0.2], approach: { speed: 62.5, pitch: 0.07, throttle: 0.4, fuel: 2200, angle: 0.141 },
     },
     look: {
       cg: 10.6, nozzle: { x: 0.575, y: -0.03, core: 15.62, flame: 17.27, radius: 0.44, swing: 1.6 },

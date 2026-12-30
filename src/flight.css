@@ -99,5 +99,26 @@
 .desk :is(#fire,#rocket) kbd{margin-top:3px;padding:3px 7px;font-size:12px}
 #grip{position:absolute;width:160px;height:160px;margin:-80px;border-radius:50%;border:1.5px solid #ffffff80;box-shadow:0 0 0 1px #0006,inset 0 0 0 1px #0006;pointer-events:none}
 #grip i{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;border-radius:50%;background:radial-gradient(circle at 38% 30%,#fff,#aab4ba);box-shadow:0 0 0 1px #0008}
+
+/* The lesson: a light on one thing, and a card that speaks of it */
+#spot{position:absolute;z-index:4;border-radius:12px;pointer-events:none;box-shadow:0 0 0 2.5px #ffb53d,0 0 0 5px #0008,0 0 22px 4px #ffb53d80;animation:spot 1.5s ease-in-out infinite alternate}
+#spot.dim{box-shadow:0 0 0 2.5px #ffb53d,0 0 22px 4px #ffb53d80,0 0 0 200vmax #0509109c}
+@keyframes spot{to{outline:2px solid #ffb53d66;outline-offset:5px}}
+#lesson{position:absolute;z-index:5;width:min(calc(100% - 24px),360px);padding:12px 15px 13px;border-radius:16px;background:#10151af2;box-shadow:0 0 0 1px #ffffff2e,0 12px 34px #000a;overflow:hidden}
+#lesson::before{content:"";position:absolute;inset:0 auto auto 0;height:4px;width:calc(var(--share)*100%);background:#ffb53d;transition:width .25s}
+#lesson .top{display:flex;justify-content:space-between;gap:12px;color:var(--dim);font-size:15px}
+#lesson .count{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+#lesson h2{margin-top:2px;font-size:24px;line-height:1.15}
+#lesson .say{margin-top:5px;font-size:17px;line-height:1.35;font-weight:500}
+#lesson .pair{margin-top:11px}
+#lesson .pair button{min-height:46px;font-size:18px;padding:6px 14px}#lesson .pair .plain{flex:1}
+#lesson.task{background:#10151ad9}#lesson.good{box-shadow:0 0 0 2.5px #5be39a,0 12px 34px #000a}#lesson.good h2{color:#5be39a}
+#flight.still :is(#controls,#camera,.turn,#full){pointer-events:none}
+.wide:not(.desk) #lesson{width:300px;padding:9px 12px 10px;border-radius:13px}
+.wide:not(.desk) #lesson h2{font-size:20px}.wide:not(.desk) #lesson .say{font-size:15px;line-height:1.28;margin-top:3px}
+.wide:not(.desk) #lesson .pair{margin-top:8px}.wide:not(.desk) #lesson .pair button{min-height:42px;font-size:16px}
+.wide:not(.desk) #lesson.task{width:246px}
+#zoom{position:static;height:auto;margin:7px 0 2px;border-radius:8px;background:#26343d}
+.desk #lesson{width:380px;padding:16px 20px 18px}.desk #lesson h2{font-size:28px}.desk #lesson .say{font-size:19px}
 @container(max-width:1000px){.desk #hint{max-width:27cqw;font-size:15px;padding:6px 10px 6px 14px}}
 @container(max-width:340px){#hint{font-size:14px}#controls{gap:9px;grid-template-columns:56px minmax(0,1fr) auto;padding-inline:10px}#stick{width:41cqw;height:auto;align-self:center}#keys button{font-size:14px}}

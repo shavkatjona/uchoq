@@ -52,6 +52,15 @@
 
   <div id="grip" hidden><i></i></div>
 
+  <div id="spot" hidden></div>
+  <section id="lesson" aria-live="polite" hidden>
+    <p class="top"><span class="part"></span><b class="count"></b></p>
+    <h2></h2>
+    <canvas id="zoom" hidden></canvas>
+    <p class="say"></p>
+    <div class="pair"><button type="button" id="lesson-back" class="plain">Orqaga</button><button type="button" id="lesson-next" class="sign"><span></span></button></div>
+  </section>
+
   <div id="loading"><h1>Jet simulyator</h1><svg id="lights" viewBox="0 0 400 420" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><linearGradient id="dusk" x1="0" y1="0" x2="0" y2="1"><stop offset=".5" stop-color="#1b2a35"/><stop offset="1" stop-color="#46505a"/></linearGradient><path class="sky" d="M-2000-900H2400V130H-2000Z"/><path class="ground" d="M-2000 130H2400V900H-2000Z"/><path class="strip" d="M-300.0 805.0L192.5 140.1L207.5 140.1L700.0 805.0 Z"/><path d="M188.0 454.0H212.0L210.6 416.7H189.4Z"/><g><circle cx="-44.8" cy="454.0" r="2.7"/><circle cx="444.8" cy="454.0" r="2.7"/></g><path d="M190.6 385.1H209.4L208.4 355.8H191.6Z"/><g><circle cx="7.2" cy="385.1" r="2.1"/><circle cx="392.8" cy="385.1" r="2.1"/></g><path d="M192.6 330.9H207.4L206.6 307.8H193.4Z"/><g><circle cx="48.2" cy="330.9" r="1.7"/><circle cx="351.8" cy="330.9" r="1.7"/></g><path d="M194.1 288.2H205.9L205.2 270.0H194.8Z"/><g><circle cx="80.5" cy="288.2" r="1.3"/><circle cx="319.5" cy="288.2" r="1.3"/></g><path d="M195.4 254.5H204.6L204.1 240.2H195.9Z"/><g><circle cx="105.9" cy="254.5" r="1.0"/><circle cx="294.1" cy="254.5" r="1.0"/></g><path d="M196.4 228.1H203.6L203.2 216.8H196.8Z"/><g><circle cx="125.9" cy="228.1" r="0.8"/><circle cx="274.1" cy="228.1" r="0.8"/></g><path d="M197.1 207.2H202.9L202.5 198.3H197.5Z"/><g><circle cx="141.7" cy="207.2" r="0.7"/><circle cx="258.3" cy="207.2" r="0.7"/></g><path d="M197.7 190.8H202.3L202.0 183.8H198.0Z"/><g><circle cx="154.1" cy="190.8" r="0.7"/><circle cx="245.9" cy="190.8" r="0.7"/></g><path d="M198.2 177.9H201.8L201.6 172.4H198.4Z"/><g><circle cx="163.8" cy="177.9" r="0.7"/><circle cx="236.2" cy="177.9" r="0.7"/></g><path d="M198.6 167.7H201.4L201.2 163.4H198.8Z"/><g><circle cx="171.5" cy="167.7" r="0.7"/><circle cx="228.5" cy="167.7" r="0.7"/></g><path d="M198.9 159.7H201.1L201.0 156.3H199.0Z"/><g><circle cx="177.6" cy="159.7" r="0.7"/><circle cx="222.4" cy="159.7" r="0.7"/></g><path d="M199.1 153.4H200.9L200.8 150.7H199.2Z"/><g><circle cx="182.3" cy="153.4" r="0.7"/><circle cx="217.7" cy="153.4" r="0.7"/></g><path d="M199.3 148.4H200.7L200.6 146.3H199.4Z"/><g><circle cx="186.1" cy="148.4" r="0.7"/><circle cx="213.9" cy="148.4" r="0.7"/></g><path d="M199.5 144.5H200.5L200.5 142.8H199.5Z"/><g><circle cx="189.1" cy="144.5" r="0.7"/><circle cx="210.9" cy="144.5" r="0.7"/></g></svg><div id="load-row"><p id="load-text" role="status">Shahrisabz vodiysi yuklanmoqda</p><b id="load-share">0%</b><button id="retry" class="sign" hidden><span>Qayta urinish</span></button></div></div>
 
   <main id="menu" hidden>

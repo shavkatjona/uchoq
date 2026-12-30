@@ -19,6 +19,7 @@ import { startTelegram, thump } from './telegram';
 import { hint, type Mission } from './ui/coach';
 import { createControls } from './ui/controls';
 import { createHud } from './ui/hud';
+import { createLesson } from './ui/lesson';
 import { MISSIONS, createMenu, help, line, meter } from './ui/menu';
 import { createMap, createScreens } from './ui/mfd';
 import { createTactical } from './ui/tactical';
@@ -185,7 +186,7 @@ const head = { x: 0, y: 0 };
 let canvasHeight = 0, lastTop = 190;
 let wasOnGround = true;
 
-const controls = createControls(() => flight.controls, () => turned, () => mode === 'flying', nextView, () => {
+const controls = createControls(() => flight.controls, () => turned, () => mode === 'flying' && !(mission === 'learn' && lesson.still), nextView, () => {
   if (mode === 'flying') pause(); else if (mode === 'paused') resume();
 }, () => mission === 'range' || mission === 'strike', () => (flight.onGround ? null : flight.attitude().bank), () => flight.gear);
 
@@ -259,7 +260,7 @@ function lens() {
 
 /** The pilot's head follows the finger, leans into turns and sinks under load. */
 function turnHead(dt: number) {
-  const want = controls.look(), { reach } = ahead, { bank } = flight.attitude(), k = snap ? 1 : 1 - Math.exp(-dt * 9), slow = snap ? 1 : 1 - Math.exp(-dt * 2.5);
+  const want = mission === 'learn' && lesson.down && wide ? { x: 0, y: -9999 } : controls.look(), { reach } = ahead, { bank } = flight.attitude(), k = snap ? 1 : 1 - Math.exp(-dt * 9), slow = snap ? 1 : 1 - Math.exp(-dt * 2.5);
   const lean = flight.onGround ? 0 : -clamp(Math.sin(bank), -1, 1) * 0.035 * ahead.lens;
   head.x += (clamp(want.x + (want.x ? 0 : lean), -reach.x, reach.x) - head.x) * (want.x ? k : slow);
   head.y += (clamp(want.y, -reach.down, reach.up) - head.y) * k;
@@ -506,7 +507,7 @@ const SHORT = 3000;
 function start(m: Mission, from = 0) {
   mission = m; midway = from;
   changeWind(); flight.phase = Math.random() * 900;
-  if (m === 'takeoff') flight.startOnRunway(); else if (m === 'landing') flight.startOnFinal(from ? SHORT : undefined); else flight.startInAir(420, 235, 0.75); // low and fast, where speed is seen
+  if (m === 'takeoff') flight.startOnRunway(); else if (m === 'landing') flight.startOnFinal(from ? SHORT : undefined); else if (m !== 'learn') flight.startInAir(420, 235, 0.75); // low and fast, where speed is seen
   mode = 'flying'; replay = 0;
   elapsed = 0; shake = 0; snap = true; outside = false;
   wasOnGround = flight.onGround;
@@ -521,9 +522,11 @@ function start(m: Mission, from = 0) {
   $('menu').hidden = true; $('dialog').hidden = true; $('flight').hidden = false;
   sound.start(); void sound.tune(); radio.start(from > 0); $('hint').textContent = '';
   aim();
+  if (m === 'learn') lesson.start(from); else lesson.stop();
 }
 
 function menu() {
+  lesson.stop();
   mode = 'menu'; snap = true; outside = false; radio.silence();
   balloons.group.visible = ground.group.visible = false; land.gorge(false); sky.material.uniforms.winter.value = 0; smoke.clear();
   if (leader) leader.group.visible = false;
@@ -580,7 +583,7 @@ function watch(seconds: number, show: () => void) {
 
 /** The button that takes a failed flight up again near the place where it failed */
 function goOn() {
-  const from = mission === 'strike' ? strike.mark : mission === 'landing' && flight.pos.z < RUNWAY.aimZ + SHORT + 300 ? 1 : 0;
+  const from = mission === 'strike' ? strike.mark : mission === 'learn' ? lesson.at : mission === 'landing' && flight.pos.z < RUNWAY.aimZ + SHORT + 300 ? 1 : 0;
   return from ? { text: 'Shu joydan davom etish', go: () => start(mission, from) } : undefined;
 }
 
@@ -661,11 +664,43 @@ function praise() {
   dialog('Missiya bajarildi!', [score, ...(midway ? [el('p', "Rekord faqat boshidan oxirigacha uchilganda yoziladi.")] : []), ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta');
 }
 
+/** The lesson about signs and buttons. What it says is in ui/lesson.ts. */
+const lesson = createLesson({
+  desk: () => desk,
+  place(at) {
+    if (at) {
+      // A light wind down the runway: every sign stands where the words say it does.
+      flight.setWind(2, 0); airport.wind(flight.breeze);
+      if (at === 'final') flight.startOnFinal(5200); else flight.startInAir(1400, at === 'slow' ? 125 : 200, at === 'slow' ? 0.5 : 0.65);
+      // A climb to be stopped: nose and path both up
+      if (at === 'climb') { flight.vel.set(0, flight.speed * 0.17, -flight.speed * 0.985); flight.quat.setFromAxisAngle(v.set(1, 0, 0), 0.2); }
+      flight.update(1 / 30); wasOnGround = false; vapour.clear();
+    }
+    if (outside || at) { outside = passing = false; snap = true; aim(); }
+  },
+  find(spot) {
+    if ('hud' in spot) return hud.places[spot.hud] ?? null;
+    if ('panel' in spot) { const [x, y, w, h] = view.parts[spot.panel], k = view.scale; return [view.left + x * k, view.top + y * k, w * k, h * k]; }
+    let e: HTMLElement | null = $(spot.button), x = 0, y = 0;
+    const { offsetWidth: w, offsetHeight: h } = e;
+    if (!w) return null;
+    for (; e && e !== stage; e = e.offsetParent as HTMLElement | null) { x += e.offsetLeft; y += e.offsetTop; }
+    return [x, y, w, h];
+  },
+  size: () => ({ w: width, h: height, wide, controls: controlsTop() }),
+  praise() { sound.click(); thump('light'); },
+  finish() {
+    save('learnt', '1'); mode = 'over';
+    dialog('Endi uchishga tayyorsiz', [el('p', "Belgilar va tugmalarni ko'rib chiqdingiz. Yo'lakdan o'zingiz uchib ko'ring.")], false, { text: 'Uchishni boshlash', go: () => start('takeoff') }, "Boshidan o'rganish");
+  },
+});
+
 /** The menu. What it says and how it is drawn is in ui/menu.ts. */
 const steps = createMenu({
   saved, save, choose, start,
   best(m, jet) {
     const points = m === 'landing' ? Number(saved(bestKey(jet))) || 0 : Number(saved(`best-${m}`)) || 0;
+    if (m === 'learn') return saved('learnt') ? "O'tilgan" : '';
     return points ? m === 'landing' ? `Rekord ${points} ball` : m === 'range' ? `Rekord ${points} ta` : `${points} s ortgan` : '';
   },
   fetchJets() { for (const id of Object.keys(PLANES) as PlaneId[]) if (!hangar.has(id)) void fetchJet(id).catch(() => { /* asked for again when it is chosen */ }); },
@@ -744,7 +779,7 @@ function frame(now: number) {
   last = now;
   clock += dt;
 
-  if (mode === 'flying') {
+  if (mode === 'flying' && !(mission === 'learn' && lesson.still)) {
     elapsed += dt;
     controls.update(dt);
     if (pilot.out > 0) Object.assign(flight.controls, { pitch: 0, roll: 0, yaw: 0 });
@@ -854,12 +889,14 @@ function frame(now: number) {
     }
     const text = pilot.out > 0 ? "Ko'z oldingiz qorong'ilashdi: qo'yib yuboring, o'tib ketadi" : pilot.tired > 0.6 && flight.load > 6 ? "Ko'zingiz qorong'ilashyapti: burilishni bo'shating" : (mission === 'strike' && !flight.stalling && !(flight.pullUp && strike.phase === 'run') && strike.hint(flight, desk, elapsed)) || hint(flight, craft.plane, mission, elapsed, desk);
     if ($('hint').textContent !== text) { $('hint').textContent = text; $('radio').style.top = `${$('top').offsetTop + Math.max(44, $('hint').offsetHeight) + 6}px`; }
-    radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike });
+    if (mission === 'learn') lesson.update(dt, flight, controls.look(), true);
+    else radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike });
     if (flight.crash) crashed(flight.crash);
     else if (mission === 'range' && range.left === 0) practised();
     else if (mission === 'strike' && (strike.phase === 'done' || strike.phase === 'lost')) struck();
-    else if (stopped > 0.6) landed();
+    else if (stopped > 0.6 && mission !== 'learn') landed();
   }
+  else if (mission === 'learn') lesson.update(dt, flight, controls.look(), false);
   if (mode === 'over') radio.update(dt, null);
   sight.draw(mode === 'paused' ? 0 : dt, inside ? pilot.grey : 0, inside ? pilot.red : 0, inside ? view.boresight.x : width / 2, inside ? view.boresight.y : height / 2, mode === 'flying' && pilot.out > 0);
   const words = mode === 'flying' || replay > 0 ? radio.text : '', talk = $('radio');

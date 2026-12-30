@@ -19,7 +19,13 @@ const STICK_T: Way = [['stick'], "O'ngdagi dastak: pastga tortsangiz, burun ko't
 
 export const MISSIONS: Card[] = [
   {
-    id: 'takeoff', name: 'Uchish', about: "Yo'lakda tezlik olib, havoga ko'tarilasiz. Birinchi marta uchayotganlar shundan boshlasin.", level: 1, time: 'Cheklanmagan',
+    id: 'learn', name: "O'rganish", about: "Oynadagi belgilar, ekranlar va tugmalar nima ekanini havoda bittalab ko'rasiz. Birinchi marta uchayotganlar shundan boshlasin.", level: 1, time: '5 daqiqa atrofida',
+    goal: "Belgilar va tugmalarni o'rganing.",
+    tasks: ["Yoritilgan belgining izohini o'qing", "Vazifa chiqsa, o'zingiz bajarib ko'ring", "Bilganingizni o'tkazib yuboring"],
+    keys: [NOSE, TURN, POWER, [['Enter'], 'keyingi izoh']], touch: [STICK_T, POWER_T],
+  },
+  {
+    id: 'takeoff', name: 'Uchish', about: "Yo'lakda tezlik olib, havoga ko'tarilasiz.", level: 1, time: 'Cheklanmagan',
     goal: "Yo'lakdan havoga ko'tariling.",
     tasks: ["Tortqini oxirigacha oshiring", "Yozuv chiqqanda burunni ohista ko'taring", "Shassini, ya'ni g'ildiraklarni yig'ing"],
     keys: [POWER, NOSE, TURN, [['G'], "shassini yig'ish"]], touch: [POWER_T, STICK_T, [['key'], "Shassi tugmasi: g'ildiraklarni yig'adi"]],
@@ -135,7 +141,7 @@ export function createMenu(hooks: Hooks) {
   const root = $('menu'), jets = $('jets'), modes = $('modes'), about = $('about'), next = $<HTMLButtonElement>('next'), brief = $('brief'), go = $<HTMLButtonElement>('brief-go');
   const known = (m: string | null): m is Mission => MISSIONS.some((c) => c.id === m), jetName = (p: string | null): p is PlaneId => !!p && p in PLANES;
   let busy = false, wrong = '';
-  let mission: Mission = 'takeoff', plane: PlaneId = 'f16';
+  let mission: Mission = 'learn', plane: PlaneId = 'f16';
   { const m = hooks.saved('mission'), p = hooks.saved('plane'); if (known(m)) mission = m; if (jetName(p)) plane = p; }
   const card = () => MISSIONS.find((c) => c.id === mission)!;
   /** The mission is flown in one jet only; the player's own choice comes back afterwards. */
@@ -217,7 +223,7 @@ export function createMenu(hooks: Hooks) {
 
   async function fly() {
     if (busy) return;
-    if (brief.hidden && !hooks.saved(`seen-${mission}`)) { explain(); return; }
+    if (mission !== 'learn' && brief.hidden && !hooks.saved(`seen-${mission}`)) { explain(); return; }
     const m = mission;
     if (!await bring() || !await wait(hooks.prepare(m)) || root.hidden || m !== mission) return;
     hooks.save(`seen-${m}`, '1');

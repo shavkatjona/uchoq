@@ -71,6 +71,7 @@ export function createHud(canvas: HTMLCanvasElement) {
   /** Where the counters of a mission stand: under the round buttons at the right, or in the middle of an upright phone, below the radio */
   const corner = (across: number, top: number, inside: boolean) => (w > h ? [w - 12 - across, top + 60] : [(w - across) / 2, top + (inside ? 108 : 168)]);
 
+  const places: Record<string, [number, number, number, number]> = {};
   return {
     resize(width: number, height: number, ratio: number) {
       w = width; h = height;
@@ -268,6 +269,9 @@ export function createHud(canvas: HTMLCanvasElement) {
       g.restore();
     },
 
+    /** Where the signs stood when last drawn: x, y, width, height. The lesson points at them. */
+    places,
+
     draw(f: Flight, eye: PerspectiveCamera, view: View, range?: Range) {
       g.clearRect(0, 0, w, h);
       const project = (direction: Vector3) => {
@@ -323,6 +327,8 @@ export function createHud(canvas: HTMLCanvasElement) {
       }
       g.setLineDash([]);
 
+      { const a = at(0, 0); places.horizon = [cx - gw * 0.42, a.y - 9 * u, gw * 0.84, 18 * u]; places.nose = [nose.x - 11 * u, nose.y - 6 * u, 22 * u, 14 * u]; }
+
       // Nose cross; the gun has one of its own
       if (!range) {
       g.beginPath();
@@ -335,6 +341,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       if (f.speed > 15) {
         const p = project(dir.copy(f.vel).normalize());
         const r = 5.5 * u;
+        places.path = [p.x - 2.8 * r, p.y - 2.2 * r, 5.6 * r, 3.6 * r];
         g.beginPath(); g.arc(p.x, p.y, r, 0, 7);
         g.moveTo(p.x - r, p.y); g.lineTo(p.x - 2.6 * r, p.y);
         g.moveTo(p.x + r, p.y); g.lineTo(p.x + 2.6 * r, p.y);
@@ -343,6 +350,7 @@ export function createHud(canvas: HTMLCanvasElement) {
         // Wheels out: a bracket at the marker's left wing. In its middle the angle to the air is right for landing; above it the jet is too slow, below too fast.
         if (f.controls.gearDown && !f.onGround) {
           const off = (f.alpha - f.spec.approach.angle) / DEG, x = p.x - 3.4 * r, tall = 11 * u, mid = p.y - clamp(off * 5.2, -30, 30) * u, good = Math.abs(off) < 2;
+          places.bracket = [x - 46 * u, mid - tall - 2 * u, 54 * u, 2 * tall + 4 * u];
           g.save(); g.lineWidth *= good ? 1.7 : 1;
           g.beginPath(); g.moveTo(x + 5 * u, mid - tall); g.lineTo(x, mid - tall); g.lineTo(x, mid + tall); g.lineTo(x + 5 * u, mid + tall); g.moveTo(x, mid); g.lineTo(x + 5 * u, mid); g.stroke(); g.restore();
           font(10.5, 700); text(good ? "TO'G'RI" : off > 0 ? 'SEKIN' : 'TEZ', x - 5 * u, mid + 4 * u, 'right');
@@ -358,6 +366,7 @@ export function createHud(canvas: HTMLCanvasElement) {
         const span = 26 * u;
         const gx = br.x - 54 * u, gy = nose.y;
         const ly = tl.y + 42 * u;
+        places.slope = [gx - 8 * u, gy - span - 5 * u, 16 * u, 2 * span + 10 * u]; places.centre = [cx - span - 5 * u, ly - 8 * u, 2 * span + 10 * u, 16 * u];
         g.beginPath();
         for (const i of [-1, -0.5, 0.5, 1]) {
           g.moveTo(gx + 1.5 * u, gy + i * span); g.arc(gx, gy + i * span, 1.5 * u, 0, 7);
@@ -383,6 +392,9 @@ export function createHud(canvas: HTMLCanvasElement) {
       const lx = tl.x + 5 * u, rx = br.x - 47 * u;
       box(lx, String(Math.round(f.indicated * KNOTS)), 34 * u);
       box(rx + 2 * u, String(Math.round(f.altitude * FEET / 10) * 10), 42 * u);
+      places.speed = [lx, boxY - 25 * u, 34 * u, 36 * u]; places.height = [rx + 2 * u, boxY - 25 * u, 42 * u, 36 * u];
+      places.climb = [br.x - 42 * u, boxY + 14 * u, 40 * u, 14 * u]; places.list = [lx - 1 * u, boxY + 14 * u, 44 * u, 40 * u];
+      places.heading = [cx - gw * 0.32, tl.y + 2 * u, gw * 0.64, 30 * u]; places.alarm = [cx - gw * 0.3, tl.y + 34 * u, gw * 0.6, 22 * u];
       font(11.5);
       text('kt', lx + 17 * u, boxY - 14 * u);
       text('ft', rx + 23 * u, boxY - 14 * u);

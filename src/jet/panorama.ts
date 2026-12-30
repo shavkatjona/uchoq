@@ -7,6 +7,7 @@ import type { DrawPanel, PanelSpec } from './cockpit';
 /** The F-35 has no head-up display: the symbols are in the helmet, so they may appear anywhere above the cowl. */
 export const PANORAMA: PanelSpec = {
   boresight: { x: 557, y: 500 }, windowBottom: 1100, screensBottom: 1545, focal: 0.95, wide: { top: 345, bottom: 1326 }, dials: { top: 980, bottom: 1540 }, rails: -112,
+  parts: { map: [202, 1030, 356, 279], fuel: [409, 990, 96, 40], state: [559, 1229, 89, 80] },
   symbols: {
     outline: [[-900, 0], [2016, 0], [2016, 1060], [1046, 1060], [1017, 915], [785, 800], [334, 800], [109, 915], [70, 1060], [-900, 1060]],
     left: 280, right: 834, top: 362, helmet: true,
