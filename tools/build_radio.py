@@ -4,7 +4,8 @@ into one file with a list of where each line starts.
 
     python3 tools/build_radio.py <folder with h1.mp3, h2.mp3, h3.mp3, p.mp3, b.mp3, the instructor's u_*.mp3 and takes.json>
 
-takes.json names the lines of each take in the order they are spoken. Texts are in tools/radio.txt.
+takes.json names the lines of each take in the order they are spoken, - for one that is not used.
+Have short lines spoken from Cyrillic text: from Latin letters alone "Lochin" can come out as "loxin". Texts are in tools/radio.txt.
 The player's lines (p_) are timed but left out of the recording: they appear in writing only.
 Writes public/radio.mp3 and src/radio-lines.json. Needs numpy, scipy and ffmpeg.
 """
@@ -74,7 +75,7 @@ for name, ids in takes.items():
     if len(ids) == 1: found = [(found[0][0], found[-1][1])]
     assert len(found) == len(ids), f'{name}: {len(found)} pieces for {len(ids)} lines'
     for id, (a, b) in zip(ids, found):
-        if id in UNUSED: continue
+        if id in UNUSED or id == '-': continue
         if id[0] == 'p':  # the player's own words are only written, long enough to be read
             lines[id] = [None, round(max(1.7, b - a + 0.4), 3), texts[id]]
             continue
