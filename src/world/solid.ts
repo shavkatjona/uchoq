@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, ShaderMaterial, type DataArrayTexture } from 'three';
+import { BufferAttribute, BufferGeometry, ShaderMaterial, type DataArrayTexture, type Texture, type Vector4 } from 'three';
 import { AIR } from './air';
 
 /** Layers of materials.webp, in the order they lie in the sheet. PLAIN has no picture, only its tint. */
@@ -106,20 +106,33 @@ export class Builder {
   }
 }
 
+/** How tall a thing the shade picture can hold, in metres */
+export const TALL = 40;
+
 /** Sun, blue light from the sky, warm light from the ground, and a mirrored sky on glass. */
-export function solidMaterial(materials: DataArrayTexture) {
+export function solidMaterial(materials: DataArrayTexture, shade: { map: Texture; box: Vector4 }) {
   return new ShaderMaterial({
-    uniforms: { sheet: { value: materials } },
+    uniforms: { sheet: { value: materials }, shade: { value: shade.map }, plot: { value: shade.box } },
     vertexShader: `attribute vec3 tint; attribute vec2 kind; varying vec3 w, nrm, vTint; varying vec2 vUv, vKind;
       void main(){ vec4 p = modelMatrix * vec4(position, 1.0); w = p.xyz; nrm = mat3(modelMatrix) * normal; vTint = tint; vUv = uv; vKind = kind; gl_Position = projectionMatrix * viewMatrix * p; }`,
     fragmentShader: `precision highp sampler2DArray;
-      varying vec3 w, nrm, vTint; varying vec2 vUv, vKind; uniform sampler2DArray sheet;
+      varying vec3 w, nrm, vTint; varying vec2 vUv, vKind; uniform sampler2DArray sheet; uniform sampler2D shade; uniform vec4 plot;
       ${AIR}
+      // The shade picture holds, for every spot on the ground, how high the highest thing stands that keeps the sun from it.
+      float sunlit(vec3 n){
+        vec3 q = w + n * 0.6, g = q - SUN * max(q.y, 0.0) / SUN.y;
+        vec2 u = vec2((g.x - plot.x) / plot.z + 0.5, 0.5 - (g.z - plot.y) / plot.w), px = 0.5 / plot.zw;
+        if (min(u.x, u.y) < 0.0 || max(u.x, u.y) > 1.0) return 1.0;
+        float s = 0.0;
+        for (int i = 0; i < 6; i++) { float k = float(i); s += smoothstep(0.4, 1.2, texture2D(shade, u + px * sqrt((k + 0.5) / 6.0) * vec2(cos(k * 2.4), sin(k * 2.4))).g * ${TALL.toFixed(1)} - q.y); }
+        return 1.0 - s / 6.0;
+      }
       void main(){
         vec3 n = normalize(nrm), ray = w - cameraPosition, v = normalize(ray);
         vec3 c = vTint;
         if (vKind.x > -0.5) c *= texture(sheet, vec3(vUv, floor(vKind.x + 0.5))).rgb;
         float sunny = max(dot(n, SUN), 0.0);
+        if (sunny > 0.0) sunny *= sunlit(n);
         vec3 light = vec3(1.0, 0.90, 0.76) * 1.55 * sunny + mix(vec3(0.27, 0.25, 0.20), vec3(0.42, 0.52, 0.68), n.y * 0.5 + 0.5) * 0.85;
         vec3 r = reflect(v, n);
         float edge = pow(1.0 - max(dot(-v, n), 0.0), 4.0);

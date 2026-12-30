@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Flight, KNOTS, clamp, scoreLanding } from '../src/sim/flight';
+import { AB_GATE, Flight, KNOTS, clamp, scoreLanding } from '../src/sim/flight';
 import { readFileSync } from 'node:fs';
 import { PLANES } from '../src/planes';
 import { RANGE, Range } from '../src/sim/range';
@@ -362,6 +362,18 @@ describe('F/A-18E', () => {
     run(f, 300, () => { f.fuel = 2500; f.pos.x = f.pos.z = 0; f.controls.pitch = clamp((11_500 - f.pos.y) * 0.0004 - f.vel.y * 0.006, -0.4, 0.4); });
     expect(f.mach).toBeGreaterThan(1.5);
     expect(f.mach).toBeLessThan(1.8);
+  });
+
+  it('climbs at 12,500 ft a minute to 25,000 ft without the burner', () => {
+    const f = level(300, 285); let t = 0;
+    run(f, 200, () => {
+      if (f.pos.y > 7620) return;
+      t += DT; f.controls.throttle = AB_GATE; f.pos.x = f.pos.z = -2500;
+      f.controls.pitch = clamp((f.mach - 0.84) * 3 - f.rates.pitch * 0.5, -0.3, 0.3);
+    });
+    expect(f.pos.y).toBeGreaterThan(7600);
+    expect((7620 - 300) / 0.3048 / (t / 60)).toBeGreaterThan(11_000);
+expect((7620 - 300) / 0.3048 / (t / 60)).toBeLessThan(14_500);
   });
 
   it('pulls no more than 7.5 g and rolls 225 degrees a second, 150 with bombs', () => {

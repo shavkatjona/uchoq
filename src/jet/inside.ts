@@ -58,21 +58,24 @@ export function createInside(id: PlaneId, eye: [number, number, number], mirror:
     // Hooks that hold the canopy down
     for (const z of [-0.45, 0.05, 0.5]) box(0.02, 0.022, 0.06, dark, side * (half - 0.015), -sill - 0.012, z);
   }
-  // The seat: back, headrest with its cushion, the box of the parachute and the two striped tubes beside it
+  // The seat: back, headrest with its cushion, and the box of the parachute
   box(0.4, 0.8, 0.1, cloth, 0, -0.62, 0.3);
   box(0.3, 0.24, 0.16, dark, 0, -0.02, 0.36); box(0.19, 0.17, 0.05, cloth, 0, -0.01, 0.262);
   box(0.36, 0.3, 0.13, wall, 0, -0.24, 0.4);
   for (const side of [1, -1]) {
-    put(new CylinderGeometry(0.022, 0.022, 0.62, 12), metal, side * 0.2, -0.22, 0.41);
     for (let i = 0; i < 3; i++) box(0.03, 0.014, 0.012, stripe, side * 0.075 + i * 0.012 * side, 0.106, 0.29);
   }
   // Deck behind the seat, and the frame of the canopy over it
   box(half * 1.7, 0.03, back - 0.42, dark, 0, -sill - 0.03, (back + 0.42) / 2 + 0.02);
-  const bow = (z: number, thick: number, w: number, top: number, from = 0, to = Math.PI, m = dark) => {
-    const points = Array.from({ length: 15 }, (_, i) => { const a = from + i / 14 * (to - from); return new Vector3(-Math.cos(a) * w, -sill + Math.sin(a) ** 0.85 * (sill + top), z + 0.1 * (1 - Math.sin(a))); });
+  const bow = (z: number, thick: number, w: number, top: number, from = 0, to = Math.PI, m = dark, lean = 0.1) => {
+    const points = Array.from({ length: 15 }, (_, i) => { const a = from + i / 14 * (to - from); return new Vector3(-Math.cos(a) * w, -sill + Math.sin(a) ** 0.85 * (sill + top), z + lean * (1 - Math.sin(a))); });
     put(new TubeGeometry(new CatmullRomCurve3(points), 28, thick, 8), m);
   };
-  bow(back - 0.12, 0.024, half * 0.94, roof);
+  // The F-16's stands upright and covers the inner side of the frame on the jet's model; its feet are held on the sill.
+  if (id === 'f16') {
+    bow(0.57, 0.024, 0.44, 0.235, 0, Math.PI, wall, 0);
+    for (const side of [1, -1]) box(0.05, 0.05, 0.11, dark, side * 0.442, -sill + 0.03, 0.57);
+  } else bow(back - 0.12, 0.018, half * 0.94, roof);
   // The F-35's bow is in the picture down to its edge; here its feet go on to the sill.
   if (id === 'f35') for (const from of [0, Math.PI - 0.56]) bow(-0.77, 0.021, 0.45, 0.135, from, from + 0.56, wall);
   group.position.fromArray(eye);

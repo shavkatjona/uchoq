@@ -1,6 +1,6 @@
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, LinearFilter, Mesh, OrthographicCamera, PlaneGeometry,
-  Points, Quaternion, RedFormat, Scene, ShaderMaterial, UnsignedByteType, Vector3, Vector4, WebGLRenderTarget, type WebGLRenderer,
+  AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, LinearFilter, Mesh, OrthographicCamera, PlaneGeometry,
+  Points, Quaternion, RGFormat, Scene, ShaderMaterial, UnsignedByteType, Vector3, Vector4, WebGLRenderTarget, type WebGLRenderer,
 } from 'three';
 import type { Assets, ParkedJet } from '../assets';
 import type { PlaneId } from '../planes';
@@ -8,7 +8,7 @@ import { EXITS, LINED, PAVED, SHELTERS, STANDS, TAXI, along, type Route, type St
 import { RUNWAY } from '../sim/terrain-height';
 import { AIR, SUN_DIR } from './air';
 import { grit } from './grit';
-import { Builder, M, solidMaterial, type Skin } from './solid';
+import { Builder, M, TALL, solidMaterial, type Skin } from './solid';
 
 const L = RUNWAY.halfLength, W = RUNWAY.halfWidth;
 
@@ -411,7 +411,7 @@ function lay(a: Assets) {
   parkedJets(b, a.parked);
   // Beside the runway: boards with the exits' names, wind socks, the lamps' stands and the landing beam's aerials
   for (const z of EXITS) for (const s of [-1, 1]) { b.at(38, z + s * 17); b.box(0, 0.25, 0, 0.35, 1.1, 2.6, plain(0.6, 0.4, 0.03), dark); }
-  for (let i = 1; i < 9; i++) for (const s of [-1, 1]) { b.at(s * 36, L - i * 305); b.box(0, 0.2, 0, 0.3, 1.3, 1.2, dark); }
+  for (let i = 1; i < 9; i++) for (const s of [-1, 1]) { b.at(s * 36, L - i * 305); for (const k of [-0.6, 0.6]) b.box(k, 0, 0, 0.1, 0.5, 0.1, grey); b.box(0, 0.4, 0, 1.7, 1.6, 0.24, dark); }
   for (const e of [-1, 1]) for (const x of [-46, -40, -34, -28]) { b.at(x * e, RUNWAY.aimZ * e); b.box(0, 0.4, 0, 1.3, 0.5, 1.6, plain(0.6, 0.3, 0.03)); }
   for (let i = 1; i <= 30; i++) { b.at(0, L + 30 * i); b.bar([-3, 1.1, 0], [3, 1.1, 0], 0.14, plain(0.6, 0.3, 0.03)); for (const s of [-1, 1]) b.bar([s * 2, 0, 0], [s * 2, 1.1, 0], 0.12, grey); }
   for (const e of [-1, 1]) { b.at(0, e * (L + (e > 0 ? 960 : 260))); for (let i = -7; i <= 7; i++) { b.box(i * 2.6, 0, 0, 0.25, 2.6, 0.25, i % 2 ? white : plain(0.6, 0.12, 0.03)); b.box(i * 2.6, 2.3, 0, 1.6, 0.12, 0.12, white); } b.box(0, 1.2, 0, 37, 0.15, 0.15, grey); }
@@ -420,14 +420,17 @@ function lay(a: Assets) {
   return b.geometry();
 }
 
-/** The sun stands still, so the buildings' shadows are drawn once from above and laid over the ground. */
+/**
+ * The sun stands still, so the buildings' shadows are drawn once from above and laid over the ground. The picture also keeps how
+ * high the thing stands that throws each shadow; the highest one wins, and the buildings read from it what shades them.
+ */
 function shadows(renderer: WebGLRenderer, solid: BufferGeometry) {
   const box = { x: 330, z: 330, w: 470, l: 1620 };
-  const target = new WebGLRenderTarget(1024, 2560, { depthBuffer: false, format: RedFormat, type: UnsignedByteType, minFilter: LinearFilter, magFilter: LinearFilter });
+  const target = new WebGLRenderTarget(1024, 2560, { depthBuffer: true, format: RGFormat, type: UnsignedByteType, minFilter: LinearFilter, magFilter: LinearFilter });
   const flat = new Mesh(solid, new ShaderMaterial({
-    side: DoubleSide, depthTest: false, uniforms: { sun: { value: SUN_DIR } },
-    vertexShader: 'uniform vec3 sun; void main(){ vec3 p = position - sun * max(position.y, 0.0) / sun.y; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
-    fragmentShader: 'void main(){ gl_FragColor = vec4(1.0); }',
+    side: DoubleSide, uniforms: { sun: { value: SUN_DIR } },
+    vertexShader: 'uniform vec3 sun; varying float h; void main(){ h = position.y; vec3 p = position - sun * max(position.y, 0.0) / sun.y; p.y = position.y; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
+    fragmentShader: `varying float h; void main(){ gl_FragColor = vec4(1.0, clamp(h / ${TALL.toFixed(1)}, 0.0, 1.0), 0.0, 1.0); }`,
   }));
   flat.frustumCulled = false;
   const scene = new Scene(); scene.background = new Color(0); scene.add(flat);
@@ -447,7 +450,7 @@ function shadows(renderer: WebGLRenderer, solid: BufferGeometry) {
   }));
   quad.position.set(box.x, 0.04, box.z);
   quad.renderOrder = 4;
-  return quad;
+  return { quad, map: target.texture, box: new Vector4(box.x, box.z, box.w, box.l) };
 }
 
 /** A striped sleeve that swings in a light wind. */
@@ -484,6 +487,33 @@ function sock() {
   };
 }
 
+/** Numbers on the boards beside the runway: thousands of feet left to its end, read by whoever comes towards them. */
+function boards() {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 128;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#0b0c0d'; g.fillRect(0, 0, 1024, 128); g.fillStyle = '#f4f4ee'; g.font = '700 122px "Barlow Semi Condensed", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let i = 0; i < 8; i++) { g.strokeStyle = '#f4f4ee'; g.lineWidth = 3; g.strokeRect(i * 128 + 7, 7, 114, 114); g.fillText(String(i + 1), i * 128 + 64, 70); }
+  const map = new CanvasTexture(c); map.anisotropy = 8;
+  const p: number[] = [], uv: number[] = [], index: number[] = [];
+  for (let i = 1; i < 9; i++) for (const s of [-1, 1]) for (const face of [1, -1]) {
+    const k = p.length / 3, n = face > 0 ? 9 - i : i, z = L - i * 305 + face * 0.13;
+    for (const [a, h] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { p.push(s * 36 + a * face * 0.8, 0.45 + h * 1.5, z); uv.push((n - 1 + (a + 1) / 2) / 8, h); }
+    index.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  }
+  const q = new BufferGeometry();
+  q.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); q.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)); q.setIndex(index);
+  // The figures light up a little by themselves, as the real boards do.
+  return new Mesh(q, new ShaderMaterial({
+    uniforms: { map: { value: map } },
+    vertexShader: 'varying vec2 u; varying vec3 w; void main(){ u = uv; w = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }',
+    fragmentShader: `varying vec2 u; varying vec3 w; uniform sampler2D map; ${AIR}
+      void main(){ gl_FragColor = vec4(air(texture2D(map, u).rgb * 0.95, w - cameraPosition, cameraPosition.y), 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }));
+}
+
 // ---------------------------------------------------------------- lamps
 
 function lights(points: number[], colors: number[], size: number) {
@@ -513,9 +543,9 @@ const WHEELS: Record<PlaneId, number[]> = { f16: [1.18, 1.62, -1.90], f35: [2.04
 
 export function createAirport(a: Assets, renderer: WebGLRenderer) {
   const group = new Group(), solid = lay(a), wind = sock();
-  const halls = new Mesh(solid, solidMaterial(a.materials));
+  const shade = shadows(renderer, solid), halls = new Mesh(solid, solidMaterial(a.materials, shade));
   const paved = paving(a), under = (paved.material as ShaderMaterial).uniforms;
-  group.add(paved, markings(a), halls, shadows(renderer, solid), ...wind.meshes);
+  group.add(paved, markings(a), halls, shade.quad, boards(), ...wind.meshes);
 
   // Edge, threshold and approach lights
   const p: number[] = [], c: number[] = [];

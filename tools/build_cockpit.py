@@ -146,6 +146,11 @@ tint = np.array([196, 214, 210], np.float32)
 t = (band != 72)[..., None]
 img[use] = np.where(t, tint, np.array([16, 30, 26]))[use].astype(np.uint8)
 a8 = np.maximum(a8, band)
+# The real canopy is one bubble without a bow in front: above the panel only the sight's glass is left.
+keep = np.zeros((H, W), np.uint8)
+cv2.fillPoly(keep, [P((312, 644), (424, 482), (690, 482), (806, 644))], 1)
+top = int(P((0, 600))[0][1])
+a8[:top][keep[:top] == 0] = 0
 
 rgba = np.dstack([img, a8])
 rgba[a8 == 0, :3] = 20

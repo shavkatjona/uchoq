@@ -122,14 +122,15 @@ export const PLANES: Record<PlaneId, Plane> = {
   // Published: empty 32,081 lb, internal fuel 14,700 lb, wing 500 sq ft, two engines of 13,000 / 22,000 lb, 7.5 g. Flown by a
   // journalist (Flight International): 8.1 degrees on approach at 121 to 132 kt, nose up at 120 kt, 225 degrees a second in roll,
   // 150 with bombs, 380 to 605 kt low down in 29 s, 35 degrees to the air held with ease, 12,500 ft/min without the burner.
-  // One drag curve cannot give both that climb and those 29 s, so it lies between: about 8,000 ft/min and 18 s.
+  // One drag curve cannot give both that climb and those 29 s. The climb is what one feels, so it wins: 12,500 ft/min to 25,000 ft
+  // without the burner, as he found, and 16 s for the sprint (his began at 430 kt, slowed down).
   f18: {
     // 6,000 a minute and 412 rounds (General Dynamics)
     gun: { rate: 100, rounds: 412, speed: 1050, port: [0, 0.34, -9.1] },
     id: 'f18', name: 'F/A-18E', approach: [113, 127], rotate: 122, sound: { whine: 0.9, tone: 0.88, roar: 1.35, idle: 0.1, fan: 0.9 },
     flight: {
       engines: 2, dryMass: 14_552, fuel: 6668, startFuel: 4500, wingArea: 46.5, wingSpan: 13.6, dryThrust: 116_000, burnerThrust: 196_000, burn: [0.2, 2.45, 7.1],
-      liftSlope: 3.6, vortexLift: 0.9, flapLift: 0.75, drag: 0.028, liftDrag: 0.155, waveDrag: 0.052, dragRise: 0.81, brakeDrag: 0.06, gearSpeed: 128.6, flapSpeed: [123, 190],
+      liftSlope: 3.6, vortexLift: 0.9, flapLift: 0.75, drag: 0.0265, liftDrag: 0.155, waveDrag: 0.055, dragRise: 0.84, brakeDrag: 0.06, gearSpeed: 128.6, flapSpeed: [123, 190],
       topSpeed: 401, soft: 3, hard: 7.5, tail: 0.3,
       maxAlpha: 0.61, maxLoad: 7.5, minLoad: -3, roll: [2.2, 1.73], answer: [0.18, 0.2], approach: { speed: 62.5, pitch: 0.07, throttle: 0.4, fuel: 2200, angle: 0.141 },
     },

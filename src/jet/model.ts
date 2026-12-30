@@ -230,12 +230,54 @@ function shadeSkin(m: MeshStandardMaterial, low: { value: number }) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vShade; uniform float uLow;').replace('#include <aomap_fragment>', `
       float open = texture2D(aoMap, vAoMapUv).r * vShade;
       open *= 1.0 - uLow * 0.35 * smoothstep(0.1, -0.9, inverseTransformDirection(geometryNormal, viewMatrix).y);
+      // Sunlit fields and concrete throw light up at the belly.
+      float lit = 1.4 + 1.1 * smoothstep(-0.1, -0.9, inverseTransformDirection(geometryNormal, viewMatrix).y);
       vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
       vec3 tint = mix(vec3(1.0, 0.97, 0.92), vec3(1.0), open);
-      reflectedLight.indirectDiffuse = mix(vec3(dot(reflectedLight.indirectDiffuse, LUMA)), reflectedLight.indirectDiffuse, 0.25 + 0.45 * open) * tint * 1.4 * computeMultiBounceOcclusion(open, material.diffuseContribution);
+      reflectedLight.indirectDiffuse = mix(vec3(dot(reflectedLight.indirectDiffuse, LUMA)), reflectedLight.indirectDiffuse, 0.25 + 0.45 * open) * tint * lit * computeMultiBounceOcclusion(open, material.diffuseContribution);
       reflectedLight.indirectSpecular = mix(vec3(dot(reflectedLight.indirectSpecular, LUMA)), reflectedLight.indirectSpecular, 0.15 + 0.5 * open) * tint
         * computeSpecularOcclusion(saturate(dot(geometryNormal, geometryViewDir)), open, material.roughness);`);
   };
+}
+
+/**
+ * A wheel well: the mesh is a flat sheet over the opening, and the picture on it is the room behind, found by following the eye's
+ * ray to the roof or a wall. Painted white with ribs, pipes and a bundle of cables, brighter towards the opening.
+ */
+function wellMaterial(g: BufferGeometry) {
+  g.computeBoundingBox();
+  const { min, max } = g.boundingBox!;
+  return new ShaderMaterial({
+    side: DoubleSide,
+    uniforms: { lo: { value: min.clone() }, hi: { value: new Vector3(max.x, max.y + 0.55, max.z) }, sun: { value: SUN_DIR } },
+    vertexShader: `varying vec3 p, e; varying vec3 up;
+      void main(){ p = position; e = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz; up = mat3(modelMatrix) * vec3(0.0, -1.0, 0.0);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `varying vec3 p, e; varying vec3 up; uniform vec3 lo, hi, sun;
+      float line(float x, float at, float w){ return smoothstep(w, w * 0.6, abs(x - at)); }
+      void main(){
+        vec3 d = normalize(p - e); d += vec3(lessThan(abs(d), vec3(1e-4))) * 1e-4;
+        vec3 t = (mix(lo, hi, step(0.0, d)) - p) / d;
+        if (d.y <= 0.0) t.y = 1e3;
+        float s = max(min(t.x, min(t.y, t.z)), 0.0); vec3 q = p + d * s;
+        float roof = step(t.y, min(t.x, t.z)), deep = clamp((q.y - lo.y) / (hi.y - lo.y), 0.0, 1.0);
+        vec3 c = vec3(0.60, 0.60, 0.56);
+        // Ribs across every 28 cm with a shaded side, then pipes and cables along the roof
+        float r = fract(q.z / 0.28); c *= mix(1.0, 0.55, smoothstep(0.80, 0.84, r)) * mix(1.0, 1.25, smoothstep(0.10, 0.0, r));
+        float across = (q.x - lo.x) / (hi.x - lo.x);
+        c = mix(c, vec3(0.22, 0.23, 0.24), roof * max(line(across, 0.24, 0.035), line(across, 0.33, 0.025)));
+        c = mix(c, vec3(0.05), roof * line(across, 0.74 + 0.02 * sin(q.z * 9.0), 0.05));
+        c = mix(c, vec3(0.30, 0.22, 0.08), roof * line(across, 0.86, 0.02));
+        // Corners are darker, and so is the roof far from the opening.
+        vec3 edge = min(q - lo, hi - q); float corner = mix(min(edge.x, edge.z), min(max(edge.x, edge.z), edge.y), 1.0 - roof);
+        float sky = 0.5 + 0.5 * normalize(up).y;
+        vec3 light = mix(vec3(0.42, 0.40, 0.35), vec3(0.55, 0.65, 0.80), sky) * mix(1.0, 0.45, deep) * (0.5 + 0.5 * smoothstep(0.0, 0.12, corner));
+        light += vec3(1.0, 0.9, 0.76) * 0.9 * max(dot(normalize(up), sun), 0.0) * (1.0 - deep);
+        gl_FragColor = vec4(c * light, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
 }
 
 /** Glass is clear when looked through and a mirror at a slant; what it mirrors hides what is behind it. */
@@ -318,7 +360,7 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
   polish(glass);
   const parts = new Map<string, { mesh: Mesh; axis: Vector3; home: Vector3 }>();
   for (const p of read(assets.mesh)) {
-    const mesh = new Mesh(p.geometry, (p.name === 'glass' ? glass : skin) as Material);
+    const mesh = new Mesh(p.geometry, (p.name === 'glass' ? glass : p.name.startsWith('well') ? wellMaterial(p.geometry) : skin) as Material);
     mesh.position.fromArray(p.pivot);
     mesh.castShadow = p.name !== 'glass';
     mesh.receiveShadow = p.name !== 'glass';
@@ -428,6 +470,7 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
       // Runway, markings and shadows are thin sheets laid over the land and pulled towards the eye. On the ground the jet is
       // drawn after them, or they would cover the feet of the tyres.
       skin.transparent = f.onGround;
+      for (const k of ['wellN', 'wellR', 'wellL']) { const w = parts.get(k); if (w) (w.mesh.material as Material).transparent = f.onGround; }
       underneath.visible = f.onGround; underneath.position.y = strut - 2 + 0.03;
       // Positive angles turn a trailing edge down on both sides.
       for (const [side, sign] of [['R', 1], ['L', -1]] as const) {

@@ -295,6 +295,10 @@ function groundMaterial(a: Assets) {
         // Sunlit roofs and bare soil come out of the satellite picture too white.
         c /= 1.0 + 1.5 * max(dot(c, vec3(0.3, 0.6, 0.1)) - 0.16, 0.0);
 
+        // It also sees shaded crops and ponds as navy blue; from the air dark fields are green.
+        c.b = min(c.b, 0.72 * c.g + 0.10 * c.r);
+        c += vec3(0.022, 0.032, 0.010) * smoothstep(0.11, 0.015, dot(c, vec3(0.3, 0.6, 0.1)));
+
         // Mown grass around the runway
         vec2 q = max(abs(p) - vec2(330.0, 1750.0), 0.0);
         // Its border is ragged; inside it nothing of the satellite's villages may show through.
