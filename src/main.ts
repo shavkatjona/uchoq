@@ -405,14 +405,13 @@ function watchEnd() {
 
 /** The menu's camera: where it stands round the jet, how high, and how many metres of the scene fill the free part of the screen */
 const spot = { round: 2.45, up: 2.6, across: 19, x: 0, y: 0, k: 0 };
-/** Mode: a look from the front. Jet: it turns slowly, all three at one scale. Before the flight: nearer, by the nose. */
+/** It sways before the jet's nose, slowly. With the last words before the flight open it comes nearer. */
 function parade(dt: number) {
-  const { x, y, w, h } = steps.space(), k = snap || (calm < 1) ? 1 : 1 - Math.exp(-dt * 3.2), to = steps.step;
-  const sway = (calm < 1) ? 0 : Math.sin(clock * 0.09) * 0.16;
-  if (to === 2) spot.round -= (calm < 1) ? 0 : dt * 0.11;
-  else { const home = to === 1 ? 2.45 + sway : 2.8 + sway; spot.round += Math.atan2(Math.sin(home - spot.round), Math.cos(home - spot.round)) * k; }
-  spot.up += ((to === 2 ? 4.2 : to === 1 ? 2.9 : 1.7) - spot.up) * k;
-  const across = to === 3 ? 14.5 : 20, tall = to === 3 ? 6 : 7;
+  const { x, y, w, h } = steps.space(), k = snap || (calm < 1) ? 1 : 1 - Math.exp(-dt * 3.2), near = steps.near;
+  const home = (near ? 2.8 : 2.4) + ((calm < 1) ? 0 : Math.sin(clock * 0.13) * (near ? 0.16 : 0.5));
+  spot.round += Math.atan2(Math.sin(home - spot.round), Math.cos(home - spot.round)) * k;
+  spot.up += ((near ? 1.7 : 2.6) - spot.up) * k;
+  const across = near ? 15.5 : h > w * 0.6 ? 14.5 : 18.5, tall = near ? 6 : 6.4;
   // Pixels a metre may take, and the middle of the free space, both reached gently
   const scale = Math.min(w / across, h / tall);
   spot.k += (scale - spot.k) * k; spot.x += (x + w / 2 - spot.x) * k; spot.y += (y + h / 2 - spot.y) * k;
@@ -641,7 +640,7 @@ function praise() {
   dialog('Missiya bajarildi!', [score, ...(midway ? [el('p', "Rekord faqat boshidan oxirigacha uchilganda yoziladi.")] : []), ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta');
 }
 
-/** The menu's three steps. What the steps say and how they are drawn is in ui/menu.ts. */
+/** The menu. What it says and how it is drawn is in ui/menu.ts. */
 const steps = createMenu({
   saved, save, choose, start,
   best(m, jet) {

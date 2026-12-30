@@ -3,7 +3,6 @@ import type { Mission } from './coach';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-export type Step = 1 | 2 | 3;
 /** What to press: on a keyboard the keys themselves, on glass where the finger goes */
 type Way = [keys: string[], text: string];
 
@@ -131,56 +130,43 @@ interface Hooks {
   moved(): void;
 }
 
-/** The way to a flight: mode, jet, a word before take-off. One yellow sign on each step leads on. */
+/** One screen: the jet and the mode are chosen side by side, and one button leads on. The first time a mode is flown, a card says how. */
 export function createMenu(hooks: Hooks) {
-  const root = $('menu'), list = $('list'), about = $('about'), next = $<HTMLButtonElement>('next'), back = $<HTMLButtonElement>('back'), quick = $<HTMLButtonElement>('quick');
-  const route = [...document.querySelectorAll<HTMLButtonElement>('#route button')];
+  const root = $('menu'), jets = $('jets'), modes = $('modes'), about = $('about'), next = $<HTMLButtonElement>('next'), brief = $('brief'), go = $<HTMLButtonElement>('brief-go');
   const known = (m: string | null): m is Mission => MISSIONS.some((c) => c.id === m), jetName = (p: string | null): p is PlaneId => !!p && p in PLANES;
-  let step: Step = 1, busy = false, wrong = '';
+  let busy = false, wrong = '';
   let mission: Mission = 'takeoff', plane: PlaneId = 'f16';
   { const m = hooks.saved('mission'), p = hooks.saved('plane'); if (known(m)) mission = m; if (jetName(p)) plane = p; }
   const card = () => MISSIONS.find((c) => c.id === mission)!;
   /** The mission is flown in one jet only; the player's own choice comes back afterwards. */
   const jet = (): PlaneId => (mission === 'strike' ? 'f18' : plane);
 
-  function option(name: string, side: string, on: boolean, locked: boolean, pick: () => void) {
-    const b = el('button', 'option', el('b', '', name), el('small', '', side)) as HTMLButtonElement;
-    b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(on)); b.disabled = locked; b.tabIndex = on ? 0 : -1;
+  function radio(pick: () => void, ...inside: Node[]) {
+    const b = el('button', '', ...inside) as HTMLButtonElement;
+    b.type = 'button'; b.setAttribute('role', 'radio');
     b.addEventListener('click', pick);
     return b;
   }
+  // Made once, so that the pictures and the place of the row stay when something else is chosen
+  const jetButtons = (Object.keys(PLANES) as PlaneId[]).map((id) => ({ id, b: radio(() => pickPlane(id), document.createTextNode(PLANES[id].name)) }));
+  const modeButtons = MISSIONS.map(({ id, name }) => {
+    const b = radio(() => pickMission(id), el('small'), el('b', '', name));
+    b.style.backgroundImage = `url(${new URL(`mode-${id}.webp`, document.baseURI)})`;
+    return { id, b };
+  });
+  jets.replaceChildren(...jetButtons.map((x) => x.b)); modes.replaceChildren(...modeButtons.map((x) => x.b));
 
   function draw() {
-    const c = card();
-    root.dataset.step = String(step);
-    route.forEach((b, i) => {
-      const n = i + 1;
-      b.parentElement!.className = n < step ? 'done' : n === step ? 'here' : '';
-      if (n === step) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
-      b.setAttribute('aria-label', `${n}-qadam: ${['rejim', 'samolyot', 'tayyorgarlik'][i]}`);
-      b.lastElementChild!.textContent = n === 1 && step > 1 ? c.name : n === 2 && step > 2 ? PLANES[jet()].name : ['Rejim', 'Samolyot', 'Tayyorgarlik'][i];
-    });
-    list.hidden = step === 3;
-    list.setAttribute('aria-label', step === 1 ? 'Rejim' : 'Samolyot');
-    if (step === 1) {
-      list.replaceChildren(...MISSIONS.map((m) => option(m.name, hooks.best(m.id, plane), m.id === mission, false, () => pickMission(m.id))));
-      about.replaceChildren(el('p', '', c.about), el('dl', 'facts', level(c.level), line('Vaqti', c.time)));
-    } else if (step === 2) {
-      const only = mission === 'strike';
-      list.replaceChildren(...(Object.keys(PLANES) as PlaneId[]).map((id) => option(PLANES[id].name, only && id !== 'f18' ? 'Yopiq' : '', id === jet(), only && id !== 'f18', () => pickPlane(id))));
-      about.replaceChildren(el('p', '', only ? "Bu missiya faqat F/A-18E bilan: bombalar shunga osilgan, oldingizda ham xuddi shunday samolyot yo'l boshlaydi." : SAID[jet()]),
-        el('dl', 'meters', ...figures(PLANES[jet()]).map(([n, v, s]) => meter(n, v, s))));
-    } else {
-      about.replaceChildren(el('div', 'goal', el('h2', '', c.goal), el('ol', '', ...c.tasks.map((t) => el('li', '', t)))),
-        el('div', 'hands', el('h3', '', hooks.desk() ? 'Asosiy tugmalar' : 'Boshqaruv'), ways(hooks.desk() ? c.keys : c.touch, hooks.desk())));
-    }
-    if (wrong) { const p = el('p', 'wrong', wrong); p.setAttribute('role', 'alert'); if (about.firstElementChild!.tagName === 'P') about.firstElementChild!.replaceWith(p); else about.prepend(p); }
-    back.hidden = step === 1;
-    quick.hidden = step !== 1 || !hooks.saved('flown');
-    quick.lastElementChild!.textContent = PLANES[jet()].name;
-    root.classList.toggle('busy', busy);
-    next.setAttribute('aria-busy', String(busy)); quick.disabled = busy;
-    next.firstElementChild!.textContent = busy ? 'Yuklanmoqda' : wrong ? 'Qayta urinish' : ['Samolyot tanlash', 'Tayyorgarlik', 'Parvozni boshlash'][step - 1];
+    const c = card(), p = PLANES[jet()], only = mission === 'strike';
+    for (const { id, b } of jetButtons) { const on = id === jet(); b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; b.disabled = only && !on; }
+    for (const { id, b } of modeButtons) { const on = id === mission; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; b.firstElementChild!.textContent = hooks.best(id, plane); }
+    $('jet-name').textContent = p.name;
+    $('jet-said').textContent = only ? 'Bu missiya faqat F/A-18E bilan uchiladi: bombalar shunga osilgan.' : SAID[jet()];
+    $('figures').replaceChildren(...figures(p).filter((_, i) => i !== 1 && i !== 4).map(([n, v]) => el('div', '', el('dt', '', n), el('dd', '', v))));
+    const words = el('p', wrong ? 'wrong' : '', wrong || c.about);
+    if (wrong) words.setAttribute('role', 'alert');
+    about.replaceChildren(words, el('dl', '', level(c.level), line('Vaqti', c.time)));
+    for (const b of [next, go]) { b.setAttribute('aria-busy', String(busy)); b.firstElementChild!.textContent = busy ? 'Yuklanmoqda' : wrong ? 'Qayta urinish' : 'Boshlash'; }
   }
 
   function level(n: number) {
@@ -191,19 +177,12 @@ export function createMenu(hooks: Hooks) {
     return row;
   }
 
-  /** Redraws, and keeps the keyboard on the chosen row if it was in the list. */
-  function refresh() {
-    const inside = list.contains(document.activeElement);
-    draw();
-    const on = list.querySelector<HTMLElement>('[aria-checked=true]');
-    if (inside) on?.focus({ preventScroll: true });
-    if (!list.hidden) on?.scrollIntoView({ block: 'nearest' });
-    hooks.moved();
-  }
-  function pickMission(m: Mission) { mission = m; wrong = ''; hooks.save('mission', m); refresh(); }
+  function refresh() { draw(); hooks.moved(); }
+  const show = (smooth = true) => modeButtons.find((x) => x.id === mission)!.b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: smooth ? 'smooth' : 'instant' });
+  function pickMission(m: Mission) { const before = jet(); mission = m; wrong = ''; hooks.save('mission', m); if (jet() !== before) void bring(); else refresh(); show(); }
   function pickPlane(id: PlaneId) { plane = id; hooks.save('plane', id); void bring(); }
 
-  /** Work that has to be fetched: the sign says so, and says when it failed. */
+  /** Work that has to be fetched: the button says so, and says when it failed. */
   async function wait(work: Promise<boolean>) {
     busy = true; wrong = '';
     const late = setTimeout(refresh, 120); // no flicker when it is already here
@@ -217,37 +196,42 @@ export function createMenu(hooks: Hooks) {
   async function bring() {
     const mine = ++turn, work = hooks.choose(jet());
     refresh();
-    const ok = await wait(work);
+    busy = true;
+    const late = setTimeout(refresh, 120), ok = await work.catch((e) => { console.error(e); return false; });
+    clearTimeout(late);
     // Another jet was picked meanwhile: its own wait shows the state.
-    return ok && mine === turn;
+    if (mine !== turn) return false;
+    return wait(Promise.resolve(ok));
   }
 
-  function go(to: Step) {
-    step = to; wrong = '';
-    refresh();
-    $('panel-scroll').scrollTop = 0;
-    list.querySelector('[aria-checked=true]')?.scrollIntoView({ block: 'nearest' });
-    if (step === 2) { hooks.fetchJets(); void bring(); }
-    if (stageKeys) (step === 3 ? next : list.querySelector<HTMLElement>('[aria-checked=true]'))?.focus({ preventScroll: true });
+  /** How this mode is flown: what to do, and with which hands */
+  function explain() {
+    const c = card(), desk = hooks.desk();
+    $('brief-title').textContent = c.goal;
+    $('brief-body').replaceChildren(el('ol', '', ...c.tasks.map((t) => el('li', '', t))), el('h3', '', desk ? 'Asosiy tugmalar' : 'Boshqaruv'), ways(desk ? c.keys : c.touch, desk));
+    brief.hidden = false; brief.querySelector('.scroll')!.scrollTop = 0;
+    if (desk) go.focus({ preventScroll: true });
+    hooks.moved();
   }
+  function shut() { if (brief.hidden) return; brief.hidden = true; if (hooks.desk()) next.focus({ preventScroll: true }); hooks.moved(); }
 
   async function fly() {
     if (busy) return;
+    if (brief.hidden && !hooks.saved(`seen-${mission}`)) { explain(); return; }
     const m = mission;
     if (!await bring() || !await wait(hooks.prepare(m)) || root.hidden || m !== mission) return;
-    hooks.save('flown', '1');
+    hooks.save(`seen-${m}`, '1');
     (document.activeElement as HTMLElement | null)?.blur();
+    brief.hidden = true;
     hooks.start(m);
   }
 
-  next.addEventListener('click', () => { if (wrong && step === 2) void bring(); else if (step < 3) go((step + 1) as Step); else void fly(); });
-  back.addEventListener('click', () => { if (step > 1) go((step - 1) as Step); });
-  quick.addEventListener('click', () => void fly());
-  route.forEach((b, i) => b.addEventListener('click', () => { if (i + 1 !== step) go((i + 1) as Step); }));
+  next.addEventListener('click', () => void fly());
+  go.addEventListener('click', () => void fly());
+  $('guide').addEventListener('click', explain);
+  $('brief-close').addEventListener('click', shut);
 
-  // Keyboard. The focus ring only follows people who use one.
-  let stageKeys = false;
-  addEventListener('pointerdown', () => { stageKeys = false; });
+  // Keyboard: left and right through the modes, up and down through the jets, Enter flies.
   /** Up and down through the buttons of a panel */
   const walk = (box: HTMLElement, way: number) => {
     const all = [...box.querySelectorAll<HTMLButtonElement>('button')].filter((b) => !b.disabled && b.offsetParent);
@@ -264,16 +248,15 @@ export function createMenu(hooks: Hooks) {
     }
     if (!dialog.hidden) { if (way) { stop(); walk($('actions'), way); } return; }
     if (root.hidden) return;
-    stageKeys = true;
-    if (way && step < 3) {
+    if (!brief.hidden) { if (e.key === 'Escape') { stop(); shut(); } else if (way) { stop(); walk(brief, way); } return; }
+    if (way) {
       stop();
-      const all = [...list.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')], at = all.findIndex((b) => b.getAttribute('aria-checked') === 'true');
-      const b = all[(at + way + all.length) % all.length];
+      const row = e.key === 'ArrowLeft' || e.key === 'ArrowRight' ? modeButtons : jetButtons, all = row.map((x) => x.b).filter((b) => !b.disabled);
+      const b = all[(all.findIndex((x) => x.getAttribute('aria-checked') === 'true') + way + all.length) % all.length];
       b.focus({ preventScroll: true }); if (all.length > 1) b.click();
-    } else if (e.key === 'Escape') { stop(); if (step > 1) go((step - 1) as Step); }
-    else if (e.key === 'Enter' && !e.repeat) {
+    } else if (e.key === 'Enter' && !e.repeat) {
       const on = document.activeElement;
-      if (on instanceof HTMLButtonElement && !list.contains(on) && on.offsetParent) return; // the button's own press
+      if (on instanceof HTMLButtonElement && on.offsetParent && !jets.contains(on) && !modes.contains(on)) return; // the button's own press
       stop(); next.click();
     }
   }, true);
@@ -286,11 +269,20 @@ export function createMenu(hooks: Hooks) {
   $('settings-close').addEventListener('click', close);
 
   return {
-    /** Where the jet has to stand on the screen, in pixels */
-    space() { const s = $('space'); return { x: s.offsetLeft, y: s.offsetTop, w: s.offsetWidth, h: s.offsetHeight }; },
-    get step() { return step; },
-    get jet() { return jet(); },
-    open() { root.hidden = false; step = 1; wrong = ''; draw(); },
+    /** Where the jet has to stand on the screen, in pixels: beside the card or above it while it is open */
+    space() {
+      const s = $('space'), x = s.offsetLeft, y = s.offsetTop, w = s.offsetWidth, h = s.offsetHeight;
+      if (brief.hidden) return { x, y, w, h };
+      const left = brief.offsetLeft + brief.offsetWidth;
+      return left < root.offsetWidth - 200 ? { x: left, y: root.offsetHeight * 0.2, w: root.offsetWidth - left, h: root.offsetHeight * 0.6 } : { x: 0, y: 50, w: root.offsetWidth, h: Math.max(120, brief.offsetTop - 60) };
+    },
+    /** Before the flight the camera comes nearer. */
+    get near() { return !brief.hidden; },
+    open() {
+      root.hidden = false; brief.hidden = true; wrong = ''; draw(); show(false); void bring();
+      // The other jets come quietly once the first picture stands.
+      setTimeout(hooks.fetchJets, 1500);
+    },
     refresh: draw,
   };
 }

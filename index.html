@@ -59,23 +59,34 @@
       <h1>Jet simulyator</h1>
       <button type="button" class="open-settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg><span>Sozlamalar</span></button>
     </header>
-    <ol id="route">
-      <li><button type="button"><i>1</i><span>Rejim</span></button></li>
-      <li><button type="button"><i>2</i><span>Samolyot</span></button></li>
-      <li><button type="button"><i>3</i><span>Tayyorgarlik</span></button></li>
-    </ol>
     <div id="space"></div>
-    <div id="panel-scroll" class="scroll">
-      <div id="list" role="radiogroup"></div>
+    <section id="jet" aria-label="Samolyot">
+      <div id="jets" role="radiogroup" aria-label="Samolyot"></div>
+      <h2 id="jet-name"></h2>
+      <p id="jet-said"></p>
+      <dl id="figures"></dl>
+    </section>
+    <div id="modes" class="scroll" role="radiogroup" aria-label="Rejim"></div>
+    <section id="go">
       <div id="about" aria-live="polite"></div>
-    </div>
-    <div id="signs">
-      <button type="button" id="back" class="plain">Orqaga</button>
-      <button type="button" id="quick" class="plain">Darhol uchish<small></small></button>
-      <button type="button" id="next" class="sign"><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17M13 5l7 7-7 7"/></svg></button>
-    </div>
+      <div id="signs">
+        <button type="button" id="guide" class="plain" aria-haspopup="dialog">Qanday uchiladi</button>
+        <button type="button" id="next" class="sign"><span></span></button>
+      </div>
+    </section>
     <p id="credit">Shahrisabz vodiysi. Yer rasmi: Copernicus Sentinel-2, 2025 (o'zgartirilgan). Relyef: AWS Terrain Tiles</p>
   </main>
+
+  <section id="brief" role="dialog" aria-labelledby="brief-title" hidden>
+    <div class="scroll">
+      <h2 id="brief-title"></h2>
+      <div id="brief-body"></div>
+    </div>
+    <div class="pair">
+      <button type="button" id="brief-close" class="plain">Orqaga</button>
+      <button type="button" id="brief-go" class="sign"><span>Boshlash</span></button>
+    </div>
+  </section>
 
   <section id="dialog" role="dialog" aria-labelledby="title" hidden>
     <div class="scroll">
