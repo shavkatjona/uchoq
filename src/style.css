@@ -33,7 +33,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 
 #rails{top:0;height:100%;overflow:visible}
 /* Sideways the canopy is one clear bubble: the bow at the top of the picture is cut away. */
-#cockpit.wide>:is(#panel,#shade,#glow){clip-path:polygon(27.5% 23.6%,72.5% 23.6%,73% 29%,100% 29%,100% 100%,0 100%,0 29%,27% 29%)}
+#cockpit.wide>:is(#panel,#shade,#glow){clip-path:polygon(27.5% 23%,72.5% 23%,73% var(--sides),100% var(--sides),100% 100%,0 100%,0 var(--sides),27% var(--sides))}
 #cockpit.wide.helmet>:is(#panel,#shade,#glow){clip-path:polygon(5.5% 39%,94.5% 39%,94.5% 53.5%,100% 53.5%,100% 100%,0 100%,0 53.5%,5.5% 53.5%)}
 
 kbd{display:none;font:600 13px/1 inherit;font-family:inherit;padding:4px 7px;border-radius:5px;background:#0b0f13;color:#eef2f4;box-shadow:inset 0 0 0 1px #5b6770}

@@ -8,6 +8,7 @@ import { Sound } from './audio';
 import { CLASSIC, createCockpit, type View } from './jet/cockpit';
 import { classicPanel } from './jet/gauges';
 import { createJet } from './jet/model';
+import { HORNET, hornetPanel } from './jet/hornet';
 import { PANORAMA, panoramaPanel } from './jet/panorama';
 import { createVapour } from './jet/vapour';
 import { PLANES, type PlaneId } from './planes';
@@ -19,7 +20,7 @@ import { hint, type Mission } from './ui/coach';
 import { createControls } from './ui/controls';
 import { createHud } from './ui/hud';
 import { MISSIONS, createMenu, help, line, meter } from './ui/menu';
-import { createScreens } from './ui/mfd';
+import { createMap, createScreens } from './ui/mfd';
 import { createTactical } from './ui/tactical';
 import { createSight } from './ui/sight';
 import { Pilot, wobble } from './sim/pilot';
@@ -111,8 +112,12 @@ function assemble(id: PlaneId, files: JetFiles) {
     const map = createTactical();
     return { plane: PLANES[id], jet, files, screens: map, cockpit: createCockpit(files.cockpitUrl, PANORAMA, panoramaPanel(map)) };
   }
+  if (id === 'f18') {
+    const map = createMap(320, 320);
+    return { plane: PLANES[id], jet, files, screens: map, cockpit: createCockpit(files.cockpitUrl, HORNET, hornetPanel(map.canvas)) };
+  }
   const screens = createScreens();
-  return { plane: PLANES[id], jet, files, screens, cockpit: createCockpit(files.cockpitUrl, CLASSIC, classicPanel(screens.left, screens.right, id === 'f18' ? 6000 : undefined)) };
+  return { plane: PLANES[id], jet, files, screens, cockpit: createCockpit(files.cockpitUrl, CLASSIC, classicPanel(screens.left, screens.right)) };
 }
 /** The jet that leads the way in the gorge mission: the same shape, moved along its path instead of flown */
 let leader: ReturnType<typeof createJet> | null = null;

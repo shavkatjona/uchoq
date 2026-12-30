@@ -16,6 +16,8 @@ export interface PanelSpec {
   wide: { top: number; bottom: number };
   /** The part of the picture that has live instruments. */
   dials: { top: number; bottom: number };
+  /** Held sideways the canopy's bow is left out: above this line only the glass in the middle is shown. */
+  sides?: string;
   /** How far down the struts sit that carry the picture's sides on to the edge of a wide screen. */
   rails: number;
   /** The area where the green symbols may appear, and the box they are laid out in. */
@@ -71,10 +73,12 @@ export function createCockpit(url: string, spec: PanelSpec, drawPanel: DrawPanel
     /** Fits the picture so that its screens sit right above the touch controls. */
     layout(width: number, height: number, controlsTop: number, ratio: number, wide: boolean): View {
       // In a squarish computer window the width is what limits the picture: the screens must stay in sight.
-      const scale = wide ? Math.min(height / (spec.wide.bottom - spec.wide.top), width / 800) : width / GRID.w;
+      // Upright, a little of both sides stays off the screen: the head leans in a turn, and the picture must not end in sight.
+      const scale = wide ? Math.min(height / (spec.wide.bottom - spec.wide.top), width / 800) : width / (GRID.w * 0.915);
       const top = wide ? height - spec.wide.bottom * scale : Math.min(controlsTop - spec.screensBottom * scale, 80);
       const left = (width - GRID.w * scale) / 2;
       root.classList.toggle('wide', wide);
+      root.style.setProperty('--sides', spec.sides ?? '29%');
       root.classList.toggle('helmet', spec.symbols.helmet);
       rails.style.display = wide ? 'block' : 'none';
       rails.style.transform = `translateY(${spec.rails * scale}px)`;

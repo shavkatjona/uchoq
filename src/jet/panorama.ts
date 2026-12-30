@@ -17,9 +17,22 @@ const WHITE = '#eef4f6', GREEN = '#59f08a', CYAN = '#5fd4f5', BLUE = '#4aa3ff', 
 /** Two units of 10 by 8 inches side by side. An inch-high strip on top; below it one portal of 10 by 7 and two of 5 by 7, each 5 by 5 over two small ones. */
 const X0 = 202, X1 = 915, Y0 = 990, Y1 = 1309, BAR = 1030, MID = 558.5, THIRD = 737, SUB = 1229;
 
+/** Kilograms a minute, measured from the tank. */
+export function fuelFlow() {
+  let fuel = 0, seen = 0, flow = 0;
+  return (f: Flight) => {
+    const now = performance.now(), gap = (now - seen) / 1000;
+    if (f.fuel > fuel || gap > 1) { fuel = f.fuel; seen = now; } else if (gap > 0.2) {
+      const rate = (fuel - f.fuel) / gap * 60;
+      flow = flow ? flow + (rate - flow) * 0.3 : rate; fuel = f.fuel; seen = now;
+    }
+    return flow;
+  };
+}
+
 /** The F-35's screen: strip, tactical picture, flight and engine, in the sizes published for the real one. */
 export function panoramaPanel(map: ReturnType<typeof createTactical>): DrawPanel {
-  let fuel = 0, seen = 0, flow = 0;
+  const burn = fuelFlow();
   return (g, f) => {
     const { pitch, bank, heading } = f.attitude();
     const kt = f.indicated * KNOTS, ft = f.altitude * FEET;
@@ -28,12 +41,7 @@ export function panoramaPanel(map: ReturnType<typeof createTactical>): DrawPanel
     };
     g.textBaseline = 'middle';
 
-    // Kilograms a minute, measured from the tank
-    const now = performance.now(), gap = (now - seen) / 1000;
-    if (f.fuel > fuel || gap > 1) { fuel = f.fuel; seen = now; } else if (gap > 0.2) {
-      const rate = (fuel - f.fuel) / gap * 60;
-      flow = flow ? flow + (rate - flow) * 0.3 : rate; fuel = f.fuel; seen = now;
-    }
+    const flow = burn(f);
 
     g.save();
     g.beginPath(); g.roundRect(X0, Y0, X1 - X0, Y1 - Y0, 4); g.clip();
@@ -159,7 +167,7 @@ function surfaces(g: CanvasRenderingContext2D, x: number, y: number, f: Flight) 
   g.restore();
 }
 
-function horizon(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, cx: number, cy: number, pitch: number, bank: number, deg: number) {
+export function horizon(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, cx: number, cy: number, pitch: number, bank: number, deg: number) {
   g.save();
   g.beginPath(); g.rect(x, y, w, h); g.clip();
   g.translate(cx, cy); g.rotate(-bank);
