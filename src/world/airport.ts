@@ -7,7 +7,7 @@ import { columns, corners, summed } from '../pack';
 import type { PlaneId } from '../planes';
 import { EXITS, LINED, PAVED, SHELTERS, STANDS, TAXI, along, type Route, type Strip } from '../sim/field';
 import { RUNWAY } from '../sim/terrain-height';
-import { AIR, SUN_DIR, WEATHER } from './air';
+import { AIR, FOG_THICK, FOG_TOP, SUN_DIR, WEATHER } from './air';
 import { grit } from './grit';
 import { Builder, M, TALL, solidMaterial, type Skin } from './solid';
 
@@ -525,11 +525,13 @@ function lights(points: number[], colors: number[], size: number) {
   g.setAttribute('tint', new BufferAttribute(new Float32Array(colors), 3));
   const m = new ShaderMaterial({
     transparent: true, depthWrite: false, blending: AdditiveBlending,
-    uniforms: { size: { value: size }, scale: { value: 1 } },
-    vertexShader: `attribute vec3 tint; varying vec3 c; uniform float size, scale; varying float f;
+    uniforms: { size: { value: size }, scale: { value: 1 }, uNight: WEATHER.uNight, uFog: WEATHER.uFog },
+    vertexShader: `attribute vec3 tint; varying vec3 c; uniform float size, scale, uNight, uFog; varying float f;
       void main(){ c = tint; vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        float d = -mv.z; f = exp(-d / 16000.0);
-        gl_PointSize = clamp(size * scale * 900.0 / d, 1.9 * scale, 9.0 * scale);
+        float d = -mv.z; f = exp(-d / mix(16000.0, 26000.0, uNight)) * (1.0 + uNight * 0.5);
+        // A lamp is seen through fog about three times as far as a painted line.
+        if (uFog > 0.0) f *= 2.2 * exp(-d * clamp((${FOG_TOP.toFixed(1)} - position.y) / max(cameraPosition.y - position.y, 1.0), 0.0, 1.0) / ${(FOG_THICK * 0.95).toFixed(1)});
+        gl_PointSize = clamp(size * scale * 900.0 / d * (1.0 + 1.3 * uNight + uFog), 1.9 * scale * (1.0 + 0.35 * uNight), (9.0 + 9.0 * uNight + 9.0 * uFog) * scale);
         gl_Position = projectionMatrix * mv; gl_Position.z -= 0.0002 * gl_Position.w; }`,
     fragmentShader: `varying vec3 c; varying float f;
       void main(){ float r = length(gl_PointCoord - .5) * 2.0;
@@ -578,7 +580,7 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
     group,
     wind: wind.set,
     /** The sun stands elsewhere now, or not at all */
-    sun() { shade.quad.visible = !WEATHER.uRain.value; if (shade.quad.visible) shade.draw(); },
+    sun() { shade.quad.visible = !WEATHER.uRain.value && !WEATHER.uFog.value && !WEATHER.uNight.value; if (shade.quad.visible) shade.draw(); },
     update(eye: Vector3, pixelRatio: number, time: number, jet: { pos: Vector3; quat: Quaternion; heightAboveGround: number }, plane: PlaneId, way: Route) {
       wind.time.value = time;
       const { x, y, z, w } = jet.quat;

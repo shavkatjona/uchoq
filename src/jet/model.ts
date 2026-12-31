@@ -197,7 +197,7 @@ function groundShadow() {
       quad.matrix.makeBasis(a, b, c.set(0, 1, 0)).setPosition(o);
       quad.matrixWorldNeedsUpdate = true;
       material.uniforms.uSoft.value = clamp(0.0025 + height * 0.0093 / (reach * 2) / SUN_DIR.y * 0.5, 0, 0.12);
-      material.uniforms.uDark.value = 0.62 * clamp(1.15 - height / 600, 0, 1) * (1 - 0.72 * WEATHER.uRain.value);
+      material.uniforms.uDark.value = 0.62 * clamp(1.15 - height / 600, 0, 1) * (1 - 0.72 * Math.max(WEATHER.uRain.value, WEATHER.uFog.value)) * (1 - 0.85 * WEATHER.uNight.value);
     },
   };
 }

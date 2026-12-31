@@ -133,11 +133,12 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
     light(quat: Quaternion) {
       sun.copy(SUN_DIR).applyQuaternion(inv.copy(quat).invert());
       const lit = clamp(sun.y * 0.9 + 0.15, 0, 1) * clamp(0.75 + sun.z * 0.45, 0.25, 1);
-      const dark = Math.round((0.34 - 0.34 * lit) * 100) / 100;
+      // At night only the screens glow, drawn over a panel that is nearly black. Lightning shows it for a moment.
+      const night = WEATHER.uNight.value, dull = Math.max(WEATHER.uRain.value, WEATHER.uFog.value), dark = Math.round((night ? 0.86 : (0.34 - 0.34 * lit) * (1 - 0.8 * Math.min(1, WEATHER.uFlash.value * 2))) * 100) / 100;
       if (dark !== lastShade) { shade.style.opacity = String(dark); lastShade = dark; }
-      glow.style.opacity = (0.95 * lit).toFixed(2);
+      glow.style.opacity = (0.95 * lit * (1 - night)).toFixed(2);
       // The canopy's frame keeps the sun off a band of the panel. The band has a sharp edge, and it wanders as the jet turns.
-      const seen = WEATHER.uRain.value ? 0 : clamp(sun.y * 2.2, 0, 1) * clamp(1.15 + sun.z * 0.5, 0, 1);
+      const seen = dull || night ? 0 : clamp(sun.y * 2.2, 0, 1) * clamp(1.15 + sun.z * 0.5, 0, 1);
       frame.style.opacity = (0.72 * seen).toFixed(2);
       if (seen) frame.style.transform = `translate(${(-sun.x / Math.max(sun.y, 0.35) * 32).toFixed(1)}%,${(-sun.z / Math.max(sun.y, 0.35) * 24).toFixed(1)}%)`;
       sweep.style.transform = `translate(${(-sun.x * 45).toFixed(1)}%,${(-sun.z * 12).toFixed(1)}%)`;

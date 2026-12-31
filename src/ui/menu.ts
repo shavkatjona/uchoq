@@ -99,6 +99,7 @@ const ONLY: Partial<Record<Mission, [PlaneId, string]>> = {
 };
 /** Modes whose weather can be chosen */
 const SKIES: Mission[] = ['takeoff', 'landing', 'free', 'range'];
+const SKY: [string, string][] = [['Kunduz', ''], ['Tong', 'dawn'], ['Tun', 'night'], ["Yomg'ir", 'rain'], ['Tuman', 'fog']];
 const comma = (x: number) => x.toFixed(1).replace('.', ',');
 
 /** Name, the figure as people say it, and the share of its bar, which starts from nothing */
@@ -170,7 +171,7 @@ interface Hooks {
   /** Whatever a flight needs that is not here yet */
   prepare(m: Mission): Promise<boolean>;
   /** The weather that is chosen for flights over the valley */
-  weather(): string;
+  weather(m: Mission): string;
   start(m: Mission): void;
   desk(): boolean;
   /** The panels have moved: the camera looks for the jet's new place */
@@ -222,7 +223,7 @@ export function createMenu(hooks: Hooks) {
   /** Landing: with one's own hands, or looked at once while the instructor explains it */
   const shown = () => hooks.saved('landing-by') === 'teacher';
   const by = () => either("Kim qo'nadi", 'landing-by', [["O'zim qo'naman", '', !shown()], ["Ustoz ko'rsatsin", 'teacher', shown()]]);
-  const sky = () => either('Havo', 'weather', [['Kunduz', '', hooks.weather() === 'clear'], ['Tong', 'dawn', hooks.weather() === 'dawn'], ["Yomg'ir", 'rain', hooks.weather() === 'rain']]);
+  const sky = () => either('Havo', 'weather', SKY.filter(([, id]) => mission !== 'range' || (id !== 'night' && id !== 'fog')).map(([name, id]) => [name, id, hooks.weather(mission) === (id || 'clear')]));
   function either(label: string, key: string, ways: [string, string, boolean][], then = refresh) {
     const box = el('div'); box.className = 'from'; box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', label);
     for (const [name, value, on] of ways) {
