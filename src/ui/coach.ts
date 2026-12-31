@@ -32,7 +32,7 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
 
   if (f.onGround) {
     if (f.touchdown && c.throttle > 0.8 && kt > 80) return by('Qayta uchyapsiz: dastakni ohista pastga torting', "Qayta uchyapsiz: S ni ohista bosing");
-    if (f.touchdown) return c.throttle > 0.05 ? by('Tortqini oxirigacha tushiring', 'Q ni bosib turing: tortqi 0% ga tushsin') : c.brake ? "Yo'lak o'rtasidan chiqmang" : by('Tormozni bosing', 'B ni bosing: tormoz ishlaydi');
+    if (f.touchdown) return c.throttle > 0.05 ? by('Tortqini oxirigacha tushiring', 'Q ni bosib turing: tortqi 0% ga tushsin') : c.brake ? (f.wet && kt > 50 ? "Yo'lak ho'l: to'xtash uzoqroq cho'ziladi, o'rtadan chiqmang" : "Yo'lak o'rtasidan chiqmang") : by('Tormozni bosing', 'B ni bosing: tormoz ishlaydi');
     if (c.throttle < 0.6) return by('Tortqini tepaga suring', 'Shift ni bosib turing: tortqi oshadi');
     if (c.brake) return by("Tormozni o'chiring: samolyot yuradi", "B ni bosing: tormoz o'chadi, samolyot yuradi");
     if (Math.abs(f.pos.x) > 7) return by(`Yo'lak o'rtasidan chetlashdingiz: dastakni biroz ${side > 0 ? 'chapga' : "o'ngga"} suring`, `Yo'lak o'rtasidan chetlashdingiz: ${side > 0 ? 'A' : 'D'} ni biroz bosing`);

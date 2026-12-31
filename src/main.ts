@@ -26,6 +26,7 @@ import { cloud, guide, inTelegram, onBack, startTelegram, tg, tgPhone, thump, we
 import { createKeeper } from './keep';
 import { hint, type Mission } from './ui/coach';
 import { createCanopy } from './ui/canopy';
+import { createGlass } from './ui/glass';
 import { createControls } from './ui/controls';
 import { createFilmBar } from './ui/film';
 import { worded, type Hands } from './ui/hands';
@@ -166,7 +167,7 @@ const sound = new Sound();
 /** What the jet did in this flight, for the film */
 const record = new Tape();
 const radio = new Radio((from, length, clear) => { sound.speak(from, length, clear); if (mode === 'flying') record.notes.push({ t: elapsed, kind: 'speak', from, length, clear }); }, () => sound.hush());
-const canopy = createCanopy($('cockpit'));
+const glass = createGlass($('cockpit')), canopy = createCanopy($('cockpit'));
 const flight = new Flight(), pilot = new Pilot(), sight = createSight($('hud'));
 
 /** Outside shape, cockpit and screens of one aircraft. */
@@ -684,6 +685,7 @@ function placeCamera(dt: number) {
 
 /** Every flight has its own wind of 4 to 11 knots. As on a real airfield the runway in use faces it, more or less. */
 function changeWind() {
+  flight.wet = weather === 'rain';
   if (trial === 'cross') { flight.setWind(CROSS.speed, (Math.random() < 0.5 ? -1 : 1) * CROSS.from); airport.wind(flight.breeze); return; }
   flight.setWind(2 + Math.random() * 3.5, (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 1.05));
   airport.wind(flight.breeze);
@@ -735,7 +737,7 @@ function start(m: Mission, from = 0, show = false) {
   wasOnGround = flight.onGround;
   vapour.clear(); target.group.visible = m === 'landing';
   balloons.clear(); smoke.clear(); decoys.clear(); balloons.group.visible = m === 'range';
-  land.gorge(canyon(m)); hud.snow(canyon(m)); sky.material.uniforms.winter.value = canyon(m) ? 1 : 0; ground.group.visible = canyon(m);
+  land.gorge(canyon(m)); hud.snow(canyon(m) || picked(m) === 'fog'); sky.material.uniforms.winter.value = canyon(m) ? 1 : 0; ground.group.visible = canyon(m);
   // The race runs through the same gorge, with the same bridges in it.
   if (canyon(m)) { strike.start(flight, m === 'strike' ? from : 0); ground.clear(strike); }
   if (m === 'strike') bringLeader(); else if (leader) leader.group.visible = false;
@@ -816,10 +818,10 @@ function placeRadio(inside: boolean) {
   else if (!inside) {
     // Seen from outside, over the controls and the weapons: the sky with the figures and the jet stays free.
     above = true; y = controlsTop() - ($('fire').hidden ? 10 : 104);
-  } else if (view.symbols.helmet) {
-    // On the F-35 the hood carries the counters of a mission; then the words stand right above them.
-    above = mission_; y = view.top + HOOD * view.scale + (above ? 0 : 4);
-  } else y = view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale + 4;
+  // The panel's edge carries the counters of a mission; then the words go up into the open sky, clear of the glass.
+  } else if (mission_) y = top + Math.max(44, hintHigh) + 6;
+  else if (view.symbols.helmet) y = view.top + HOOD * view.scale + 4;
+  else y = view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale + 4;
   y = Math.round(y) * (above ? -1 : 1);
   const talk = $('radio');
   if (y !== radioAt) { radioAt = y; talk.style.top = `${Math.abs(y)}px`; talk.style.translate = above ? '0 -100%' : ''; }
@@ -1701,6 +1703,7 @@ function frame(now: number) {
   const flown = mode === 'flying' || mode === 'paused', look_ = inside ? view.boresight : MIDDLE;
   if (!inside) { MIDDLE.x = width / 2; MIDDLE.y = canvasHeight / 2; }
   canopy.draw(mode === 'paused' ? 0 : dt, flown && !entry.on ? inCloud(eye.position) : 0, inside && flown && weather === 'rain' ? clamp((2600 - flight.pos.y) / 500, 0, 1) : 0, flight.speed, look_.x, look_.y, width, canvasHeight);
+  glass.draw(eye, inside && flown && !entry.on ? 1 - canopy.white : 0, width, canvasHeight);
   cheer();
   if (entry.on) { if (mode === 'flying') radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike, duel, race, meet, way, low, trial, weather, taught, chapter }); }
   else if (mode === 'flying') {

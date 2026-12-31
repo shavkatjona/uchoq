@@ -4,7 +4,7 @@ export interface Medal { id: string; mode: Place; name: string; about: string }
 export const MEDALS = [
   { id: 'feather', mode: 'landing', name: 'Pardek yengil', about: "Yerga soniyasiga 1 metrdan sekin tegib qo'ning" },
   { id: 'line', mode: 'landing', name: 'Tekis chiziq', about: "Yo'lakning qoq o'rtasiga qo'ning" },
-  { id: 'eye', mode: 'landing', name: "Mo'ljalning o'zi", about: "Yo'lakdagi nishonga 60 metrdan yaqin qo'ning" },
+  { id: 'eye', mode: 'landing', name: "Mo'ljalning o'zi", about: "Yo'lakdagi ikkita qalin oq chiziqqa 60 metrdan yaqin qo'ning" },
   { id: 'wet', mode: 'landing', name: "Yomg'ir uchuvchisi", about: "Yomg'irda kamida B bahoga qo'ning" },
   { id: 'dawn', mode: 'landing', name: 'Tong qushi', about: "Tongda kamida B bahoga qo'ning" },
   { id: 'owl', mode: 'landing', name: 'Tungi lochin', about: "Tunda kamida B bahoga qo'ning" },

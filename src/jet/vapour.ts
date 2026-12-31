@@ -70,6 +70,8 @@ export function createVapour(detail: Texture, clouds: Texture) {
   const group = new Group(), onJet = new Group();
   onJet.name = 'mist';
   const tips = [new Ribbon(0.9, 5, 0.05, 0.12), new Ribbon(0.9, 5, 0.05, 0.12)], trail = new Ribbon(24, 90, 1.2, 0.8);
+  // Water thrown up by the wheels on a wet runway: low, white, and gone in a second
+  const spray = [new Ribbon(0.9, 2.5, 0.2, 2.4), new Ribbon(0.9, 2.5, 0.2, 2.4)];
   const uniforms = { ...WEATHER, grain: { value: detail }, power: { value: 0 }, time: { value: 0 } };
   const sheet = (kind: number) => new ShaderMaterial({
     transparent: true, depthWrite: false, side: DoubleSide, uniforms: { ...uniforms, power: { value: 0 }, kind: { value: kind } },
@@ -104,7 +106,7 @@ export function createVapour(detail: Texture, clouds: Texture) {
     return { m, age: 9, drift: new Vector3() };
   });
   let next = 0;
-  group.add(...tips.map((t) => t.mesh), trail.mesh);
+  group.add(...[...tips, ...spray, trail].map((t) => t.mesh));
   const p = new Vector3();
   let look!: LookSpec;
   return {
@@ -116,8 +118,9 @@ export function createVapour(detail: Texture, clouds: Texture) {
       cone.position.set(0, 0.1, 2.2);
       this.clear();
     },
-    clear() { for (const r of [...tips, trail]) r.clear(); for (const q of puffs) { q.age = 9; q.m.visible = false; } },
+    clear() { for (const r of [...tips, ...spray, trail]) r.clear(); for (const q of puffs) { q.age = 9; q.m.visible = false; } },
     touch(f: Flight, hard: number) {
+      if (f.wet) return;
       const s = Math.min(f.speed / 70, 1.3);
       for (const x of [-1.18, 1.18]) for (let i = 0; i < 4; i++) {
         const q = puffs[next++ % puffs.length];
@@ -137,6 +140,10 @@ export function createVapour(detail: Texture, clouds: Texture) {
       const [x, y, z] = look.lamps.red;
       const thread = clamp((f.load - 3) / 2.5, 0, 1) * clamp(damp + 0.25, 0, 1) * 0.8;
       tips.forEach((r, i) => r.update(dt, p.set(i ? x : -x, y, z - look.cg + 0.9).applyQuaternion(f.quat).add(f.pos), thread, eye));
+      if (f.wet) {
+        const s = f.onGround ? clamp((f.speed - 20) / 45, 0, 1) * 0.42 : 0;
+        spray.forEach((r, i) => r.update(dt, p.set(i ? 1.7 : -1.7, -1.35, 2.6).applyQuaternion(f.quat).add(f.pos), s, eye));
+      }
       trail.update(dt, p.set(0, 0, 16 - look.cg + 14).applyQuaternion(f.quat).add(f.pos), clamp((f.altitude - 7600) / 900, 0, 1) * clamp(f.rpm * 2, 0, 1) * 0.75, eye);
       for (const q of puffs) {
         if (q.age > 2.6) { q.m.visible = false; continue; }
