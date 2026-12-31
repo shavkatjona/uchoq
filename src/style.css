@@ -226,3 +226,6 @@ dt{color:var(--dim)}
 #body .grade>i{align-self:start;position:relative;height:9px;margin-top:9px;border-radius:5px;overflow:hidden;background:linear-gradient(90deg,var(--medal) calc(var(--share)*100%),#ffffff2e 0)}
 #body .grade>i::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0000 33%,var(--panel) 33% 34.2%,#0000 34.2% 66%,var(--panel) 66% 67.2%,#0000 67.2%)}
 .wide:not(.desk) #body .grade>b{width:60px;height:60px;font-size:40px}
+/* Where the wheels came down */
+#body .plan svg{width:100%;height:auto;display:block;border-radius:8px}#body .plan p{margin-top:6px;font-size:17px;color:var(--dim)}
+.desk #actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}.desk #actions>:is(#extra,#resume){grid-column:1/-1}

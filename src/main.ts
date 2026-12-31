@@ -30,6 +30,7 @@ import { createLesson, type Step } from './ui/lesson';
 import { SHOWN, Teacher } from './sim/teacher';
 import { MISSIONS, createMenu, help, line, meter } from './ui/menu';
 import { createMap, createScreens } from './ui/mfd';
+import { plan } from './ui/plan';
 import { createSight } from './ui/sight';
 import { Pilot, wobble } from './sim/pilot';
 import { Range } from './sim/range';
@@ -47,6 +48,7 @@ import { createDuelScene } from './world/duel';
 import { contacts, createTactical } from './ui/tactical';
 import { createFlareScene } from './world/flares';
 import { createSpeed } from './world/speed';
+import { createTarget } from './world/target';
 import { createTerrain } from './world/terrain';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -100,7 +102,8 @@ sun.shadow.normalBias = 0.04;
 const dome = new HemisphereLight(0xa9c6ee, 0x68655c, 1.0);
 world.add(sun, sun.target, dome);
 const sky = createSky(assets.detail), clouds = createClouds(assets.clouds), rush = createSpeed(assets.clouds), land = createTerrain(assets, lone), airport = createAirport(assets, renderer);
-const vapour = createVapour(assets.detail, assets.clouds);
+const vapour = createVapour(assets.detail, assets.clouds), target = createTarget();
+world.add(target.group);
 world.add(sky, land.group, airport.group, clouds.mesh, rush.group, vapour.group);
 const range = new Range(groundHeight), smoke = createSmoke(), gunfire = createGunfire(smoke), balloons = createBalloons(smoke);
 world.add(smoke.points, gunfire.group);
@@ -612,6 +615,9 @@ const way = new Route();
 /** From here a landing can be tried again, in metres before the runway */
 const SHORT = 3000;
 
+/** Where the wheels came down in the landings of this visit */
+const tries: { x: number; z: number }[] = [];
+
 /** The instructor lands, and the player looks on */
 const teacher = new Teacher();
 let taught = false;
@@ -627,7 +633,7 @@ function start(m: Mission, from = 0, show = false) {
   mode = 'flying'; replay = 0; record.clear();
   elapsed = 0; shake = 0; snap = true; outside = false;
   wasOnGround = flight.onGround;
-  vapour.clear();
+  vapour.clear(); target.group.visible = m === 'landing';
   balloons.clear(); smoke.clear(); decoys.clear(); balloons.group.visible = m === 'range';
   land.gorge(m === 'strike'); hud.snow(m === 'strike'); sky.material.uniforms.winter.value = m === 'strike' ? 1 : 0; ground.group.visible = m === 'strike';
   if (m === 'strike') { strike.start(flight, from); ground.clear(strike); bringLeader(); } else if (leader) leader.group.visible = false;
@@ -649,7 +655,7 @@ function menu() {
   balloons.group.visible = ground.group.visible = rivals.group.visible = false; rivals.strip(); contacts.length = 0; land.gorge(false); sky.material.uniforms.winter.value = 0; smoke.clear();
   if (leader) leader.group.visible = false;
   flight.startOnRunway();
-  $('dialog').hidden = true; $('flight').hidden = true;
+  $('dialog').hidden = true; $('flight').hidden = true; target.group.visible = false;
   steps.open();
   hud.clear();
   aim();
@@ -668,11 +674,12 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
   $('dialog').hidden = false;
   $('flight').hidden = true;
   if (mode === 'over') aim();
-  if (desk) (first ? $('extra') : canResume ? $('resume') : $('again')).focus({ preventScroll: true });
+  if (desk) (first && first.text !== NEARER ? $('extra') : canResume ? $('resume') : $('again')).focus({ preventScroll: true });
   hud.clear();
 }
 
 function pause() { leaveAce(); mode = 'paused'; radio.hold(); dialog('Pauza', [el('p', taught ? "Ustoz qo'nishni ko'rsatyapti" : `${MISSIONS.find((c) => c.id === mission)!.name}, ${craft.plane.name}`), ...(desk ? [help(true, hands())] : [])], true, taught ? OWN : way.active ? { text: "Darhol yo'lakka o'tish", go: () => start('takeoff', 1) } : undefined, taught ? "Boshidan ko'rsatish" : undefined); }
+const NEARER = 'Yaqinroqdan mashq qilish';
 const OWN = { text: "O'zim qo'naman", go: () => start('landing') };
 function resume() { mode = 'flying'; radio.resume(); $('dialog').hidden = true; $('flight').hidden = false; }
 
@@ -747,8 +754,9 @@ function landed() {
     meter("Mo'ljal", `${Math.round(Math.abs(t.z - 1100))} m narida`, s.zone / 25, `${s.zone} / 25`));
   if (s.fast) dl.append(line('Tezlik katta edi', `${Math.round(t.speed * KNOTS)} kt, −${s.fast} ball`));
   if (s.tail) dl.append(line('Dum yerga tegdi', `burun juda baland, −${s.tail} ball`));
+  const drawn = !taught && !t.south && mission === 'landing'; if (drawn) { tries.push({ x: t.x, z: t.z }); target.mark(t.x, t.z); if (tries.length > 6) tries.shift(); }
   const title = taught ? "Ustoz shunday qo'ndi" : s.total >= 85 ? "A'lo qo'nish!" : s.total >= 60 ? "Yaxshi qo'nish" : "Qo'ndingiz";
-  watch(1.6, () => dialog(title, [score, ...(taught ? [] : [graded('landing', s.total, 100, 'ball')]), ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl, ...(taught ? [] : advice(t, s))], false, taught ? OWN : undefined, taught ? "Yana ko'rsatish" : 'Yana bir marta'));
+  watch(1.6, () => dialog(title, [score, ...(taught ? [] : [graded('landing', s.total, 100, 'ball')]), ...(record ? [el('p', 'Yangi rekord', 'record')] : []), ...(drawn ? [plan(tries, RUNWAY.aimZ, RUNWAY.halfWidth)] : []), dl, ...(taught ? [] : advice(t, s))], false, taught ? OWN : mission === 'landing' ? { text: NEARER, go: () => start('landing', 1) } : undefined, taught ? "Yana ko'rsatish" : 'Yana bir marta'));
 }
 
 /** Where most of the points went, and what to do about it next time */
