@@ -20,7 +20,7 @@ import { Tape, createCameras, cut, find, hold, lengthOf, type Pose, type Shot } 
 import { hand, makeMovie } from './movie';
 import { Radio } from './radio';
 import { Route } from './sim/field';
-import { outdated } from './files';
+import { outdated, fileUrl } from './files';
 import { cloud, guide, inTelegram, onBack, startTelegram, tg, tgPhone, thump, weakPhone } from './telegram';
 import { createKeeper } from './keep';
 import { hint, type Mission } from './ui/coach';
@@ -50,6 +50,7 @@ import { along, grade, type Graded } from './sim/grade';
 import { middle } from './sim/gorge';
 import { Strike, pathHeight, type Lost } from './sim/strike';
 import { MEET, Meet } from './sim/meet';
+import { onward } from './sim/next';
 import { RACE, Race, type Best } from './sim/race';
 import { createBalloons } from './world/balloons';
 import { createBlast } from './world/blast';
@@ -785,6 +786,8 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
     if (task) { body.unshift(task.row); sound.chime(true); }
     if (risen) { body.unshift(el('p', `Yangi unvon: ${risen}!`, 'risen')); radio.tell('h_rank'); sound.chime(true); }
     if (gain) { body.push(row); fell = 0; }
+    const on = gain && chapter < 0 ? onward(tried_, mission) : null;
+    if (on) body.push(further(on));
   }
   $('body').replaceChildren(...body);
   $('resume').hidden = $('tune').hidden = !canResume;
@@ -869,6 +872,16 @@ function goOn() {
   return from ? { text: 'Shu joydan davom etish', go: () => start(mission, from) } : undefined;
 }
 
+/** Whether a mode has a result, in any jet */
+const tried_ = (m: Graded) => (m === 'landing' ? Object.keys(PLANES).some((id) => Number(saved(`best-landing${id === 'f16' ? '' : `-${id}`}`)) > 0) : !!saved(m === 'duel' ? 'best-duel-points' : `best-${m}`));
+/** After a flight that went well: the next mode that has not been flown, with its picture. It opens the page that explains it. */
+function further(m: Graded) {
+  const card = MISSIONS.find((c) => c.id === m)!, b = el('button', '', 'further') as HTMLButtonElement, words = el('span', '');
+  b.type = 'button'; b.style.backgroundImage = `url(${fileUrl(`mode-${m}.webp`)})`;
+  words.append(el('small', 'Buni hali uchmagansiz'), el('b', card.name)); b.append(words);
+  b.addEventListener('click', () => { menu(); steps.take(m, m === 'strike' ? 'f18' : 'f35'); });
+  return b;
+}
 /** The way through the gorge, for the easy controls */
 const GORGE = (z: number): [number, number] => [middle(z), pathHeight(z)];
 /** After a crash: a jet that levels itself, and in the gorge keeps off the walls */
