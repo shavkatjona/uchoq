@@ -10,6 +10,7 @@ import { paved } from '../sim/field';
 import { cloudShade } from './sky';
 import { Builder, M } from './solid';
 import town from './town.json';
+import { BLOCK, COS, SIN, TURN, houses, local, world } from './village';
 
 const NEAR = 20_480, MID = 49_152, FAR = 102_400;
 
@@ -347,7 +348,7 @@ function groundMaterial(a: Assets) {
         vec3 kind = sown < 0.3 ? vec3(0.085, 0.135, 0.035) : sown < 0.5 ? vec3(0.14, 0.17, 0.05) : sown < 0.72 ? vec3(0.20, 0.135, 0.08) : sown < 0.88 ? vec3(0.30, 0.24, 0.13) : vec3(0.045, 0.075, 0.025);
         soft = mix(soft * (0.8 + 0.4 * fract(sown * 9.0)), kind, 0.6);
         vec3 crop = texture2D(field, (pick < 0.5 ? q2 : q2.yx) / 128.0).rgb;
-        float rows = (crop.r - 0.45) * (0.25 + 0.5 * fract(pick * 7.0)) * exp(-d / 420.0) + (crop.g - 0.5) * 1.3 + (crop.b - 0.5) * 0.9;
+        float rows = (crop.r - 0.45) * (0.25 + 0.5 * fract(pick * 7.0)) * exp(-d / 420.0) + ((crop.g - 0.5) * 1.3 + (crop.b - 0.5) * 0.9) * smoothstep(-200.0, 900.0, d);
         vec2 rim = min(in2, vec2(200.0, 320.0) - in2);
         float edge = min(rim.x, rim.y) + a2.r * 1.5;
         float track = (1.0 - smoothstep(1.8, 2.6, edge)) * (1.0 - 0.6 * smoothstep(0.45, 0.3, edge)), verge = smoothstep(2.4, 3.2, edge) * (1.0 - smoothstep(4.5, 7.0, edge));
@@ -372,7 +373,7 @@ function groundMaterial(a: Assets) {
         float wild = (1.0 - flat_) * (1.0 - lawn) * (1.0 - built);
         c *= mix(1.0, clamp(blade, 0.45, 1.7), 0.55 * wild * exp(-d / 900.0));
         // Stubble and clods on the fields, close by
-        c *= mix(1.0, clamp(blade, 0.4, 1.8), 0.5 * flat_ * exp(-d / 260.0));
+        c *= mix(1.0, clamp(blade, 0.4, 1.8), 0.75 * flat_ * exp(-d / 420.0));
         if (wild > 0.02 && d < 16000.0) {
           float thick = clamp(0.32 + 1.6 * a3.r + 0.8 * a4.g, 0.04, 0.85), seen = smoothstep(16000.0, 9000.0, d) * wild;
           vec2 bush = max(scrub(p + a2.rg * 3.0, 11.0, thick, pixel), scrub(p.yx + a3.rg * 9.0, 34.0, thick * 0.6, pixel)) * seen * exp(-d / 9000.0);
@@ -398,7 +399,7 @@ function groundMaterial(a: Assets) {
           c = mix(c, stone, rock * 0.88 * smoothstep(14000.0, 8000.0, d));
         }
         f2 *= 1.0 - 0.6 * wild;
-        float grain = (a1.r * 1.3 * f1 + (a1.g * 0.5) * f1 + (a2.g + a2.r) * mix(0.95, 0.5, exp(-d / 400.0)) * f2) * (1.0 - 0.45 * lawn) + a3.b * 0.55 * f3 * (1.0 - 0.4 * lawn);
+        float grain = (a1.r * 1.3 * f1 + (a1.g * 0.5) * f1 + (a2.g + a2.r) * mix(0.95, 0.22, exp(-d / 500.0)) * f2) * (1.0 - 0.45 * lawn) + a3.b * 0.55 * f3 * (1.0 - 0.4 * lawn);
         grain += a4.b * 0.5 * smoothstep(0.02, 0.2, slope) + a3.b * 0.8 * smoothstep(0.03, 0.2, slope) * exp(-d / 20000.0);
         c *= clamp(1.0 + grain * (1.0 - 0.75 * built * smoothstep(0.12, 0.5, close)), 0.3, 2.0);
         c = mix(c, c * vec3(0.93, 1.05, 0.86), clamp(a2.b * 2.0 * f2, -0.5, 0.5));
@@ -435,14 +436,13 @@ function bushes(a: Assets, townAt: (x: number, z: number) => number) {
 
 /** Trees in the yards and gardens of a village and in the orchards round it, never on a roof or in a street */
 function gardens(a: Assets, townAt: (x: number, z: number) => number) {
-  const side = 7, wide = side * BLOCK, rnd = random(41), list = town as number[], home: number[][] = [];
-  while (home.length < 5200) {
-    // Every ninth one is a poplar of a row along the main street.
-    const row = home.length % 9 === 0, u = row ? 5.5 + (rnd() < 0.5 ? 0 : BLOCK - 11) : rnd() * BLOCK, v = rnd() * BLOCK, r = v % 64;
-    if (r < 7 || r > 60 || (!row && (u < 7 || u > BLOCK - 7))) continue;
-    let free = true;
-    for (let k = 0; k < list.length && free; k += 6) free = Math.abs(u - list[k]) > list[k + 2] / 2 + 2 || Math.abs(v - list[k + 1]) > list[k + 3] / 2 + 2;
-    if (free) home.push([Math.floor(rnd() * side) * BLOCK + u, Math.floor(rnd() * side) * BLOCK + v, row ? 1 : 0]);
+  const side = 7, wide = side * BLOCK, list = town.trees, home: number[][] = [];
+  // They stand on the crowns painted in town.webp, about two in five of them; a poplar where one is painted beside the main street.
+  const spots = list.length / 2 * side * side;
+  for (let n = 0; n < 5200; n++) {
+    // Steps of a prime number visit every painted crown at most once.
+    const s = (n * 4801 + 7) % spots, k = s % (list.length / 2) * 2, b = Math.floor(s / (list.length / 2)), u = list[k], v = list[k + 1];
+    home.push([(b % side) * BLOCK + u, Math.floor(b / side) * BLOCK + v, u < 7 || u > BLOCK - 7 ? 1 : 0]);
   }
   return scattered(a, home, wide, wide, wide / 2, 1100, (i) => (home[i][2] ? 5 : [0, 1, 4, 0, 6][i % 5]), (x, z, i) => {
     // The way in to the runway stays clear.
@@ -632,67 +632,6 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, 
   return group;
 }
 
-/** Walls with a pitched roof, one unit in size. */
-function houseShape() {
-  const p: number[] = [], c: number[] = [];
-  const quad = (q: number[][], tone: number[]) => {
-    for (const i of [0, 1, 2, 0, 2, 3]) { p.push(...q[i]); c.push(...tone); }
-  };
-  const wall = [1, 0.97, 0.9], roof = [0.62, 0.58, 0.55];
-  const h = 0.62, s = 0.5, o = 0.56;
-  quad([[-s, 0, s], [s, 0, s], [s, h, s], [-s, h, s]], wall);
-  quad([[s, 0, -s], [-s, 0, -s], [-s, h, -s], [s, h, -s]], wall);
-  quad([[s, 0, s], [s, 0, -s], [s, h, -s], [s, h, s]], wall);
-  quad([[-s, 0, -s], [-s, 0, s], [-s, h, s], [-s, h, -s]], wall);
-  quad([[-s, h, s], [s, h, s], [s, 1, 0], [-s, 1, 0]], wall);
-  quad([[-o, h - 0.04, o], [o, h - 0.04, o], [o, 1, 0], [-o, 1, 0]], roof);
-  quad([[o, h - 0.04, -o], [-o, h - 0.04, -o], [-o, 1, 0], [o, 1, 0]], roof);
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3));
-  g.setAttribute('color', new BufferAttribute(new Float32Array(c), 3));
-  g.computeVertexNormals();
-  return g;
-}
-
-/** The houses painted in town.webp, standing on their painted roofs in the blocks round the viewer. */
-function houses(townAt: (x: number, z: number) => number) {
-  const list = town as number[], each = list.length / 6, reach = 2, count = each * (2 * reach + 2) ** 2;
-  const mesh = new InstancedMesh(houseShape(), withAir(new MeshLambertMaterial({ vertexColors: true })), count);
-  const m = new Matrix4(), q = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), TURN), p = new Vector3(), s = new Vector3(), c = new Color();
-  mesh.setColorAt(0, c);
-  mesh.frustumCulled = false;
-  let last = NaN;
-  return {
-    mesh,
-    update(eye: Vector3) {
-      mesh.visible = eye.y - groundHeight(eye.x, eye.z) < 700;
-      if (!mesh.visible) return;
-      const [u, v] = local(eye.x, eye.z), ci = Math.round(u / BLOCK), cj = Math.round(v / BLOCK);
-      if (last === ci * 10_000 + cj) return;
-      last = ci * 10_000 + cj;
-      let n = 0;
-      for (let i = ci - reach - 1; i <= ci + reach; i++) for (let j = cj - reach - 1; j <= cj + reach; j++) {
-        const [mx, mz] = world((i + 0.5) * BLOCK, (j + 0.5) * BLOCK);
-        if (townAt(mx, mz) + townAt(mx + 90, mz) + townAt(mx - 90, mz) + townAt(mx, mz + 90) + townAt(mx, mz - 90) < 0.3) continue;
-        for (let k = 0; k < list.length; k += 6) {
-          const [x, z] = world(i * BLOCK + list[k], j * BLOCK + list[k + 1]);
-          if (townAt(x, z) < 0.34) continue;
-          p.set(x, groundHeight(x, z) - 0.3, z);
-          mesh.setMatrixAt(n, m.compose(p, q, s.set(list[k + 2], list[k + 4] + 0.3, list[k + 3])));
-          mesh.setColorAt(n++, c.setHex(list[k + 5]).multiplyScalar(1.5));
-        }
-      }
-      mesh.count = n;
-      mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true;
-    },
-  };
-}
-
-/** Streets and field tracks run along the real fields, which lie askew to the runway. */
-const TURN = 0.42, BLOCK = 256, COS = Math.cos(TURN), SIN = Math.sin(TURN);
-const local = (x: number, z: number) => [COS * x - SIN * z, SIN * x + COS * z] as const;
-const world = (u: number, v: number) => [COS * u + SIN * v, -SIN * u + COS * v] as const;
-
 /** Reads the map of towns, so that houses stand where the ground shows streets. */
 function townMap(a: Assets) {
   const image = a.land.image as HTMLImageElement, n = image.width;
@@ -739,7 +678,7 @@ export function createTerrain(a: Assets, lone: Trees) {
   const group = new Group();
   const material = groundMaterial(a);
   const townAt = townMap(a), close = bushes(a, townAt), homes = houses(townAt), low = [...scrub(a, townAt), gardens(a, townAt)], masts = powerLines(townAt);
-  group.add(ground(FAR, 512, 16, NEAR / 2, material), ground(NEAR, 256, 8, 0, material), trees(a, lone), homes.mesh, close.mesh, ...low.map((l) => l.mesh), masts.group);
+  group.add(ground(FAR, 512, 16, NEAR / 2, material), ground(NEAR, 256, 8, 0, material), trees(a, lone), ...homes.meshes, close.mesh, ...low.map((l) => l.mesh), masts.group);
   let lamps: Points | null = null;
   const finer = material.clone(); let patch: Group | null = null, wood: ReturnType<typeof spruces> | null = null, winter = false;
   // The clone reads the same pictures, not copies of them.
@@ -761,6 +700,6 @@ export function createTerrain(a: Assets, lone: Trees) {
     /** Lamps in the streets and windows, made when the first night falls */
     night(on: boolean) { if (on && !lamps) group.add(lamps = streetLamps(townAt)); if (lamps) lamps.visible = on; },
     /** `scale`: pixels of the picture for a point of the screen */
-    update(eye: Vector3, scale = 1) { if (lamps) (lamps.material as ShaderMaterial).uniforms.scale.value = scale; for (const l of [close, homes, masts, ...low]) l.update(eye); if (winter) wood?.update(eye); if (winter) for (const l of [close, ...low]) l.mesh.visible = false; },
+    update(eye: Vector3, scale = 1) { if (lamps) (lamps.material as ShaderMaterial).uniforms.scale.value = scale; for (const l of [close, homes, masts, ...low]) l.update(eye); if (winter) wood?.update(eye); if (winter) { for (const l of [close, ...low]) l.mesh.visible = false; } },
   };
 }
