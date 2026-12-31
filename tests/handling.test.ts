@@ -16,6 +16,20 @@ describe('handling', () => {
     expect(f.attitude().pitch).toBeLessThan(-0.35);
   });
 
+  it('F-35 bends its path as soon as the stick asks, and flies straight on as soon as it is let go', () => {
+    const f = jet('f35', 1500, 220, 0.9); run(f, 3);
+    f.controls.pitch = 1; run(f, 1); expect(f.load).toBeGreaterThan(7);
+    let most = 0; run(f, 1, () => { most = Math.max(most, f.load); }); expect(most).toBeLessThan(9.4);
+    f.controls.pitch = 0; run(f, 1.1); const climb = Math.asin(f.vel.y / f.speed);
+    expect(f.load).toBeLessThan(1.6); run(f, 2); expect(Math.abs(Math.asin(f.vel.y / f.speed) - climb)).toBeLessThan(0.05);
+  });
+
+  it('F-35 is moved a little by the air it flies through, but keeps its height and its wings level', () => {
+    const f = jet('f35', 1500, 220, 0.8); run(f, 3); const y = f.pos.y; let turned = 0;
+    run(f, 20, () => { turned = Math.max(turned, Math.abs(f.rates.roll) + Math.abs(f.rates.pitch)); });
+    expect(turned).toBeGreaterThan(0.01); expect(turned).toBeLessThan(0.08); expect(Math.abs(f.attitude().bank)).toBeLessThan(0.08); expect(Math.abs(f.pos.y - y)).toBeLessThan(60);
+  });
+
   it.each(ids)('%s swings its nose with the pedals and straightens without them', (id) => {
     const f = jet(id); f.controls.yaw = 1;
     run(f, 2);
