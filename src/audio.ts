@@ -374,6 +374,13 @@ export class Sound {
     for (const [late, loud] of [[0, 1], [0.13, 0.75], [0.31, 0.9]]) { this.burst('lowpass', 520, 1.9 * k * loud, 0.17, 0.9, late); this.burst('bandpass', 1450, 0.7 * k * loud, 0.06, 2, late); }
   }
 
+  /** Metal drags along the concrete: called again and again for as long as it does */
+  scrape(outside: boolean) {
+    if (!this.ctx) return;
+    const k = (outside ? 0.7 : 1) * (0.8 + Math.random() * 0.4);
+    this.burst('bandpass', 700 + Math.random() * 500, 1.6 * k, 0.24, 3); this.burst('bandpass', 2900 + Math.random() * 900, 0.8 * k, 0.2, 7); this.burst('lowpass', 240, 1.1 * k, 0.24, 0.9);
+  }
+
   /** A joint in the runway under one of the wheels */
   joint(force: number, outside: boolean) {
     if (!this.ctx) return;

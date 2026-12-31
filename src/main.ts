@@ -266,6 +266,8 @@ async function choose(id: PlaneId) {
 type Mode = 'menu' | 'flying' | 'paused' | 'over';
 let mode: Mode = 'menu';
 let mission: Mission = 'takeoff';
+/** Time to the next sound of a tail that drags along the runway */
+let grind = 0;
 let outside = false;
 /** Outside, and the camera stands still while the jet passes it */
 let passing = false;
@@ -1625,6 +1627,7 @@ function frame(now: number) {
       vapour.touch(flight, hit);
       thump(hit > 3 ? 'heavy' : 'medium');
     }
+    if (flight.scraping && (grind -= dt) <= 0) { grind = 0.13; sound.scrape(outside); shake = Math.max(shake, 0.9); thump('medium'); }
     wasOnGround = flight.onGround;
     stopped = flight.touchdown && flight.onGround && flight.speed < 3 ? stopped + dt : 0;
   }
