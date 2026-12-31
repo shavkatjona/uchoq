@@ -92,10 +92,10 @@
 /* What stays before the eyes in the F-35 when the head turns away from the nose: where the eyes point, speed, height, load, climb */
 #visor{position:absolute;left:50%;top:40%;width:min(74%,400px);height:120px;translate:-50% -50%;pointer-events:none;color:#62ff9c;font:700 19px Arial,sans-serif;font-variant-numeric:tabular-nums;text-shadow:0 0 4px #00240e,0 0 2px #00240e}
 #visor[hidden]{display:none}#visor>*{position:absolute;font-style:normal;white-space:nowrap}
-#visor i{left:50%;top:-34px;translate:-50% 0}
+#visor i{left:50%;top:118px;translate:-50% 0}
 #visor b{top:42px;min-width:52px;padding:4px 6px;text-align:center;border:2px solid;line-height:1.1;box-shadow:0 0 4px #00240e}#visor b:nth-of-type(2){right:0}
 #visor span{top:82px;font-size:15px}#visor span:nth-of-type(2){right:0}
-#track svg{order:-1;width:22px;height:22px}#track[hidden]{display:none}#track:active{--deep:var(--cap);box-shadow:0 0 0 1px #05070a,0 0 0 3px var(--lit),0 0 18px var(--lit)}
+#track svg{order:-1;width:22px;height:22px}#track[hidden]{display:none}#track.on,#track:active{--deep:var(--cap);box-shadow:0 0 0 1px #05070a,0 0 0 3px var(--lit),0 0 18px var(--lit)}
 #rocket:disabled,#decoy:disabled{--cap:#2a3035;--deep:#1b2024;color:#8c979e}
 
 /* The start button: a guarded switch, seen only while the engine is cold */
@@ -169,7 +169,8 @@
   background:linear-gradient(90deg,#5be39a00,#5be39af2 13% 87%,#5be39a00);animation:feat 2s both}
 #feat[hidden]{display:none}#feat b{display:block;font-size:clamp(23px,7cqw,34px);line-height:1.08;font-weight:700;white-space:nowrap}#feat span{display:block;font-size:17px;font-weight:700;line-height:1.2}
 #feat.plain{color:#f1f4f5;background:linear-gradient(90deg,#0c101300,#0c1013d9 13% 87%,#0c101300)}
-.wide #feat{top:21%}
+.wide #feat{top:47%}
+#feat.over{display:flex;align-items:baseline;gap:10px;padding:3px 22px 4px;white-space:nowrap}#feat.over[hidden]{display:none}#feat.over b{font-size:20px}#feat.over span{font-size:15px}
 @keyframes feat{0%{opacity:0;scale:1.35 .7}9%{opacity:1;scale:1}82%{opacity:1}100%{opacity:0}}
 
 /* The ace comes: the picture of a film, and a tap goes on */
