@@ -27,7 +27,7 @@ function fight(seed: number, { missiles = true, gun = true, flares = true, idle 
   f.spec = PLANES.f35.flight; d.start(f, PLANES.f35.gun, from);
   let load = 0, low = Infinity, last = -9;
   for (let t = 0; t < 420 && !f.crash && d.phase === 'fight'; t += dt) {
-    f.controls.throttle = 1; f.fuel = 4000;
+    f.controls.throttle = idle ? 0.3 : 1; f.fuel = 4000; // with more power whoever flies straight on simply leaves them behind
     const e = d.target, shoot = !missiles || !d.missilesLeft;
     if (idle) steer(f, f.pos.clone().add(f.vel).setY(2600)); else {
       const to = e ? e.pos.clone().addScaledVector(e.vel, Math.min(1.2, e.pos.distanceTo(f.pos) / 1000)) : f.pos.clone().add(f.vel).setY(2600);

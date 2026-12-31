@@ -114,6 +114,8 @@ export class Flight {
   private overspeed = 0;
   /** Angle between the nose and the path over the ground, positive when sliding right */
   private skid = 0;
+  /** What the wing carries this moment, in g, and how much more one radian of angle to the air would add */
+  private carried = 1; private perAngle = 20;
   private readonly gust = new Vector3();
   private readonly wind = new Vector3();
   private readonly fwd = new Vector3();
@@ -358,6 +360,8 @@ export class Flight {
     const cd = jet.drag + 0.003 * this.stores + (this.gearJammed ? 0.01 : 0) + jet.liftDrag * cushion * cl * cl + 0.022 * this.gear + 0.035 * this.flaps
       + jet.brakeDrag * this.airbrake + waveDrag + 1.6 * over + 2.2 * past;
 
+    this.carried = q * jet.wingArea * cl / (this.mass * G);
+    this.perAngle = q * jet.wingArea * (jet.liftSlope * squeeze + (bent > 0.14 ? jet.vortexLift : 0)) / (this.mass * G);
     this.force.set(0, 0, 0);
     if (moving) {
       this.dir.copy(this.wind).divideScalar(Math.max(Va, 1));
@@ -447,6 +451,29 @@ export class Flight {
     s.rudder = approach(s.rudder, clamp((want.yaw * 0.5 + (want.yaw - this.rates.yaw)) * gain * (this.onGround ? 1.2 : 0.8), -0.5, 0.5), 1.6 * dt);
   }
 
+  private readonly jolt = { pitch: 0, roll: 0, yaw: 0 };
+  /** Uneven air also turns the jet a little, quicker the faster it flies through it. Without this it runs as if on rails. */
+  private jostle(clearance: number) {
+    const t = this.time * clamp(this.speed / 160, 0.6, 1.9), k = this.spec.ride!.chop * clamp(clearance / 60, 0, 1) * clamp(1.2 - clearance / 5500, 0.3, 1);
+    this.jolt.pitch = k * 0.011 * (Math.sin(t * 5.3 + 1) + 0.7 * Math.sin(t * 8.9) * Math.sin(t * 0.71) + 0.5 * Math.sin(t * 2.3 + 2));
+    this.jolt.roll = k * 0.022 * (Math.sin(t * 3.1) + 0.8 * Math.sin(t * 6.7 + 1) * Math.sin(t * 0.47 + 1) + 0.5 * Math.sin(t * 1.3 + 4));
+    this.jolt.yaw = k * 0.004 * (Math.sin(t * 2.7 + 3) + 0.6 * Math.sin(t * 6.1));
+  }
+
+  /**
+   * The turning speed of the nose that brings the wing to the load the stick asks for: the bend of the path itself, and on top of it
+   * what is still missing in angle to the air. Let go, and the nose gives that angle back instead of drifting on.
+   */
+  private bend(stick: number, hold: number, V: number) {
+    const { maxLoad, minLoad, ride, maxAlpha } = this.spec, perG = G / Math.max(V, 60), lean = this.up.y, slope = Math.max(this.perAngle, 2);
+    const most = Math.min(maxLoad, this.carried + (Math.min(0.45, maxAlpha) - this.alpha) * slope), least = Math.max(minLoad, this.carried - (this.alpha + 0.2) * slope);
+    const level = lean + hold / perG, load = clamp(level + stick * (stick > 0 ? Math.max(most - level, 0) : Math.max(level - least, 0)), minLoad, maxLoad);
+    // Held right back while slow, the nose goes on up to the angle the computer allows: the jet brakes on its own wing.
+    const beyond = 0.3 * clamp((stick - 0.85) / 0.15, 0, 1) * clamp((maxLoad - most) / 3, 0, 1), miss = clamp((load - this.carried) / slope, -0.3, 0.3);
+    // Easier out than in, so that the nose does not spring back.
+    return clamp((load - lean) * perG + miss / (miss * this.carried < 0 ? ride!.settle * 1.4 : ride!.settle) + beyond, -0.7, 0.7);
+  }
+
   private rotate(dt: number, V: number, q: number) {
     const c = this.controls, jet = this.spec;
     const { pitch, bank } = this.attitude();
@@ -470,6 +497,7 @@ export class Flight {
       qc = c.pitch * maxPitchRate * authority;
       if (qc > 0) qc *= clamp((jet.maxAlpha - 0.02 - this.alpha) / 0.08, 0, 1);
       if (qc < 0) qc *= clamp((this.alpha + 0.24) / 0.08, 0, 1);
+      const asked = qc;
       pc = c.roll * (jet.roll[0] + jet.roll[1] * clamp((q - 4000) / 8000, 0, 1)) * authority * (1 - 0.5 * this.gear) * (1 - 0.165 * this.stores) * clamp(1.6 - 0.924 * this.alpha / jet.maxAlpha, 0.5, 1);
 
       // Turn coordination: a banked jet keeps turning level, as fly-by-wire jets do.
@@ -480,6 +508,13 @@ export class Flight {
       pc -= turn * Math.tan(clamp(pitch, -1.2, 1.2));
       // Beyond that, with the stick let go, the computer holds one g towards the jet's own roof: on its back the nose falls to the ground.
       qc += (1 - this.up.y) * G / Math.max(V, 60) * (1 - help) * authority * (1 - Math.min(Math.abs(c.pitch) * 2, 1));
+      // With the wheels out the nose stays where it is put, which is what a landing needs.
+      if (jet.ride) {
+        const k = (1 - this.gear) * authority;
+        let free = this.bend(c.pitch, qc - asked, V);
+        if (free > 0) free *= clamp((jet.maxAlpha - 0.02 - this.alpha) / 0.08, 0, 1);
+        qc += (free - qc) * k;
+      }
       // Pedals: the nose goes aside until the air pushes it back. It takes a little roll with it.
       rc += c.yaw * 0.3 * clamp(9000 / Math.max(q, 1), 0.25, 1) * authority * (this.alpha > 0.35 ? 1.8 : 1);
       pc += c.yaw * 0.07 * authority;
@@ -489,7 +524,9 @@ export class Flight {
 
       // The flight computer keeps the load within the airframe's limits, -3 to +9 g.
       const lean = this.up.y, perG = G / Math.max(V, 60);
-      qc = clamp(qc, (jet.minLoad * clamp((q - 3000) / 7000, 0, 1) - lean) * perG, (jet.maxLoad - lean) * perG);
+      const most = clamp(qc, (jet.minLoad * clamp((q - 3000) / 7000, 0, 1) - lean) * perG, (jet.maxLoad - lean) * perG);
+      // `bend` has kept those limits already, and may turn the nose faster than the path for a moment.
+      qc = jet.ride ? qc + (most - qc) * this.gear : most;
 
       // The nose follows the air, and drops when the wing stops flying.
       // Rolling turns the jet about its path, not about its nose, so it does not slide sideways.
@@ -497,6 +534,8 @@ export class Flight {
       if (this.alpha > jet.maxAlpha - 0.04) qc -= (this.alpha - jet.maxAlpha + 0.04) * 3;
       if (this.alpha < -0.26) qc += Math.min(1, (-0.26 - this.alpha) * 3);
       qc -= (1 - authority) * 0.3 * this.up.y;
+      if (jet.ride) this.jostle(this.heightAboveGround);
+      pc += this.jolt.roll; qc += this.jolt.pitch; rc += this.jolt.yaw;
       rc -= (1 - authority) * 0.3 * this.right.y;
     }
 
