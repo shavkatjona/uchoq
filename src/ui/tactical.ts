@@ -89,10 +89,10 @@ export function createTactical() {
         text(course, 18, H - 40, 62, CYAN, 'left'); text(`${home.toFixed(home < 10 ? 1 : 0)} km`, W - 18, H - 40, 62, WHITE, 'right');
         return;
       }
-      text('XARITA', 24, 32, 32, CYAN, 'left'); text(`${RANGE_KM} km`, 24, 68, 32, WHITE, 'left');
+      text('MAP', 24, 32, 32, CYAN, 'left'); text(`${RANGE_KM} km`, 24, 68, 32, WHITE, 'left');
 
       // Which way home, and how far
-      text("YO'LAK", 24, H - 66, 29, CYAN, 'left');
+      text('RWY', 24, H - 66, 29, CYAN, 'left');
       text(`${course}  ${home.toFixed(1)} km`, 24, H - 30, 34, WHITE, 'left');
     },
   };

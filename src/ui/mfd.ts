@@ -130,19 +130,19 @@ export function createScreens() {
       if (small) {
         // On a phone the whole screen is as wide as a thumb: four lines, each as large as it goes
         row(58, 'G', f.load.toFixed(1), Math.abs(f.load) > 7.2 ? AMBER : '#fff', true);
-        row(136, 'SHASSI', moving ? '...' : f.gear > 0.5 ? 'OCHIQ' : 'YOPIQ', moving ? AMBER : GREEN, true);
-        row(214, 'ZAKR.', `${Math.round(f.flaps * 100)}%`, GREEN, true);
-        row(292, "YOQ.", `${(f.fuel / 1000).toFixed(1)} t`, f.lowFuel ? RED : '#fff', true);
+        row(136, 'GEAR', moving ? '...' : f.gear > 0.5 ? 'DOWN' : 'UP', moving ? AMBER : GREEN, true);
+        row(214, 'FLAPS', `${Math.round(f.flaps * 100)}%`, GREEN, true);
+        row(292, 'FUEL', `${(f.fuel / 1000).toFixed(1)} t`, f.lowFuel ? RED : '#fff', true);
         a.strokeStyle = DIM; a.lineWidth = 2; a.beginPath(); for (const y of [80, 158, 236]) { a.moveTo(6, y); a.lineTo(S - 6, y); } a.stroke();
         return;
       }
       gauge(86, f.rpm, String(Math.round(f.turns())), 'RPM %', 0.92);
       gauge(234, f.load / 9, f.load.toFixed(1), 'G', 0.8);
       a.strokeStyle = DIM; a.lineWidth = 1.5; a.strokeRect(10, 160, S - 20, 150);
-      row(190, 'SHASSI', moving ? '...' : f.gear > 0.5 ? 'OCHIQ' : 'YOPIQ', moving ? AMBER : GREEN);
-      row(226, 'ZAKRILKA', `${Math.round(f.flaps * 100)}%`, GREEN);
-      row(262, "YOQILG'I", `${Math.round(f.fuel)} kg`, f.lowFuel ? RED : '#fff');
-      row(298, 'FORSAJ', f.afterburner > 0.05 ? 'YONIQ' : "O'CHIQ", f.afterburner > 0.05 ? AMBER : DIM);
+      row(190, 'GEAR', moving ? '...' : f.gear > 0.5 ? 'DOWN' : 'UP', moving ? AMBER : GREEN);
+      row(226, 'FLAPS', `${Math.round(f.flaps * 100)}%`, GREEN);
+      row(262, 'FUEL', `${Math.round(f.fuel)} kg`, f.lowFuel ? RED : '#fff');
+      row(298, 'AB', f.afterburner > 0.05 ? 'ON' : 'OFF', f.afterburner > 0.05 ? AMBER : DIM);
     },
   };
 }

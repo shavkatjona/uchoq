@@ -1,3 +1,4 @@
+import { en, put } from '../words';
 import { Vector3 } from 'three';
 import type { Tape } from '../film';
 import { RUNWAY, groundHeight } from '../sim/terrain-height';
@@ -76,14 +77,14 @@ export function drawTrack(canvas: HTMLCanvasElement, way: Way[], told: Told) {
   g.lineWidth = 6; g.lineCap = 'round';
   for (let i = 1; i < way.length; i++) { const p = way[i - 1], q = way[i]; g.strokeStyle = heat(q.y - q.ground); g.beginPath(); g.moveTo(SX(p.far), SY(p.y)); g.lineTo(SX(q.far), SY(q.y)); g.stroke(); }
   // Words
-  g.textAlign = 'left'; fill('#fff'); font(76); g.fillText(told.title, 48, 98);
+  g.textAlign = 'left'; fill('#fff'); font(76); g.fillText(en(told.title), 48, 98);
   fill('#c9d3da'); font(34, 500); g.fillText(told.jet, 48, 148);
   if (told.score) { g.textAlign = 'right'; fill('#ffc561'); font(84); g.fillText(told.score, W - 48, 116); }
   const each = (W - 96) / Math.max(1, told.facts.length);
-  told.facts.forEach(([name, value], i) => { g.textAlign = 'left'; fill('#c9d3da'); font(28, 500); g.fillText(name, 48 + each * i, 1184); fill('#fff'); font(41); g.fillText(value, 48 + each * i, 1234); });
+  told.facts.forEach(([name, value], i) => { g.textAlign = 'left'; fill('#c9d3da'); font(28, 500); g.fillText(en(name), 48 + each * i, 1184); fill('#fff'); font(41); g.fillText(value, 48 + each * i, 1234); });
   fill('#ffffff24'); g.fillRect(48, 1268, W - 96, 2);
   g.textAlign = 'left'; fill('#ff9152'); font(38); g.fillText('lochinair.com', 48, 1322);
-  g.textAlign = 'right'; fill('#c9d3da'); font(26, 500); g.fillText('Shahrisabz vodiysi', W - 48, 1320);
+  g.textAlign = 'right'; fill('#c9d3da'); font(26, 500); g.fillText('Shahrisabz valley, Uzbekistan', W - 48, 1320);
 }
 
 /** The page that shows the picture large, and hands it over as a file */
@@ -94,11 +95,11 @@ export function createTrackPage(hand: (file: Blob, name: string) => Promise<'sav
   $('shot-close').addEventListener('click', close);
   addEventListener('keydown', (e) => { if (page.hidden) return; e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); } }, true);
   save.addEventListener('click', () => canvas.toBlob((b) => {
-    if (b) void hand(b, name).then((r) => { says.textContent = r === 'saved' ? 'Saqlandi' : r === 'no' ? 'Saqlash' : inTelegram ? 'Skrinshot qilib oling' : "Rasmni bosib turib saqlang"; });
+    if (b) void hand(b, name).then((r) => { put(says, r === 'saved' ? 'Saved [Saqlandi]' : r === 'no' ? 'Save [Saqlash]' : inTelegram ? 'Take a screenshot [Skrinshot qilib oling]' : 'Press and hold the picture to save it [Rasmni bosib turib saqlang]'); });
   }, 'image/png'));
   return {
     async open(way: Way[], told: Told, file: string) {
-      name = file; says.textContent = 'Saqlash'; from = document.activeElement as HTMLElement;
+      name = file; put(says, 'Save [Saqlash]'); from = document.activeElement as HTMLElement;
       await document.fonts.ready; drawTrack(canvas, way, told); page.hidden = false; save.focus({ preventScroll: true });
     },
   };

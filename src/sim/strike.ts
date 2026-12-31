@@ -254,18 +254,18 @@ export class Strike {
   hint(f: Flight, desk: boolean, elapsed: number) {
     const threat = this.threat(f);
     // Too early a flare has burnt out before the missile is near enough to follow it.
-    if (threat) return threat.far > LURE ? 'Raketa uchdi! Yaqinlashsin, tayyor turing' : desk ? 'Hozir! Probelni bosing: tuzoq' : 'Hozir! Tuzoqni bosing';
-    if (this.visible && f.warned > 3) return 'Radar sizni ko\'ryapti! Pastroq uching';
-    if (this.news && this.phase === 'run') return "Nuqta saqlandi: xato qilsangiz, shu yerdan davom etasiz";
-    if (this.phase === 'home') return f.pos.z < RUN.wall + 300 ? (desk ? 'Tegdi! S ni bosib turing, balandlang' : 'Tegdi! Dastakni pastga torting, balandlang') : 'Tog\'dan chiqdingiz. To\'g\'ri uching';
+    if (threat) return threat.far > LURE ? 'Missile launch! Let it come closer, get ready [Raketa uchdi! Yaqinlashsin, tayyor turing]' : desk ? 'Now! Press Space: flares [Hozir! Probelni bosing: tuzoq]' : 'Now! Tap Flares [Hozir! Tuzoqni bosing]';
+    if (this.visible && f.warned > 3) return "Radar sees you! Get lower [Radar sizni ko'ryapti! Pastroq uching]";
+    if (this.news && this.phase === 'run') return 'Checkpoint: if you crash, you continue from here [Nuqta saqlandi: xato qilsangiz, shu yerdan davom etasiz]';
+    if (this.phase === 'home') return f.pos.z < RUN.wall + 300 ? (desk ? 'Direct hit! Hold S and climb [Tegdi! S ni bosib turing, balandlang]' : 'Direct hit! Pull the stick down and climb [Tegdi! Dastakni pastga torting, balandlang]') : "You're clear of the mountains. Fly straight [Tog'dan chiqdingiz. To'g'ri uching]";
     if (this.phase === 'attack' && !this.bombs.some((b) => b.own)) {
       // Flown past it: the way back is round to the side on which it lies.
       const x = this.target.x - f.pos.x, z = this.target.z - f.pos.z, far = Math.hypot(x, z);
-      if (x * f.vel.x + z * f.vel.z < -0.2 * far * f.speed) { const right = x * -f.vel.z + z * f.vel.x > 0; return desk ? `Nishon orqada qoldi: ${right ? 'D' : 'A'} bilan qayrilib qayting` : `Nishon orqada qoldi: ${right ? "o'ngga" : 'chapga'} qayrilib qayting`; }
+      if (x * f.vel.x + z * f.vel.z < -0.2 * far * f.speed) { const right = x * -f.vel.z + z * f.vel.x > 0; return desk ? `Target is behind you: turn back with ${right ? 'D' : 'A'} [Nishon orqada qoldi: ${right ? 'D' : 'A'} bilan qayrilib qayting]` : `Target is behind you: turn back ${right ? 'right' : 'left'} [Nishon orqada qoldi: ${right ? "o'ngga" : 'chapga'} qayrilib qayting]`; }
     }
-    if (this.phase === 'attack') return this.bombs.some((b) => b.own) ? (desk ? 'Bomba tashlandi! Endi S ni bosib turing' : 'Bomba tashlandi! Dastakni pastga torting') : this.ready(f) ? (desk ? 'Hozir! R ni bosing' : 'Hozir! Tashlashni bosing') : "Doirachani nishon ustiga keltiring";
-    if (f.pos.z > RUN.ridge - 2600) return "Do'nglikdan oshing: nishon uning ortida";
-    if (elapsed < 7) return "Oldingi samolyot ortidan, ramkalar ichidan uching";
-    return elapsed < 14 && f.warned > 4 ? "Balandlamang: radar ko'rib qoladi" : '';
+    if (this.phase === 'attack') return this.bombs.some((b) => b.own) ? (desk ? 'Bomb away! Now hold S [Bomba tashlandi! Endi S ni bosib turing]' : 'Bomb away! Pull the stick down [Bomba tashlandi! Dastakni pastga torting]') : this.ready(f) ? (desk ? 'Now! Press R [Hozir! R ni bosing]' : 'Now! Tap Drop [Hozir! Tashlashni bosing]') : 'Put the circle on the target [Doirachani nishon ustiga keltiring]';
+    if (f.pos.z > RUN.ridge - 2600) return "Go over the ridge: the target is behind it [Do'nglikdan oshing: nishon uning ortida]";
+    if (elapsed < 7) return 'Follow the jet ahead, through the gates [Oldingi samolyot ortidan, ramkalar ichidan uching]';
+    return elapsed < 14 && f.warned > 4 ? "Stay low: the radar will see you [Balandlamang: radar ko'rib qoladi]" : '';
   }
 }

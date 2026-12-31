@@ -53,6 +53,11 @@ h3{font-size:var(--small);font-weight:700;color:var(--dim)}
 :is(#menu,#brief,#dialog,#settings,#medals,#loading) button:focus-visible{outline:3px solid var(--paint);outline-offset:2px}
 :is(#menu,#brief,#dialog,#settings,#medals,#story) svg{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
+/* The Uzbek beside an English text (src/words.ts): smaller and dimmer. Under a heading, a button or a longer text it takes its own line. */
+.uz{font-style:normal;font-weight:400;font-size:.82em;letter-spacing:0;opacity:.72;text-transform:none}
+:is(h2,p,li,dd,button,#jet-said,#hint,.sign span,.plain,.switch>span,.meters b,.told span,.talk span)>.uz{display:block;margin-top:.12em;line-height:1.2}
+:is(dt,h3,small,.score small,.grade span)>.uz{display:inline}
+
 /* Buttons */
 .sign,.plain,#actions button{min-height:54px;padding:8px 18px;border-radius:var(--radius);font-weight:700;font-size:20px;line-height:1.1}
 .sign,#actions button.sign,#actions>button:nth-child(1 of :not([hidden])){background:var(--sign);color:var(--sign-ink)}

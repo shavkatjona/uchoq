@@ -1,7 +1,7 @@
 import type { Grade } from './grade';
 
 /** What a pilot is called, and from how much experience on. It opens nothing and closes nothing. */
-export const RANKS: [string, number][] = [['Kursant', 0], ['Leytenant', 150], ['Katta leytenant', 400], ['Kapitan', 800], ['Mayor', 1500], ['Podpolkovnik', 2500], ['Polkovnik', 4000], ['General', 7000]];
+export const RANKS: [string, number][] = [['Cadet [Kursant]', 0], ['Lieutenant [Leytenant]', 150], ['Senior Lieutenant [Katta leytenant]', 400], ['Captain [Kapitan]', 800], ['Major [Mayor]', 1500], ['Lieutenant Colonel [Podpolkovnik]', 2500], ['Colonel [Polkovnik]', 4000], ['General', 7000]];
 /** For a flight that was finished with this letter, for one that was not, and for a medal earned for the first time */
 export const EARNED: Record<Grade['letter'], number> = { A: 100, B: 60, C: 30 }, TRIED = 8, MEDAL = 50;
 
