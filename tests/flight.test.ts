@@ -533,3 +533,12 @@ it('comes out of a stall by itself once the stick is let go', () => {
     expect(f.alpha).toBeLessThan(0.3); expect(f.load).toBeGreaterThan(0.8); expect(f.crash).toBeNull();
   }
 });
+
+it('meets uneven air more often the faster it flies, in rougher and calmer stretches, and hardly any high up', () => {
+  const air = (h: number, v: number) => { const f = new Flight(); f.spec = PLANES.f35.flight; f.startInAir(h, v, 0.6); const g: number[] = [];
+    for (let t = 0; t < 40; t += 1 / 60) { f.controls.roll = -f.attitude().bank * 0.6; f.controls.pitch = clamp(((h - f.pos.y) * 0.02 - f.vel.y) * 0.015, -1, 1); f.controls.throttle = 0.5 + (v - f.speed) * 0.05; f.update(1 / 60); if (t > 5) g.push(f.load); }
+    const m = g.reduce((a, b) => a + b) / g.length; return { rough: Math.sqrt(g.reduce((a, b) => a + (b - m) ** 2, 0) / g.length), turns: g.filter((x, i) => i && (x - m) * (g[i - 1] - m) < 0).length }; };
+  const slow = air(900, 130), fast = air(900, 260), high = air(6000, 240);
+  expect(fast.turns).toBeGreaterThan(slow.turns * 1.15); expect(fast.rough).toBeGreaterThan(slow.rough * 1.6);
+  expect(high.rough).toBeLessThan(fast.rough / 3); expect(fast.rough).toBeLessThan(0.15);
+});

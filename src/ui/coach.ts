@@ -20,6 +20,13 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   if (f.pullUp && Math.abs(bank) > 1.4) return bank > 0 ? by('Yer yaqin! Avval dastakni chapga: tekislang', "Yer yaqin! Avval A ni bosib tekislang") : by("Yer yaqin! Avval dastakni o'ngga: tekislang", 'Yer yaqin! Avval D ni bosib tekislang');
   if (f.pullUp && f.heightAboveGround > 3) return by("Yer yaqin! Dastakni pastga torting", "Yer yaqin! S ni bosib turing");
   if (f.stalling) return by("Tezlik kam! Tortqini oshiring, dastakni bo'shating", "Tezlik kam! S ni qo'yib yuboring, Shift ni bosib turing");
+  // The speed is back but the nose still points down, and one who was told to let go keeps letting go.
+  if (f.fell < 25 && f.vel.y < -12 && !f.onGround) {
+    if (kt < 175) return by("Speed is building: leave the stick alone [Tezlik yig'ilyapti: dastakni bo'sh qoldiring]", "Speed is building: don't pull yet [Tezlik yig'ilyapti: S ga hali tegmang]");
+    if (Math.abs(bank) > 0.5) return bank > 0 ? by('Speed is back: level the wings, stick left [Tezlik yetarli: qanotni tekislang, dastakni chapga]', 'Speed is back: level the wings with A [Tezlik yetarli: A bilan qanotni tekislang]')
+      : by("Speed is back: level the wings, stick right [Tezlik yetarli: qanotni tekislang, dastakni o'ngga]", 'Speed is back: level the wings with D [Tezlik yetarli: D bilan qanotni tekislang]');
+    return by('Speed is back: pull up gently [Tezlik yetarli: dastakni ohista pastga torting]', 'Speed is back: pull up gently with S [Tezlik yetarli: S ni ohista bosing]');
+  }
   // In the lesson the card does the talking.
   if (mission === 'learn') return '';
   if (mission === 'range' && elapsed < 9) return by('Halqani shar ustiga keltirib, Otishni bosing', 'Halqani shar ustiga keltirib, Probelni bosing');
