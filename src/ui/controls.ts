@@ -107,6 +107,11 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
   trigger.addEventListener('pointerdown', (e) => { trigger.setPointerCapture(e.pointerId); pressed = true; });
   for (const kind of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) trigger.addEventListener(kind, () => { pressed = false; });
 
+  // Held, the head or the camera stays on the enemy.
+  let following = false;
+  const track = $('track');
+  track.addEventListener('pointerdown', (e) => { track.setPointerCapture(e.pointerId); following = true; });
+  for (const kind of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) track.addEventListener(kind, () => { following = false; });
   let wanted = false;
   rocket.addEventListener('pointerdown', () => { wanted = true; });
   let thrown = false;
@@ -139,6 +144,9 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
     /** Keys that turn the head: 1 to the left, -1 to the right */
     turn: () => Number(held.has('KeyJ')) - Number(held.has('KeyL')),
     look: () => (held.has('KeyV') ? { x: 0, y: -9999 } : look),
+    /** Where the hand is, straight and unbent: for the easy controls */
+    hand: () => ({ x: clamp(hand.x + soft.x, -1, 1), y: clamp(hand.y + soft.y, -1, 1) * lift() }),
+    track: () => active() && (following || held.has('KeyK')),
     fire: () => active() && shooting() && (pressed || held.has('Space')),
     /** True once for each press */
     rocket: () => { const now = wanted && active() && shooting(); wanted = false; return now; },

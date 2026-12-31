@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import type { Plane } from '../planes';
 import type { Flight } from './flight';
 import { Gun } from './gun';
+import type { Feat } from './duel';
 
 export const RANGE = { seconds: 90, balloons: 6, radius: 11, rockets: 6 };
 /** Metres within which it is worth firing */
@@ -21,11 +22,14 @@ export class Range extends Gun {
   readonly balloons: Balloon[] = Array.from({ length: RANGE.balloons }, (_, i) => ({ at: new Vector3(), colour: i }));
   readonly flying: Rocket[] = [];
   left = 0; burst = 0; rockets = 0;
+  /** Said aloud on the screen: several in a row, or one from far away */
+  readonly feats: Feat[] = [];
+  private row = 0; private since = 99;
   constructor(ground: (x: number, z: number) => number, random: () => number = Math.random) { super(ground, random); }
 
   start(f: Flight, gun: Plane['gun']) {
     this.arm(gun);
-    this.left = RANGE.seconds; this.burst = this.flying.length = 0; this.rockets = RANGE.rockets;
+    this.left = RANGE.seconds; this.burst = this.flying.length = 0; this.rockets = RANGE.rockets; this.feats.length = this.row = 0; this.since = 99;
     this.balloons.forEach((b, i) => this.hang(b, f, 900 + i * 420));
   }
 
@@ -57,7 +61,7 @@ export class Range extends Gun {
   }
 
   update(dt: number, f: Flight, fire: boolean, onShot: () => void, onBurst: (at: Vector3, colour: number) => void) {
-    this.left = Math.max(0, this.left - dt);
+    this.left = Math.max(0, this.left - dt); this.since += dt;
     this.shoot(dt, f, fire && this.left > 0, onShot);
     const reached = new Set<Balloon>();
     for (let i = this.flying.length - 1; i >= 0; i--) {
@@ -74,7 +78,10 @@ export class Range extends Gun {
       const hit = this.balls.findIndex((b) => this.near(b.from, b.at, balloon.at) < RANGE.radius + 4);
       if (hit >= 0 || reached.has(balloon) || (!f.onGround && this.near(this.past[1]?.pos ?? f.pos, f.pos, balloon.at) < RANGE.radius + 3)) {
         if (hit >= 0) this.balls.splice(hit, 1);
-        this.burst++;
+        this.burst++; this.row = this.since < 6 ? this.row + 1 : 1; this.since = 0;
+        const far = balloon.at.distanceTo(f.pos);
+        if (this.row > 1) this.feats.push({ text: this.row === 2 ? 'Ikkitasi ketma-ket!' : this.row === 3 ? 'Uch ketma-ket!' : `${this.row} ta ketma-ket!`, more: this.row > 4 ? "To'xtatib bo'lmayapti" : '', points: 0 });
+        else if (hit >= 0 && far > 700) this.feats.push({ text: 'Uzoqdan!', more: `${Math.round(far / 10) * 10} metr`, points: 0 });
         onBurst(balloon.at.clone(), balloon.colour);
         this.hang(balloon, f, 1500 + this.random() * 1200);
         continue;

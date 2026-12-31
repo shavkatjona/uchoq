@@ -2,6 +2,7 @@ import { fileUrl } from '../files';
 import { worded, type Hands } from './hands';
 import { PLANES, type Plane, type PlaneId } from '../planes';
 import type { Mission } from './coach';
+import { TRIALS, isTrial, type Trial } from '../sim/trial';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -75,6 +76,12 @@ export const MISSIONS: Card[] = [
     keys: [NOSE, TURN, POWER], touch: [STICK_T, POWER_T],
   },
   {
+    id: 'low', name: 'Past parvoz', about: "Tepaliklar ustida yerga tegay deb uchasiz. Qancha past va tez bo'lsangiz, ball shuncha tez yig'iladi.", level: 2, time: '90 soniya',
+    goal: "Iloji boricha past va tez uchib, ball yig'ing.",
+    tasks: ["120 metrdan pastga tushing: ball yozila boshlaydi", "Pastda qolsangiz, ball ikki va uch barobar o'sadi", "Tepalik oldida burunni erta ko'taring"],
+    keys: [NOSE, TURN, POWER], touch: [STICK_T, POWER_T],
+  },
+  {
     id: 'free', name: 'Erkin parvoz', about: "Tog'lar orasida, havoda boshlaysiz. Baho ham, shoshilish ham yo'q.", level: 1, time: 'Cheklanmagan',
     goal: "Istagan tomoningizga uching.",
     tasks: ["Vodiy va tog'larni aylanib chiqing", "Tezlikni oshirib, past uchib ko'ring", "Xohlasangiz, aerodromga qaytib qo'ning"],
@@ -94,6 +101,7 @@ const ONLY: Partial<Record<Mission, [PlaneId, string]>> = {
   strike: ['f18', 'Bu missiya faqat F/A-18E bilan uchiladi: bombalar shunga osilgan.'],
   duel: ['f35', 'Havo jangi F-35A bilan uchiladi: nishon belgilari uning shlemida.'],
   race: ['f35', 'Poyga F-35A bilan uchiladi: hamma natija bir xil samolyotda solishtiriladi.'],
+  low: ['f35', 'Past parvoz F-35A bilan uchiladi: natijalar bir xil samolyotda solishtiriladi.'],
   escort: ['f35', 'Bu vazifa F-35A bilan uchiladi.'],
   refuel: ['f35', 'Bu vazifa F-35A bilan uchiladi: yoqilg\'i og\'zi uning orqasida.'],
 };
@@ -152,7 +160,7 @@ function ways(list: Way[], desk: boolean, hands: Hands) {
 const ALL_KEYS: Way[] = [
   NOSE, TURN, [['Sichqoncha'], 'bosib suring: bu ham dastak'], POWER, [['G', 'F', 'B'], 'shassi, zakrilka, tormoz'], PEDAL,
   [['Enter'], 'dvigatelni yoqish'],
-  [['Probel', 'R'], "otish va raketa, tog' missiyasida tuzoq va bomba"], [['T'], 'havo jangida tuzoq'], [['C'], "ichkaridan yoki tashqaridan ko'rish"], [['J', 'L'], "boshni chapga, o'ngga va orqaga burish"], [["O'ng tugma"], 'sichqonchada bosib suring: atrofga, orqaga va tepaga qaraysiz'], [['V'], 'kabina ekranlariga qarash'], [['Esc'], 'pauza'],
+  [['Probel', 'R'], "otish va raketa, tog' missiyasida tuzoq va bomba"], [['T'], 'havo jangida tuzoq'], [['K'], 'bosib tursangiz, jangda dushmanni kuzatadi'], [['C'], "ichkaridan yoki tashqaridan ko'rish"], [['J', 'L'], "boshni chapga, o'ngga va orqaga burish"], [["O'ng tugma"], 'sichqonchada bosib suring: atrofga, orqaga va tepaga qaraysiz'], [['V'], 'kabina ekranlariga qarash'], [['Esc'], 'pauza'],
 ];
 const ALL_TOUCH: Way[] = [
   STICK_T, POWER_T, [['pedal'], "Pedal: burunni chapga, o'ngga siljitadi. Yerda samolyotni buradi"], [['key'], "Shassi: g'ildiraklar. Zakrilka: sekin uchishga yordam. Tormoz"], [['fire'], "Otish, missiyada tuzoq"], [['rocket'], "Raketa, missiyada bomba"], [['glance'], "Osmonga barmoq qo'yib suring: atrofga qaraysiz"],
@@ -213,7 +221,7 @@ export function createMenu(hooks: Hooks) {
     $('figures').replaceChildren(...figures(p).filter((_, i) => i !== 1 && i !== 4).map(([n, v]) => el('div', '', el('dt', '', n), el('dd', '', v))));
     const words = el('p', wrong ? 'wrong' : '', wrong || c.about);
     if (wrong) words.setAttribute('role', 'alert');
-    about.replaceChildren(words, el('dl', '', level(c.level), line('Vaqti', c.time)), ...(mission === 'takeoff' ? [from_()] : mission === 'landing' ? [by()] : []), ...(SKIES.includes(mission) ? [sky()] : []));
+    about.replaceChildren(words, el('dl', '', level(c.level), line('Vaqti', c.time)), ...(mission === 'takeoff' ? [from_()] : mission === 'landing' ? [by(), ...(shown() ? [] : [trials()])] : []), ...(SKIES.includes(mission) ? [sky()] : []));
     for (const b of [next, go]) { b.setAttribute('aria-busy', String(busy)); b.firstElementChild!.textContent = busy ? 'Yuklanmoqda' : wrong ? 'Qayta urinish' : 'Boshlash'; }
   }
 
@@ -223,6 +231,8 @@ export function createMenu(hooks: Hooks) {
   /** Landing: with one's own hands, or looked at once while the instructor explains it */
   const shown = () => hooks.saved('landing-by') === 'teacher';
   const by = () => either("Kim qo'nadi", 'landing-by', [["O'zim qo'naman", '', !shown()], ["Ustoz ko'rsatsin", 'teacher', shown()]]);
+  const trial = (): Trial => { const t = hooks.saved('trial'); return isTrial(t) ? t : ''; };
+  const trials = () => either('Sinov', 'trial', TRIALS.map(([name, id]) => [name, id, trial() === id]));
   const sky = () => either('Havo', 'weather', SKY.filter(([, id]) => mission !== 'range' || (id !== 'night' && id !== 'fog')).map(([name, id]) => [name, id, hooks.weather(mission) === (id || 'clear')]));
   function either(label: string, key: string, ways: [string, string, boolean][], then = refresh) {
     const box = el('div'); box.className = 'from'; box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', label);
@@ -275,10 +285,10 @@ export function createMenu(hooks: Hooks) {
   /** How this mode is flown: what to do, and with which hands */
   function explain() {
     asked ||= !hooks.saved('stick');
-    const c = card(), desk = hooks.desk();
-    $('brief-title').textContent = c.goal;
+    const c = card(), desk = hooks.desk(), dead = mission === 'landing' && !shown() && trial() === 'glide';
+    $('brief-title').textContent = dead ? "Dvigatelsiz yo'lakka qo'ning." : c.goal;
     const cold = mission === 'takeoff' && parked();
-    const tasks = cold ? ['Dvigatelni yoqing', "Yashil chiroqlar bo'ylab, sekin yurib, yo'lakka chiqing", ...c.tasks] : c.tasks;
+    const tasks = cold ? ['Dvigatelni yoqing', "Yashil chiroqlar bo'ylab, sekin yurib, yo'lakka chiqing", ...c.tasks] : dead ? ["Tezlikni 240 kt atrofida ushlang: shunda eng uzoqqa sirpanasiz", "Yo'lakka 1,5 km qolganda shassini oching", "Yerga yaqin burunni ohista ko'taring"] : c.tasks;
     $('brief-body').replaceChildren(el('ol', '', ...tasks.map((t) => el('li', '', t))), el('h3', '', desk ? 'Asosiy tugmalar' : 'Boshqaruv'), ways([...(cold && desk ? [[['Enter'], 'dvigatelni yoqish'], [['B'], 'tormoz']] as Way[] : []), ...(desk ? c.keys : c.touch)], desk, hands()), ...(asked ? [el('h3', '', "Burunni ko'tarish uchun dastakni"), stick()] : []));
     brief.hidden = false; brief.querySelector('.scroll')!.scrollTop = 0;
     if (desk) go.focus({ preventScroll: true });

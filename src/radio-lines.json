@@ -154,6 +154,14 @@
   "t_on": [439.408, 3.48, "Ulandi. Yoqilg'i ketyapti, shunday turing."],
   "t_off": [443.008, 3.56, "Uzildi. Hechqisi yo'q, qaytadan yaqinlashing."],
   "t_full": [446.688, 4.44, "Bak to'ldi, Lochin bir. Ohista orqaga chiqing. Oq yo'l!"],
+  "h_lowfly": [451.248, 5.48, "Lochin bir, tepaliklar orasi bo'sh. Past uching, lekin yerga ehtiyot bo'ling."],
+  "h_lowend": [456.848, 3.24, "Vaqt tugadi, Lochin bir. Endi balandlang."],
+  "h_dead": [460.208, 5.08, "Lochin bir, dvigatelingiz o'chdi! Yo'lak oldinda, balandlikni tejang."],
+  "h_deadok": [465.408, 4.76, "Barakalla, Lochin bir! Dvigatelsiz qo'ndingiz. Yordam yo'lda."],
+  "h_fog": [470.288, 5.56, "Lochin bir, yo'lakda tuman. Asboblarga qarab keling, chiroqlar yoniq."],
+  "h_night": [475.968, 4.28, "Lochin bir, yo'lak chiroqlari yoqildi. Chiroqlar bo'ylab keling."],
+  "h_cross": [480.368, 5.16, "Lochin bir, yon shamol kuchli. Burunni shamolga biroz burib keling."],
+  "h_rank": [485.648, 4.04, "Tabriklayman, Lochin bir! Sizga yangi unvon berildi."],
   "p_start": [null, 3.934, "Hisor, men Lochin bir. Dvigatelni yoqishga ruxsat bering."],
   "p_taxi": [null, 3.686, "Dvigatel ishlayapti. Yo'lakka yurishga ruxsat bering."],
   "p_go": [null, 1.702, "Tushundim, yuryapman."],
@@ -169,5 +177,6 @@
   "p_ghostnear": [null, 3.996, "Hisor, uni ko'rib turibman. Radiosi ishlamayapti shekilli."],
   "p_ghostback": [null, 2.88, "U ham qanot silkitdi! Orqamdan kelyapti."],
   "p_tank": [null, 3.252, "Buloq, sizni ko'rib turibman. Yaqinlashyapman."],
-  "p_thanks": [null, 1.7, "Rahmat, Buloq!"]
+  "p_thanks": [null, 1.7, "Rahmat, Buloq!"],
+  "p_dead": [null, 2.26, "Tushundim, sirpanib kelyapman."]
 }

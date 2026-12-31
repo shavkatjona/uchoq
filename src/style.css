@@ -241,3 +241,18 @@ dt{color:var(--dim)}
 .medals .missing .disc{color:#93a0a8;background:#ffffff14;box-shadow:inset 0 0 0 2px #ffffff26}.medals .missing b{color:#c3ccd1}
 #open-medals i{font-style:normal}
 @container(max-width:430px){#open-medals.some i{display:none}#menu header h1{font-size:20px;white-space:nowrap}}
+
+/* Rank: shoulder straps, the name, and the way to the next one */
+.rank{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 13px;align-items:center}
+.rank .strap{width:30px;height:48px;padding:5px 4px;border-radius:7px 7px 4px 4px;display:flex;flex-direction:column-reverse;gap:2px;background:#24435f;box-shadow:inset 0 0 0 2px #ffc56159}
+.rank .strap i{height:3.5px;border-radius:1px;background:#ffc561}.rank .strap .none{background:none}
+.rank b{display:block;font-size:22px;line-height:1.1}.rank small{display:block;font-size:15px;color:var(--dim)}
+.rank .way{grid-column:1/-1;height:6px;margin-top:8px;border-radius:3px;background:linear-gradient(90deg,#ffc561 calc(var(--share)*100%),#ffffff2e 0)}
+#my-rank{margin-bottom:20px}#my-rank p{margin-top:9px;font-size:15px;line-height:1.3;color:var(--dim)}
+#body .risen{padding:11px 14px;border-radius:14px;background:#ffc561;color:#1b1406;font-weight:700;font-size:20px;line-height:1.2}
+.switch small{display:block;font-size:15px;font-weight:500;line-height:1.2;color:var(--dim)}
+#body .offer{display:grid;gap:9px;padding:13px 14px;border-radius:14px;background:#ffffff14}#body .offer .plain{min-height:48px}
+/* The way that was flown, as a picture to keep */
+#shot{position:absolute;inset:0;z-index:7;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:14px;padding:calc(var(--t) + 14px) 14px calc(var(--b) + 14px);background:#0b1015f2}
+#shot[hidden]{display:none}#shot canvas{position:static;width:auto;height:auto;user-select:auto;-webkit-user-select:auto;justify-self:center;align-self:center;max-width:100%;max-height:100%;border-radius:12px;box-shadow:0 0 0 1px #ffffff2e,0 14px 40px #000a}
+#shot .pair{width:min(100%,460px);justify-self:center}#shot .pair .plain{flex:1}

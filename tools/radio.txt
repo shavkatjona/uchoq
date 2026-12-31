@@ -174,3 +174,12 @@ t_on|Ulandi. Yoqilg'i ketyapti, shunday turing.
 t_off|Uzildi. Hechqisi yo'q, qaytadan yaqinlashing.
 t_full|Bak to'ldi, Lochin bir. Ohista orqaga chiqing. Oq yo'l!
 p_thanks|Rahmat, Buloq!
+h_lowfly|Lochin bir, tepaliklar orasi bo'sh. Past uching, lekin yerga ehtiyot bo'ling.
+h_lowend|Vaqt tugadi, Lochin bir. Endi balandlang.
+h_dead|Lochin bir, dvigatelingiz o'chdi! Yo'lak oldinda, balandlikni tejang.
+p_dead|Tushundim, sirpanib kelyapman.
+h_deadok|Barakalla, Lochin bir! Dvigatelsiz qo'ndingiz. Yordam yo'lda.
+h_fog|Lochin bir, yo'lakda tuman. Asboblarga qarab keling, chiroqlar yoniq.
+h_night|Lochin bir, yo'lak chiroqlari yoqildi. Chiroqlar bo'ylab keling.
+h_cross|Lochin bir, yon shamol kuchli. Burunni shamolga biroz burib keling.
+h_rank|Tabriklayman, Lochin bir! Sizga yangi unvon berildi.

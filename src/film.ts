@@ -86,7 +86,7 @@ export class Tape {
 /** Remembers the jet exactly and gives it back after the film. */
 export function hold(f: Flight) { const a = pack(f); return () => unpack(f, a); }
 
-export type Eye = 'beside' | 'gate' | 'touch' | 'tail' | 'front' | 'pass' | 'chase' | 'round' | 'roll';
+export type Eye = 'beside' | 'gate' | 'touch' | 'tail' | 'front' | 'pass' | 'chase' | 'round' | 'roll' | /** Against a low sun */ 'sun';
 export interface Shot { from: number; to: number; rate: number; eye: Eye; /** Same number, same camera: no cut between them */ take: number }
 
 /** Picks the pieces: the lift-off, the hardest turns and lowest passes, and the landing with its touchdown in slow motion. */
@@ -124,6 +124,8 @@ export function cut(r: Tape): Shot[] {
   const chosen: number[] = [], many = down < 0 ? 5 : up >= 0 ? 3 : 1;
   for (const b of best) { if (chosen.length >= many) break; if (chosen.every((t) => Math.abs(t - b.t) >= LONG + 1)) chosen.push(b.t); }
   const eyes: Eye[] = down < 0 ? ['pass', 'beside', 'chase', 'pass', 'tail'] : up >= 0 ? ['pass', 'chase', 'tail'] : ['chase'];
+  // With the sun near the hills the jet passes before it once.
+  if (SUN_DIR.y < 0.3) { const i = eyes.indexOf('chase'); if (i >= 0) eyes[i] = 'sun'; }
   chosen.sort((a, b) => a - b).forEach((t, i) => { const pass = eyes[i] === 'pass'; add(eyes[i], t + (pass ? 1 : 0), t + LONG - (pass ? 1 : 0)); });
   if (down >= 0) {
     add('beside', down - 15, down - 9);
@@ -198,6 +200,9 @@ export function createCameras(r: Tape) {
     } else if (s.eye === 'chase') {
       course(t, way); out.pos.copy(p).addScaledVector(way, -29).setY(p.y + 6.5); out.look.addScaledVector(way, 14); across = 0;
       out.up.lerp(q.set(0, 1, 0).applyQuaternion(f.quat), 0.3).normalize();
+    } else if (s.eye === 'sun') {
+      // The jet draws across the sun, dark against it.
+      out.pos.copy(p).addScaledVector(q.copy(SUN_DIR).applyAxisAngle(up, (k - 0.5) * 0.4), -48); across = 34;
     } else if (s.eye === 'round') {
       const turn = 2.2 + k * 0.5; course(t, way); q.copy(way).applyAxisAngle(up, turn); out.pos.copy(p).addScaledVector(q, -27).setY(p.y + 1.6); across = 30;
     } else {

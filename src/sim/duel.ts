@@ -94,6 +94,8 @@ export class Duel extends Gun {
   private act = 0; private readonly centre = new Vector3(); private round = 0; private alone = false;
   /** The player's own jet: 1 whole, 0 lost */
   health = 1;
+  /** How badly the nose, the left wing, the right wing and the tail are torn, 0 to 1 */
+  readonly torn = [0, 0, 0, 0];
   /** The jet in the frame, and how far the seeker has got with it, 0 to 1 */
   target: Foe | null = null; lock = 0;
   thrown = 0;
@@ -115,7 +117,7 @@ export class Duel extends Gun {
     f.startInAir(2600, 245, 0.9);
     this.arm(gun);
     this.phase = 'fight'; this.mine = this.gunned = 0; this.mark = from; this.points = from ? this.bank[from] : 0; this.feats.length = 0; this.downed = FIGHTS.slice(0, from).reduce((n, l) => n + l.length, 0);
-    this.time = this.lock = this.rest = this.news = this.thrown = 0; this.health = 1; this.target = null;
+    this.time = this.lock = this.rest = this.news = this.thrown = 0; this.health = 1; this.torn.fill(0); this.target = null;
     this.left.radar = DUEL.radar; this.left.heat = DUEL.heat; this.bays.fill(0); this.chosen = 'radar'; this.decoys.reset(DUEL.flares);
     this.missiles.length = this.shells.length = this.chutes.length = 0;
     // The partner stays lost if he was lost before this act.
@@ -271,7 +273,7 @@ export class Duel extends Gun {
     for (let i = this.shells.length - 1; i >= 0; i--) {
       const b = this.shells[i]; this.advance(b, dt);
       this.ahead.copy(b.from).addScaledVector(f.vel, dt);
-      if (this.near(this.ahead, b.at, f.pos) < 5) { this.shells.splice(i, 1); this.health = Math.max(0, this.health - 0.04); on('struck', f.pos); continue; }
+      if (this.near(this.ahead, b.at, f.pos) < 5) { this.shells.splice(i, 1); this.health = Math.max(0, this.health - 0.04); this.tear(b.at, f); on('struck', f.pos); continue; }
       if (b.age > SHELL || b.at.y < this.ground(b.at.x, b.at.z)) this.shells.splice(i, 1);
     }
     if (this.health <= 0) { this.lose('shot'); return; }
@@ -286,7 +288,7 @@ export class Duel extends Gun {
     this.mark++; this.bank[this.mark] = this.points; this.news = 4; this.rest = 0; this.alone = this.role === 'out';
     this.decoys.left = Math.min(DUEL.flares, this.decoys.left + DUEL.more.flares);
     for (const k of ['radar', 'heat'] as const) this.left[k] = Math.min(DUEL[k], this.left[k] + DUEL.more[k]);
-    this.health = Math.min(1, this.health + 0.35);
+    this.health = Math.min(1, this.health + 0.35); for (let i = 0; i < 4; i++) this.torn[i] = this.health >= 1 ? 0 : Math.max(0, this.torn[i] - 0.35);
     this.enter(f);
   }
 
@@ -296,6 +298,13 @@ export class Duel extends Gun {
   bonus(whole: boolean) {
     return { plane: Math.round(this.plane.health * 20) * 10, own: Math.round(this.health * 20) * 10, mate: this.mate.life > 0 ? 100 : 0, time: whole ? Math.round(clamp((330 - this.time) / 180, 0, 1) * 20) * 10 : 0 };
   }
+
+  /** The part of the player's jet that the round came nearest to */
+  private tear(at: Vector3, f: Flight) {
+    const p = this.ahead.copy(at).sub(f.pos).applyQuaternion(this.turned.copy(f.quat).invert()), i = Math.abs(p.x) > 1.4 ? (p.x < 0 ? 1 : 2) : p.z < 0 ? 0 : 3;
+    this.torn[i] = Math.min(1, this.torn[i] + 0.14);
+  }
+  private readonly turned = new Quaternion();
 
   private lose(why: 'shot' | 'hit' | 'plane') { this.phase = 'lost'; this.why = why; }
 

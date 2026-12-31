@@ -8,6 +8,8 @@ import type { Range } from './sim/range';
 import type { Meet } from './sim/meet';
 import type { Race } from './sim/race';
 import type { Strike } from './sim/strike';
+import type { Low } from './sim/low';
+import type { Trial } from './sim/trial';
 import { RUNWAY, inbound } from './sim/terrain-height';
 import { ROUND } from './sim/teacher';
 import type { Mission } from './ui/coach';
@@ -24,10 +26,12 @@ type Talk = { lines: (Line | (() => Line))[]; rank: number; until: number; still
 /** Seconds between a call and its answer, and between two talks */
 const ANSWER = 0.3, REST = 1.1;
 
+/** Modes flown so near the ground that the jet's own warning does not silence the radio */
+const LOWLY: Mission[] = ['strike', 'race', 'low'];
 /** When the jet warns of the ground by itself */
 const falling = (f: Flight) => f.pullUp;
 
-export interface Moment { flight: Flight; plane: Plane; mission: Mission; elapsed: number; range: Range; strike: Strike; duel?: Duel; race?: Race; meet?: Meet; way?: Route; /** The instructor flies and talks, and the tower keeps quiet */ taught?: boolean }
+export interface Moment { flight: Flight; plane: Plane; mission: Mission; elapsed: number; range: Range; strike: Strike; duel?: Duel; race?: Race; meet?: Meet; way?: Route; low?: Low; /** A harder landing, and the weather it is flown in */ trial?: Trial; weather?: string; /** The instructor flies and talks, and the tower keeps quiet */ taught?: boolean }
 
 /**
  * The radio: a tower that follows the flight and the player who answers it. Only one voice at a time.
@@ -100,7 +104,7 @@ export class Radio {
       this.free = this.clock + (more ? ANSWER : this.queue.some((t) => t.rank === ALARM) ? 0.15 : REST);
       this.on = null; this.who = this.text = ''; this.quiet = this.clock;
     }
-    if (this.on || this.clock < this.free || (m && m.mission !== 'strike' && m.mission !== 'race' && falling(m.flight))) return;
+    if (this.on || this.clock < this.free || (m && !LOWLY.includes(m.mission) && falling(m.flight))) return;
     this.queue = this.queue.filter((t) => t.lines.length && this.clock <= t.until && t.still());
     const talk = this.queue.find((t) => t.rank === ALARM) ?? this.queue[0];
     if (!talk) return;
@@ -122,6 +126,7 @@ export class Radio {
     if (m.mission === 'strike') this.gorge(m);
     else if (m.mission === 'duel') this.fight(m);
     else if (m.mission === 'race') this.rings(m);
+    else if (m.mission === 'low') this.skim(m);
     else if (m.mission === 'escort' || m.mission === 'refuel') this.beside(m);
     else {
       if (m.mission === 'range') this.practice(m);
@@ -129,7 +134,7 @@ export class Radio {
     }
     const f = m.flight;
     // The jet's own alarm about the ground comes first. In the gorge everybody flies that low, and the calls matter.
-    if (m.mission !== 'strike' && m.mission !== 'race' && this.on && falling(f)) this.silence();
+    if (!LOWLY.includes(m.mission) && this.on && falling(f)) this.silence();
     this.again('stall', !falling(f) && this.held('stall', f.stalling && !f.onGround, 0.8), 14, ALARM, 1, () => ['h_stall']);
   }
 
@@ -163,9 +168,10 @@ export class Radio {
     this.once('short', way.at > STOP - 130, CALL, 12, ['p_short', 'h_lineup', 'p_clear'], () => f.onGround && f.speed < 40);
   }
 
-  private tower({ flight: f, plane, mission, elapsed, way }: Moment) {
+  private tower({ flight: f, plane, mission, elapsed, way, trial = '', weather = '' }: Moment) {
     const c = f.controls, up = !f.onGround, ft = f.heightAboveGround * FEET, kt = f.indicated * KNOTS;
     const { dir, togo, side: across, lined } = inbound(f.pos, f.vel, f.attitude().heading);
+    const welcome: Line = trial === 'cross' ? 'h_cross' : weather === 'fog' ? 'h_fog' : weather === 'night' ? 'h_night' : 'h_land';
     const home = Math.hypot(f.pos.x, f.pos.z), flying = () => !f.onGround;
 
     if (mission === 'takeoff') {
@@ -179,7 +185,13 @@ export class Radio {
       this.once('climb', up && ft > 3000 && !c.gearDown, CALL, 12, ['h_climb', 'p_ok2'], flying);
       this.once('bye', up && ft > 3000 && this.held('up', up, 55), CALL, 15, ['h_bye', 'p_bye'], flying);
     }
-    if (mission === 'landing') this.once('final', elapsed > 1.2, CALL, 5, ['p_land', 'h_land', 'p_ok2'], flying);
+    if (mission === 'landing' && trial === 'glide') {
+      // Nobody hurries a pilot whose engine has stopped.
+      this.once('final', elapsed > 1.2, CALL, 5, ['h_dead', 'p_dead'], flying);
+      if (f.touchdown && f.onGround) this.once('down', f.speed < 40, CALL, 9, ['h_deadok', 'p_home']);
+      return;
+    }
+    if (mission === 'landing') this.once('final', elapsed > 1.2, CALL, 5, ['p_land', welcome, 'p_ok2'], flying);
     if (mission === 'free') this.once('free', elapsed > 2, CALL, 5, ['p_free', 'h_free', 'p_ok2'], flying);
 
     // On the way in the tower talks the pilot down.
@@ -194,7 +206,7 @@ export class Radio {
       if (togo > 2500) this.seen.delete('waveoff');
       this.seen.delete('around'); this.seen.delete('down'); this.seen.delete('home');
       if (dir < 0) this.once('other', togo > 1500 && togo < 8200, CALL, 5, ['h_other', 'p_ok2'], flying);
-      else this.once('final', togo > 6000 && togo < 8200 && c.gearDown, CALL, 3, ['p_land', 'h_land'], flying);
+      else this.once('final', togo > 6000 && togo < 8200 && c.gearDown, CALL, 3, ['p_land', welcome], flying);
       this.once('five', togo < 5100 && togo > 4000, CALL, 3, ['h_five'], flying);
       this.once('wheels', togo < 5700, CALL, 9, ['h_wheels', () => (f.gear > 0.98 ? 'p_wheels' : c.gearDown ? 'p_opening' : 'p_ok1')], flying);
       this.once('three', togo < 3050 && togo > 2400, CALL, 3, ['h_three'], flying);
@@ -283,6 +295,15 @@ export class Radio {
     this.again('fired', !!fired, 9, CHAT, 1, () => [fired!.kind === 'radar' ? 'p_radar' : 'p_heat']);
     if (d.phase === 'lost') this.over(d.why === 'plane' ? 'c_lost' : 'h_lost');
   }
+
+  private skim({ low: l, elapsed }: Moment) {
+    if (!l) return;
+    this.once('in', elapsed > 0.8, CALL, 5, ['h_lowfly', 'p_ok2']);
+    this.once('end', l.phase === 'done', ALARM, 6, ['h_lowend']);
+  }
+
+  /** Something for after the flight, once everything else has been said */
+  tell(id: Line) { this.call(CALL, 14, [id]); }
 
   private rings({ race: r, elapsed }: Moment) {
     if (!r) return;
