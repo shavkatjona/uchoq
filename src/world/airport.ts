@@ -85,7 +85,14 @@ function paving(a: Assets) {
             float wheels = exp(-pow((abs(p.x) - 2.0) / 2.0, 2.0)) + 0.35 * exp(-pow(p.x / 6.5, 2.0));
             float zone = exp(-pow((abs(p.y) - 990.0) / 175.0, 2.0)) + 0.13;
             c *= 1.0 - 0.80 * clamp((t1.g + 0.55 * t2.r + 0.45 * t2.g - 0.62) * 1.5, 0.0, 1.0) * min(wheels * zone, 1.0);
-          } else c *= (1.0 + (batch - 0.5) * 0.08 - 0.4 * seam(to.y, 0.014, px.y)) * (1.0 - 0.16 * exp(-pow(vSide.x / 2.5, 2.0)) * step(kind, 1.5));
+          } else {
+            // Taxiways: laid in strips of five metres, mended square by square, dusty along the edge where no wheel rolls
+            float across = abs(fract(vSide.x / 5.0) - 0.5) * 5.0, mend = step(0.955, pick); vec2 hem = vec2(3.75, 11.0) - abs(fract(p / vec2(7.5, 22.0)) - 0.5) * vec2(7.5, 22.0);
+            float edge = max(px.x, px.y); c *= 1.0 - 0.38 * seam(2.5 - across, 0.016, edge) - mend * (0.17 + 0.35 * max(seam(hem.x, 0.03, px.x), seam(hem.y, 0.03, px.y)));
+            float worn = smoothstep(0.52, 0.80, n + 0.35 * g2.b); if (worn > 0.0 && d < 160.0) c *= 1.0 - worn * 0.5 * smoothstep(0.085, 0.045, dot(photo(9.0, p / 3.9), vec3(0.333))) * exp(-d / 60.0);
+            c = mix(c, vec3(0.215, 0.190, 0.145), 0.5 * smoothstep(3.2, 0.2, rim + 2.2 * g2.g + 1.6 * g3.r));
+          }
+          if (kind != 0.0) c *= (1.0 + (batch - 0.5) * 0.08 - 0.4 * seam(to.y, 0.014, px.y)) * (1.0 - 0.16 * exp(-pow(vSide.x / 2.5, 2.0)) * step(kind, 1.5));
           c *= 1.0 + rough * 1.15;
           // Old drips of oil and scuffs, a few in every lane
           vec2 spot = floor(p / 3.1); float chance = fract(sin(dot(spot, vec2(41.3, 289.1))) * 733.1); vec2 off = (fract(p / 3.1) - 0.5 - (vec2(fract(chance * 91.7), fract(chance * 371.3)) - 0.5) * 0.7) * 3.1;
