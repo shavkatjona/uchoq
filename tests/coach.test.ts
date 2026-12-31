@@ -24,3 +24,8 @@ test('after a stall it says to wait for speed, then to pull up, until the jet fl
     expect(said.some((s) => s.includes('pull up gently'))).toBe(true); expect(f.crash).toBeNull(); expect(f.vel.y).toBeGreaterThan(-25); expect(said.length).toBeLessThan(16);
   }
 });
+
+test('straight down it only says to pull, whatever the bank', () => {
+  const f = new Flight(); f.startInAir(5000, 120); f.fell = 3; f.indicated = 120; f.vel.set(0, -118, -20);
+  for (const bank of [1.2, -1.2]) { const g = Object.create(f, { attitude: { value: () => ({ pitch: -1.4, bank, heading: 0 }) }, stalling: { value: false }, pullUp: { value: false } }); expect(hint(g, PLANES.f22, 'free', 30)).toContain('pull up gently'); }
+});
