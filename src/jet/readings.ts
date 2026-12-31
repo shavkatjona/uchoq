@@ -27,10 +27,16 @@ export class Readings {
     this.awake = f.power > 0 ? this.awake + dt : 0;
     if (!f.onGround) this.peak = Math.max(this.peak, f.load);
     const now = { kt: f.indicated * KNOTS, ft: f.altitude * FEET, fpm: f.vel.y * FEET * 60, rpm: f.turns() };
-    // The jet was put somewhere else.
-    if (Math.abs(now.ft - this.ft) > 3000 || Math.abs(now.kt - this.kt) > 150) { this.settle(f); return; }
+    if (this.check(f)) return;
     for (const k of ['kt', 'ft', 'fpm', 'rpm'] as const) this[k] += (now[k] - this[k]) * (1 - Math.exp(-dt / LAG[k]));
     if ((this.left -= dt) <= 0) { this.left = Math.max(this.left + HOLD, 0); this.write(f); }
+  }
+
+  /** A jet that was put somewhere else shows its new values at once, also while time stands still. */
+  check(f: Flight) {
+    const moved = Math.abs(f.altitude * FEET - this.ft) > 3000 || Math.abs(f.indicated * KNOTS - this.kt) > 150;
+    if (moved) this.settle(f);
+    return moved;
   }
 
   private settle(f: Flight) {

@@ -36,3 +36,8 @@ test('the screens wake when the current comes, and are awake in a flight that st
   f.power = 0; r.reset(f); r.update(1, f); expect(r.awake).toBe(0);
   f.power = 0.2; r.update(0.5, f); expect(r.awake).toBe(0.5);
 });
+
+test('while time stands still a new flight has its values already', () => {
+  const f = flying(), r = new Readings(); r.check(f);
+  expect(r.speed).toBeCloseTo(f.indicated, 5); expect(r.height).toBeCloseTo(f.altitude, 5);
+});
