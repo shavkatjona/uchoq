@@ -5,6 +5,7 @@ import {
 } from 'three';
 import { loadAssets, loadJet, loadWinter, sharpenAll, type Assets, type JetFiles } from './assets';
 import { Sound } from './audio';
+import { Heard } from './heard';
 import { CLASSIC, HOOD, createCockpit, type View } from './jet/cockpit';
 import { classicPanel } from './jet/gauges';
 import { createInside } from './jet/inside';
@@ -268,6 +269,7 @@ let mission: Mission = 'takeoff';
 let outside = false;
 /** Outside, and the camera stands still while the jet passes it */
 let passing = false;
+const heardAt = new Heard();
 let elapsed = 0, clock = 0;
 let width = 0, height = 0;
 let ratio = Math.min(devicePixelRatio || 1, weakPhone ? 1 : 2);
@@ -1619,7 +1621,7 @@ function frame(now: number) {
     if (flight.onGround && !wasOnGround) {
       const hit = flight.touchdown?.sinkRate ?? 1;
       shake = Math.min(3, 0.6 + hit * 0.45); pilot.knock(hit);
-      sound.touchdown(hit); record.notes.push({ t: elapsed, kind: 'touch', hard: hit });
+      sound.touchdown(hit, outside, outside && passing ? eye.position.distanceTo(flight.pos) : 0); record.notes.push({ t: elapsed, kind: 'touch', hard: hit });
       vapour.touch(flight, hit);
       thump(hit > 3 ? 'heavy' : 'medium');
     }
@@ -1761,8 +1763,8 @@ function frame(now: number) {
   const words = mode === 'flying' || replay > 0 ? radio.text : '', talk = $('radio');
   if (talk.lastElementChild!.textContent !== words) { talk.firstElementChild!.textContent = radio.who; talk.lastElementChild!.textContent = words; talk.hidden = !words; talk.dataset.who = radio.who; }
   // Someone who stands still hears the jet come and go.
-  const far = eye.position.distanceTo(flight.pos), away = v.copy(eye.position).sub(flight.pos).dot(flight.vel) / Math.max(far, 1);
-  sound.update(flight, craft.plane.sound, mode === 'flying', outside, pilot.strain, outside && passing ? { far, coming: away } : undefined);
+  if (mode === 'flying') heardAt.put(elapsed, flight.pos, flight.vel); else if (mode !== 'paused') heardAt.forget();
+  sound.update(flight, craft.plane.sound, mode === 'flying', outside, pilot.strain, outside && passing ? heardAt.listen(eye.position) : undefined);
   sound.gun(mode === 'flying' && !!gunner()?.firing, craft.plane.gun.rate, outside);
 }
 
