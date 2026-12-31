@@ -16,6 +16,10 @@
 #hint:empty{opacity:0}
 #hint.alarm{background:#7c1a0ce6}#hint.alarm::before{background:#ffd9cf}
 
+/* Inside Telegram's full screen the hint goes up between Telegram's own buttons, and the glass below stays clear. */
+#stage.strip:not(.wide) #hint{position:absolute;left:50%;top:calc(var(--strip)*-1 - 6px);translate:-50% 0;width:calc(100cqw - 204px);min-height:calc(var(--strip) - 4px);font-size:14px;line-height:1.16;padding:3px 6px 3px 9px}
+#stage.strip:not(.wide) #top{justify-content:flex-end}#stage.strip:not(.wide) #pause{margin-right:auto}
+
 /* What is said on the radio, in words */
 #radio{position:absolute;top:calc(var(--t) + 58px);left:10px;right:10px;width:max-content;max-width:calc(100% - 20px);margin:0 auto;padding:4px 11px;border-radius:8px;background:#0c1013a6;pointer-events:none;text-align:center;font-weight:500;font-size:15px;line-height:1.25;text-shadow:0 1px 2px #000;text-wrap:balance}
 #radio b{margin-right:.45em;font-weight:700;color:var(--amber)}#radio b::after{content:":"}#radio[data-who=Siz] b{color:#8fd0ff}#radio[data-who=Burgut] b{color:#a8e58c}
@@ -165,6 +169,6 @@
 #entry b{display:block;font-size:clamp(56px,17cqw,104px);line-height:1.06;font-weight:700}
 #entry small{position:absolute;right:calc(var(--r) + 20px);bottom:calc(max(5.5%,var(--b) + 8px));translate:0 50%;font-size:15px;color:#c3ccd2}
 /* What is said meanwhile stands in the upper black band. */
-#stage:has(#entry:not([hidden])) #radio{z-index:6;top:calc(var(--t) + 12px)!important;left:10px;right:10px;margin:0 auto;background:none;text-align:center}
+#stage:has(#entry:not([hidden])) #radio{z-index:6;translate:none!important;top:calc(var(--t) + 12px)!important;left:10px;right:10px;margin:0 auto;background:none;text-align:center}
 @keyframes entry{from{opacity:0;translate:-24px 0}}
 @media(prefers-reduced-motion:reduce){#feat,#entry span{animation:none}}
