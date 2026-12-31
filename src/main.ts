@@ -368,7 +368,7 @@ function lens() {
 
 /** The pilot's head follows the finger, leans into turns and sinks under load. */
 function turnHead(dt: number) {
-  const want = mission === 'learn' && lesson.down && wide ? { x: 0, y: -9999 } : controls.look(), { reach } = ahead, { bank } = flight.attitude(), k = snap ? 1 : 1 - Math.exp(-dt * 9), slow = snap ? 1 : 1 - Math.exp(-dt * 2.5);
+  const want = mission === 'learn' && lesson.down ? { x: 0, y: -9999 } : controls.look(), { reach } = ahead, { bank } = flight.attitude(), k = snap ? 1 : 1 - Math.exp(-dt * 9), slow = snap ? 1 : 1 - Math.exp(-dt * 2.5);
   // Hardly at all: a panel that slowly slides aside in every turn makes the whole jet seem to hang and swing.
   const lean = flight.onGround ? 0 : -clamp(Math.sin(bank), -1, 1) * 0.006 * ahead.lens;
   // Small movements slide the picture; the further the finger goes, the more a pixel turns, up to a look over the shoulder.

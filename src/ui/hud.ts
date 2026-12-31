@@ -475,7 +475,7 @@ export function createHud(canvas: HTMLCanvasElement) {
         if (gun && view) funnel(d, f, place, 6, pixels);
         if (gun) ringAt(place(d.lead(f, e, dir)), far / REACH);
         const nose = place(dir.set(0, 0, -4000).applyQuaternion(f.quat).add(f.pos)), off = Math.acos(Math.min(1, dir.sub(f.pos).normalize().dot(v.copy(e.pos).sub(f.pos).normalize())));
-        const R = Math.min(112, Math.min(w, low - top) * 0.24, view ? (view.left + view.symbols.right * view.scale - view.boresight.x) * 0.55 : 112), a = p.behind ? Math.atan2(nose.y - p.y, nose.x - p.x) : Math.atan2(p.y - nose.y, p.x - nose.x);
+        const R = Math.min(112, Math.min(w, low - top) * 0.24, view ? (view.left + view.symbols.right * view.scale - view.boresight.x) * 0.55 : 112, view || w > h ? 112 : Math.max(44, nose.y - top - 160)), a = p.behind ? Math.atan2(nose.y - p.y, nose.x - p.x) : Math.atan2(p.y - nose.y, p.x - nose.x);
         if (d.left[d.chosen] && !nose.behind && d.lock > 0) {
           if (d.chosen === 'radar') {
             g.lineWidth = held ? 2.2 : 1.6; if (!held) g.setLineDash([9, 8]);
@@ -504,7 +504,8 @@ export function createHud(canvas: HTMLCanvasElement) {
           if (say && (blink || (say === 'RAKETA' && far > z.sure))) { g.font = `700 ${far > z.sure && !good ? 16 : 21}px Arial, sans-serif`; text(say, p.x, p.y - s * 2.1 - 12); }
         } else pointer(e.pos, f, c);
       }
-      const across = 222, [x, y] = corner(across, top, view), hurt = Math.round(d.health * 100), plane = Math.round(d.plane.health * 100);
+      // On a narrow phone the button for looking at the jet stands at the left edge, beside the figures.
+      const across = 222, [mid, y] = corner(across, top, view), x = view && w < 460 && h > w ? Math.max(mid, w - 12 - across) : mid, hurt = Math.round(d.health * 100), plane = Math.round(d.plane.health * 100);
       const friendly = d.role === 'chased' ? { name: 'BURGUT', value: `${d.mateLeft} s`, color: d.mateLeft < 20 ? RED : AMBER }
         : plane < 100 || d.plane.shotAt ? { name: 'HUMO', value: `${plane}%`, color: d.plane.shotAt || plane < 45 ? RED : AMBER } : { name: 'VAQT', value: minutes(Math.floor(d.time)) };
       let under = 6 + cells([{ name: 'URILDI', value: `${d.downed} / ${FOES}` }, { name: 'BALL', value: String(d.points) }, friendly], x, y, across / 3);

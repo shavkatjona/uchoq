@@ -5,6 +5,10 @@ import { SUN_DIR, WEATHER } from '../world/air';
 /** Every cockpit picture is measured on a 1116 x 2000 grid; all positions below are on it. */
 const GRID = { w: 1116, h: 2000 };
 
+/** On an upright phone the pilot sits higher: the picture stands this much lower on its grid, partly behind the controls, and the world gets the room.
+ *  The screens come up when the head goes down to them. */
+const LOWER = 234;
+
 export interface PanelSpec {
   /** Where straight ahead is, how low the windows reach, and the lower edge of the screens. */
   boresight: { x: number; y: number };
@@ -90,7 +94,7 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
       // Upright, a little of both sides stays off the screen: the head leans in a turn, and the picture must not end in sight.
       const scale = wide ? Math.min(height / (spec.wide.bottom - spec.wide.top), width / 800) : width / (GRID.w * 0.915);
       small = scale < 0.55;
-      const top = wide ? height - spec.wide.bottom * scale : Math.min(controlsTop - spec.screensBottom * scale, 80);
+      const top = wide ? height - spec.wide.bottom * scale : Math.min(controlsTop - spec.screensBottom * scale + LOWER * scale, 80), lowered = Math.max(0, top - controlsTop + spec.screensBottom * scale);
       const left = (width - GRID.w * scale) / 2;
       root.classList.toggle('wide', wide);
       root.style.setProperty('--sides', spec.sides ?? '29%');
@@ -110,7 +114,7 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
       return {
         scale, left, top, focal: spec.focal * GRID.w * scale, lens: spec.focal * GRID.w * scale, bottom: wide ? height : Math.ceil(top + spec.windowBottom * scale),
         reach: wide ? { x: Math.min(880 * scale - left, 0.45 * spec.focal * GRID.w * scale), up: 0.3 * spec.focal * GRID.w * scale, down: Math.max(0, spec.screensBottom + 14 - spec.wide.bottom) * scale + 0.02 * height }
-          : { x: 0.24 * width, up: 60, down: 40 },
+          : { x: 0.24 * width, up: 60, down: 40 + lowered },
         boresight: { x: left + spec.boresight.x * scale, y: top + spec.boresight.y * scale }, symbols: spec.symbols, parts: small ? { ...spec.parts, ...spec.few } : spec.parts,
       };
     },
