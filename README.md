@@ -43,6 +43,10 @@ npm run build   # dist/
 
 Strelkalar yoki WASD: dastak. Shift / Q: tortqi. G: shassi, F: zakrilka, B: tormoz, C: kamera, V: asboblarga qarash, Probel: nishon mashqida otish, R: raketa yoki tog' missiyasida tashlash, P: pauza. Atrofga qarash: sichqonchaning o'ng tugmasini bosib suring, telefonda oyna ustida barmoqni suring.
 
+## Ko'p o'yinchi uchun joylash
+
+`npm run build:server` va [server/README.md](server/README.md): Cloudflare yoki o'z serveri, 100 ming o'yinchi hisobi.
+
 ## Manbalar
 
 - Shrift: Barlow Semi Condensed (500 va 700), Copyright 2017 The Barlow Project Authors, SIL Open Font License 1.1 (`src/ui/fonts/OFL.txt`). `@fontsource/barlow-semi-condensed` paketidan olinib, faqat lotin harflari qoldirilgan, 28 KB.

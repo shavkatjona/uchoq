@@ -1,3 +1,4 @@
+import { fetchFile } from './files';
 import type { Plane } from './planes';
 import type { Flight } from './sim/flight';
 
@@ -86,11 +87,10 @@ export class Sound {
     if (this.asked) return;
     this.asked = true;
     try {
-      const r = await fetch(new URL('radio.mp3', document.baseURI));
-      if (!r.ok) throw new Error(String(r.status));
-      const data = await r.arrayBuffer();
-      // Five minutes of narrow speech: at the rate of the speakers it would fill a phone's memory for nothing.
-      this.voices = await new OfflineAudioContext(1, 1, 22_050).decodeAudioData(data);
+      // Minutes of narrow speech: at the rate of the speakers it would fill a phone's memory for nothing.
+      const get = async (name: string) => new OfflineAudioContext(1, 1, 22_050).decodeAudioData(await (await fetchFile(name)).arrayBuffer());
+      // Half the size, but older iPhones cannot read it.
+      this.voices = await get('radio.webm').catch(() => get('radio.mp3'));
     } catch (e) { console.error(e); this.asked = false; }
   }
 
@@ -167,8 +167,7 @@ export class Sound {
     // Until they arrive, or if they never do, the ground alarm stays a tone.
     for (const word of ['pullup', 'bingo'] as const) {
       if (this.words[word]) continue;
-      void fetch(new URL(`voice-${word}.mp3`, document.baseURI))
-        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+      void fetchFile(`voice-${word}.mp3`).then((r) => r.arrayBuffer())
         .then((b) => ctx.decodeAudioData(b)).then((b) => { this.words[word] = b; }).catch(() => {});
     }
   }

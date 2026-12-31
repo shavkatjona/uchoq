@@ -7,7 +7,7 @@ into one file with a list of where each line starts.
 takes.json names the lines of each take in the order they are spoken, - for one that is not used.
 Have short lines spoken from Cyrillic text: from Latin letters alone "Lochin" can come out as "loxin". Texts are in tools/radio.txt.
 The player's lines (p_) are timed but left out of the recording: they appear in writing only.
-Writes public/radio.mp3 and src/radio-lines.json. Needs numpy, scipy and ffmpeg.
+Writes public/radio.webm (Opus), public/radio.mp3 for browsers that cannot read it, and src/radio-lines.json. Needs numpy, scipy and ffmpeg.
 """
 import json, re, subprocess, sys
 from pathlib import Path
@@ -89,6 +89,7 @@ for id in texts:
 assert set(lines) | UNUSED == set(texts), set(lines) ^ set(texts)
 
 whole = np.clip(np.concatenate(parts), -1, 1).astype(np.float32)
-subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(RATE), '-ac', '1', '-i', '-', '-b:a', '32k', '-map_metadata', '-1', ROOT / 'public/radio.mp3'], input=whole.tobytes(), check=True)
+for name, how in ('radio.mp3', ['-b:a', '32k']), ('radio.webm', ['-c:a', 'libopus', '-b:a', '18k', '-application', 'voip']):
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(RATE), '-ac', '1', '-i', '-', *how, '-map_metadata', '-1', ROOT / 'public' / name], input=whole.tobytes(), check=True)
 (ROOT / 'src/radio-lines.json').write_text('{\n' + ',\n'.join(f'  {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}' for k, v in lines.items()) + '\n}\n')
 print(f'{len(lines)} lines, {at / RATE:.0f} s, {(ROOT / "public/radio.mp3").stat().st_size // 1024} KB; longest {max(v[1] for v in lines.values())} s, shortest {min(v[1] for v in lines.values())} s')

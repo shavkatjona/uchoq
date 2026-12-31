@@ -1,3 +1,4 @@
+import { fileUrl } from '../files';
 import { PLANES, type Plane, type PlaneId } from '../planes';
 import type { Mission } from './coach';
 
@@ -170,7 +171,7 @@ export function createMenu(hooks: Hooks) {
   const jetButtons = (Object.keys(PLANES) as PlaneId[]).map((id) => ({ id, b: radio(() => pickPlane(id), document.createTextNode(PLANES[id].name)) }));
   const modeButtons = MISSIONS.map(({ id, name }) => {
     const b = radio(() => pickMission(id), el('small'), el('b', '', name));
-    b.style.backgroundImage = `url(${new URL(`mode-${id}.webp`, document.baseURI)})`;
+    b.style.backgroundImage = `url(${fileUrl(`mode-${id}.webp`)})`;
     return { id, b };
   });
   jets.replaceChildren(...jetButtons.map((x) => x.b)); modes.replaceChildren(...modeButtons.map((x) => x.b));

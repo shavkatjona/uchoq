@@ -1,4 +1,5 @@
 import { ClampToEdgeWrapping, DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture } from 'three';
+import { fetchFile } from './files';
 import type { PlaneId } from './planes';
 import type { ReliefData } from './sim/terrain-height';
 
@@ -66,11 +67,7 @@ async function texture(url: string, repeat = false, color = true) {
   return t;
 }
 
-async function fetched(name: string) {
-  const r = await fetch(new URL(name, document.baseURI));
-  if (!r.ok) throw new Error(`${name}: ${r.status}`);
-  return r.blob();
-}
+const fetched = async (name: string) => (await fetchFile(name)).blob();
 
 export interface JetFiles { mesh: ArrayBuffer; color: Texture; normal: Texture; orm: Texture; cockpitUrl: string }
 
