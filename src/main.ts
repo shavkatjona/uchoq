@@ -67,6 +67,7 @@ import { createStrikeScene } from './world/strike';
 import { Duel, type Foe } from './sim/duel';
 import { createDuelScene } from './world/duel';
 import { contacts, createTactical } from './ui/tactical';
+import { uz } from './words';
 import { createFlareScene } from './world/flares';
 import { createStorm } from './world/storm';
 import { createSpeed } from './world/speed';
@@ -1354,7 +1355,7 @@ function paintFilm(f: Film, at: number, dt: number, aspect: number, points: numb
   jet.update(flight, 1e4 + f.clock); jet.bombs(flight.stores); jet.gun(0, false);
   jet.shadow.render(renderer, jet.group, world, Math.max(0, flight.heightAboveGround), groundHeight);
   vapour.update(step, flight, eye.position, 1e4 + f.clock);
-  land.update(eye.position, renderer.domElement.height / points); shine(); rush.group.visible = true; rush.update(eye.position, STILL, points * aspect, points);
+  land.update(eye.position, renderer.domElement.height / points, 1e4 + f.clock); shine(); rush.group.visible = true; rush.update(eye.position, STILL, points * aspect, points);
   sun.position.copy(SUN_DIR).multiplyScalar(40).add(flight.pos); sun.target.position.copy(flight.pos);
   clouds.sort(eye.position, 0, jump || cutHere);
   airport.update(eye.position, renderer.domElement.height / points, 1e4 + f.clock, flight, craft.plane.id, way);
@@ -1664,7 +1665,7 @@ function frame(now: number) {
   placeCamera(dt);
   eye.updateMatrixWorld();
   if (mode === 'flying') vapour.update(dt, flight, eye.position, clock);
-  land.update(eye.position, ratio);
+  land.update(eye.position, ratio, clock);
   const flow = entry.on && entry.last ? dt * SLOW : dt;
   if (balloons.group.visible && mode !== 'paused') { balloons.update(dt, range, clock); if (mode !== 'flying') range.firing = false; }
   if (rivals.group.visible && mode !== 'paused') { if (mode !== 'flying') { duel.firing = false; duel.shells.length = 0; } rivals.update(flow, duel, clock, renderer.domElement.height / 2, flight); }
@@ -1748,7 +1749,7 @@ function frame(now: number) {
     }
     if (clock < slipped) hud.glitch((slipped - clock) / 0.42);
     const text = worded(taught ? "Ustoz uchyapti, siz qarab turing" : pilot.out > 0 ? "Ko'z oldingiz qorong'ilashdi: qo'yib yuboring, o'tib ketadi" : pilot.tired > 0.6 && flight.load > 6 ? "Ko'zingiz qorong'ilashyapti: burilishni bo'shating" : (mission === 'strike' && !flight.stalling && !(flight.pullUp && strike.phase === 'run') && strike.hint(flight, desk, elapsed)) || (mission === 'race' && !flight.stalling && race.hint(desk)) || (trial === 'glide' && !flight.onGround && !flight.pullUp && (flight.stalling ? "Tezlik kam! Burunni pastga tushiring" : gliding(flight, (touch, keys) => (desk ? keys : touch), elapsed))) || (mission === 'low' && !flight.stalling && !flight.pullUp && low.hint(flight, desk)) || (beside(mission) && !flight.stalling && !flight.pullUp && meet.hint(desk)) || (mission === 'duel' && !flight.stalling && !flight.pullUp && duel.hint(flight, desk)) || hint(flight, craft.plane, mission, elapsed, desk, way), hands());
-    if ($('hint').textContent !== text) { $('hint').textContent = text; hintHigh = $('hint').offsetHeight; }
+    if ($('hint').textContent !== (uz(text) || text)) { $('hint').textContent = uz(text) || text; hintHigh = $('hint').offsetHeight; }
     placeRadio(inside);
     if (mission === 'learn') lesson.update(dt, flight, controls.look(), true);
     else radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike, duel, race, meet, way, low, trial, weather, taught, chapter });
