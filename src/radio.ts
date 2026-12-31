@@ -1,4 +1,5 @@
 import type { Plane } from './planes';
+import { join } from './words';
 import lines from './radio-lines.json';
 import { FEET, GEAR_LENGTH, KNOTS, type Flight } from './sim/flight';
 import { STOP, bendAhead, type Route } from './sim/field';
@@ -16,7 +17,7 @@ import type { Mission } from './ui/coach';
 
 export type Line = keyof typeof lines;
 /** Call signs: the tower, the player, the partner, the captain of the passenger plane and the ace on the other side. The instructor sits in the same cockpit. */
-const NAMES: Record<string, string> = { h: 'Hisor', p: 'Siz', b: 'Burgut', u: 'Ustoz', c: 'Humo bir', q: "Quzg'un", t: 'Buloq' };
+const NAMES: Record<string, string> = { h: 'Hisor', p: 'You', b: 'Burgut', u: 'Instructor', c: 'Humo One', q: "Quzg'un", t: 'Buloq' };
 /** What the instructor explains on the way in, in this order */
 const TAUGHT: Line[] = ['u_path', 'u_aim', 'u_centre', 'u_speed', 'u_slope', 'u_calm'];
 
@@ -111,7 +112,7 @@ export class Radio {
     const next = talk.lines.shift()!, id = typeof next === 'function' ? next() : next, [from, length, text] = lines[id] as [number | null, number, string];
     talk.until = this.clock + length + 6;
     this.on = { id, from: this.clock, talk };
-    this.who = NAMES[id[0]]; this.text = id === 'h_clear' || id === 'h_cleared' || id === 'h_lineup' || id === 'h_other' ? text + this.wind : text; this.log.push({ at: this.clock, id });
+    this.who = NAMES[id[0]]; this.text = id === 'h_clear' || id === 'h_cleared' || id === 'h_lineup' || id === 'h_other' ? join([text, this.wind]) : text; this.log.push({ at: this.clock, id });
     if (from !== null) this.play(from, length, id[0] === 'u');
   }
 
@@ -121,7 +122,8 @@ export class Radio {
   private listen(m: Moment) {
     const b = m.flight.breeze, kt = Math.round(Math.hypot(b.x, b.z) * KNOTS);
     const { dir } = inbound(m.flight.pos, m.flight.vel, m.flight.attitude().heading), tail = b.z * dir < -1.5;
-    this.wind = ` Yo'lak ${dir > 0 ? 12 : 30}${kt > 1 ? `, shamol ${tail && Math.abs(b.z) > Math.abs(b.x) ? 'orqadan' : b.x * dir > 0 ? 'chapdan' : "o'ngdan"} ${kt} kt` : ''}.`;
+    const end = dir > 0 ? 12 : 30, [from, uz] = tail && Math.abs(b.z) > Math.abs(b.x) ? ['tailwind', 'orqadan'] : b.x * dir > 0 ? ['wind from the left', 'chapdan'] : ['wind from the right', "o'ngdan"];
+    this.wind = kt > 1 ? `Runway ${end}, ${from}, ${kt} kt. [Yo'lak ${end}, shamol ${uz} ${kt} kt.]` : `Runway ${end}, wind calm. [Yo'lak ${end}, shamol yo'q.]`;
     if (m.taught) { this.teach(m.flight, m.elapsed); return; }
     if (m.mission === 'strike') this.gorge(m);
     else if (m.mission === 'duel') this.fight(m);
@@ -255,7 +257,9 @@ export class Radio {
         const say: Line = kt < plane.approach[0] - 3 ? 'h_slow' : slope < 2.2 ? (turn ? 'h_low1' : 'h_low2') : slope > 4 ? (turn ? 'h_high2' : 'h_high1') : kt > plane.approach[1] + 8 ? 'h_fast' : side ? (across > 0 ? 'h_left' : 'h_right') : 'h_good';
         // Praise once in a while, or as soon as a fault is put right
         const fine = say === 'h_good', right = this.fault; this.fault = !fine;
-        this.again('advice', !fine || right || this.clock - (this.last.get('advice') ?? -9) > 18, 7, CHAT, 1, () => (fine ? [say] : [say, turn ? 'p_ok1' : 'p_ok3']), flying);
+        // Praise does not run into a distance call that is about to come.
+        const soon = [5100, 3050, 1050].some((call) => togo > call && togo < call + f.speed * 5);
+        this.again('advice', !fine || !soon && (right || this.clock - (this.last.get('advice') ?? -9) > 18), 7, CHAT, 1, () => (fine ? [say] : [say, turn ? 'p_ok1' : 'p_ok3']), flying);
       }
     }
     const past = f.pos.z * this.end - RUNWAY.aimZ, missed = up && ft > 120 && past < -1900 && past > -6000 && (this.seen.has('cleared') || this.seen.has('waveoff')) && Math.abs(f.pos.x) < 1500;

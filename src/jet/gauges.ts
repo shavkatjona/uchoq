@@ -115,7 +115,7 @@ export function classicPanel(left: HTMLCanvasElement, right: HTMLCanvasElement):
     for (const x of [812, 834, 823]) { g.beginPath(); g.arc(x, x === 823 ? 1139 : 1157, 7, 0, 7); g.fill(); }
     if (small) {
       g.font = '700 29px Arial, sans-serif'; g.fillStyle = f.controls.brake ? '#ffb52e' : f.flaps > 0.01 ? '#4dff7c' : '#2f7f48';
-      g.fillText(f.controls.brake ? 'TORMOZ' : `Z ${Math.round(f.flaps * 100)}%`, 850, 1149, 112);
+      g.fillText(f.controls.brake ? 'BRAKE' : `F ${Math.round(f.flaps * 100)}%`, 850, 1149, 112);
       return;
     }
     g.fillStyle = f.flaps > 0.01 ? '#4dff7c' : '#2f7f48'; g.fillText(`FLP${String(Math.round(f.flaps * 100)).padStart(3)}`, 858, 1139);

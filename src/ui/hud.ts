@@ -29,12 +29,12 @@ const minutes = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(
 /** The one warning that matters most now, and its size */
 function warning(f: Flight): [string, number] {
   const blink = (ms: number) => Math.floor(performance.now() / ms) % 2 > 0;
-  if (f.pullUp) return ["KO'TARIL!", 18];
-  if (f.stalling) return [blink(180) ? 'TEZLIK KAM' : '', 17];
-  if (f.wheelsForgotten) return ['SHASSI!', 15];
-  if (f.gearTooFast) return [`SHASSI ${Math.round(f.spec.gearSpeed * KNOTS / 10) * 10} kt`, 15];
-  if (f.tooFast) return [blink(250) ? 'TEZLIK KATTA' : '', 16];
-  if (f.lowFuel && !f.onGround) return [blink(700) ? "YOQILG'I KAM" : '', 13];
+  if (f.pullUp) return ['PULL UP', 18];
+  if (f.stalling) return [blink(180) ? 'STALL' : '', 17];
+  if (f.wheelsForgotten) return ['GEAR', 15];
+  if (f.gearTooFast) return [`GEAR ${Math.round(f.spec.gearSpeed * KNOTS / 10) * 10} KT`, 15];
+  if (f.tooFast) return [blink(250) ? 'OVERSPEED' : '', 16];
+  if (f.lowFuel && !f.onGround) return [blink(700) ? 'FUEL LOW' : '', 13];
   return ['', 0];
 }
 
@@ -124,11 +124,19 @@ export function createHud(canvas: HTMLCanvasElement) {
     g.stroke();
   };
 
+  /** A distance under a mark: the lines and figures of the ladder break off around it, or 5.7 km on a 5 cannot be read. Over speed and height it stays away. */
+  let boxes: [number, number, number, number][] = [];
+  const distance = (far: number, x: number, y: number, name = '') => {
+    const word = name + metres(far), half = g.measureText(word).width / 2 + 4;
+    if (boxes.some(([l, t, wide, tall]) => x + half > l && x - half < l + wide && y + 4 > t && y - 13 < t + tall)) return;
+    g.clearRect(x - half, y - 13, half * 2, 17); text(word, x, y);
+  };
+
   /** Two squares, the outer one dashed, and the distance */
   const frame = (x: number, y: number, s: number, far: number, bold: boolean) => {
     g.lineWidth = bold ? 3.4 : 2.2; g.strokeRect(x - s, y - s, s * 2, s * 2);
     g.lineWidth = 1.6; g.setLineDash([7, 5]); g.strokeRect(x - s * 1.7, y - s * 1.7, s * 3.4, s * 3.4); g.setLineDash([]);
-    g.font = '700 14px Arial, sans-serif'; text(metres(far), x, y + s * 1.7 + 17);
+    g.font = '700 14px Arial, sans-serif'; distance(far, x, y + s * 1.7 + 17);
   };
 
   /** Out of sight: a line from the cross towards it, and by how many degrees to turn */
@@ -169,7 +177,7 @@ export function createHud(canvas: HTMLCanvasElement) {
     // Outside there is no panel, so the arc keeps above the buttons.
     danger(at, far, f, eye, top, inside ? low : h * (h >= w ? 0.6 : h < 500 ? 0.5 : 0.8));
     if (h >= w) return 0;
-    if (Math.floor(performance.now() / 160) % 4) cells([{ name: 'RAKETA', value: (far / 1000).toFixed(1), unit: 'km', color: RED }], x, under, across);
+    if (Math.floor(performance.now() / 160) % 4) cells([{ name: 'MISSILE', value: (far / 1000).toFixed(1), unit: 'km', color: RED }], x, under, across);
     return 46;
   };
 
@@ -187,10 +195,10 @@ export function createHud(canvas: HTMLCanvasElement) {
       g.fillStyle = t <= 0 ? 'rgba(241,244,245,.34)' : t < 0.4 ? AMBER : RED;
       g.beginPath(); for (const [px, py] of part) g.lineTo(x + 36 + px, y + 28 + py); g.closePath(); g.fill();
     });
-    g.fillStyle = DIM; g.font = `600 11px ${WORDS}`; text('SAMOLYOTINGIZ', x + 72, y + 19, 'left');
+    g.fillStyle = DIM; g.font = `600 11px ${WORDS}`; text('YOUR JET', x + 72, y + 19, 'left');
     g.fillStyle = left <= 40 ? RED : AMBER; g.font = `700 22px ${WORDS}`; text(`${left}%`, x + 72, y + 42, 'left');
     const worst = torn.indexOf(Math.max(...torn));
-    g.fillStyle = DIM; g.font = `600 13px ${WORDS}`; text(['burun', 'chap qanot', "o'ng qanot", 'dum'][worst], x + 122, y + 41, 'left');
+    g.fillStyle = DIM; g.font = `600 13px ${WORDS}`; text(['nose', 'left wing', 'right wing', 'tail'][worst], x + 122, y + 41, 'left');
     return y + 54;
   };
 
@@ -225,14 +233,14 @@ export function createHud(canvas: HTMLCanvasElement) {
 
     /** Plain numbers for the outside view: the same units as in the cockpit, and everyday ones below. */
     drawOutside(f: Flight, top: number) {
-      g.clearRect(0, 0, w, h);
+      boxes = []; g.clearRect(0, 0, w, h);
       const up = Math.round(f.vel.y * FEET * 60 / 50) * 50, wide = w > h;
       // Sideways they stand between the hint and the round buttons, upright under the radio.
       const from = wide ? 74 + Math.max(Math.min(w * 0.31, 420), Math.min(w * 0.34, w > 1000 ? 420 : 300)) : 10, to = w - (wide ? 118 : 10), each = Math.min(wide ? 122 : 130, (to - from) / 3);
       cells([
-        { name: 'TEZLIK', value: String(Math.round(f.indicated * KNOTS)), unit: 'kt', more: `${Math.round(f.indicated * 3.6)} km/soat` },
-        { name: 'BALANDLIK', value: String(Math.round(f.altitude * FEET / 10) * 10), unit: 'ft', more: `${Math.round(f.altitude / 5) * 5} m` },
-        { name: up < 0 ? 'PASAYISH' : "KO'TARILISH", value: String(Math.abs(up)), unit: 'ft/min', more: `${Math.abs(f.vel.y).toFixed(0)} m/s` },
+        { name: 'AIRSPEED', value: String(Math.round(f.indicated * KNOTS)), unit: 'kt', more: `${Math.round(f.indicated * 3.6)} km/h` },
+        { name: 'ALTITUDE', value: String(Math.round(f.altitude * FEET / 10) * 10), unit: 'ft', more: `${Math.round(f.altitude / 5) * 5} m` },
+        { name: up < 0 ? 'DESCENT' : 'CLIMB', value: String(Math.abs(up)), unit: 'ft/min', more: `${Math.abs(f.vel.y).toFixed(0)} m/s` },
       ], (from + to) / 2 - each * 1.5, wide ? top : top + 24, each);
       const [alarm] = warning(f);
       if (alarm) { g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 6; g.fillStyle = RED; g.font = `700 24px ${WORDS}`; text(alarm, w / 2, h * (wide ? 0.3 : 0.36)); g.shadowBlur = 0; }
@@ -253,7 +261,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       ringAt(a, far / 1500);
       if (!t.behind && t.x > m && t.x < w - m && t.y > top + 16 && t.y < low) frame(t.x, t.y, Math.max(12, RANGE.radius * 1.25 / far * high / 2 * zoom), far, good);
       else pointer(near.at, f, c);
-      if (good && Math.floor(performance.now() / 120) % 3) { g.font = '700 19px Arial, sans-serif'; text('OTING', a.x, a.y - RING - 12); }
+      if (good && Math.floor(performance.now() / 120) % 3) { g.font = '700 19px Arial, sans-serif'; text('SHOOT', a.x, a.y - RING - 12); }
     },
 
     /**
@@ -293,15 +301,15 @@ export function createHud(canvas: HTMLCanvasElement) {
             g.lineWidth = 1.8; g.beginPath(); g.moveTo(to.x, to.y + 12); g.lineTo(c.x, cy - 13); g.stroke();
             g.lineWidth = 2.4; g.beginPath(); g.arc(c.x, cy, 13, 0, 7); g.stroke(); g.beginPath(); g.arc(c.x, cy, 2.4, 0, 7); g.fill();
           }
-          if (ready && Math.floor(performance.now() / 120) % 3) { g.font = '700 22px Arial, sans-serif'; text('TASHLA', x, y + size * 1.6 + 26); }
+          if (ready && Math.floor(performance.now() / 120) % 3) { g.font = '700 22px Arial, sans-serif'; text('DROP', x, y + size * 1.6 + 26); }
         }
       }
       const togo = Math.max(0, Math.hypot(s.target.x - f.pos.x, s.target.z - f.pos.z)) / 1000, clock = Math.ceil(s.left);
       // The counters stand over the glass's lower edge: they are not cut off with the signs of the world.
       g.restore(); g.save();
       const across = 184, [x, y] = corner(across, top, view);
-      let under = 6 + (s.phase === 'home' ? cells([{ name: 'NISHON', value: 'Urildi', color: OK }], x, y, across)
-        : cells([{ name: 'NISHON', value: togo.toFixed(1), unit: 'km' }, { name: 'VAQT', value: minutes(clock), color: clock <= 20 ? AMBER : INK }], x, y, across / 2));
+      let under = 6 + (s.phase === 'home' ? cells([{ name: 'TARGET', value: 'Hit', color: OK }], x, y, across)
+        : cells([{ name: 'TARGET', value: togo.toFixed(1), unit: 'km' }, { name: 'TIME', value: minutes(clock), color: clock <= 20 ? AMBER : INK }], x, y, across / 2));
       const threat = s.threat(f);
       if (threat) under += incoming(threat.missile.at, threat.far, f, eye, place, top, low, !!view, x, under, across);
       if (s.seen > 0.02 && s.phase !== 'home') {
@@ -315,7 +323,7 @@ export function createHud(canvas: HTMLCanvasElement) {
 
     /** The race: a mark on the next ring, the clock, and after every ring how far the best flight is ahead or behind */
     drawRace(r: Race, f: Flight, eye: PerspectiveCamera, high: number, top: number, view: View | null) {
-      const place = placing(eye, high), signed = (n: number) => `${n > 0 ? '+' : '-'}${Math.abs(n).toFixed(2).replace('.', ',')}`;
+      const place = placing(eye, high), signed = (n: number) => `${n > 0 ? '+' : '-'}${Math.abs(n).toFixed(2)}`;
       g.save();
       g.beginPath(); g.rect(0, 0, w, view ? view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale - 42 : high); g.clip();
       g.strokeStyle = g.fillStyle = '#ffa03a'; g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 5; g.lineJoin = 'round';
@@ -326,14 +334,14 @@ export function createHud(canvas: HTMLCanvasElement) {
           g.globalAlpha = Math.min(1, (far - 260) / 200); g.lineWidth = 2;
           const s = Math.max(13, RACE.radius / far * high / 2 * eye.projectionMatrix.elements[5] + 9);
           g.beginPath(); for (const a of [-1, 1]) { g.moveTo(p.x + a * s, p.y - 7); g.lineTo(p.x + a * (s + 9), p.y); g.lineTo(p.x + a * s, p.y + 7); } g.stroke();
-          g.font = '700 14px Arial, sans-serif'; text(metres(far), p.x, p.y - s - 8); g.globalAlpha = 1;
+          g.font = '700 14px Arial, sans-serif'; distance(far, p.x, p.y - s - 8); g.globalAlpha = 1;
         }
       }
       const across = 246, [x, y] = corner(across, top, view);
-      cells([{ name: 'VAQT', value: r.time.toFixed(1).replace('.', ',') }, { name: 'HALQA', value: `${Math.min(r.next + (r.phase === 'done' ? 0 : 1), RACE.rings)}/${RACE.rings}` }, { name: 'FARQ', value: r.gap === null ? '-' : signed(r.gap), color: r.gap === null ? DIM : r.gap <= 0 ? OK : AMBER }], x, y, across / 3);
+      cells([{ name: 'TIME', value: r.time.toFixed(1) }, { name: 'GATE', value: `${Math.min(r.next + (r.phase === 'done' ? 0 : 1), RACE.rings)}/${RACE.rings}` }, { name: 'DELTA', value: r.gap === null ? '-' : signed(r.gap), color: r.gap === null ? DIM : r.gap <= 0 ? OK : AMBER }], x, y, across / 3);
       const last = r.rings[r.next - 1];
       if (last && r.since < 1.7) {
-        const missed = last.state === 2, words = missed ? `+${RACE.fine} soniya` : r.gap === null ? r.time.toFixed(1).replace('.', ',') : signed(r.gap);
+        const missed = last.state === 2, words = missed ? `+${RACE.fine} s` : r.gap === null ? r.time.toFixed(1) : signed(r.gap);
         g.globalAlpha = Math.min(1, (1.7 - r.since) * 3); g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 8;
         g.fillStyle = missed ? RED : r.gap === null ? INK : r.gap <= 0 ? OK : AMBER; g.font = `800 ${r.since < 0.14 ? 40 : 34}px ${WORDS}`;
         text(words, w / 2, high * 0.3);
@@ -345,8 +353,8 @@ export function createHud(canvas: HTMLCanvasElement) {
     drawLow(l: Low, f: Flight, top: number, view: View | null) {
       g.save();
       const h_ = Math.max(0, Math.round(f.heightAboveGround)), across = 292, [x, y] = corner(across, top, view), left = Math.ceil(l.left);
-      cells([{ name: 'BALL', value: String(Math.round(l.points)) }, { name: "KO'PAYTMA", value: `×${l.chain.toFixed(1).replace('.', ',')}`, color: l.chain >= 2 ? OK : INK },
-        { name: 'YERGACHA', value: String(h_), unit: 'm', color: h_ < 30 ? RED : h_ < LOW.roof ? OK : AMBER }, { name: 'VAQT', value: minutes(left), color: left <= 10 ? AMBER : INK }], x, y, across / 4);
+      cells([{ name: 'SCORE', value: String(Math.round(l.points)) }, { name: 'MULTIPLIER', value: `×${l.chain.toFixed(1)}`, color: l.chain >= 2 ? OK : INK },
+        { name: 'HEIGHT', value: String(h_), unit: 'm', color: h_ < 30 ? RED : h_ < LOW.roof ? OK : AMBER }, { name: 'TIME', value: minutes(left), color: left <= 10 ? AMBER : INK }], x, y, across / 4);
       g.restore();
     },
 
@@ -376,17 +384,17 @@ export function createHud(canvas: HTMLCanvasElement) {
         else if (m.far > 250) {
           const s = Math.max(14, 21 / m.far * zoom); g.lineWidth = 2;
           g.beginPath(); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { g.moveTo(big.x + a * s, big.y + b * s * 0.5); g.lineTo(big.x + a * s, big.y + b * s); g.lineTo(big.x + a * s * 0.5, big.y + b * s); } g.stroke();
-          g.font = '700 14px Arial, sans-serif'; text(`${escort ? "NOMA'LUM" : 'BULOQ'}  ${metres(m.far)}`, big.x, big.y - s - 8);
+          g.font = '700 14px Arial, sans-serif'; distance(m.far, big.x, big.y - s - 8, escort ? 'BOGEY  ' : 'BULOQ  ');
         }
       }
       // The place beside the airliner, as a ring in the air
       if (escort && m.phase === 'hold' && !m.good) {
         const p = place(m.spot(dir)), far = dir.distanceTo(f.pos);
-        if (seen(p) && far > 25) { g.strokeStyle = g.fillStyle = '#ffa03a'; g.lineWidth = 2.6; g.beginPath(); g.arc(p.x, p.y, clamp(16 / far * zoom, 10, 90), 0, 7); g.stroke(); g.font = '700 13px Arial, sans-serif'; text('SHU YERGA', p.x, p.y + clamp(16 / far * zoom, 10, 90) + 17); }
+        if (seen(p) && far > 25) { g.strokeStyle = g.fillStyle = '#ffa03a'; g.lineWidth = 2.6; g.beginPath(); g.arc(p.x, p.y, clamp(16 / far * zoom, 10, 90), 0, 7); g.stroke(); g.font = '700 13px Arial, sans-serif'; text('HERE', p.x, p.y + clamp(16 / far * zoom, 10, 90) + 17); }
       }
       const across = 186, [x, y] = corner(across, top, view), hold = escort ? 20 : 20;
-      const third = escort ? m.phase === 'follow' ? { name: 'ERGASHDI', value: `${Math.round(m.along)}`, unit: 's' } : m.phase === 'rock' ? { name: 'SILKITISH', value: `${m.swings}/3` } : { name: 'YONIDA', value: `${Math.floor(m.held)}/${hold}`, unit: 's' } : { name: 'BAK', value: `${Math.round(Math.min(1, m.held / hold) * 100)}`, unit: '%' };
-      const under = cells([{ name: 'MASOFA', value: m.far > 950 ? (m.far / 1000).toFixed(1).replace('.', ',') : String(Math.round(m.far)), unit: m.far > 950 ? 'km' : 'm' }, { ...third, color: m.good ? OK : INK }], x, y, across / 2);
+      const third = escort ? m.phase === 'follow' ? { name: 'FOLLOWING', value: `${Math.round(m.along)}`, unit: 's' } : m.phase === 'rock' ? { name: 'ROCK WINGS', value: `${m.swings}/3` } : { name: 'ON STATION', value: `${Math.floor(m.held)}/${hold}`, unit: 's' } : { name: 'FUEL', value: `${Math.round(Math.min(1, m.held / hold) * 100)}`, unit: '%' };
+      const under = cells([{ name: 'RANGE', value: m.far > 950 ? (m.far / 1000).toFixed(1) : String(Math.round(m.far)), unit: m.far > 950 ? 'km' : 'm' }, { ...third, color: m.good ? OK : INK }], x, y, across / 2);
       if (near && m.phase === 'hold' && m.missing.length() < (escort ? 300 : 90)) {
         // Three scales: the dot has to come to the middle. Right and left, up and down, forward and back
         const word = m.sign(), wide = 210, cx = w / 2, cy = w > h ? Math.max(top + 118, high * 0.26) : view ? bottom - 58 : under + 6;
@@ -421,7 +429,7 @@ export function createHud(canvas: HTMLCanvasElement) {
           g.moveTo(t.x + x * s, t.y + y * s * 0.55); g.lineTo(t.x + x * s, t.y + y * s); g.lineTo(t.x + x * s * 0.55, t.y + y * s);
         }
         g.stroke();
-        g.font = '700 14px Arial, sans-serif'; text(metres(far), t.x, t.y + s + 17);
+        g.font = '700 14px Arial, sans-serif'; distance(far, t.x, t.y + s + 17);
       } else {
         // Out of sight: an arrow at the edge shows which way to turn.
         const a = Math.atan2(t.y - high / 2, t.x - w / 2);
@@ -434,11 +442,11 @@ export function createHud(canvas: HTMLCanvasElement) {
       const a = place(dir), good = r.rounds > 0 && r.onTarget(near, f);
       g.strokeStyle = g.fillStyle = ink; g.lineWidth = good ? 3.6 : 2;
       g.beginPath(); g.arc(a.x, a.y, 17, 0, 7); g.stroke();
-      if (good && Math.floor(performance.now() / 120) % 3) { g.font = '700 19px Arial, sans-serif'; text('OTING', a.x, a.y - 28); }
+      if (good && Math.floor(performance.now() / 120) % 3) { g.font = '700 19px Arial, sans-serif'; text('SHOOT', a.x, a.y - 28); }
       g.beginPath(); g.arc(a.x, a.y, 2, 0, 7); g.fill();
       }
       const left = Math.ceil(r.left), [x, y] = corner(168, top, view);
-      cells([{ name: 'SHARLAR', value: String(r.burst) }, { name: 'VAQT', value: minutes(left), color: left <= 10 ? AMBER : INK }], x, y, 84);
+      cells([{ name: 'BALLOONS', value: String(r.burst) }, { name: 'TIME', value: minutes(left), color: left <= 10 ? AMBER : INK }], x, y, 84);
       g.restore();
     },
 
@@ -461,14 +469,14 @@ export function createHud(canvas: HTMLCanvasElement) {
         // One behind the other: the enemy's frame has the say.
         if (d.target) { const q = place(d.target.pos); if (!q.behind && Math.hypot(q.x - p.x, q.y - p.y) < 34) return; }
         const s = Math.max(11, size / far * pixels); g.save(); if (bad) g.strokeStyle = g.fillStyle = AMBER; g.lineWidth = 1.5;
-        g.beginPath(); g.arc(p.x, p.y, s, Math.PI, 0); g.stroke(); g.font = '700 13px Arial, sans-serif'; text(name, p.x, p.y - s - 6); if (far > 400) text(metres(far), p.x, p.y + 17); g.restore();
+        g.beginPath(); g.arc(p.x, p.y, s, Math.PI, 0); g.stroke(); g.font = '700 13px Arial, sans-serif'; text(name, p.x, p.y - s - 6); if (far > 400) distance(far, p.x, p.y + 17); g.restore();
       };
       friend(d.plane.pos, 'HUMO', 20, d.plane.shotAt); if (d.mate.life > 0) friend(d.mate.pos, 'BURGUT', 8, d.role === 'chased');
       const title = (e: Duel['foes'][number]) => (e.ace ? "QUZG'UN" : '');
       for (const e of d.alive) {
         if (e === d.target) continue;
         const p = place(e.pos), s = Math.max(9, 8 / e.pos.distanceTo(f.pos) * pixels);
-        if (seen(p)) { g.lineWidth = 1.6; g.strokeRect(p.x - s, p.y - s, s * 2, s * 2); g.font = '700 13px Arial, sans-serif'; text(metres(e.pos.distanceTo(f.pos)), p.x, p.y + s + 15); if (e.ace) text(title(e), p.x, p.y - s - 6); }
+        if (seen(p)) { g.lineWidth = 1.6; g.strokeRect(p.x - s, p.y - s, s * 2, s * 2); g.font = '700 13px Arial, sans-serif'; distance(e.pos.distanceTo(f.pos), p.x, p.y + s + 15); if (e.ace) text(title(e), p.x, p.y - s - 6); }
       }
       const e = d.target;
       if (e) {
@@ -493,28 +501,28 @@ export function createHud(canvas: HTMLCanvasElement) {
           g.beginPath(); for (const n of [z.least, z.most]) { g.moveTo(x, at(n)); g.lineTo(x + 11, at(n)); } g.stroke();
           g.lineWidth = 4.5; g.beginPath(); g.moveTo(x + 9, at(z.least)); g.lineTo(x + 9, at(z.sure)); g.stroke();
           const y = at(far); g.beginPath(); g.moveTo(x - 2, y); g.lineTo(x - 13, y - 6); g.lineTo(x - 13, y + 6); g.closePath(); g.fill();
-          g.font = '700 13px Arial, sans-serif'; text(d.chosen === 'radar' ? 'RADAR' : 'ISSIQ', x + 4, y0 - tall - 8); text((far / 1000).toFixed(1), x + 34, y + 5);
+          g.font = '700 13px Arial, sans-serif'; text(d.chosen === 'radar' ? 'RADAR' : 'HEAT', x + 4, y0 - tall - 8); text((far / 1000).toFixed(1), x + 34, y + 5);
         }
         const meets = d.meets;
-        if (meets !== null) { g.font = '700 17px Arial, sans-serif'; text(`TEGADI ${Math.ceil(meets)} s`, nose.behind ? w / 2 : nose.x, nose.behind ? high / 2 : Math.min(low - 6, nose.y + R + 22)); }
+        if (meets !== null) { g.font = '700 17px Arial, sans-serif'; text(`IMPACT ${Math.ceil(meets)} s`, nose.behind ? w / 2 : nose.x, nose.behind ? high / 2 : Math.min(low - 6, nose.y + R + 22)); }
         if (seen(p)) {
           frame(p.x, p.y, s, far, good); if (e.ace && meets === null) { g.font = '700 14px Arial, sans-serif'; text(title(e), p.x, p.y + s + 50); }
           if (held && d.left[d.chosen]) { const k = s * 2.1; g.lineWidth = 2.4; g.beginPath(); g.moveTo(p.x, p.y - k); g.lineTo(p.x + k, p.y); g.lineTo(p.x, p.y + k); g.lineTo(p.x - k, p.y); g.closePath(); g.stroke(); }
-          const fired = d.missiles.some((x) => x.own && x.foe === e && !x.after), say = good ? 'OTING' : d.waiting ? '' : ready && !fired ? 'RAKETA' : '';
+          const fired = d.missiles.some((x) => x.own && x.foe === e && !x.after), say = good ? 'SHOOT' : d.waiting ? '' : ready && !fired ? 'FIRE' : '';
           // Steady: it reaches. Flashing: now.
-          if (say && (blink || (say === 'RAKETA' && far > z.sure))) { g.font = `700 ${far > z.sure && !good ? 16 : 21}px Arial, sans-serif`; text(say, p.x, p.y - s * 2.1 - 12); }
+          if (say && (blink || (say === 'FIRE' && far > z.sure))) { g.font = `700 ${far > z.sure && !good ? 16 : 21}px Arial, sans-serif`; text(say, p.x, p.y - s * 2.1 - 12); }
         } else pointer(e.pos, f, c);
       }
       // On a narrow phone the button for looking at the jet stands at the left edge, beside the figures.
       const across = 222, [mid, y] = corner(across, top, view), x = view && w < 460 && h > w ? Math.max(mid, w - 12 - across) : mid, hurt = Math.round(d.health * 100), plane = Math.round(d.plane.health * 100);
       const friendly = d.role === 'chased' ? { name: 'BURGUT', value: `${d.mateLeft} s`, color: d.mateLeft < 20 ? RED : AMBER }
-        : plane < 100 || d.plane.shotAt ? { name: 'HUMO', value: `${plane}%`, color: d.plane.shotAt || plane < 45 ? RED : AMBER } : { name: 'VAQT', value: minutes(Math.floor(d.time)) };
-      let under = 6 + cells([{ name: 'URILDI', value: `${d.downed} / ${FOES}` }, { name: 'BALL', value: String(d.points) }, friendly], x, y, across / 3);
+        : plane < 100 || d.plane.shotAt ? { name: 'HUMO', value: `${plane}%`, color: d.plane.shotAt || plane < 45 ? RED : AMBER } : { name: 'TIME', value: minutes(Math.floor(d.time)) };
+      let under = 6 + cells([{ name: 'KILLS', value: `${d.downed} / ${FOES}` }, { name: 'SCORE', value: String(d.points) }, friendly], x, y, across / 3);
       if (hurt < 100) under = 6 + wounds(d.torn, hurt, x, under, across);
       const threat = d.threat(f);
       if (threat) under += incoming(threat.missile.at, threat.far, f, eye, place, top, low, !!view, x, under, across);
-      else if (d.behind(f) && blink) cells([{ name: 'RAQIB', value: 'Orqangizda', color: RED }], x, under, across);
-      else if (d.spiked && blink) cells([{ name: 'DIQQAT', value: 'Nishonga olyapti', color: AMBER }], x, under, across);
+      else if (d.behind(f) && blink) cells([{ name: 'BANDIT', value: 'On your six', color: RED }], x, under, across);
+      else if (d.spiked && blink) cells([{ name: 'WARNING', value: 'Locking on to you', color: AMBER }], x, under, across);
       g.restore();
     },
 
@@ -616,7 +624,7 @@ export function createHud(canvas: HTMLCanvasElement) {
           places.bracket = [x - 46 * u, mid - tall - 2 * u, 54 * u, 2 * tall + 4 * u];
           g.save(); g.lineWidth *= good ? 1.7 : 1;
           g.beginPath(); g.moveTo(x + 5 * u, mid - tall); g.lineTo(x, mid - tall); g.lineTo(x, mid + tall); g.lineTo(x + 5 * u, mid + tall); g.moveTo(x, mid); g.lineTo(x + 5 * u, mid); g.stroke(); g.restore();
-          const word = good ? "TO'G'RI" : off > 0 ? 'SEKIN' : 'TEZ';
+          const word = good ? 'ON SPEED' : off > 0 ? 'SLOW' : 'FAST';
           last = () => { font(10.5, 700); const wide = g.measureText(word).width + 4 * u; g.clearRect(x - 7 * u - wide, mid - 7 * u, wide + 4 * u, 14 * u); text(word, x - 5 * u, mid + 4 * u, 'right'); };
         }
       }
@@ -656,7 +664,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       const lx = tl.x + (tight ? 0 : 5 * u), rx = br.x - (tight ? 43 : 47) * u;
       box(lx, String(Math.round(readings.speed * KNOTS)), 34 * u);
       box(rx + 2 * u, String(Math.round(readings.height * FEET / 10) * 10), 42 * u);
-      places.speed = [lx, boxY - 25 * u, 34 * u, 36 * u]; places.height = [rx + 2 * u, boxY - 25 * u, 42 * u, 36 * u];
+      places.speed = [lx, boxY - 25 * u, 34 * u, 36 * u]; places.height = [rx + 2 * u, boxY - 25 * u, 42 * u, 36 * u]; boxes = [places.speed, places.height];
       places.climb = [br.x - 42 * u, boxY + 14 * u, 40 * u, 14 * u]; places.list = [lx - 1 * u, boxY + 14 * u, 44 * u, 40 * u];
       places.heading = [cx - gw * 0.32, tl.y + 2 * u, gw * 0.64, 30 * u]; places.alarm = [cx - gw * 0.3, tl.y + 34 * u, gw * 0.6, 22 * u];
       font(11.5);
@@ -669,7 +677,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       if (glass.helmet) {
         text(`GS ${Math.round(readings.ground * KNOTS)}`, lx, boxY + 64 * u, 'left');
         // Weapon, rounds, and whether it may fire
-        if (range) [['A-A'], ...(range.missilesLeft === undefined ? [] : [[`RAKETA ${range.missilesLeft}`]]), [`TO'P ${range.rounds}`], [range.loading ? `KUTING ${Math.ceil(range.loading)}` : 'TAYYOR']].slice(0, range.missilesLeft === undefined || range.loading ? 4 : 3).forEach(([s], i) => text(s, lx, boxY + (84 + i * 13) * u, 'left'));
+        if (range) [['A-A'], ...(range.missilesLeft === undefined ? [] : [[`AAM ${range.missilesLeft}`]]), [`GUN ${range.rounds}`], [range.loading ? `WAIT ${Math.ceil(range.loading)}` : 'RDY']].slice(0, range.missilesLeft === undefined || range.loading ? 4 : 3).forEach(([s], i) => text(s, lx, boxY + (84 + i * 13) * u, 'left'));
         // Bank scale below, with a pointer
         const by = nose.y + 30 * u, br_ = 66 * u;
         g.beginPath();
