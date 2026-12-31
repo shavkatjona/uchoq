@@ -1492,7 +1492,9 @@ function sense(dt: number) {
     if (lit && !was.lit) { shake = Math.max(shake, 0.7); thump('medium'); }
     was.lit = lit;
     // The wing says that it has had enough.
-    if (!flight.onGround && flight.alpha > 0.27 && flight.speed > 60 && clock - was.shaken > 0.22) { was.shaken = clock; thump('light'); }
+    // Air breaking away from the wing is felt in the hand before it is seen, faster and harder the deeper the pull.
+    const [from, hard] = flight.spec.ride?.buffet ?? [0.27, 1], deep = clamp((flight.alpha - from) / 0.2, 0, 1) * clamp(flight.indicated / 130, 0, 1);
+    if (!flight.onGround && !taught && deep > 0.08 && clock - was.shaken > 0.3 - 0.19 * deep) { was.shaken = clock; thump(deep * hard > 0.9 ? 'medium' : 'light'); }
   }
   Object.assign(was, { gearDown: c.gearDown, flaps: c.flaps, brake: c.brake, gear: flight.gear }); was.at.copy(flight.pos);
   pilot.update(dt, flight, (force, nose) => { sound.joint(force, outside); if (nose) thump('medium'); });
