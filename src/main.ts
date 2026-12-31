@@ -35,7 +35,7 @@ import { MISSIONS, createMenu, help, line, menuPictures, meter } from './ui/menu
 import { createDaily } from './ui/daily';
 import { createMedals } from './ui/medals';
 import { createStory } from './ui/story';
-import { CHAPTERS, PATIENCE } from './story';
+import { BOAST, CHAPTERS, LINKS, PATIENCE } from './story';
 import { createMap, createScreens } from './ui/mfd';
 import { plan } from './ui/plan';
 import { createTrackPage, wayOf } from './ui/track';
@@ -769,6 +769,7 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
   $('title').textContent = title;
   if (chapter >= 0 && mode === 'over' && !taught) {
     const n = chapter;
+    if (gain && n + 1 === CHAPTERS.length && !medals.has('heir')) { body.push(...medals.award({ mode: 'story' })); sound.chime(true); }
     if (gain) { story.pass(n); first = { text: 'Hikoyaning davomi', go: () => { menu(); story.after(n); } }; }
     else if (++stumbled >= PATIENCE && n + 1 < CHAPTERS.length) {
       const b = el('button', "Bu bobni o'tkazib yuborish", 'plain') as HTMLButtonElement; b.type = 'button';
@@ -1211,6 +1212,12 @@ const medals = createMedals(saved, save), daily = createDaily(saved, save, (m, j
 /** The story, over the modes: a chapter brings its own jet. */
 const story = createStory({
   saved, save, desk: () => desk,
+  honour() { const { rank, medals: n, all } = medals.pilot; return { disc: medals.disc('heir'), facts: [['Boblar', `${CHAPTERS.length}/${CHAPTERS.length}`], ['Unvon', rank], ['Medallar', `${n}/${all}`]] }; },
+  async share() {
+    if (tg.send(LINKS.telegram, BOAST)) return 'asked';
+    if (navigator.share) try { await navigator.share({ text: BOAST, url: LINKS.web }); return 'asked'; } catch (e) { if ((e as Error).name === 'AbortError') return 'asked'; }
+    try { await navigator.clipboard.writeText(`${BOAST} ${LINKS.web}`); return 'copied'; } catch { return 'no'; }
+  },
   voice: {
     on: () => !sound.muted, turn: () => $('sound').click(), hush: () => sound.hush(), say: (from, length, clear) => sound.tell(from, length, clear),
     ready: () => { sound.start(); sound.update(flight, craft.plane.sound, false, true); return sound.recite(); },
@@ -1725,6 +1732,8 @@ function frame(now: number) {
 // With good internet the real pictures are here at once, and nobody sees the small ones.
 if (!slowNet) await soon(1200);
 opening.ready();
+// The link that is sent from the last page of the story
+if (tg.asked === 'story') story.open();
 $('loading').remove();
 board(craft);
 resize();

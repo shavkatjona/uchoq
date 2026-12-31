@@ -9,6 +9,7 @@ const SIGNS: Record<Place, string> = {
   race: '<circle cx="12" cy="12" r="4.7"/><path d="M4.5 12h9m-3-2.5 3 2.5-3 2.5"/>',
   escort: '<path d="m12 6 2 6.5 4.5 3h-4.5L12 18l-2-2.5H5.5l4.5-3z"/>',
   low: '<path d="M4 17.5c3 0 3.5-4 6.5-4s3.5 4 9.5 4M5 9.5h13m-3.5-3 3.5 3-3.5 3"/>',
+  story: '<path d="M12 9.5C9.5 6.5 6 6 3.5 7c1 3.500 3.500 5.500 6.500 5.500L8.500 17 12 15l3.500 2-1.500-4.500c3 0 5.500-2 6.500-5.500-2.500-1-6-.5-8.500 2.500z"/>',
   refuel: '<path d="M12 6.5c2.5 3.5 4 5.2 4 7.2a4 4 0 0 1-8 0c0-2 1.5-3.7 4-7.2z"/>',
 };
 const el = (tag: string, cls = '', ...inside: (Node | string)[]) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...inside); return e; };
@@ -42,6 +43,10 @@ export function createMedals(saved: (key: string) => string | null, save: (key: 
   addEventListener('keydown', (e) => { if (page.hidden) return; e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); } }, true);
   told();
   return {
+    /** The disc of one medal, and what the pilot is so far, for the last page of the story */
+    disc: (id: MedalId) => disc(MEDALS.find((m) => m.id === id)!),
+    has: (id: MedalId) => !!have()[id],
+    get pilot() { return { rank: rank(xp()).name, medals: Object.keys(have()).length, all: MEDALS.length }; },
     /** Adds the experience of one flight. The row for its result, and whether a new rank came with it */
     earn(points: number): { row: Node; risen: string | null } {
       save('xp', String(xp() + points));

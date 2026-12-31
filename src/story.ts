@@ -163,5 +163,8 @@ export const CHAPTERS: Chapter[] = [
 export const pictureOf = (c: Chapter) => c.picture ?? `mode-${c.mission}.webp`;
 /** Chapters finished so far, from what the browser has kept */
 export const finished = (text: string | null) => { const n = Number(text); return Number.isInteger(n) && n > 0 ? Math.min(n, CHAPTERS.length) : 0; };
+/** Where a friend is sent: inside Telegram to the game's bot, elsewhere to its own address */
+export const LINKS = { telegram: 'https://t.me/lochinair_game?startapp=story', web: 'https://lochinair.com/' };
+export const BOAST = "Men Lochin birman! Lochin Air hikoyasidagi 10 bobni uchib o'tdim. Endi navbat sizga.";
 /** Failed tries of one chapter after which it may be left out */
 export const PATIENCE = 3;

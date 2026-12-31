@@ -102,10 +102,14 @@ export class Sound {
   /** Brings the voices of the story's scenes. Resolves once they are there or cannot be had. */
   private scenes?: AudioBuffer;
   private bringing?: Promise<void>;
-  recite() { return this.bringing ??= spoken('story').then((b) => { this.scenes = b; }, (e) => { console.error(e); this.bringing = undefined; }); }
+  async recite() {
+    await (this.bringing ??= spoken('story').then((b) => { this.scenes = b; }, (e) => { console.error(e); this.bringing = undefined; }));
+    // A page opened from a link has not been touched yet: the phone lets no sound out, and the words go on without it.
+    if (this.ctx && this.ctx.state !== 'running') await Promise.race([this.ctx.resume().catch(() => {}), new Promise((done) => setTimeout(done, 400))]);
+  }
   /** Says one line of a scene. False without its voice */
   tell(from: number, length: number, clear: boolean) {
-    if (!this.ctx || !this.scenes || this.muted) return false;
+    if (!this.ctx || this.ctx.state !== 'running' || !this.scenes || this.muted) return false;
     this.speak(from, length, clear, this.scenes);
     return true;
   }
