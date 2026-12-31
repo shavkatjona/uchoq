@@ -290,6 +290,11 @@ function groundMaterial(a: Assets) {
         vec3 a2 = texture2D(detail, p.yx / 53.0 + 0.3).rgb - 0.5;
         vec3 a3 = texture2D(detail, p / 390.0).rgb - 0.5;
         vec3 a4 = texture2D(detail, p.yx / 3100.0).rgb - 0.5;
+        // From one to three kilometres up its pixels are stretched into a blur: what differs from the ground around is drawn more strongly.
+        if (d < 14000.0 && m < 23000.0) {
+          vec3 around = m < 9300.0 ? textureLod(near, p / ${NEAR.toFixed(1)} + 0.5, 3.0).rgb : textureLod(mid, p / ${MID.toFixed(1)} + 0.5, 2.5).rgb;
+          c = max(c + (c - around) * 0.7 * smoothstep(14000.0, 6000.0, d) * smoothstep(23000.0, 20000.0, m), c * 0.45);
+        }
         float f1 = exp(-d / 160.0), f2 = exp(-d / 2400.0), f3 = exp(-d / 7000.0);
 
         // Sunlit roofs and bare soil come out of the satellite picture too white.
@@ -321,7 +326,7 @@ function groundMaterial(a: Assets) {
         // Flying low: the satellite's blur gives way to painted streets and roofs, or to crop rows and tracks.
         float plain = (1.0 - lawn) * (1.0 - smoothstep(22000.0, 24000.0, m));
         vec2 q2 = vec2(${COS.toFixed(6)} * p.x - ${SIN.toFixed(6)} * p.y, ${SIN.toFixed(6)} * p.x + ${COS.toFixed(6)} * p.y);
-        float built = smoothstep(0.25, 0.42, texture2D(land, p / ${MID.toFixed(1)} + 0.5).r) * plain;
+        float lived = texture2D(land, p / ${MID.toFixed(1)} + 0.5).r, built = smoothstep(0.25, 0.42, lived * (1.0 + (2.2 * a3.g + 1.6 * a2.g) * smoothstep(700.0, 1800.0, d))) * plain;
         float close = 0.0, flat_ = 0.0;
         // What each of these branches adds fades to nothing at its border, so the coarse pixels there do not show.
         // Beyond 8 km none of this can be made out, and skipping it keeps phones cool.
@@ -348,11 +353,21 @@ function groundMaterial(a: Assets) {
         float track = (1.0 - smoothstep(1.8, 2.6, edge)) * (1.0 - 0.6 * smoothstep(0.45, 0.3, edge)), verge = smoothstep(2.4, 3.2, edge) * (1.0 - smoothstep(4.5, 7.0, edge));
         flat_ = plain * (1.0 - built) * (1.0 - smoothstep(0.004, 0.02, slope));
         vec3 farm = mix(c, mix(soft, c, 0.18), flat_) * (1.0 + rows * (0.4 + 0.6 * flat_));
-        farm = mix(farm, vec3(0.30, 0.245, 0.165) * (0.8 + crop.g * 0.4), track * flat_ * 0.8);
+        farm = mix(farm, vec3(0.30, 0.245, 0.165) * (0.8 + crop.g * 0.4), track * flat_ * 0.8 * min(1.0, 4.0 / pixel));
         farm = mix(farm, vec3(0.075, 0.095, 0.035) * (0.6 + crop.g), verge * flat_ * 0.7);
-        c = mix(c, farm, (1.0 - built) * plain * smoothstep(0.1, 0.6, exp(-d / 3200.0)));
+        c = mix(c, farm, (1.0 - built) * plain * smoothstep(0.21, 0.56, exp(-d / 5200.0)));
         c = mix(c, street, built * smoothstep(0.12, 0.5, close));
         } else flat_ = plain * (1.0 - built) * (1.0 - smoothstep(0.004, 0.02, slope));
+        // Orchards and gardens: thick round a village, so that it has no cut edge, and between its houses
+        float garden = smoothstep(0.02, 0.14, textureLod(land, p / ${MID.toFixed(1)} + 0.5, 2.5).r + 0.22 * a3.g + 0.12 * a2.g) * plain * smoothstep(9000.0, 6000.0, d);
+        if (garden > 0.01) {
+          // Close by real trees stand there; from far off only the tone of many crowns is left.
+          float dense = mix(0.75 + 1.2 * a3.r, 0.45, built), far_ = smoothstep(500.0, 1100.0, d);
+          vec2 tree = max(scrub(p + a2.rg * 4.0, 9.0, dense, pixel), scrub(p.yx + a2.gr * 6.0, 15.0, dense * 0.7, pixel));
+          float tone = mix(tree.x, clamp(dense * 0.8 + 0.5 * a2.g + 0.9 * a3.b, 0.1, 0.8), smoothstep(0.8, 2.2, pixel)) * garden * far_;
+          c = mix(c, vec3(0.045, 0.078, 0.024) * (0.9 + 0.7 * a2.b + 0.4 * a3.g), min(tone, 0.85));
+          c *= 1.0 - 0.45 * tree.y * garden * far_ * smoothstep(2.2, 0.8, pixel);
+        }
         // Unfarmed slopes: tufts of dry grass, thorn bushes and lone trees, sharp enough to judge height and speed by
         float wild = (1.0 - flat_) * (1.0 - lawn) * (1.0 - built);
         c *= mix(1.0, clamp(blade, 0.45, 1.7), 0.55 * wild * exp(-d / 900.0));
@@ -366,6 +381,8 @@ function groundMaterial(a: Assets) {
           // Gullies and stony ribs, borrowed from the same photograph at a larger size
           float ribs = dot(texture(sheet, vec3(p / 63.0, 10.0)).rgb, vec3(0.333)) / 0.135;
           c *= mix(1.0, clamp(ribs, 0.5, 1.6), 0.6 * seen * exp(-d / 9000.0));
+          float folds = dot(texture(sheet, vec3(p.yx / 290.0 + 0.2 * a4.rg, 10.0)).rgb, vec3(0.333)) / 0.135;
+          c *= mix(1.0, clamp(folds, 0.45, 1.7), 0.6 * seen * smoothstep(500.0, 2200.0, d));
         }
         // Out here one satellite pixel covers 50 m, and its colours turn into gaudy blots close by.
         c = mix(c, dot(c, vec3(0.3, 0.6, 0.1)) * vec3(1.12, 1.0, 0.74), 0.55 * smoothstep(24000.0, 27000.0, m) * smoothstep(12000.0, 3000.0, d));
@@ -413,6 +430,25 @@ function bushes(a: Assets, townAt: (x: number, z: number) => number) {
   return scattered(a, home, wide, long, reach, reach, (i) => (home[i][2] ? (i % 4 ? 3 : 5) : [0, 1, 4, 6, 2][i % 5]), (x, z, i) => {
     const poplar = home[i][2], bare = (Math.abs(x) < 640 && Math.abs(z) < 2600) || townAt(x, z) > 0.35 || (poplar && inGorge(x, z)) || (poplar && Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) > 2.5);
     return bare ? 0 : (poplar ? 11 : 4) + (i * 7919 % 100) / 100 * (poplar ? 8 : 6);
+  });
+}
+
+/** Trees in the yards and gardens of a village and in the orchards round it, never on a roof or in a street */
+function gardens(a: Assets, townAt: (x: number, z: number) => number) {
+  const side = 7, wide = side * BLOCK, rnd = random(41), list = town as number[], home: number[][] = [];
+  while (home.length < 5200) {
+    // Every ninth one is a poplar of a row along the main street.
+    const row = home.length % 9 === 0, u = row ? 5.5 + (rnd() < 0.5 ? 0 : BLOCK - 11) : rnd() * BLOCK, v = rnd() * BLOCK, r = v % 64;
+    if (r < 7 || r > 60 || (!row && (u < 7 || u > BLOCK - 7))) continue;
+    let free = true;
+    for (let k = 0; k < list.length && free; k += 6) free = Math.abs(u - list[k]) > list[k + 2] / 2 + 2 || Math.abs(v - list[k + 1]) > list[k + 3] / 2 + 2;
+    if (free) home.push([Math.floor(rnd() * side) * BLOCK + u, Math.floor(rnd() * side) * BLOCK + v, row ? 1 : 0]);
+  }
+  return scattered(a, home, wide, wide, wide / 2, 1100, (i) => (home[i][2] ? 5 : [0, 1, 4, 0, 6][i % 5]), (x, z, i) => {
+    // The way in to the runway stays clear.
+    if ((Math.abs(x) < 640 && Math.abs(z) < 2000) || inGorge(x, z)) return 0;
+    const lived = townAt(x, z); if (lived < 0.34 && (lived + townAt(x + 110, z) + townAt(x - 110, z) + townAt(x, z + 110) + townAt(x, z - 110)) / 5 < 0.08 + 0.1 * (i % 7) / 7) return 0;
+    return (home[i][2] ? 9 : 3.5) + (i * 7919 % 100) / 100 * (home[i][2] ? 6 : 4);
   });
 }
 
@@ -702,7 +738,7 @@ type Trees = ReturnType<typeof setRelief>;
 export function createTerrain(a: Assets, lone: Trees) {
   const group = new Group();
   const material = groundMaterial(a);
-  const townAt = townMap(a), close = bushes(a, townAt), homes = houses(townAt), low = scrub(a, townAt), masts = powerLines(townAt);
+  const townAt = townMap(a), close = bushes(a, townAt), homes = houses(townAt), low = [...scrub(a, townAt), gardens(a, townAt)], masts = powerLines(townAt);
   group.add(ground(FAR, 512, 16, NEAR / 2, material), ground(NEAR, 256, 8, 0, material), trees(a, lone), homes.mesh, close.mesh, ...low.map((l) => l.mesh), masts.group);
   let lamps: Points | null = null;
   const finer = material.clone(); let patch: Group | null = null, wood: ReturnType<typeof spruces> | null = null, winter = false;
