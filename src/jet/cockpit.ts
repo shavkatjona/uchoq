@@ -38,7 +38,7 @@ export interface PanelSpec {
   /** Its screens, in the order in which they wake */
   screens: Screen[];
   /** The area where the green symbols may appear, and the box they are laid out in. */
-  symbols: { outline: [number, number][]; left: number; right: number; top: number; helmet: boolean; /** Writes the hardest pull of the flight on the glass */ peak?: boolean };
+  symbols: { outline: [number, number][]; left: number; right: number; top: number; helmet: boolean; /** Writes the hardest pull of the flight on the glass */ peak?: boolean; /** Its ladder's lines point at the horizon, the more so the steeper */ bent?: boolean };
 }
 
 /** Head-up display on a glass plate, round gauges and two small screens. */
