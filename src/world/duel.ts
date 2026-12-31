@@ -26,6 +26,7 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>) {
   const friend = new Flight(); friend.startInAir(3000, 240, 1); friend.gear = 0; friend.rpm = 0.85;
   const wing = new Vector3(), smoke = {};
   let jets: ReturnType<typeof createJet>[] = [];
+  const skins: MeshStandardMaterial[][] = [], coats: string[] = [];
   const pose = new Flight(); pose.startInAir(3000, 240, 1); pose.gear = 0; pose.rpm = 0.95;
   const forward = new Vector3(0, 0, 1);
   return {
@@ -38,10 +39,11 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>) {
       mate.group.traverse((o) => { const m = (o as Mesh).material as MeshStandardMaterial | undefined; if (m?.isMeshStandardMaterial) { m.envMap = sky; m.envMapIntensity = 0.8; } });
       jets = Array.from({ length: JETS }, () => createJet(files, PLANES.f16.look));
       for (const [i, j] of jets.entries()) {
+        skins[i] = [];
         j.group.traverse((o) => {
           const m = (o as Mesh).material as MeshStandardMaterial | undefined;
           if (!m?.isMeshStandardMaterial) return;
-          m.envMap = sky; m.envMapIntensity = 0.7; if (m.map) (m.color as Color).set(i ? '#4a3f3a' : '#6f7f93');
+          m.envMap = sky; m.envMapIntensity = 0.7; if (m.map && !skins[i].includes(m)) skins[i].push(m);
         });
         j.group.visible = false; group.add(j.group);
       }
@@ -59,6 +61,9 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>) {
         j.group.visible = !!e && !e.gone;
         if (!e || e.gone) return;
         j.group.position.copy(e.pos); j.group.quaternion.copy(e.quat);
+        // The ace wears black; the others of his squadron are brown and blue-grey.
+        const coat = e.ace ? '#23211f' : i ? '#4a3f3a' : '#6f7f93';
+        if (coats[i] !== coat) { coats[i] = coat; for (const m of skins[i]) (m.color as Color).set(coat); }
         // The burner while it pulls hard, and wing flaps that follow the pull
         pose.rpm = e.life > 0 && e.load > 2.5 ? 1 : 0.7; pose.surfaces.elevator = -0.05 * Math.min(e.load, 6);
         j.update(pose, clock);

@@ -3,6 +3,7 @@ import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { PLANES } from '../src/planes';
 import { DUEL, Duel, FOES, type Event } from '../src/sim/duel';
+import { grade } from '../src/sim/grade';
 import { Flares } from '../src/sim/flares';
 import { Flight, clamp } from '../src/sim/flight';
 import { groundHeight, setRelief } from '../src/sim/terrain-height';
@@ -41,7 +42,7 @@ function fight(seed: number, { missiles = true, gun = true, flares = true, idle 
     d.update(dt, f, gun && !idle && d.onTarget(f), () => {}, (what) => said.push(what));
     for (const a of d.alive) { load = Math.max(load, a.load); low = Math.min(low, a.pos.y - groundHeight(a.pos.x, a.pos.z)); expect(Number.isFinite(a.pos.x + a.vel.y + a.quat.w)).toBe(true); }
   }
-  if (process.env.TALK) appendFileSync(process.env.TALK, [seed, JSON.stringify({ missiles, gun, flares, idle, dt }), f.crash ?? d.phase, d.phase === 'lost' ? d.why : '', 'downed', d.downed, 't', d.time.toFixed(0), 'left', d.missilesLeft, d.decoys.left, 'life', d.health.toFixed(2), 'load', load.toFixed(1), 'low', low.toFixed(0), said.filter((s) => s !== 'hit' && s !== 'struck').join(' ')].join(' ') + '\n');
+  if (process.env.TALK) appendFileSync(process.env.TALK, [seed, JSON.stringify({ missiles, gun, flares, idle, dt }), f.crash ?? d.phase, d.phase === 'lost' ? d.why : '', 'downed', d.downed, 't', d.time.toFixed(0), 'left', d.missilesLeft, d.decoys.left, 'life', d.health.toFixed(2), 'points', d.points, JSON.stringify(d.bonus(true)), 'load', load.toFixed(1), 'low', low.toFixed(0), said.filter((s) => s !== 'hit' && s !== 'struck').join(' ')].join(' ') + '\n');
   return { f, d, said, load, low };
 }
 
@@ -50,6 +51,17 @@ describe('the fight in the air', () => {
     const all = [1, 2, 3, 4, 5, 6].map((s) => fight(s, { dt: s % 2 ? 1 / 30 : 1 / 12 }));
     expect(all.filter((r) => r.d.phase === 'done').length).toBeGreaterThanOrEqual(4);
     for (const r of all) { if (r.d.phase === 'done') expect(r.d.downed).toBe(FOES); expect(r.load).toBeLessThanOrEqual(9); }
+  });
+
+  it('gives points for every deed, keeps them at each act, and says what is missing for a better grade', () => {
+    const { d } = fight(1), told = d.feats.reduce((n, x) => n + x.points, 0);
+    expect(d.feats.filter((x) => x.text.includes('TUSHIRDI') || x.text.includes('TUSHIRILDI') || x.text.includes('YERGA'))).toHaveLength(FOES);
+    expect(d.points).toBe(told); expect(d.points).toBeGreaterThan(500);
+    const f = new Flight(), whole = d.points; d.start(f, PLANES.f35.gun, 2);
+    expect(d.points).toBeGreaterThan(0); expect(d.points).toBeLessThan(whole); expect(d.bonus(false).time).toBe(0);
+    d.start(f, PLANES.f35.gun); expect(d.points).toBe(0);
+    expect(grade('landing', 78)).toEqual({ letter: 'B', next: 'A', missing: 7 });
+    expect([grade('landing', 85).letter, grade('landing', 0).letter, grade('landing', 85).next]).toEqual(['A', 'C', null]);
   });
 
   it('is lost by one who only flies straight on', () => {
