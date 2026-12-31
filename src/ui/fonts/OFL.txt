@@ -1,3 +1,4 @@
+Barlow Semi Condensed (barlow-*.woff2) and Barlow Condensed (narrow-*.woff2), a part of their letters
 Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
@@ -94,8 +95,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 
 ----------------------------------------------------
-B612 (b612-400.woff2, b612-700.woff2: a part of its letters)
-Copyright 2012 The B612 Project Authors (https://github.com/polarsys/b612)
+Sofia Sans Extra Condensed (sofia-700.woff2, sofia-800.woff2: a part of its letters)
+Copyright 2019 The Sofia Sans Project Authors (https://github.com/lettersoup/Sofia-Sans)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

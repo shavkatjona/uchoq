@@ -1,3 +1,4 @@
+import { join } from '../words';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { clamp, type Flight } from './flight';
 
@@ -161,33 +162,34 @@ export class Meet {
     const { rel, kind } = this, room = ROOM[kind];
     if (this.phase !== 'hold') return '';
     const [axis, much] = ([['x', Math.abs(rel.x) / room.x], ['y', Math.abs(rel.y) / room.y], ['z', Math.abs(rel.z) / room.z]] as ['x' | 'y' | 'z', number][]).reduce((a, b) => (b[1] > a[1] ? b : a));
-    if (much < 0.75) return 'SHUNDAY TURING';
-    return axis === 'x' ? (rel.x > 0 ? "O'NGGA" : 'CHAPGA') : axis === 'y' ? (rel.y > 0 ? 'YUQORIGA' : 'PASTGA') : rel.z < 0 ? 'OLDINGA' : 'ORQAGA';
+    if (much < 0.75) return 'HOLD IT';
+    return axis === 'x' ? (rel.x > 0 ? 'RIGHT' : 'LEFT') : axis === 'y' ? (rel.y > 0 ? 'UP' : 'DOWN') : rel.z < 0 ? 'FORWARD' : 'BACK';
   }
 
   hint(desk: boolean) {
     if (this.kind === 'escort') {
       if (this.phase === 'find' || this.phase === 'hold') {
-        if (this.open) return desk ? "B bilan tormozni o'chiring: tezlik yetarlicha pasaydi" : "Tormozni o'chiring: tezlik yetarlicha pasaydi";
-        if (this.pace === 'less' && !this.good) return desk ? 'Endi sekinlang: Q bilan tortqini tushiring, B bilan tormozni yoqing' : 'Endi sekinlang: tortqini tushiring, tormozni yoqing';
+        if (this.open) return desk ? "Slow enough: press B, brake off [B bilan tormozni o'chiring: tezlik yetarlicha pasaydi]" : "Slow enough: brake off [Tormozni o'chiring: tezlik yetarlicha pasaydi]";
+        if (this.pace === 'less' && !this.good) return desk ? 'Slow down now: throttle back with Q, brake with B [Endi sekinlang: Q bilan tortqini tushiring, B bilan tormozni yoqing]' : 'Slow down now: throttle back, tap Brake [Endi sekinlang: tortqini tushiring, tormozni yoqing]';
       }
-      if (this.phase === 'find') return this.time < 9 ? "Noma'lum samolyotni toping: belgi qaysi tomonda ekanini ko'rsatadi" : `Yaqinlashing: ${(this.far / 1000).toFixed(1).replace('.', ',')} km. ${this.pace === 'more' ? (desk ? 'Shift bilan tezlashing' : 'Tortqini oshiring') : 'Tezlikni saqlang'}`;
-      if (this.phase === 'hold' && this.far < 260 && Math.abs(this.rel.z) > 26 && (this.rel.z > 0 ? this.gain > -4 : this.gain < 5)) return this.rel.z > 0 ? (desk ? 'Q bilan tortqini pasaytiring: oldinga o\'tib ketyapsiz' : "Tortqini pasaytiring: oldinga o'tib ketyapsiz") : (desk ? 'Shift bilan tortqini oshiring: orqada qolyapsiz' : 'Tortqini oshiring: orqada qolyapsiz');
-      if (this.phase === 'hold') return this.good ? 'Yaxshi! Uning chap yonida shunday turing' : 'Belgiga uching: uning chap qanoti yonida turasiz';
-      if (this.phase === 'rock' && this.far >= 900) return 'Uzoqlashib ketdingiz: qaytib, uning chap qanoti yonida turing';
-      if (this.phase === 'rock') return desk ? "Qanotingizni silkiting: A, keyin D, keyin yana A" : "Qanotingizni silkiting: dastakni chapga, o'ngga, yana chapga";
-      if (!this.good && this.answer <= 0) return 'Uzoqlashib ketdingiz: qaytib, uning yonida uching';
-      return "U sizni tushundi va aerodromga burilyapti. Yonida uching";
+      const km = (this.far / 1000).toFixed(1), more = this.pace === 'more';
+      if (this.phase === 'find') return this.time < 9 ? "Find the unknown aircraft: the marker shows you where [Noma'lum samolyotni toping: belgi qaysi tomonda ekanini ko'rsatadi]" : `Close in: ${km} km. ${more ? (desk ? 'Speed up with Shift' : 'Add throttle') : 'Hold your speed'} [Yaqinlashing: ${km.replace('.', ',')} km. ${more ? (desk ? 'Shift bilan tezlashing' : 'Tortqini oshiring') : 'Tezlikni saqlang'}]`;
+      if (this.phase === 'hold' && this.far < 260 && Math.abs(this.rel.z) > 26 && (this.rel.z > 0 ? this.gain > -4 : this.gain < 5)) return this.rel.z > 0 ? (desk ? "Overshooting: throttle back with Q [Q bilan tortqini pasaytiring: oldinga o'tib ketyapsiz]" : "Overshooting: throttle back [Tortqini pasaytiring: oldinga o'tib ketyapsiz]") : (desk ? 'Falling behind: add throttle with Shift [Shift bilan tortqini oshiring: orqada qolyapsiz]' : 'Falling behind: add throttle [Tortqini oshiring: orqada qolyapsiz]');
+      if (this.phase === 'hold') return this.good ? 'Good! Hold it right there, on his left [Yaxshi! Uning chap yonida shunday turing]' : 'Fly to the marker, off his left wing [Belgiga uching: uning chap qanoti yonida turasiz]';
+      if (this.phase === 'rock' && this.far >= 900) return "You've drifted away: get back on his left wing [Uzoqlashib ketdingiz: qaytib, uning chap qanoti yonida turing]";
+      if (this.phase === 'rock') return desk ? 'Rock your wings: A, then D, then A again [Qanotingizni silkiting: A, keyin D, keyin yana A]' : "Rock your wings: stick left, right, left again [Qanotingizni silkiting: dastakni chapga, o'ngga, yana chapga]";
+      if (!this.good && this.answer <= 0) return "You've drifted away: get back beside him [Uzoqlashib ketdingiz: qaytib, uning yonida uching]";
+      return "He got it. He's turning for the airfield. Stay with him [U sizni tushundi va aerodromga burilyapti. Yonida uching]";
     }
-    if (this.phase === 'find') return 'Tanker oldinda. Uning orqasiga, pastroqdan yaqinlashing';
+    if (this.phase === 'find') return 'Tanker ahead. Come in from behind and below [Tanker oldinda. Uning orqasiga, pastroqdan yaqinlashing]';
     if (this.phase === 'hold') {
       // The lever is asked for one change at a time; once the jet drifts the right way, it goes back to what holds the place.
       const { rel, gain, even, set } = this, right = Math.round(even * 100), back = rel.z > 2.5 && gain > -0.25, on = rel.z < -2.5 && gain < 0.25;
-      const lever = back ? (desk ? 'Q bilan tortqini sal pasaytiring' : 'Tortqini sal pasaytiring') : on ? (desk ? 'Shift bilan tortqini sal oshiring' : 'Tortqini sal oshiring') : Math.abs(set - even) > 0.07 ? `Tortqini ${right}% ga qaytaring` : '';
-      if (this.good) return lever ? `Ulandi! ${lever}` : 'Ulandi! Dastakni tinch tuting';
-      return this.far < 60 ? `Tortqi ${right}% atrofida, dastakni qo'yib yuboring: samolyot ohista yaqinlashadi` : `Belgiga ohista yaqinlashing, tortqi ${right}% atrofida`;
+      const lever = back ? (desk ? 'Ease the throttle back with Q [Q bilan tortqini sal pasaytiring]' : 'Ease the throttle back [Tortqini sal pasaytiring]') : on ? (desk ? 'Add a touch of throttle with Shift [Shift bilan tortqini sal oshiring]' : 'Add a touch of throttle [Tortqini sal oshiring]') : Math.abs(set - even) > 0.07 ? `Set the throttle to ${right}% [Tortqini ${right}% ga qaytaring]` : '';
+      if (this.good) return lever ? join(['Contact! [Ulandi!]', lever]) : 'Contact! Hold the stick still [Ulandi! Dastakni tinch tuting]';
+      return this.far < 60 ? `Throttle about ${right}%, let go of the stick: the jet closes in by itself [Tortqi ${right}% atrofida, dastakni qo'yib yuboring: samolyot ohista yaqinlashadi]` : `Ease up to the marker, throttle about ${right}% [Belgiga ohista yaqinlashing, tortqi ${right}% atrofida]`;
     }
-    return desk ? "Bak to'ldi! Q bilan sekinlab, orqaga chiqing" : "Bak to'ldi! Tortqini tushirib, orqaga chiqing";
+    return desk ? "Tanks full! Slow down with Q and back away [Bak to'ldi! Q bilan sekinlab, orqaga chiqing]" : "Tanks full! Throttle back and back away [Bak to'ldi! Tortqini tushirib, orqaga chiqing]";
   }
 }
 const ONE = new Quaternion();

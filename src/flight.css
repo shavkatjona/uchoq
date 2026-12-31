@@ -22,8 +22,8 @@
 
 /* What is said on the radio, in words */
 #radio{position:absolute;top:calc(var(--t) + 58px);left:10px;right:10px;width:max-content;max-width:calc(100% - 20px);margin:0 auto;padding:4px 11px;border-radius:8px;background:#0c1013a6;pointer-events:none;text-align:center;font-weight:500;font-size:15px;line-height:1.25;text-shadow:0 1px 2px #000;text-wrap:balance}
-#radio b{margin-right:.45em;font-weight:700;color:var(--amber)}#radio b::after{content:":"}#radio[data-who=Siz] b{color:#8fd0ff}#radio[data-who=Burgut] b{color:#a8e58c}
-.wide #radio{left:calc(var(--l) + 64px);right:auto;margin:0;max-width:min(31cqw,420px);text-align:left;text-wrap:pretty}/* Held sideways the words end where the F-35's speed begins. */
+#radio b{margin-right:.45em;font-weight:700;color:var(--amber)}#radio b::after{content:":"}#radio[data-who=You] b{color:#8fd0ff}#radio[data-who=Burgut] b{color:#a8e58c}
+.wide #radio{left:calc(var(--l) + 64px);right:auto;margin:0;max-width:min(27cqw,420px);text-align:left;text-wrap:pretty}/* Held sideways the words end where the F-35's speed begins. */
 .wide:not(.desk) #radio{max-width:calc(36.5cqw - 64px - var(--l));font-size:14px}.desk #radio{font-size:17px}
 
 /* Console */
@@ -81,10 +81,10 @@
 #rocket{--lit:#8cc4ff;--cap:#2c5a86;--deep:#122a42;left:calc(20px + var(--w))}
 #fire svg,#rocket svg,#decoy svg{order:-1;width:20px;height:20px;margin-bottom:1px}
 #fire b,#rocket b,#decoy b{font-size:20px;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums}
-#fire:not([data-kind=Tuzoq]) .flare,#fire[data-kind=Tuzoq] .gun,#rocket:not([data-kind=Tashlash]) .bomb,#rocket[data-kind=Tashlash] .missile{display:none}
-#decoy{left:calc(36px + 3*var(--w))}#fire[data-kind=Tuzoq],#decoy{--lit:#ffd27a;--cap:#9a6410;--deep:#4a2d04}
+#fire:not([data-kind=Flares]) .flare,#fire[data-kind=Flares] .gun,#rocket:not([data-kind=Drop]) .bomb,#rocket[data-kind=Drop] .missile{display:none}
+#decoy{left:calc(36px + 3*var(--w))}#fire[data-kind=Flares],#decoy{--lit:#ffd27a;--cap:#9a6410;--deep:#4a2d04}
 #fire:active,:is(#rocket,#decoy):active:not(:disabled){--deep:var(--cap);box-shadow:0 0 0 1px #05070a,0 0 0 3px var(--lit),0 0 18px var(--lit)}
-#rocket[data-kind=Tashlash]{font-size:14px}
+#rocket[data-kind=Drop]{font-size:14px}
 /* Looks after the enemy while it is held */
 #track{--lit:#a8ffd0;--cap:#2b6a4c;--deep:#0f2b1e;position:absolute;left:calc(28px + 2*var(--w));bottom:calc(var(--console) + var(--b) + 8px);width:var(--w);height:var(--w);padding:0;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:600;font-size:14px;line-height:1.05;touch-action:none;text-shadow:0 1px 2px #0009;
   background:radial-gradient(closest-side,var(--cap),var(--deep) 77%,#08090a 79% 83%,#59646b 85%,#2b3238 93%,#171b1f);box-shadow:inset 0 1px 0 #ffffff40,0 0 0 1px #05070a,0 0 0 2px #ffffff33,0 4px 12px #0009}
@@ -92,10 +92,10 @@
 /* What stays before the eyes in the F-35 when the head turns away from the nose: where the eyes point, speed, height, load, climb */
 #visor{position:absolute;left:50%;top:40%;width:min(74%,400px);height:120px;translate:-50% -50%;pointer-events:none;color:#62ff9c;font:700 19px Arial,sans-serif;font-variant-numeric:tabular-nums;text-shadow:0 0 4px #00240e,0 0 2px #00240e}
 #visor[hidden]{display:none}#visor>*{position:absolute;font-style:normal;white-space:nowrap}
-#visor i{left:50%;top:-34px;translate:-50% 0}
+#visor i{left:50%;top:118px;translate:-50% 0}
 #visor b{top:42px;min-width:52px;padding:4px 6px;text-align:center;border:2px solid;line-height:1.1;box-shadow:0 0 4px #00240e}#visor b:nth-of-type(2){right:0}
 #visor span{top:82px;font-size:15px}#visor span:nth-of-type(2){right:0}
-#track svg{order:-1;width:22px;height:22px}#track[hidden]{display:none}#track:active{--deep:var(--cap);box-shadow:0 0 0 1px #05070a,0 0 0 3px var(--lit),0 0 18px var(--lit)}
+#track svg{order:-1;width:22px;height:22px}#track[hidden]{display:none}#track.on,#track:active{--deep:var(--cap);box-shadow:0 0 0 1px #05070a,0 0 0 3px var(--lit),0 0 18px var(--lit)}
 #rocket:disabled,#decoy:disabled{--cap:#2a3035;--deep:#1b2024;color:#8c979e}
 
 /* The start button: a guarded switch, seen only while the engine is cold */
@@ -138,7 +138,7 @@
 .desk :is(#fire,#rocket,#decoy,#track) kbd{margin-top:3px;padding:3px 7px;font-size:12px}
 #grip{position:absolute;width:160px;height:160px;margin:-80px;border-radius:50%;border:1.5px solid #ffffff80;box-shadow:0 0 0 1px #0006,inset 0 0 0 1px #0006;pointer-events:none}
 #grip.other{left:auto;top:auto;right:34px;bottom:40px;margin:0}#grip.other::after{content:"Dastak";position:absolute;left:0;right:0;bottom:-24px;text-align:center;font-weight:600;font-size:15px;color:#f1f4f5;text-shadow:0 1px 2px #000}
-#flight.taught #controls>*{pointer-events:none!important}#stage:has(#flight[hidden]) #grip{display:none}#radio[data-who=Ustoz]{background:#0c1013d9;font-size:17px;padding:7px 13px}.wide:not(.desk) #radio[data-who=Ustoz]{left:auto;right:calc(var(--r) + 8px);max-width:36cqw;font-size:14.5px;padding:6px 11px}.desk #radio[data-who=Ustoz]{font-size:19px;max-width:min(28cqw,440px);padding:9px 15px}
+#flight.taught #controls>*{pointer-events:none!important}#stage:has(#flight[hidden]) #grip{display:none}#radio[data-who=Instructor]{background:#0c1013d9;font-size:17px;padding:7px 13px}.wide:not(.desk) #radio[data-who=Instructor]{left:auto;right:calc(var(--r) + 8px);max-width:36cqw;font-size:14.5px;padding:6px 11px}.desk #radio[data-who=Instructor]{font-size:19px;max-width:min(28cqw,440px);padding:9px 15px}
 #grip i{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;border-radius:50%;background:radial-gradient(circle at 38% 30%,#fff,#aab4ba);box-shadow:0 0 0 1px #0008}
 
 /* The lesson: a light on one thing, and a card that speaks of it */
@@ -169,7 +169,8 @@
   background:linear-gradient(90deg,#5be39a00,#5be39af2 13% 87%,#5be39a00);animation:feat 2s both}
 #feat[hidden]{display:none}#feat b{display:block;font-size:clamp(23px,7cqw,34px);line-height:1.08;font-weight:700;white-space:nowrap}#feat span{display:block;font-size:17px;font-weight:700;line-height:1.2}
 #feat.plain{color:#f1f4f5;background:linear-gradient(90deg,#0c101300,#0c1013d9 13% 87%,#0c101300)}
-.wide #feat{top:21%}
+.wide #feat{top:47%}
+#feat.over{display:flex;align-items:baseline;gap:10px;padding:3px 22px 4px;white-space:nowrap}#feat.over[hidden]{display:none}#feat.over b{font-size:20px}#feat.over span{font-size:15px}
 @keyframes feat{0%{opacity:0;scale:1.35 .7}9%{opacity:1;scale:1}82%{opacity:1}100%{opacity:0}}
 
 /* The ace comes: the picture of a film, and a tap goes on */

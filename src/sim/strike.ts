@@ -77,6 +77,8 @@ export class Strike {
   left = 0; carried = 0; seen = 0; /** The most the radar has had of the jet */ most = 0; pull = 0; near = Infinity;
   /** Metres from the target at which the last hit fell, and why the mission was lost */
   why: Lost = 'late';
+  /** Whether the jet has flown past the target with a bomb still on it */
+  passed = false;
   visible = false;
   /** The furthest place reached, from which the mission can go on after a mistake: 0 is the beginning */
   mark = 0;
@@ -88,7 +90,7 @@ export class Strike {
     const spare = from ? this.left : STRIKE.seconds;
     setGorge(gorge());
     this.target.set(middle(RUN.target), 0, RUN.target); this.target.y = groundHeight(this.target.x, this.target.z);
-    this.phase = 'run'; this.left = STRIKE.seconds; this.carried = STRIKE.bombs; this.bombs.length = 0;
+    this.passed = false; this.phase = 'run'; this.left = STRIKE.seconds; this.carried = STRIKE.bombs; this.bombs.length = 0;
     this.seen = this.most = this.pull = 0; this.near = Infinity; this.visible = this.open = false;
     this.missiles.length = this.launched = 0; this.wait = 1.2; this.decoys.reset(STRIKE.flares);
     SITES.forEach(([z, side], i) => { const x = middle(z) + side * 680; this.sites[i].set(x, groundHeight(x, z), z); });
@@ -99,7 +101,7 @@ export class Strike {
     f.vel.copy(way).multiplyScalar(225);
     f.quat.setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(-way.x, -way.z));
     // Never with too little time to reach the target from here
-    if (from) this.left = Math.max(spare, (RUN.target - z) / 225 + 22);
+    if (from) this.left = Math.max(spare, (RUN.target - z) / 225 + 42); // enough to turn round and come back once
     if (from >= ESCAPE) {
       // The bomb has hit, and the jet is on its way up the far wall.
       this.phase = 'home'; this.carried = 1; this.open = true; this.near = 0; this.left = spare;
@@ -247,6 +249,7 @@ export class Strike {
     else if (this.bombs.some((b) => b.own)) return;
     else if (!this.carried || z > RUN.wall + 400) this.lose('missed');
     else if (!this.left) this.lose('late');
+    if (z > this.target.z + 200) this.passed = true;
   }
 
   private lose(why: Lost) { this.phase = 'lost'; this.why = why; }
@@ -254,18 +257,18 @@ export class Strike {
   hint(f: Flight, desk: boolean, elapsed: number) {
     const threat = this.threat(f);
     // Too early a flare has burnt out before the missile is near enough to follow it.
-    if (threat) return threat.far > LURE ? 'Raketa uchdi! Yaqinlashsin, tayyor turing' : desk ? 'Hozir! Probelni bosing: tuzoq' : 'Hozir! Tuzoqni bosing';
-    if (this.visible && f.warned > 3) return 'Radar sizni ko\'ryapti! Pastroq uching';
-    if (this.news && this.phase === 'run') return "Nuqta saqlandi: xato qilsangiz, shu yerdan davom etasiz";
-    if (this.phase === 'home') return f.pos.z < RUN.wall + 300 ? (desk ? 'Tegdi! S ni bosib turing, balandlang' : 'Tegdi! Dastakni pastga torting, balandlang') : 'Tog\'dan chiqdingiz. To\'g\'ri uching';
+    if (threat) return threat.far > LURE ? 'Missile launch! Let it come closer, get ready [Raketa uchdi! Yaqinlashsin, tayyor turing]' : desk ? 'Now! Press Space: flares [Hozir! Probelni bosing: tuzoq]' : 'Now! Tap Flares [Hozir! Tuzoqni bosing]';
+    if (this.visible && f.warned > 3) return "Radar sees you! Get lower [Radar sizni ko'ryapti! Pastroq uching]";
+    if (this.news && this.phase === 'run') return 'Checkpoint: if you crash, you continue from here [Nuqta saqlandi: xato qilsangiz, shu yerdan davom etasiz]';
+    if (this.phase === 'home') return f.pos.z < RUN.wall + 300 ? (desk ? 'Direct hit! Hold S and climb [Tegdi! S ni bosib turing, balandlang]' : 'Direct hit! Pull the stick down and climb [Tegdi! Dastakni pastga torting, balandlang]') : "You're clear of the mountains. Fly straight [Tog'dan chiqdingiz. To'g'ri uching]";
     if (this.phase === 'attack' && !this.bombs.some((b) => b.own)) {
       // Flown past it: the way back is round to the side on which it lies.
       const x = this.target.x - f.pos.x, z = this.target.z - f.pos.z, far = Math.hypot(x, z);
-      if (x * f.vel.x + z * f.vel.z < -0.2 * far * f.speed) { const right = x * -f.vel.z + z * f.vel.x > 0; return desk ? `Nishon orqada qoldi: ${right ? 'D' : 'A'} bilan qayrilib qayting` : `Nishon orqada qoldi: ${right ? "o'ngga" : 'chapga'} qayrilib qayting`; }
+      if (x * f.vel.x + z * f.vel.z < -0.2 * far * f.speed) { const right = x * -f.vel.z + z * f.vel.x > 0; return desk ? `Target is behind you: turn back with ${right ? 'D' : 'A'} [Nishon orqada qoldi: ${right ? 'D' : 'A'} bilan qayrilib qayting]` : `Target is behind you: turn back ${right ? 'right' : 'left'} [Nishon orqada qoldi: ${right ? "o'ngga" : 'chapga'} qayrilib qayting]`; }
     }
-    if (this.phase === 'attack') return this.bombs.some((b) => b.own) ? (desk ? 'Bomba tashlandi! Endi S ni bosib turing' : 'Bomba tashlandi! Dastakni pastga torting') : this.ready(f) ? (desk ? 'Hozir! R ni bosing' : 'Hozir! Tashlashni bosing') : "Doirachani nishon ustiga keltiring";
-    if (f.pos.z > RUN.ridge - 2600) return "Do'nglikdan oshing: nishon uning ortida";
-    if (elapsed < 7) return "Oldingi samolyot ortidan, ramkalar ichidan uching";
-    return elapsed < 14 && f.warned > 4 ? "Balandlamang: radar ko'rib qoladi" : '';
+    if (this.phase === 'attack') return this.bombs.some((b) => b.own) ? (desk ? 'Bomb away! Now hold S [Bomba tashlandi! Endi S ni bosib turing]' : 'Bomb away! Pull the stick down [Bomba tashlandi! Dastakni pastga torting]') : this.ready(f) ? (desk ? 'Now! Press R [Hozir! R ni bosing]' : 'Now! Tap Drop [Hozir! Tashlashni bosing]') : 'Put the circle on the target [Doirachani nishon ustiga keltiring]';
+    if (f.pos.z > RUN.ridge - 2600) return "Go over the ridge: the target is behind it [Do'nglikdan oshing: nishon uning ortida]";
+    if (elapsed < 7) return 'Follow the jet ahead, through the gates [Oldingi samolyot ortidan, ramkalar ichidan uching]';
+    return elapsed < 14 && f.warned > 4 ? "Stay low: the radar will see you [Balandlamang: radar ko'rib qoladi]" : '';
   }
 }

@@ -3,7 +3,7 @@ import { worded, type Hands } from './hands';
 import { PLANES, type Plane, type PlaneId } from '../planes';
 import type { Mission } from './coach';
 import { isTrial, type Trial } from '../sim/trial';
-import { put, en } from '../words';
+import { both, en, put } from '../words';
 import { ALL, SECTIONS, current, entriesOf, find, nextOf, reached, sectionOf, type Entry, type Filter, type Section } from './catalog';
 import { OUTLINES } from './outlines';
 
@@ -19,76 +19,76 @@ interface Card {
   keys: Way[]; touch: Way[];
 }
 
-const LEVELS = ['Easy [Oson]', 'Medium [O\'rtacha]', 'Hard [Qiyin]'];
-const NOSE: Way = [['S', 'W'], 'burun tepaga, pastga'], TURN: Way = [['A', 'D'], "chapga, o'ngga burilish"], POWER: Way = [['Shift', 'Q'], 'tezroq, sekinroq'], PEDAL: Way = [['Z', 'X'], "burunni chapga, o'ngga siljitish"];
-const STICK_T: Way = [['stick'], "O'ngdagi dastak: pastga tortsangiz, burun ko'tariladi"], POWER_T: Way = [['lever'], 'Chapdagi tortqi: tepaga sursangiz, tezlashadi'];
+const LEVELS = ['Easy [Oson]', "Medium [O'rta]", 'Hard [Qiyin]'];
+const NOSE: Way = [['S', 'W'], 'nose up, nose down [burun tepaga, pastga]'], TURN: Way = [['A', 'D'], "turn left, turn right [chapga, o'ngga burilish]"], POWER: Way = [['Shift', 'Q'], 'faster, slower [tezroq, sekinroq]'], PEDAL: Way = [['Z', 'X'], "rudder: nose left, nose right [burunni chapga, o'ngga siljitish]"];
+const STICK_T: Way = [['stick'], "Stick on the right: pull it down to raise the nose [O'ngdagi dastak: pastga tortsangiz, burun ko'tariladi]"], POWER_T: Way = [['lever'], 'Throttle on the left: push it up to speed up [Chapdagi tortqi: tepaga sursangiz, tezlashadi]'];
 
 export const MISSIONS: Card[] = [
   {
-    id: 'learn', name: "O'rganish", about: "Birinchi parvozingiz: samolyot havoda, uni burish va tezlatishni bir daqiqada o'rganasiz. Belgilar va ekranlar keyingi qismlarda.", level: 1, time: 'Har qismi 1-2 daqiqa',
-    goal: "Belgilar va tugmalarni o'rganing.",
-    tasks: ["Yoritilgan belgining izohini o'qing", "Vazifa chiqsa, o'zingiz bajarib ko'ring", "Bilganingizni o'tkazib yuboring"],
-    keys: [NOSE, TURN, POWER, [['Enter'], 'keyingi izoh']], touch: [STICK_T, POWER_T],
+    id: 'learn', name: "Flight school [O'rganish]", about: "Your first flight: the jet is already in the air, and in one minute you learn to turn and add power. Symbols and screens come in the next parts. [Birinchi parvozingiz: samolyot havoda, uni burish va tezlatishni bir daqiqada o'rganasiz. Belgilar va ekranlar keyingi qismlarda.]", level: 1, time: '1-2 minutes a part [Har qismi 1-2 daqiqa]',
+    goal: "Learn the symbols and the buttons. [Belgilar va tugmalarni o'rganing.]",
+    tasks: ["Read about the symbol that is lit [Yoritilgan belgining izohini o'qing]", "When a task comes up, do it yourself [Vazifa chiqsa, o'zingiz bajarib ko'ring]", "Skip what you already know [Bilganingizni o'tkazib yuboring]"],
+    keys: [NOSE, TURN, POWER, [['Enter'], 'next card [keyingi izoh]']], touch: [STICK_T, POWER_T],
   },
   {
-    id: 'takeoff', name: 'Uchish', about: "Dvigatelni yoqib, yo'lakkacha o'zingiz borasiz va havoga ko'tarilasiz.", level: 1, time: 'Cheklanmagan',
-    goal: "Yo'lakdan havoga ko'tariling.",
-    tasks: ["Tortqini oxirigacha oshiring", "Yozuv chiqqanda burunni ohista ko'taring", "Shassini, ya'ni g'ildiraklarni yig'ing"],
-    keys: [POWER, NOSE, TURN, [['G'], "shassini yig'ish"]], touch: [POWER_T, STICK_T, [['key'], "Shassi tugmasi: g'ildiraklarni yig'adi"]],
+    id: 'takeoff', name: 'Takeoff [Uchish]', about: "Start the engine, taxi to the runway yourself and take off. [Dvigatelni yoqib, yo'lakkacha o'zingiz borasiz va havoga ko'tarilasiz.]", level: 1, time: 'No limit [Cheklanmagan]',
+    goal: "Take off from the runway. [Yo'lakdan havoga ko'tariling.]",
+    tasks: ['Push the throttle all the way up [Tortqini oxirigacha oshiring]', "When the hint shows, gently raise the nose [Yozuv chiqqanda burunni ohista ko'taring]", "Bring the gear up [Shassini, ya'ni g'ildiraklarni yig'ing]"],
+    keys: [POWER, NOSE, TURN, [['G'], "gear up [shassini yig'ish]"]], touch: [POWER_T, STICK_T, [['key'], "Gear button: brings the wheels up [Shassi tugmasi: g'ildiraklarni yig'adi]"]],
   },
   {
-    id: 'landing', name: "Qo'nish", about: "Yo'lakkacha 7 km qolgan, havodasiz. Qancha yumshoq va aniq qo'nsangiz, shuncha ko'p ball.", level: 2, time: '2 daqiqa atrofida',
-    goal: "Yo'lakka yumshoq va aniq qo'ning.",
-    tasks: ["Yo'lakka to'g'rilanib, asta pasaying", "Yerga yaqin burunni biroz ko'taring", "Yo'lakda tormoz bosib, to'xtang"],
-    keys: [NOSE, TURN, POWER, [['B'], 'tormoz']], touch: [STICK_T, POWER_T, [['key'], "Tormoz tugmasi: yo'lakda to'xtatadi"]],
+    id: 'landing', name: "Landing [Qo'nish]", about: "You're in the air, 7 km from the runway. The softer and more precise the landing, the higher your score. [Yo'lakkacha 7 km qolgan, havodasiz. Qancha yumshoq va aniq qo'nsangiz, shuncha ko'p ball.]", level: 2, time: 'About 2 minutes [2 daqiqa atrofida]',
+    goal: "Land softly and precisely. [Yo'lakka yumshoq va aniq qo'ning.]",
+    tasks: ["Line up with the runway and descend slowly [Yo'lakka to'g'rilanib, asta pasaying]", "Close to the ground, raise the nose a little [Yerga yaqin burunni biroz ko'taring]", "Brake on the runway and stop [Yo'lakda tormoz bosib, to'xtang]"],
+    keys: [NOSE, TURN, POWER, [['B'], 'brakes [tormoz]']], touch: [STICK_T, POWER_T, [['key'], "Brake button: stops you on the runway [Tormoz tugmasi: yo'lakda to'xtatadi]"]],
   },
   {
-    id: 'range', name: 'Nishon mashqi', about: "Osmondagi sharlarni to'p va raketa bilan yorasiz. Nechtasiga ulgurasiz?", level: 2, time: '90 soniya',
-    goal: "90 soniyada iloji boricha ko'p shar yoring.",
-    tasks: ["Halqani sharga to'g'rilang", "Yaqin borib, to'pdan oting", "Uzoqdagisiga raketa: u sharni o'zi topadi"],
-    keys: [NOSE, TURN, [['Probel'], "to'pdan otish"], [['R'], 'raketa']], touch: [STICK_T, [['fire'], "Otish tugmasi: bosib tursangiz, to'p otadi"], [['rocket'], "Raketa tugmasi: raketa sharni o'zi topadi"]],
+    id: 'range', name: 'Target practice [Nishon mashqi]', about: "Pop the balloons in the sky with guns and missiles. How many can you get? [Osmondagi sharlarni to'p va raketa bilan yorasiz. Nechtasiga ulgurasiz?]", level: 2, time: '90 seconds [90 soniya]',
+    goal: "Pop as many balloons as you can in 90 seconds. [90 soniyada iloji boricha ko'p shar yoring.]",
+    tasks: ["Put the ring on the balloon [Halqani sharga to'g'rilang]", "Get close and fire the gun [Yaqin borib, to'pdan oting]", "Far away, use a missile: it finds the balloon by itself [Uzoqdagisiga raketa: u sharni o'zi topadi]"],
+    keys: [NOSE, TURN, [['Space'], "fire the gun [to'pdan otish]"], [['R'], 'missile [raketa]']], touch: [STICK_T, [['fire'], "Fire button: hold it to fire the gun [Otish tugmasi: bosib tursangiz, to'p otadi]"], [['rocket'], "Missile button: the missile finds the balloon by itself [Raketa tugmasi: raketa sharni o'zi topadi]"]],
   },
   {
-    id: 'strike', name: "Tog' missiyasi", about: "Tor darada radardan pastda uchasiz, nishonga bomba tashlab, raketalardan qochib chiqasiz.", level: 3, time: '2 daqiqa atrofida',
-    goal: "Bombani nishonga tashlab, omon chiqing.",
-    tasks: ["Yashil ramkalar ichidan, past uching", "TASHLA yozuvi chiqqanda bombani tashlang", "Burunni keskin ko'taring, raketa kelsa, tuzoq tashlang"],
-    keys: [NOSE, TURN, [['R'], 'bombani tashlash'], [['Probel'], "issiq tuzoq: raketani chalg'itadi"]], touch: [STICK_T, [['rocket'], 'Tashlash tugmasi: bomba'], [['fire'], "Tuzoq tugmasi: raketani chalg'itadi"]],
+    id: 'strike', name: "Mountain strike [Tog' missiyasi]", about: 'Fly a narrow gorge below the radar, drop your bomb on the target and dodge the missiles on the way out. [Tor darada radardan pastda uchasiz, nishonga bomba tashlab, raketalardan qochib chiqasiz.]', level: 3, time: 'About 2 minutes [2 daqiqa atrofida]',
+    goal: 'Hit the target and get out alive. [Bombani nishonga tashlab, omon chiqing.]',
+    tasks: ['Stay low, through the green gates [Yashil ramkalar ichidan, past uching]', 'Drop the bomb when DROP shows [DROP yozuvi chiqqanda bombani tashlang]', "Pull up hard, and drop flares if a missile comes [Burunni keskin ko'taring, raketa kelsa, tuzoq tashlang]"],
+    keys: [NOSE, TURN, [['R'], 'drop the bomb [bombani tashlash]'], [['Space'], "flares: they fool the missile [issiq tuzoq: raketani chalg'itadi]"]], touch: [STICK_T, [['rocket'], 'Drop button: the bomb [Tashlash tugmasi: bomba]'], [['fire'], "Flares button: they fool the missile [Tuzoq tugmasi: raketani chalg'itadi]"]],
   },
   {
-    id: 'duel', name: 'Havo jangi', about: "Yo'lovchi samolyoti yordam so'rayapti. Sherigingiz Burgut bilan uni himoya qiling. Oxirida raqiblarning eng zo'ri Quzg'un keladi.", level: 3, time: '4 daqiqa atrofida',
-    goal: "To'rtta raqib samolyotni urib tushiring.",
-    tasks: ["Raqibni ramkada ushlab turing: romb chiqsa, raketa oting", "Yaqinda doirachani uning ustiga keltirib, to'pdan oting", "Sizga raketa kelsa, tuzoq tashlab, keskin buriling"],
-    keys: [NOSE, TURN, [['R'], 'raketa'], [['Probel'], "to'p"], [['T'], "issiq tuzoq: raketani chalg'itadi"]], touch: [STICK_T, [['rocket'], 'Raketa tugmasi: romb chiqqanda bosing'], [['fire'], "Otish tugmasi: yaqindan to'p"], [['key'], "Tuzoq tugmasi: raketani chalg'itadi"]],
+    id: 'duel', name: 'Dogfight [Havo jangi]', about: "An airliner is calling for help. Protect it with your wingman Burgut. At the end comes Quzg'un, the best of them all. [Yo'lovchi samolyoti yordam so'rayapti. Sherigingiz Burgut bilan uni himoya qiling. Oxirida raqiblarning eng zo'ri Quzg'un keladi.]", level: 3, time: 'About 4 minutes [4 daqiqa atrofida]',
+    goal: "Shoot down four bandits. [To'rtta raqib samolyotni urib tushiring.]",
+    tasks: ['Keep the bandit in the box: when the diamond shows, fire a missile [Raqibni ramkada ushlab turing: romb chiqsa, raketa oting]', "Up close, put the circle on him and fire the gun [Yaqinda doirachani uning ustiga keltirib, to'pdan oting]", 'If a missile comes at you, drop flares and break hard [Sizga raketa kelsa, tuzoq tashlab, keskin buriling]'],
+    keys: [NOSE, TURN, [['R'], 'missile [raketa]'], [['Space'], "gun [to'p]"], [['T'], "flares: they fool the missile [issiq tuzoq: raketani chalg'itadi]"]], touch: [STICK_T, [['rocket'], 'Missile button: tap it when the diamond shows [Raketa tugmasi: romb chiqqanda bosing]'], [['fire'], "Fire button: the gun, up close [Otish tugmasi: yaqindan to'p]"], [['key'], "Flares button: they fool the missile [Tuzoq tugmasi: raketani chalg'itadi]"]],
   },
   {
-    id: 'race', name: 'Dara poygasi', about: "Qorli dara ichida halqalardan o'tib, vaqt bilan bellashasiz. Keyingi safar o'zingizning eng tez parvozingiz bilan yonma-yon uchasiz.", level: 3, time: '1 daqiqa atrofida',
-    goal: "Halqalardan o'tib, marraga iloji boricha tez yeting.",
-    tasks: ["To'q sariq halqa ichidan uching", "O'tkazib yuborilgan har halqa vaqtga 3 soniya qo'shadi", "Ko'priklar tagidan o'ting, qoyaga yaqinlashmang"],
+    id: 'race', name: 'Gorge race [Dara poygasi]', about: "Race the clock through the gates of a snowy gorge. Next time you fly side by side with your own best run. [Qorli dara ichida halqalardan o'tib, vaqt bilan bellashasiz. Keyingi safar o'zingizning eng tez parvozingiz bilan yonma-yon uchasiz.]", level: 3, time: 'About 1 minute [1 daqiqa atrofida]',
+    goal: "Fly through the gates and reach the finish as fast as you can. [Halqalardan o'tib, marraga iloji boricha tez yeting.]",
+    tasks: ["Fly through the orange gate [To'q sariq halqa ichidan uching]", "Every missed gate adds 3 seconds [O'tkazib yuborilgan har halqa vaqtga 3 soniya qo'shadi]", "Go under the bridges and keep off the rocks [Ko'priklar tagidan o'ting, qoyaga yaqinlashmang]"],
     keys: [NOSE, TURN, POWER], touch: [STICK_T, POWER_T],
   },
   {
-    id: 'escort', name: 'Sirli samolyot', about: "Bir yo'lovchi samolyoti radioga javob bermayapti. Uni topib, yoniga borasiz va aerodromga boshlab kelasiz. Otishma yo'q.", level: 2, time: '3 daqiqa atrofida',
-    goal: "Jim qolgan samolyotni topib, orqangizdan ergashtiring.",
-    tasks: ["Belgi bo'yicha uni toping", "Chap qanoti yonida 20 soniya turing", "Qanotingizni uch marta silkiting va yonida uching"],
+    id: 'escort', name: 'Silent airliner [Sirli samolyot]', about: "An airliner isn't answering the radio. Find it, fly up next to it and lead it to the airfield. No shooting. [Bir yo'lovchi samolyoti radioga javob bermayapti. Uni topib, yoniga borasiz va aerodromga boshlab kelasiz. Otishma yo'q.]", level: 2, time: 'About 3 minutes [3 daqiqa atrofida]',
+    goal: 'Find the silent airliner and get it to follow you. [Jim qolgan samolyotni topib, orqangizdan ergashtiring.]',
+    tasks: ["Find it by the marker [Belgi bo'yicha uni toping]", 'Hold off its left wing for 20 seconds [Chap qanoti yonida 20 soniya turing]', 'Rock your wings three times and fly beside it [Qanotingizni uch marta silkiting va yonida uching]'],
     keys: [NOSE, TURN, POWER], touch: [STICK_T, POWER_T],
   },
   {
-    id: 'refuel', name: "Havoda yoqilg'i", about: "Yoqilg'i tugayapti. Uchib ketayotgan tanker ostiga kirib, havoda bakni to'ldirasiz.", level: 3, time: '2 daqiqa atrofida',
-    goal: "Tankerga ulanib, bakni to'ldiring.",
-    tasks: ["Tankerga orqadan va pastdan yaqinlashing", "Oynadagi yo'l-yo'riqqa qarab, ohista to'g'rilang", "Ulangach, bak to'lguncha tinch turing"],
+    id: 'refuel', name: "Air refueling [Havoda yoqilg'i]", about: "You're running out of fuel. Slide in under a flying tanker and fill up in the air. [Yoqilg'i tugayapti. Uchib ketayotgan tanker ostiga kirib, havoda bakni to'ldirasiz.]", level: 3, time: 'About 2 minutes [2 daqiqa atrofida]',
+    goal: "Connect to the tanker and fill your tanks. [Tankerga ulanib, bakni to'ldiring.]",
+    tasks: ['Come in on the tanker from behind and below [Tankerga orqadan va pastdan yaqinlashing]', "Follow the cues on the glass with small corrections [Oynadagi yo'l-yo'riqqa qarab, ohista to'g'rilang]", "Once connected, hold still until the tanks are full [Ulangach, bak to'lguncha tinch turing]"],
     keys: [NOSE, TURN, POWER], touch: [STICK_T, POWER_T],
   },
   {
-    id: 'low', name: 'Past parvoz', about: "Tepaliklar ustida yerga tegay deb uchasiz. Qancha past va tez bo'lsangiz, ball shuncha tez yig'iladi.", level: 2, time: '90 soniya',
-    goal: "Iloji boricha past va tez uchib, ball yig'ing.",
-    tasks: ["120 metrdan pastga tushing: ball yozila boshlaydi", "Pastda qolsangiz, ball ikki va uch barobar o'sadi", "Tepalik oldida burunni erta ko'taring"],
+    id: 'low', name: 'Low flying [Past parvoz]', about: "Skim the hills just above the ground. The lower and faster you fly, the faster you score. [Tepaliklar ustida yerga tegay deb uchasiz. Qancha past va tez bo'lsangiz, ball shuncha tez yig'iladi.]", level: 2, time: '90 seconds [90 soniya]',
+    goal: "Fly as low and as fast as you can to score. [Iloji boricha past va tez uchib, ball yig'ing.]",
+    tasks: ['Get below 120 m and you start to score [120 metrdan pastga tushing: ball yozila boshlaydi]', "Stay low and the score counts double, then triple [Pastda qolsangiz, ball ikki va uch barobar o'sadi]", "Raise the nose early before a hill [Tepalik oldida burunni erta ko'taring]"],
     keys: [NOSE, TURN, POWER], touch: [STICK_T, POWER_T],
   },
   {
-    id: 'free', name: 'Erkin parvoz', about: "Tog'lar orasida, havoda boshlaysiz. Baho ham, shoshilish ham yo'q.", level: 1, time: 'Cheklanmagan',
-    goal: "Istagan tomoningizga uching.",
-    tasks: ["Vodiy va tog'larni aylanib chiqing", "Tezlikni oshirib, past uchib ko'ring", "Xohlasangiz, aerodromga qaytib qo'ning"],
-    keys: [NOSE, TURN, POWER, [['C'], "tashqaridan ko'rish"]], touch: [STICK_T, POWER_T, [['glance'], 'Osmonga barmoq qo\'yib suring: atrofga qaraysiz']],
+    id: 'free', name: 'Free flight [Erkin parvoz]', about: "You start in the air, among the mountains. No score, no hurry. [Tog'lar orasida, havoda boshlaysiz. Baho ham, shoshilish ham yo'q.]", level: 1, time: 'No limit [Cheklanmagan]',
+    goal: 'Fly wherever you like. [Istagan tomoningizga uching.]',
+    tasks: ["Explore the valley and the mountains [Vodiy va tog'larni aylanib chiqing]", "Speed up and try flying low [Tezlikni oshirib, past uchib ko'ring]", "Go back to the airfield and land if you like [Xohlasangiz, aerodromga qaytib qo'ning]"],
+    keys: [NOSE, TURN, POWER, [['C'], "outside view [tashqaridan ko'rish]"]], touch: [STICK_T, POWER_T, [['glance'], "Drag on the sky to look around [Osmonga barmoq qo'yib suring: atrofga qaraysiz]"]],
   },
 ];
 
@@ -106,25 +106,25 @@ const SKY_ICON: Record<string, string> = {
   rain: '<path d="M7 14a4 4 0 0 1 .5-8 5 5 0 0 1 9.500 1.500A3.300 3.300 0 0 1 17 14zM8 17.500 7 21M12.500 17.500l-1 3.500M17 17.500 16 21"/>',
   fog: '<path d="M7 11.500a3.500 3.500 0 0 1 .5-7 5 5 0 0 1 9.500 1.500 2.800 2.800 0 0 1 0 5.500M3 15.500h18M5 19.500h14"/>',
 };
-const comma = (x: number) => x.toFixed(1).replace('.', ',');
+const comma = (x: number) => x.toFixed(1);
 
 /** Name, the figure as people say it, and the share of its bar, which starts from nothing */
 export function figures({ id, flight, approach, gun }: Plane): [string, string, number][] {
   const roll = Math.round((flight.roll[0] + flight.roll[1]) * 180 / Math.PI / 5) * 5, tons = (flight.dryMass + flight.startFuel) / 1000;
   const touch = Math.round((approach[0] + approach[1]) / 2 * 1.852 / 5) * 5;
   return [
-    ['Tezlik', `${TOP_SPEED[id]} km/soat`, TOP_SPEED[id] / 1600],
-    ["Yonga ag'darilish", `soniyasiga ${roll}°`, roll / 260],
-    ["Og'irlik", `${comma(tons)} tonna`, tons / 27],
-    ["Qo'nish tezligi", `${touch} km/soat`, touch / 330],
-    ["To'pdagi o'q", `${gun.rounds} ta`, gun.rounds / 560],
+    ['Top speed [Tezlik]', `${TOP_SPEED[id]} km/h`, TOP_SPEED[id] / 1600],
+    ["Roll rate [Yonga ag'darilish]", `${roll}° per second [soniyasiga ${roll}°]`, roll / 260],
+    ["Weight [Og'irlik]", `${comma(tons)} t`, tons / 27],
+    ["Landing speed [Qo'nish tezligi]", `${touch} km/h`, touch / 330],
+    ["Gun rounds [To'pdagi o'q]", `${gun.rounds}`, gun.rounds / 560],
   ];
 }
 
 const el = (tag: string, cls = '', ...inside: (Node | string)[]) => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
-  e.append(...inside);
+  e.append(...inside.flatMap((x) => (typeof x === 'string' ? both(x) : x)));
   return e;
 };
 
@@ -156,12 +156,12 @@ function ways(list: Way[], desk: boolean, hands: Hands) {
   }));
 }
 const ALL_KEYS: Way[] = [
-  NOSE, TURN, [['Sichqoncha'], 'bosib suring: bu ham dastak'], POWER, [['G', 'F', 'B'], 'shassi, zakrilka, tormoz'], PEDAL,
-  [['Enter'], 'dvigatelni yoqish'],
-  [['Probel', 'R'], "otish va raketa, tog' missiyasida tuzoq va bomba"], [['T'], 'havo jangida tuzoq'], [['K'], 'bosib tursangiz, jangda dushmanni kuzatadi'], [['C'], "ichkaridan yoki tashqaridan ko'rish"], [['J', 'L'], "boshni chapga, o'ngga va orqaga burish"], [["O'ng tugma"], 'sichqonchada bosib suring: atrofga, orqaga va tepaga qaraysiz'], [['V'], 'kabina ekranlariga qarash'], [['Esc'], 'pauza'],
+  NOSE, TURN, [['Mouse'], 'click and drag: this is a stick too [bosib suring: bu ham dastak]'], POWER, [['G', 'F', 'B'], 'gear, flaps, brakes [shassi, zakrilka, tormoz]'], PEDAL,
+  [['Enter'], 'start the engine [dvigatelni yoqish]'],
+  [['Space', 'R'], "gun and missile, in the mountain strike flares and bomb [otish va raketa, tog' missiyasida tuzoq va bomba]"], [['T'], 'flares in the dogfight [havo jangida tuzoq]'], [['K'], 'hold it in the dogfight to keep your eyes on the bandit [bosib tursangiz, jangda dushmanni kuzatadi]'], [['C'], "inside or outside view [ichkaridan yoki tashqaridan ko'rish]"], [['J', 'L'], "turn your head left, right and back [boshni chapga, o'ngga va orqaga burish]"], [['Right button'], 'of the mouse, held and dragged: look around, back and up [sichqonchaning o\'ng tugmasini bosib suring: atrofga, orqaga va tepaga qaraysiz]'], [['V'], 'look at the cockpit screens [kabina ekranlariga qarash]'], [['Esc'], 'pause [pauza]'],
 ];
 const ALL_TOUCH: Way[] = [
-  STICK_T, POWER_T, [['pedal'], "Pedal: burunni chapga, o'ngga siljitadi. Yerda samolyotni buradi"], [['key'], "Shassi: g'ildiraklar. Zakrilka: sekin uchishga yordam. Tormoz"], [['fire'], "Otish, missiyada tuzoq"], [['rocket'], "Raketa, missiyada bomba"], [['glance'], "Osmonga barmoq qo'yib suring: atrofga qaraysiz. Tepaga sursangiz, bosh pastga, ekranlarga egiladi"],
+  STICK_T, POWER_T, [['pedal'], "Rudder: moves the nose left and right. On the ground it steers the jet [Pedal: burunni chapga, o'ngga siljitadi. Yerda samolyotni buradi]"], [['key'], "Gear: the wheels. Flaps: help you fly slowly. Brake [Shassi: g'ildiraklar. Zakrilka: sekin uchishga yordam. Tormoz]"], [['fire'], 'Fire, flares in the mountain strike [Otish, missiyada tuzoq]'], [['rocket'], 'Missile, bomb in the mountain strike [Raketa, missiyada bomba]'], [['glance'], "Drag on the sky to look around. Drag up and your head goes down to the screens [Osmonga barmoq qo'yib suring: atrofga qaraysiz. Tepaga sursangiz, bosh pastga, ekranlarga egiladi]"],
 ];
 /** The controls of one mode, for whoever flies it the first time */
 export const lead = (m: Mission, desk: boolean, hands: Hands) => { const c = MISSIONS.find((x) => x.id === m)!; return ways(desk ? c.keys : c.touch, desk, hands); };
@@ -170,8 +170,6 @@ export const help = (desk: boolean, hands: Hands) => ways(desk ? ALL_KEYS : ALL_
 interface Hooks {
   saved(key: string): string | null;
   save(key: string, value: string): void;
-  /** The best result so far in words, or nothing */
-  best(m: Mission, jet: PlaneId): string;
   /** Puts this jet on the runway. False if it could not be fetched. */
   choose(id: PlaneId): Promise<boolean>;
   /** Fetches the other jets quietly, so that they appear at once */
@@ -314,7 +312,7 @@ export function createMenu(hooks: Hooks) {
     $('pick-next').hidden = e !== nextOf(hooks.saved, plane);
     put($('pick-name'), e.name);
     $('pick-facts').replaceChildren(...[e.minutes ? `${e.minutes} min` : '', PLANES[e.plane ?? ONLY[e.mission] ?? plane].name, LEVELS[e.level - 1]].filter(Boolean).map((t) => text('span', '', t)));
-    $('pick-about').textContent = e.chapter === undefined ? c.about : '';
+    put($('pick-about'), e.chapter === undefined ? c.about : '');
   }
   function show(v: typeof view) {
     view = v; sections(); if (v === 'find') results(); else chapters();
@@ -374,7 +372,7 @@ export function createMenu(hooks: Hooks) {
     const late = setTimeout(refresh, 120); // no flicker when it is already here
     const ok = await work.catch((e) => { console.error(e); return false; });
     clearTimeout(late);
-    busy = false; if (!ok && outdated.yes) hooks.renewed(); if (!ok) wrong = "No connection. Check the internet. [Yuklab bo'lmadi. Internetni tekshiring.]";
+    busy = false; if (!ok && outdated.yes) hooks.renewed(); if (!ok) wrong = "Couldn't load. Check your connection. [Yuklab bo'lmadi. Internetni tekshiring.]";
     refresh();
     return ok;
   }
@@ -397,15 +395,15 @@ export function createMenu(hooks: Hooks) {
   /** Which way lifts the nose: asked once, on the card before the first flight. Later it is among the settings. */
   let asked = false;
   const hands = (): Hands => (hooks.saved('stick') === 'up' ? 'up' : 'down');
-  const stick = () => either("Burunni ko'tarish uchun dastakni", 'stick', [['Pastga tortaman', 'down', hands() === 'down'], ['Tepaga suraman', 'up', hands() === 'up']], explain);
+  const stick = () => either("To raise the nose, the stick goes [Burunni ko'tarish uchun dastakni]", 'stick', [['Down, like a pilot [Pastga tortaman]', 'down', hands() === 'down'], ['Up [Tepaga suraman]', 'up', hands() === 'up']], explain);
   /** How this mode is flown: what to do, and with which hands */
   function explain() {
     asked ||= !hooks.saved('stick');
     const c = card(), desk = hooks.desk(), dead = mission === 'landing' && !shown() && trial() === 'glide';
-    $('brief-title').textContent = dead ? "Dvigatelsiz yo'lakka qo'ning." : c.goal;
+    put($('brief-title'), dead ? "Land on the runway with no engine. [Dvigatelsiz yo'lakka qo'ning.]" : c.goal);
     const cold = mission === 'takeoff' && parked();
-    const tasks = cold ? ['Dvigatelni yoqing', "Yashil chiroqlar bo'ylab, sekin yurib, yo'lakka chiqing", ...c.tasks] : dead ? ["Tezlikni 240 kt atrofida ushlang: shunda eng uzoqqa sirpanasiz", "Yo'lakka 1,5 km qolganda shassini oching", "Yerga yaqin burunni ohista ko'taring"] : c.tasks;
-    $('brief-body').replaceChildren(el('ol', '', ...tasks.map((t) => el('li', '', t))), el('h3', '', desk ? 'Asosiy tugmalar' : 'Boshqaruv'), ways([...(cold && desk ? [[['Enter'], 'dvigatelni yoqish'], [['B'], 'tormoz']] as Way[] : []), ...(desk ? c.keys : c.touch)], desk, hands()), ...(asked ? [el('h3', '', "Burunni ko'tarish uchun dastakni"), stick()] : []));
+    const tasks = cold ? ['Start the engine [Dvigatelni yoqing]', "Taxi slowly along the green lights to the runway [Yashil chiroqlar bo'ylab, sekin yurib, yo'lakka chiqing]", ...c.tasks] : dead ? ['Hold about 240 kt: that glides the farthest [Tezlikni 240 kt atrofida ushlang: shunda eng uzoqqa sirpanasiz]', "Put the gear down 1.5 km from the runway [Yo'lakka 1,5 km qolganda shassini oching]", "Close to the ground, gently raise the nose [Yerga yaqin burunni ohista ko'taring]"] : c.tasks;
+    $('brief-body').replaceChildren(el('ol', '', ...tasks.map((t) => el('li', '', el('span', '', t)))), el('h3', '', desk ? 'Main keys [Asosiy tugmalar]' : 'Controls [Boshqaruv]'), ways([...(cold && desk ? [[['Enter'], 'start the engine [dvigatelni yoqish]'], [['B'], 'brakes [tormoz]']] as Way[] : []), ...(desk ? c.keys : c.touch)], desk, hands()), ...(asked ? [el('h3', '', "To raise the nose, the stick goes [Burunni ko'tarish uchun dastakni]"), stick()] : []));
     brief.hidden = false; brief.querySelector('.scroll')!.scrollTop = 0;
     if (desk) go.focus({ preventScroll: true });
     hooks.moved();
@@ -486,15 +484,13 @@ export function createMenu(hooks: Hooks) {
       const left = brief.offsetLeft + brief.offsetWidth;
       return left < root.offsetWidth - 200 ? { x: left, y: root.offsetHeight * 0.2, w: root.offsetWidth - left, h: root.offsetHeight * 0.6 } : { x: 0, y: 50, w: root.offsetWidth, h: Math.max(120, brief.offsetTop - 60) };
     },
-    /** Before the flight the camera comes nearer. */
-    get near() { return !brief.hidden; },
     open() {
-      root.hidden = false; brief.hidden = true; wrong = ''; pick.hidden = yard.hidden = skies.hidden = true; root.classList.remove('yard'); draw(); void fetchPick();
+      root.hidden = false; brief.hidden = pick.hidden = yard.hidden = skies.hidden = true; root.classList.remove('yard'); wrong = ''; draw(); void fetchPick();
       // The other jets come quietly once the first picture stands.
       setTimeout(() => { hooks.fetchJets(); void menuPictures(); }, 1500);
     },
     refresh: draw,
     /** The task of the day: its mode and jet are chosen, and the card says how it is flown. */
-    take(m: Mission, id: PlaneId) { mission = m; plane = id; wrong = ''; hooks.save('mission', m); hooks.save('plane', id); void fetchPick(); explain(); },
+    take(m: Mission, id: PlaneId) { mission = m; plane = id; wrong = ''; hooks.save('mission', m); hooks.save('plane', id); void fetchPick(); pick.hidden = true; explain(); },
   };
 }

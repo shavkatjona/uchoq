@@ -1,0 +1,46 @@
+{
+  "model": "eleven_v4",
+  "cast": {
+    "h": [
+      "7EzWGsX10sAS4c9m9cPf",
+      "Jack John, the tower"
+    ],
+    "b": [
+      "qQ6yw8h6WDUGtFoZPHRq",
+      "Jacob L., Burgut"
+    ],
+    "q": [
+      "TxWZERZ5Hc6h9dGxVmXa",
+      "Jerry B., Quzg'un"
+    ],
+    "c": [
+      "EaCGZNIZYoLgxVzmLOPI",
+      "David, captain of Humo One"
+    ],
+    "t": [
+      "CstwvhyDlAhhaYha7OiM",
+      "Matt, the tanker"
+    ],
+    "u": [
+      "0F6wBri3KtnolnAMTeIU",
+      "Jonathan, the instructor"
+    ],
+    "Qaldirg'och": [
+      "J5DQLSCZaWrvT9yRCZNJ",
+      "Lena"
+    ],
+    "Captain": [
+      "lUTamkMw7gOzZbFIwmq4",
+      "James, the airliner's captain"
+    ]
+  },
+  "say": {
+    "Lochin": "/loˈtʃiːn/",
+    "Hisor": "/hɪˈsɔːr/",
+    "Burgut": "/burˈɡuːt/",
+    "Quzg'un": "/kuzˈɡuːn/",
+    "Buloq": "/buˈlɔːk/",
+    "Humo": "/huːˈmoʊ/",
+    "Qaldirg'och": "/kældɪrˈɡoʊtʃ/"
+  }
+}

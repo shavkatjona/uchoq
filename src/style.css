@@ -1,6 +1,6 @@
 @font-face{font-family:"Barlow Semi Condensed";src:url(./ui/fonts/barlow-500.woff2) format("woff2");font-weight:400 500;font-display:swap}
 @font-face{font-family:"Barlow Semi Condensed";src:url(./ui/fonts/barlow-700.woff2) format("woff2");font-weight:600 800;font-display:swap}
-/* The menus are drawn in src/paper.css; their letters are B612, which Airbus had made for cockpit screens. */
+/* The menus are drawn in src/hangar.css; their letters are Sofia Sans Extra Condensed and Barlow Condensed. */
 :root{--face:"Barlow Semi Condensed","Roboto Condensed","Arial Narrow",Arial,sans-serif}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
@@ -34,3 +34,17 @@ kbd{display:none;font:600 13px/1 inherit;font-family:inherit;padding:4px 7px;bor
 #full,.turn+#full{display:none}
 .desk kbd{display:inline-block}
 .desk #full{display:block}
+
+/* The Uzbek beside an English text (src/words.ts): smaller and dimmer. Under a heading, a button or a longer text it takes its own line. */
+.uz{font-style:normal;font-weight:400;font-size:.82em;letter-spacing:0;opacity:.72;text-transform:none}
+:is(h2,p,li,dd,button,button>b,.medals small,.rank small,#brief li span,#story .face b,#jet-said,#hint,.sign span,.plain,.switch>span,.meters b,.told span,.talk span)>.uz{display:block;margin-top:.12em;line-height:1.2}
+:is(dt,h3,small,.score small,.grade span)>.uz{display:inline}
+/* The flight controls are small: three short lines on a switch, a tiny word in a round button. */
+#keys .uz{display:block;font-size:11px;line-height:1}#keys button:has(.uz){line-height:1;padding-block:2px}#keys button:has(.uz) small{font-size:13px;line-height:1}
+:is(#fire,#rocket,#decoy,#track) .uz{display:block;margin:0;font-size:11px;line-height:1.05;text-align:center}
+.desk #keys .uz{font-size:12px}
+/* On a short screen a switch has room for two lines only: the English name and its state. The words over the glass get smaller so that they stay off the instruments. */
+@container(max-height:740px){#stage:not(.wide) #keys .uz{display:none}#stage:not(.wide) #radio{font-size:14px;line-height:1.2}#stage:not(.wide) :is(#radio,#hint) .uz{font-size:.76em}}
+#stage.wide:not(.desk) :is(#radio,#hint) .uz{font-size:.78em}
+
+#feat .uz{display:block;font-size:14px;line-height:1.15;font-weight:600;opacity:.8}#feat b .uz{font-size:.56em}#feat span .uz{display:inline}

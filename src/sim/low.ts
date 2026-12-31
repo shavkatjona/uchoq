@@ -38,22 +38,22 @@ export class Low {
     if (h < LOW.roof) {
       this.stay += dt; this.longest = Math.max(this.longest, this.stay); this.sum += h * dt; this.under += dt; this.lowest = Math.min(this.lowest, h);
       const was = Math.floor(this.chain); this.chain = Math.min(LOW.most, this.chain + dt / 12);
-      if (Math.floor(this.chain) > was) { on('more'); this.feats.push({ text: `Ball ×${Math.floor(this.chain)}`, more: 'pastda qoling', points: 0 }); }
+      if (Math.floor(this.chain) > was) { on('more'); this.feats.push({ text: `Score ×${Math.floor(this.chain)} [Ball ×${Math.floor(this.chain)}]`, more: 'stay low [pastda qoling]', points: 0 }); }
     } else if (h > LOW.lost && this.stay > 0) { if (this.chain >= 1.5) on('lost'); this.stay = 0; this.chain = 1; }
     this.rested += dt; this.skim = h < 35 ? this.skim + dt : 0;
-    if (this.skim > 2 && this.rested > 14) { this.rested = this.skim = 0; this.points += 80; this.feats.push({ text: 'Yerga tegay dedi!', more: `${Math.max(1, Math.round(this.lowest))} metr`, points: 80 }); }
+    if (this.skim > 2 && this.rested > 14) { this.rested = this.skim = 0; this.points += 80; this.feats.push({ text: 'That was close! [Yerga tegay dedi!]', more: `${Math.max(1, Math.round(this.lowest))} m`, points: 80 }); }
     if ((this.left -= dt) <= 0) { this.left = 0; this.phase = 'done'; this.points = Math.round(this.points); }
   }
 
   hint(f: Flight, desk: boolean): string {
     const h = f.heightAboveGround;
-    if (LOW.time - this.left < 6) return desk ? "Past uching: W bilan 100 metrdan pastga tushing" : "Past uching: 100 metrdan pastga tushing";
+    if (LOW.time - this.left < 6) return desk ? 'Fly low: get below 100 m with W [Past uching: W bilan 100 metrdan pastga tushing]' : 'Fly low: get below 100 m [Past uching: 100 metrdan pastga tushing]';
     // High ground within the next four seconds comes first, and so does what the alarm has just asked for.
-    for (let t = 1; t <= 4; t++) if (groundHeight(f.pos.x + f.vel.x * t, f.pos.z + f.vel.z * t) > f.pos.y + Math.min(0, f.vel.y * t) - 45) return "Oldinda tepalik: ustidan oshib o'ting";
+    for (let t = 1; t <= 4; t++) if (groundHeight(f.pos.x + f.vel.x * t, f.pos.z + f.vel.z * t) > f.pos.y + Math.min(0, f.vel.y * t) - 45) return "Hill ahead: go over it [Oldinda tepalik: ustidan oshib o'ting]";
     if (f.warned < 4) return '';
-    if (h > LOW.lost) return "Juda balandsiz: ball yozilmayapti";
-    if (h > LOW.roof) return "Yana pastroq: 120 metrdan pastda ball yoziladi";
-    if (f.speed < 170) return desk ? "Tezroq: Shift ni bosib turing" : "Tezroq: tortqini oshiring";
-    return h > 70 ? "Qancha past va tez bo'lsangiz, ball shuncha tez o'sadi" : '';
+    if (h > LOW.lost) return "Too high: you're not scoring [Juda balandsiz: ball yozilmayapti]";
+    if (h > LOW.roof) return 'Lower: you only score below 120 m [Yana pastroq: 120 metrdan pastda ball yoziladi]';
+    if (f.speed < 170) return desk ? 'Faster: hold Shift [Tezroq: Shift ni bosib turing]' : 'Faster: add throttle [Tezroq: tortqini oshiring]';
+    return h > 70 ? "The lower and faster you fly, the faster you score [Qancha past va tez bo'lsangiz, ball shuncha tez o'sadi]" : '';
   }
 }

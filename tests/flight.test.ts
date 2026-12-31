@@ -523,3 +523,13 @@ it('the F-35A, armed, passes the speed of sound as slowly as the Australian parl
   for (; t < 100 && f.mach < 1.2; t += DT) { f.controls.throttle = 1; f.fuel = 19_750 - f.spec.dryMass; f.controls.pitch = clamp((h - f.pos.y) * 0.002 - f.vel.y * 0.02, -0.5, 0.5); f.update(DT); }
   expect(Math.abs(t - 63.9)).toBeLessThan(4);
 });
+
+it('comes out of a stall by itself once the stick is let go', () => {
+  for (const id of ['f16', 'f35', 'f18', 'f22'] as const) {
+    const f = new Flight(); f.spec = PLANES[id].flight; f.startInAir(5000, 120, 0.4);
+    for (let t = 0; t < 14; t += 1 / 60) { f.controls.pitch = 1; f.update(1 / 60); }
+    expect(f.alpha).toBeGreaterThan(0.34); f.controls.pitch = 0;
+    for (let t = 0; t < 16; t += 1 / 60) f.update(1 / 60);
+    expect(f.alpha).toBeLessThan(0.3); expect(f.load).toBeGreaterThan(0.8); expect(f.crash).toBeNull();
+  }
+});

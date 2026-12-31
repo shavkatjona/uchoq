@@ -74,8 +74,8 @@ describe('low flying', () => {
 
 describe('ranks', () => {
   it('rise with experience and end somewhere', () => {
-    expect(rank(0)).toMatchObject({ name: 'Kursant', next: 'Leytenant', missing: 150, share: 0 });
-    expect(rank(150).name).toBe('Leytenant'); expect(rank(1e6)).toMatchObject({ name: 'General', next: null, share: 1 });
+    expect(rank(0)).toMatchObject({ name: 'Cadet [Kursant]', next: 'Lieutenant [Leytenant]', missing: 150, share: 0 });
+    expect(rank(150).name).toBe('Lieutenant [Leytenant]'); expect(rank(1e6)).toMatchObject({ name: 'General', next: null, share: 1 });
     expect(RANKS.every((r, i) => !i || r[1] > RANKS[i - 1][1])).toBe(true);
     expect([kept(null), kept('x'), kept('-4'), kept('75')]).toEqual([0, 0, 0, 75]);
   });

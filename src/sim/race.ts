@@ -98,9 +98,9 @@ export class Race {
   get kept(): Best { return { time: this.time, at: this.at.map((n) => Math.round(n * 1000) / 1000), way: this.way.slice() }; }
 
   hint(desk: boolean) {
-    if (this.phase === 'wait') return this.best ? "Shaffof samolyot sizning eng tez parvozingiz. Undan o'zing" : "Halqalar ichidan uching. Vaqt birinchi halqadan boshlanadi";
-    if (this.since < 1.6 && this.rings[this.next - 1]?.state === 2) return `Halqa o'tkazib yuborildi: +${RACE.fine} soniya`;
-    if (this.next < 3) return desk ? 'Tezroq: Shift. Burilishda sekinlang: Q' : 'Tezroq: tortqini tepaga. Burilishda biroz tushiring';
+    if (this.phase === 'wait') return this.best ? "The ghost jet is your best run. Beat it [Shaffof samolyot sizning eng tez parvozingiz. Undan o'zing]" : 'Fly through the gates. The clock starts at the first one [Halqalar ichidan uching. Vaqt birinchi halqadan boshlanadi]';
+    if (this.since < 1.6 && this.rings[this.next - 1]?.state === 2) return `Gate missed: +${RACE.fine} seconds [Halqa o'tkazib yuborildi: +${RACE.fine} soniya]`;
+    if (this.next < 3) return desk ? 'Faster: Shift. Slow down in the turns: Q [Tezroq: Shift. Burilishda sekinlang: Q]' : 'Faster: throttle up. Ease it back in the turns [Tezroq: tortqini tepaga. Burilishda biroz tushiring]';
     return '';
   }
 }

@@ -34,23 +34,23 @@ export const SECTIONS: Section[] = [
     { name: 'First lessons [Birinchi darslar]', entries: [
       lesson(0, 'Stick and throttle [Dastak va tortqi]'), lesson(1, 'Reading the glass [Oynadagi belgilar]'), lesson(2, 'The screens [Ekranlar]'), lesson(3, 'The buttons [Tugmalar]'), lesson(4, 'First landing [Birinchi qo\'nish]', { picture: 'mode-landing.webp' }),
     ] },
-    { name: 'Take-off [Uchish]', entries: [
+    { name: 'Takeoff [Uchish]', entries: [
       of('takeoff', 'From the runway [Yo\'lakdan]', 1, 1, { id: 'takeoff-runway', set: { begin: 'runway' } }),
       of('takeoff', 'Cold start [Sovuq dvigateldan]', 1, 4, { id: 'takeoff-parking', set: { begin: 'parking' } }),
     ] },
     { name: 'Landing [Qo\'nish]', entries: [
       landing('teacher', 'Instructor lands [Ustoz ko\'rsatadi]', 1, '', 'clear', 'teacher'), landing('', 'Your landing [O\'zingiz qo\'ning]', 2), landing('night', 'Night landing [Tungi qo\'nish]', 2, '', 'night'),
-      landing('fog', 'Into the fog [Tuman ichida]', 3, '', 'fog'), landing('cross', 'Crosswind [Yon shamol]', 3, 'cross'), landing('glide', 'Dead engine [Dvigatelsiz]', 3, 'glide'),
+      landing('fog', 'Into the fog [Tuman ichida]', 3, '', 'fog'), landing('cross', 'Crosswind [Yon shamol]', 3, 'cross'), landing('glide', 'No engine [Dvigatelsiz]', 3, 'glide'),
     ] },
   ] },
   { id: 'combat', name: 'Combat [Jang]', picture: 'mode-duel.webp', parts: [{ name: '', entries: [
-    of('duel', 'Air fight [Havo jangi]', 3, 4, { plane: 'f35' }), of('strike', 'Mountain strike [Tog\' missiyasi]', 3, 2, { plane: 'f18' }),
+    of('duel', 'Dogfight [Havo jangi]', 3, 4, { plane: 'f35' }), of('strike', 'Mountain strike [Tog\' missiyasi]', 3, 2, { plane: 'f18' }),
   ] }] },
-  { id: 'escort', name: 'Escort and fuel [Hamrohlik, yoqilg\'i]', picture: 'mode-escort.webp', parts: [{ name: '', entries: [
-    of('escort', 'Silent airliner [Sirli samolyot]', 2, 3, { plane: 'f35' }), of('refuel', 'Refuelling [Havoda yoqilg\'i]', 3, 2, { plane: 'f35' }),
+  { id: 'escort', name: 'Escort and refueling [Hamrohlik, yoqilg\'i]', picture: 'mode-escort.webp', parts: [{ name: '', entries: [
+    of('escort', 'Silent airliner [Sirli samolyot]', 2, 3, { plane: 'f35' }), of('refuel', 'Air refueling [Havoda yoqilg\'i]', 3, 2, { plane: 'f35' }),
   ] }] },
   { id: 'records', name: 'Races and records [Poyga va rekord]', picture: 'mode-race.webp', parts: [{ name: '', entries: [
-    of('race', 'Canyon race [Dara poygasi]', 3, 1, { plane: 'f35' }), of('low', 'Low flight [Past parvoz]', 2, 2, { plane: 'f35' }), of('range', 'Balloon range [Nishon mashqi]', 2, 2),
+    of('race', 'Gorge race [Dara poygasi]', 3, 1, { plane: 'f35' }), of('low', 'Low flying [Past parvoz]', 2, 2, { plane: 'f35' }), of('range', 'Target practice [Nishon mashqi]', 2, 2),
   ] }] },
   { id: 'story', name: 'Story [Hikoya]', picture: 'story-dawn.webp', parts: SEASONS.map((s, k) => ({
     name: `Season ${k + 1} [${k + 1}-mavsum]`,
