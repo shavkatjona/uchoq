@@ -32,6 +32,8 @@ export interface FlightSpec {
   waveFall?: number;
   /** Extra dry thrust high up beyond the speed of sound, for engines that need no burner there: a share at Mach 1.5 and more */
   cruise?: number;
+  /** What speed gives back to the burner's thrust: near the ground, and more of it in thin air (0.17 and 1.1 if not said) */
+  ram?: [low: number, high: number];
   brakeDrag: number;
   /** Fastest speed for the wheels, and where the flaps begin and finish folding by themselves; m/s as shown on the instruments */
   gearSpeed: number;
@@ -144,15 +146,15 @@ export const PLANES: Record<PlaneId, Plane> = {
   // Published: empty 32,081 lb, internal fuel 14,700 lb, wing 500 sq ft, two engines of 13,000 / 22,000 lb, 7.5 g. Flown by a
   // journalist (Flight International): 8.1 degrees on approach at 121 to 132 kt, nose up at 120 kt, 225 degrees a second in roll,
   // 150 with bombs, 380 to 605 kt low down in 29 s, 35 degrees to the air held with ease, 12,500 ft/min without the burner.
-  // One drag curve cannot give both that climb and those 29 s. The climb is what one feels, so it wins: 11,400 ft/min to 25,000 ft
-  // without the burner against his 12,500, and 16 s for the sprint (his began at 430 kt, slowed down).
+  // Speed is fitted to the reports of the US Government Accountability Office (NSIAD-96-98, NSIAD-00-158), 60% fuel: 0.8 to 1.2 Mach in
+  // 65 s at 35,000 ft and 50 s at 20,000, 0.8 to 1.08 in 53 s at 5,000, 0.8 to 1.6 in 184 s, 648 ft/s to spare at Mach 0.9 and 10,000 ft.
   f18: {
     // 6,000 a minute and 412 rounds (General Dynamics)
     gun: { rate: 100, rounds: 412, speed: 1050, port: [0, 0.34, -9.1] },
     id: 'f18', name: 'F/A-18E', approach: [113, 127], rotate: 122, sound: { whine: 0.9, tone: 0.88, roar: 1.35, idle: 0.1, fan: 0.9 },
     flight: {
       engines: 2, dryMass: 14_552, fuel: 6668, startFuel: 4500, wingArea: 46.5, wingSpan: 13.6, dryThrust: 116_000, burnerThrust: 196_000, burn: [0.2, 2.45, 7.1],
-      liftSlope: 3.6, vortexLift: 0.9, flapLift: 0.75, drag: 0.0265, liftDrag: 0.155, waveDrag: 0.055, dragRise: 0.84, brakeDrag: 0.06, gearSpeed: 128.6, flapSpeed: [123, 190],
+      liftSlope: 3.6, vortexLift: 0.9, flapLift: 0.75, drag: 0.0244, liftDrag: 0.155, waveDrag: 0.0502, waveFall: 2.08, ram: [0.334, 0.463], dragRise: 0.829, brakeDrag: 0.06, gearSpeed: 128.6, flapSpeed: [123, 190],
       topSpeed: 401, soft: 3, hard: 7.5, tail: 0.27,
       feet: { main: 1.13, side: 1.56, nose: -4.54, tail: [6.3, 0.51] },
       maxAlpha: 0.61, maxLoad: 7.5, minLoad: -3, roll: [2.2, 1.73], answer: [0.18, 0.2],

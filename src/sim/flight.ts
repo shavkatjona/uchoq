@@ -378,7 +378,7 @@ export class Flight {
     const sigma = rho / 1.225, thin = Math.max(0, 1 - sigma), M = this.mach;
     const ram = M < 1 ? M * M : 1 + 1.1 * (M - 1) - 0.9 * (M - 1) ** 2;
     const dryLapse = Math.pow(sigma, 1.15) * Math.max(0.2, 1 + (0.75 * thin - 0.05) * ram) * (1 + (jet.cruise ?? 0) * thin * clamp((M - 0.9) / 0.6, 0, 1));
-    const wetLapse = Math.pow(sigma, 1.05) * Math.max(0.2, 1 + (0.17 + 1.1 * thin) * ram);
+    const wetLapse = Math.pow(sigma, 1.05) * Math.max(0.2, 1 + ((jet.ram?.[0] ?? 0.17) + (jet.ram?.[1] ?? 1.1) * thin) * ram);
     // Less air through the engine, less fuel to burn with it.
     const lit = (this.turning(0) + this.turning(1)) / 2;
     this.fuel = Math.max(0, this.fuel - lit * (jet.burn[0] + jet.burn[1] * this.rpm + jet.burn[2] * this.afterburner) * dryLapse * dt);
