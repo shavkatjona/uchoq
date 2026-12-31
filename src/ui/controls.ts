@@ -1,6 +1,8 @@
 import '../flight.css';
 import { AB_GATE, clamp, type Controls } from '../sim/flight';
+import { thump } from '../telegram';
 import { urgent } from './coach';
+import { gated, meant } from './stick';
 
 const $ = (id: string) => document.getElementById(id)!;
 /** Height of the throttle's grip in pixels, as in flight.css */
@@ -14,7 +16,7 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
   const across = (e: PointerEvent) => (turned() ? e.clientY : e.clientX), down = (e: PointerEvent) => (turned() ? -e.clientX : e.clientY);
   const held = new Set<string>();
   let drag: { id: number; x: number; y: number; r: number } | null = null;
-  const pad = { x: 0, y: 0 };
+  const pad = { x: 0, y: 0 }; let rim = false;
 
   // Fine control near the centre, full deflection at the edge
   const curve = (v: number, power = 1.6) => Math.sign(v) * Math.abs(v) ** power;
@@ -28,10 +30,14 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
     const dx = (across(e) - drag.x) / drag.r, dy = (down(e) - drag.y) / drag.r;
     const k = Math.max(1, Math.hypot(dx, dy));
     pad.x = dx / k; pad.y = dy / k;
+    // The stick meets its stop.
+    const stop = k > 1.02; if (stop && !rim && e.pointerType !== 'mouse') thump('light'); if (stop || k * Math.hypot(pad.x, pad.y) < 0.9) rim = stop;
+    // A thumb that slid on past the edge takes the middle of the stick along: the way back counts from its first millimetre.
+    if (k > 1.08 && e.pointerType !== 'mouse') { const over = (k - 1.08) / k * drag.r; drag.x += dx * over; drag.y += dy * over; }
   };
   stick.addEventListener('pointermove', follow);
   const release = (e: PointerEvent) => {
-    if (drag && e.pointerId === drag.id) { drag = null; pad.x = pad.y = 0; }
+    if (drag && e.pointerId === drag.id) { drag = null; rim = false; pad.x = pad.y = 0; }
   };
   stick.addEventListener('pointerup', release);
   stick.addEventListener('pointercancel', release);
@@ -39,7 +45,23 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
   const setThrottle = (e: PointerEvent) => {
     const r = throttle.getBoundingClientRect();
     const [up, length] = turned() ? [e.clientX - r.left, r.width] : [r.bottom - e.clientY, r.height];
-    get().throttle = clamp((up - GRIP / 2) / (length - GRIP), 0, 1);
+    const at = (up - GRIP / 2) / (length - GRIP), c = get(), was = c.throttle;
+    // Taken by its handle the lever stays where it is, wherever on the handle the finger lies.
+    if (e.type === 'pointerdown') { const off = was - at; hold = Math.abs(off) * (length - GRIP) < GRIP * 0.75 ? off : 0; if (hold) return; }
+    aim = gated(was, at + hold); of = c;
+  };
+  // The lever goes to the thumb at the speed of a hand, never in a jump. `aim`: where the thumb has it now
+  let hold = 0, aim: number | null = null, of: Controls | null = null;
+  const shove = (dt: number) => {
+    const c = get();
+    // A new flight has its own lever: the last push is not for it.
+    if (c !== of) aim = null;
+    if (aim === null) return;
+    const was = c.throttle, step = 4 * dt;
+    c.throttle = Math.abs(aim - was) <= step ? aim : was + Math.sign(aim - was) * step;
+    if (was > AB_GATE !== c.throttle > AB_GATE) thump('medium');
+    else if (c.throttle !== was && (c.throttle === AB_GATE || c.throttle === 0 || c.throttle === 1)) thump('light');
+    if (c.throttle === aim) aim = null;
   };
   throttle.addEventListener('pointerdown', (e) => { throttle.setPointerCapture(e.pointerId); setThrottle(e); });
   throttle.addEventListener('pointermove', (e) => { if (throttle.hasPointerCapture(e.pointerId)) setThrottle(e); });
@@ -145,7 +167,7 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
     turn: () => Number(held.has('KeyJ')) - Number(held.has('KeyL')),
     look: () => (held.has('KeyV') ? { x: 0, y: -9999 } : look),
     /** Where the hand is, straight and unbent: for the easy controls */
-    hand: () => ({ x: clamp(hand.x + soft.x, -1, 1), y: clamp(hand.y + soft.y, -1, 1) * lift() }),
+    hand: () => { const m = meant(hand.x, hand.y); return { x: clamp(m.x + soft.x, -1, 1), y: clamp(m.y + soft.y, -1, 1) * lift() }; },
     track: () => active() && (following || held.has('KeyK')),
     fire: () => active() && shooting() && (pressed || held.has('Space')),
     /** True once for each press */
@@ -163,16 +185,20 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
       // A finger or a mouse moves in small steps; the stick has some weight.
       const k = 1 - Math.exp(-dt * 24);
       hand.x += (pad.x - hand.x) * k; hand.y += (pad.y - hand.y) * k;
-      c.roll = clamp(curve(hand.x, 2) + soft.x, -1, 1);
+      const m = meant(hand.x, hand.y);
+      c.roll = clamp(curve(m.x, 2) + soft.x, -1, 1);
       const kz = clamp(axis(['KeyX'], ['KeyZ']) + curve(foot, 1.3), -1, 1);
       soft.z += (kz - soft.z) * (1 - Math.exp(-dt * (kz ? 3.5 : 9)));
       c.yaw = Math.abs(soft.z) < 0.01 ? 0 : soft.z;
-      c.pitch = clamp(curve(hand.y) + soft.y, -1, 1) * lift();
+      c.pitch = clamp(curve(m.y) + soft.y, -1, 1) * lift();
       // Left almost level, the jet finishes the job, as an autopilot holding the wings does: nobody drifts off by a few degrees.
       idle = drag || kx || ky ? 0 : idle + dt;
       const tilt = bank();
       if (idle > 0.35 && tilt !== null && Math.abs(tilt) < 0.1) c.roll = clamp(-tilt * 0.9, -0.08, 0.08);
-      c.throttle = clamp(c.throttle + axis(['ShiftLeft', 'Equal', 'KeyE'], ['KeyQ', 'Minus']) * dt * 0.5, 0, 1);
+      const power = axis(['ShiftLeft', 'Equal', 'KeyE'], ['KeyQ', 'Minus']);
+      if (power) aim = null;
+      shove(dt);
+      c.throttle = clamp(c.throttle + power * dt * 0.5, 0, 1);
     },
     /** `other`: somebody else has the stick, and it is seen moving by itself */
     show(other = false) {

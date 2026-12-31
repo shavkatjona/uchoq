@@ -41,6 +41,15 @@ describe('easy flying', () => {
     }
     expect(f.crash).toBe(null); expect(scoreLanding(f.touchdown!).total).toBeGreaterThan(60);
   });
+  it.each(all)('%s rounds out by itself when the hand is late', (id) => {
+    const f = new Flight(), a = new Assist(); f.spec = PLANES[id].flight; f.startOnFinal();
+    for (let t = 0; t < 200 && !f.crash && !f.touchdown; t += dt) {
+      const togo = f.pos.z - RUNWAY.aimZ, low = f.heightAboveGround < 30, line = togo * 0.0524 + 2;
+      f.controls.throttle = f.heightAboveGround < 8 ? 0.1 : Math.max(0.1, Math.min(0.9, f.spec.approach.throttle + (f.spec.approach.speed - f.indicated) * 0.05));
+      a.fly(f, Math.max(-0.5, Math.min(0.5, -f.pos.x * 0.006 - f.vel.x * 0.07)), low ? 0 : Math.max(-0.6, Math.min(0.6, (-f.speed * 0.052 + (line - f.pos.y) * 0.1 - f.vel.y) * 0.16)), dt); f.update(dt);
+    }
+    expect(f.crash).toBe(null); expect(f.touchdown!.sinkRate).toBeLessThan(id === 'f18' ? 5 : 3.5); // the F/A-18E is built to be put down firmly
+  });
 });
 
 describe('low flying', () => {

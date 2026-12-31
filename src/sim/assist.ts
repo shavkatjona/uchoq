@@ -7,7 +7,7 @@ const HARD = 50;
 
 /**
  * Easy flying: the stick says where to go, not how the wings should roll. To the side: the jet banks and comes round by itself.
- * Up and down: its path rises or sinks. Let go, and it levels its wings and keeps its path. It works the same stick as the player's.
+ * Up and down: its path rises or sinks. Near the runway with the wheels out it rounds out by itself. Let go, and it levels its wings and keeps its path. It works the same stick as the player's.
  */
 export class Assist {
   /** The path to be kept, in radians above the horizon; null while the hand decides */
@@ -32,17 +32,25 @@ export class Assist {
     // In the gorge the hand asks for a push to the side and one up or down; bank and load follow from both, so that neither spoils the other.
     const across = line ? clamp(x, -1, 1) * HARD * quick : 0;
     let tilt = danger ? 0 : clamp(x, -1, 1) * (0.42 + 0.72 * quick);
-    const want = danger ? 0.5 : Math.abs(y) > 0.04 ? null : (this.path ??= Math.abs(now) < 0.05 && !c.gearDown ? 0 : now);
+    // Let go under load, the path goes on bending while the load runs out: it is kept where it comes to rest, not where the hand left it.
+    const ease = f.spec.ride && !line ? (f.load * Math.cos(bank) - Math.cos(now)) * 9.81 / V * 0.5 * (1 - f.gear) : 0;
+    const want = danger ? 0.5 : Math.abs(y) > 0.04 ? null : (this.path ??= Math.abs(now) < 0.05 && !c.gearDown ? 0 : clamp(now + ease, -1.1, 1.1));
     if (want === null || danger) this.path = null;
     // With the hand on the stick the path bends as fast as it asks, but never over the top.
-    const top = 0.95, room = y > 0 ? clamp((top - now) * 3, 0, 1) : clamp((top + now) * 3, 0, 1), turn = want === null ? y * Math.abs(y) ** 0.4 * (0.10 + 0.20 * quick) * room : clamp((want - now) * 1.4, -0.12, danger ? 0.45 : 0.16);
+    const top = 0.95, room = y > 0 ? clamp((top - now) * 3, 0, 1) : clamp((top + now) * 3, 0, 1); let turn = want === null ? y * Math.abs(y) ** 0.4 * (0.10 + 0.20 * quick) * room : clamp((want - now) * 1.4, -0.12, danger ? 0.45 : 0.16);
+    // Wheels out and the ground close: the lower, the slower it may sink, down to a soft touch. A hand that rounds out more than that still decides.
+    // Both are taken a second ahead, since the wing needs that long to answer.
+    const h = f.heightAboveGround, soon = now + (f.load - Math.cos(now)) * 9.81 / V * 0.7, floor = save && c.gearDown && h < 45 ? Math.asin(clamp(-(1 + Math.max(0, h + f.vel.y * 1.1) * 0.2) / V, -1, 0)) : -2;
+    if (floor > -2) { turn = Math.max(turn, clamp((floor - soon) * 1.6, -0.12, 0.2)); if (this.path !== null) this.path = Math.max(this.path, floor); }
     // What the wing must carry: the turn of the path, and the weight, more of it in a bank.
     const g = 9.81, lift = V * turn / g + Math.cos(now);
     if (line) tilt = Math.atan2(across, Math.max(lift * g, 3));
     const need = line ? (lift < 0.3 && Math.abs(across) < 12 ? Math.max(lift, -1.4) : Math.hypot(across / g, Math.max(lift, 0.3)) * clamp(Math.cos(tilt - bank), 0.2, 1)) : lift / Math.max(Math.cos(bank), 0.35), miss = need - f.load;
     c.roll = clamp((tilt - bank) * (line ? 2.2 : 1.5) - f.rates.roll * 0.22, -1, 1);
-    this.trim = clamp(this.trim + miss * dt * (line ? 0.6 : 0.35), -0.5, line ? 0.9 : 0.7);
+    // A jet whose stick asks for load is asked for it outright; only what is left over has to be found by trying. Else it nods when let go.
+    const asks = f.spec.ride && !line ? 1 - f.gear : 0, level = 1 / Math.max(Math.cos(bank), 0.42), ask = (need - level) / Math.max(need > level ? f.most - level : level - f.spec.minLoad, 1);
+    this.trim = clamp(this.trim + miss * dt * ((line ? 0.6 : 0.35) - (0.35 - 0.2 * clamp(1 - Math.abs(miss), 0, 1)) * asks), -0.5 + 0.35 * asks, (line ? 0.9 : 0.7) - 0.5 * asks);
     const slow = f.alpha > f.spec.maxAlpha - 0.10 || f.stalling;
-    c.pitch = clamp(miss * 0.22 + this.trim - f.rates.pitch * 0.3, -1, slow ? 0.1 : 1);
+    c.pitch = clamp(ask * asks + miss * (0.22 - 0.17 * asks) + this.trim - f.rates.pitch * 0.3 * (1 - asks), -1, slow ? 0.1 : 1);
   }
 }
