@@ -144,7 +144,7 @@ Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near:
 sun.shadow.normalBias = 0.04;
 const dome = new HemisphereLight(0xa9c6ee, 0x68655c, 1.0);
 world.add(sun, sun.target, dome);
-const sky = createSky(assets.detail), clouds = createClouds(assets.clouds), rush = createSpeed(assets.clouds), land = createTerrain(assets, lone), airport = createAirport(assets, renderer);
+const sky = createSky(assets.detail), clouds = createClouds(assets.clouds), rush = createSpeed(), land = createTerrain(assets, lone), airport = createAirport(assets, renderer);
 const vapour = createVapour(assets.detail, assets.clouds), target = createTarget();
 world.add(target.group);
 world.add(sky, land.group, airport.group, clouds.mesh, rush.group, vapour.group);

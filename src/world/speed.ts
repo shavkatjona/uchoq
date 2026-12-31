@@ -1,8 +1,8 @@
 import {
-  BufferAttribute, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, Vector2, Vector3, type Texture,
+  BufferAttribute, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, Vector2, Vector3,
 } from 'three';
 import { clamp } from '../sim/flight';
-import { AIR, WEATHER } from './air';
+import { AIR, FOG_TOP, WEATHER } from './air';
 import { groundHeight } from '../sim/terrain-height';
 
 const DUST = 110, MIST = new Vector3(3200, 700, 3200);
@@ -23,7 +23,7 @@ function sheet(count: number, corners: number[], seeds: number) {
  * specks in the air that streak past, and torn shreds of cloud. Both stand still in the world;
  * those left behind come back in front.
  */
-export function createSpeed(clouds: Texture) {
+export function createSpeed() {
   const shared = { uRain: WEATHER.uRain, uVel: { value: new Vector3() }, uSize: { value: new Vector2(1, 1) }, uShow: { value: 0 } };
   const dust = new Mesh(sheet(260, [0, -1, 0, 1, -1, 0, 0, 1, 0, 1, 1, 0], 3), new ShaderMaterial({
     transparent: true, depthWrite: false,
@@ -48,27 +48,33 @@ export function createSpeed(clouds: Texture) {
     fragmentShader: `varying float a, side; void main(){ gl_FragColor = vec4(vec3(0.93, 0.96, 1.0), a * (1.0 - side * side)); }`,
   }));
   const mist = new Mesh(sheet(90, [-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 4), new ShaderMaterial({
-    transparent: true, depthWrite: false,
-    uniforms: { ...WEATHER, sheet: { value: clouds }, uAt: { value: new Vector3() } },
-    vertexShader: `attribute vec4 seed; uniform vec3 uAt; varying vec2 u; varying vec3 ray; varying float a;
-      const vec3 B = vec3(${MIST.x.toFixed(1)}, ${MIST.y.toFixed(1)}, ${MIST.z.toFixed(1)});
+    transparent: true, depthWrite: false, side: DoubleSide,
+    uniforms: { ...WEATHER, uAt: { value: new Vector3() } },
+    vertexShader: `attribute vec4 seed; uniform vec3 uAt; uniform float uFog; varying vec2 u; varying vec3 ray; varying float a, own;
+      const vec3 BOX = vec3(${MIST.x.toFixed(1)}, ${MIST.y.toFixed(1)}, ${MIST.z.toFixed(1)});
       void main(){
-        vec3 p = mod(seed.xyz * B - uAt, B) - B * 0.5;
-        float size = 45.0 + 110.0 * seed.w, d = length(p), k = floor(fract(seed.w * 7.0) * 8.0);
+        // In fog the shreds are small and close: thicker wisps drift past, the only thing there that shows speed.
+        vec3 B = BOX * (uFog > 0.0 ? 0.25 : 1.0), p = mod(seed.xyz * BOX - uAt, B) - B * 0.5;
+        float size = (45.0 + 110.0 * seed.w) * (uFog > 0.0 ? 0.8 : 1.0), d = length(p);
         vec3 r = normalize(cross(vec3(0.0, 1.0, 0.0), p)), up = normalize(cross(p, r));
         up *= sign(up.y);
         ray = p + r * position.x * size * 1.5 + up * position.y * size * 0.55;
-        u = vec2((mod(k, 4.0) + position.x * 0.49 + 0.5) * 0.25, (floor(k / 4.0) + 0.5 - position.y * 0.49) * 0.5);
+        u = position.xy; own = seed.w * 91.0;
         // Only between the warm air near the ground and the tops of the big clouds
         float y = cameraPosition.y + p.y;
         a = (1.0 - smoothstep(900.0, 1500.0, d)) * smoothstep(size * 0.3, size * 1.3, d) * smoothstep(350.0, 750.0, y) * (1.0 - smoothstep(2500.0, 3300.0, y));
+        if (uFog > 0.0) a = max(a * step(300.0, y), 1.3 * (1.0 - smoothstep(160.0, 390.0, d)) * smoothstep(size * 0.4, size * 1.2, d) * smoothstep(25.0, 70.0, y) * smoothstep(${(FOG_TOP + 25).toFixed(1)}, ${(FOG_TOP - 25).toFixed(1)}, y));
         gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * ray, 1.0);
       }`,
-    fragmentShader: `varying vec2 u; varying vec3 ray; varying float a; uniform sampler2D sheet;
+    fragmentShader: `varying vec2 u; varying vec3 ray; varying float a, own;
       ${AIR}
+      float lump(vec2 p){ vec2 i = floor(p), f = p - i; f *= f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(12.7, 78.2)), dot(i + vec2(1.0, 0.0), vec2(12.7, 78.2)), dot(i + vec2(0.0, 1.0), vec2(12.7, 78.2)), dot(i + 1.0, vec2(12.7, 78.2)))) * 437.58); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
       void main(){
-        vec4 t = texture2D(sheet, u);
-        gl_FragColor = vec4(air(vec3(0.72, 0.76, 0.82), ray, cameraPosition.y), t.a * t.a * a * 0.42);
+        // A torn wisp: long threads, dense in the middle, without any edge
+        vec2 q = u * vec2(1.7, 2.6) + own; float thread = 0.55 * lump(q + lump(q * 1.3 + 7.0) * 1.2) + 0.3 * lump(q * 2.7) + 0.15 * lump(q * 6.1), round_ = max(1.0 - dot(u, u), 0.0);
+        float t = smoothstep(0.30, 0.85, thread + 0.22 * round_ - 0.05) * round_ * round_;
+        vec3 c = uFog > 0.0 ? FOGGY * 0.58 : air(vec3(0.72, 0.76, 0.82), ray, cameraPosition.y);
+        gl_FragColor = vec4(c, t * a * mix(0.55, 0.75, uFog));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

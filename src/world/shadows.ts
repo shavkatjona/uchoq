@@ -15,7 +15,7 @@ function hull(q: P[]) {
 
 /**
  * One block of a village from above. Red: the noon shadows that are painted into town.webp, so that they can be taken out again.
- * Green: the shadows that houses, walls and trees throw under the present sun.
+ * Blue: the crowns painted there, flat blots from close by. Green: the shadows that houses, walls and trees throw under the present sun.
  */
 function draw() {
   const c = document.createElement('canvas'); c.width = c.height = N;
@@ -57,6 +57,9 @@ function draw() {
   }
   g.globalCompositeOperation = 'source-over';
   for (let i = 0; i < crowns.length; i += 3) fill(round(crowns[i], crowns[i + 1], crowns[i + 2] * 0.85), '#000');
+  g.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < crowns.length; i += 3) for (const r of [1.5, 1.35, 1.2]) fill(round(crowns[i], crowns[i + 1], crowns[i + 2] * r), '#005');
+  g.globalCompositeOperation = 'source-over';
   for (let i = 0; i < homes.length; i += 6) fill(box(homes[i], homes[i + 1], homes[i + 2], homes[i + 3], far, 0), '#000');
   return c;
 }
