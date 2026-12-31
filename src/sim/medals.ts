@@ -1,5 +1,5 @@
 /** Small honours for doing one thing really well. A flight that was lost can earn one too. Limits chosen for play. */
-export type Place = 'landing' | 'range' | 'strike' | 'duel' | 'race' | 'escort' | 'refuel' | 'low';
+export type Place = 'landing' | 'range' | 'strike' | 'duel' | 'race' | 'escort' | 'refuel' | 'low' | 'story';
 export interface Medal { id: string; mode: Place; name: string; about: string }
 export const MEDALS = [
   { id: 'feather', mode: 'landing', name: 'Pardek yengil', about: "Yerga soniyasiga 1 metrdan sekin tegib qo'ning" },
@@ -27,6 +27,7 @@ export const MEDALS = [
   { id: 'oneshot', mode: 'refuel', name: 'Bir urinishda', about: "Tankerdan bir marta ham uzilmay to'ldiring" },
   { id: 'grass', mode: 'low', name: "O't tebratgan", about: '25 metrdan past uchib, omon qoling' },
   { id: 'patient', mode: 'low', name: 'Yer bilan tillashgan', about: '60 soniya uzluksiz 120 metrdan past uching' },
+  { id: 'heir', mode: 'story', name: 'Lochin bir', about: "Hikoyani oxirigacha uchib o'ting" },
 ] as const satisfies readonly Medal[];
 export type MedalId = (typeof MEDALS)[number]['id'];
 
@@ -38,7 +39,9 @@ export type Deeds =
   | { mode: 'duel'; won: boolean; health: number; mate: boolean; gunned: number; downed: number }
   | { mode: 'race'; missed: number; time: number; best: number | null }
   | { mode: 'escort' | 'refuel'; slips: number }
-  | { mode: 'low'; lowest: number; longest: number };
+  | { mode: 'low'; lowest: number; longest: number }
+  /** The last chapter has been flown to its end */
+  | { mode: 'story' };
 
 /** `rockets`: how many were fired. `off` and `aside`: metres from the painted target and from the middle of the runway */
 export function earned(d: Deeds): MedalId[] {
@@ -48,6 +51,7 @@ export function earned(d: Deeds): MedalId[] {
     : d.mode === 'duel' ? [['spotless', d.won && d.health >= 1], ['friend', d.won && d.mate], ['gunner', d.gunned > 0], ['brave', !d.won && d.downed >= 3]]
     : d.mode === 'race' ? [['clean', !d.missed], ['shadow', d.best !== null && d.time < d.best]]
     : d.mode === 'low' ? [['grass', d.lowest < 25], ['patient', d.longest >= 60]]
+    : d.mode === 'story' ? [['heir', true]]
     : d.mode === 'escort' ? [['guide', true], ['steady', !d.slips]] : [['drink', true], ['oneshot', !d.slips]];
   return list.filter(([, yes]) => yes).map(([id]) => id);
 }
