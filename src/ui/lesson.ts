@@ -22,7 +22,7 @@ const HANDS = 'Dastak va tortqi', GLASS = 'Oynadagi belgilar', SCREENS = 'Kabina
 const level = (f: Flight) => Math.abs(f.attitude().bank) < 12 * DEG;
 
 export const STEPS: Step[] = [
-  { part: HANDS, title: 'Siz havodasiz', set: 'air', text: "Samolyot baland va xavfsiz joyda uchyapti. Har bir belgi va tugma bittalab ko'rsatiladi, ba'zilarini o'zingiz sinab ko'rasiz." },
+  { part: HANDS, title: 'Siz havodasiz', set: 'air', text: "Samolyot baland va xavfsiz joyda uchyapti. Bir daqiqada uni o'zingiz boshqarishni o'rganasiz." },
   { part: HANDS, title: "Burunni ko'taring", spot: { button: 'stick' }, text: "O'ngdagi dastakni pastga torting va ushlab turing.", keys: 'S tugmasini bosib turing. Sichqoncha bilan ham bo\'ladi: bosib, pastga torting.', done: (f) => f.attitude().pitch > 10 * DEG },
   { part: HANDS, title: 'Endi burunni tushiring', spot: { button: 'stick' }, text: 'Dastakni tepaga suring: burun ufqdan pastga tushsin.', keys: 'W tugmasini bosib turing: burun ufqdan pastga tushsin.', done: (f) => f.attitude().pitch < -2 * DEG },
   { part: HANDS, title: 'Chapga buriling', set: 'air', spot: { button: 'stick' }, text: "Dastakni chapga suring. Samolyot avval yonboshlaydi, keyin o'sha tomonga buriladi.", keys: "A tugmasini bosib turing. Samolyot avval yonboshlaydi, keyin o'sha tomonga buriladi.", done: (f) => Math.abs(f.attitude().bank) > 30 * DEG },
@@ -57,6 +57,10 @@ export const STEPS: Step[] = [
   { part: LANDING, title: "Yo'lakka tushish", spot: { hud: 'path' }, text: "Doirachani yo'lakning boshiga qo'yib uching. Yerga yaqin qolganda burunni ohista ko'taring, shunda yumshoq qo'nasiz." },
 ];
 
+/** The parts in their order, and the step each begins with. Each is flown on its own; the first is a newcomer's first flight. */
+export const PARTS = [...new Set(STEPS.map((x) => x.part))].map((name) => ({ name, from: STEPS.findIndex((x) => x.part === name), count: STEPS.filter((x) => x.part === name).length }));
+export const partOf = (step: number) => PARTS.findIndex((p) => p.name === STEPS[step].part);
+
 interface Hooks {
   desk(): boolean;
   hands(): Hands;
@@ -65,7 +69,8 @@ interface Hooks {
   /** Where a sign on the glass or a screen is now, in pixels; nothing if it is not in sight */
   find(spot: NonNullable<Step['spot']>): Box | null;
   size(): { w: number; h: number; wide: boolean; controls: number };
-  finish(): void;
+  /** A part has been gone through: its number, from 0 */
+  finish(part: number): void;
   praise(): void;
 }
 
@@ -77,26 +82,26 @@ export function createLesson(hooks: Hooks) {
 
   function show(i: number) {
     at = i; held = cheer = 0;
-    const s = step(), parts = [...new Set(STEPS.map((x) => x.part))], desk = hooks.desk();
+    const s = step(), n = partOf(i), part = PARTS[n], nth = i - part.from + 1, desk = hooks.desk();
     // Going back, or taking the lesson up in the middle, still finds the jet as this step expects it.
     let set: Setting | null = s.set ?? null;
     if (!set) for (let k = i; k >= 0 && !set; k--) set = STEPS[k].set ?? null;
     hooks.place(s.set || !on || i < last ? set : null);
     last = i; on = true;
-    root.querySelector('.part')!.textContent = `${parts.indexOf(s.part) + 1}-qism. ${s.part}`;
-    root.querySelector('.count')!.textContent = `${i + 1} / ${STEPS.length}`;
+    root.querySelector('.part')!.textContent = `${n + 1}-qism. ${s.part}`;
+    root.querySelector('.count')!.textContent = `${nth} / ${part.count}`;
     root.querySelector('h2')!.textContent = s.title;
     root.querySelector('.say')!.textContent = worded(desk && s.keys ? s.keys : s.text, hooks.hands());
-    root.style.setProperty('--share', String((i + 1) / STEPS.length));
+    root.style.setProperty('--share', String(nth / part.count));
     root.classList.toggle('task', !!s.done); root.classList.remove('good');
-    back.hidden = i === 0;
+    back.hidden = nth === 1;
     next.className = s.done ? 'plain' : 'sign';
-    next.firstElementChild!.textContent = s.done ? "O'tkazish" : i === STEPS.length - 1 ? 'Tugatish' : 'Keyingi';
+    next.firstElementChild!.textContent = s.done ? "O'tkazish" : nth === part.count ? 'Tugatish' : 'Keyingi';
     $('flight').classList.toggle('still', !s.done);
     if (desk && !s.done) next.focus({ preventScroll: true }); else (document.activeElement as HTMLElement | null)?.blur();
   }
   let last = 0;
-  const go = (i: number) => { if (i >= STEPS.length) { stop(); hooks.finish(); } else show(Math.max(0, i)); };
+  const go = (i: number) => { const n = partOf(at); if (i >= PARTS[n].from + PARTS[n].count) { stop(); hooks.finish(n); } else show(Math.max(PARTS[n].from, i)); };
   function stop() { on = false; root.hidden = spot.hidden = true; $('flight').classList.remove('still'); }
 
   next.addEventListener('click', () => go(at + 1));
@@ -104,7 +109,7 @@ export function createLesson(hooks: Hooks) {
   addEventListener('keydown', (e) => {
     if (!on || root.hidden || e.repeat || step().done || !['Enter', 'Space', 'ArrowRight', 'ArrowLeft'].includes(e.code)) return;
     e.preventDefault(); e.stopPropagation();
-    go(e.code === 'ArrowLeft' ? Math.max(0, at - 1) : at + 1);
+    go(e.code === 'ArrowLeft' ? at - 1 : at + 1);
   }, true);
 
   return {

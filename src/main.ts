@@ -22,16 +22,15 @@ import { Radio } from './radio';
 import { Route } from './sim/field';
 import { outdated } from './files';
 import { startTelegram, thump } from './telegram';
-import { trouble, watchLoading } from './trouble';
 import { hint, type Mission } from './ui/coach';
 import { createCanopy } from './ui/canopy';
 import { createControls } from './ui/controls';
 import { createFilmBar } from './ui/film';
 import { worded, type Hands } from './ui/hands';
 import { createHud } from './ui/hud';
-import { createLesson, type Step } from './ui/lesson';
+import { PARTS, createLesson, partOf, type Step } from './ui/lesson';
 import { SHOWN, Teacher } from './sim/teacher';
-import { MISSIONS, createMenu, help, line, meter } from './ui/menu';
+import { MISSIONS, createMenu, help, line, menuPictures, meter } from './ui/menu';
 import { createDaily } from './ui/daily';
 import { createMedals } from './ui/medals';
 import { createMap, createScreens } from './ui/mfd';
@@ -68,15 +67,12 @@ import { createTerrain } from './world/terrain';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 startTelegram();
-watchLoading();
+
+/** From index.html: runs before this code is here, shows the share that has arrived and says when the game cannot open */
+declare const opening: { at(share: number): void; ready(): void; broken(title: string, say: string, copy: boolean): void };
 
 const stage = $('stage');
-const renderer = (() => {
-  try { return new WebGLRenderer({ canvas: $<HTMLCanvasElement>('view'), antialias: true, powerPreference: 'high-performance' }); }
-  catch (e) { trouble('none'); throw e; }
-})();
-// Phones take the graphics away from a page when memory runs short. The mirrored skies are gone then too, so the page begins anew.
-renderer.domElement.addEventListener('webglcontextlost', () => { if (mode === 'flying') pause(); trouble('picture'); });
+const renderer = new WebGLRenderer({ canvas: $<HTMLCanvasElement>('view'), antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.autoClear = false;
@@ -90,10 +86,11 @@ const saved = (key: string) => { try { return localStorage.getItem(key) ?? chose
 const save = (key: string, value: string) => { chose.set(key, value); try { localStorage.setItem(key, value); } catch { /* private mode */ } };
 const chosen = saved('plane'), first: PlaneId = chosen === 'f35' || chosen === 'f18' || chosen === 'f22' ? chosen : 'f16';
 
+/** A newer version of the game has replaced this one on the server while the page stood open. */
+const renewed = () => opening.broken("O'yinning yangi versiyasi chiqdi", "Davom etish uchun qayta oching. Natijalaringiz saqlangan.", false);
+
 async function load(): Promise<[Assets, JetFiles]> {
-  const lights = [...$('lights').querySelectorAll(':scope>:not(linearGradient,.sky,.ground,.strip)')];
-  // The runway lights come on one after another, from the near end to the far one.
-  const progress = (p: number) => { $('load-share').textContent = `${Math.round(p * 100)}%`; lights.forEach((l, i) => l.classList.toggle('on', i < p * lights.length)); };
+  const progress = (p: number) => opening.at(p);
   for (;;) {
     try {
       let land = 0, jet = 0;
@@ -101,7 +98,7 @@ async function load(): Promise<[Assets, JetFiles]> {
       return await Promise.all([loadAssets((p) => { land = p; all(); }), loadJet(first).then((j) => { jet = 0.15; all(); return j; })]);
     } catch (e) {
       console.error(e);
-      if (outdated.yes) { trouble('old'); await new Promise(() => { /* only a new page helps */ }); }
+      if (outdated.yes) { renewed(); await new Promise(() => { /* only a new page helps */ }); }
       $('load-text').textContent = "Yuklab bo'lmadi. Internetni tekshirib, qayta urining";
       $('retry').hidden = false;
       await new Promise((done) => $('retry').addEventListener('click', done, { once: true }));
@@ -110,10 +107,10 @@ async function load(): Promise<[Assets, JetFiles]> {
     }
   }
 }
-const [assets, firstJet] = await load();
+const [assets, firstJet] = await load(), slowNet = performance.now() > 4000;
 const lone = setRelief(assets.world);
-/** The game opens with small copies of the big pictures; this is when the real ones are all in their place. */
-const sharp = sharpenAll(assets), soon = (ms: number) => Promise.race([sharp, new Promise((done) => setTimeout(done, ms))]);
+/** The game opens with small copies of the big pictures; this is when the real ones are all in their place. On slow internet the menu's pictures go first. */
+const sharp = (slowNet ? menuPictures() : Promise.resolve()).then(() => sharpenAll(assets)), soon = (ms: number) => Promise.race([sharp, new Promise((done) => setTimeout(done, ms))]);
 
 const world = new Scene();
 const sun = new DirectionalLight(SUN_COLOR, 3.1);
@@ -696,6 +693,10 @@ const outcome = { title: '', score: '' };
 /** The enemy that the head or the camera stays on */
 const hunted = () => { if (mission !== 'duel' || mode !== 'flying' || !controls.track()) return null; const e = duel.target ?? duel.alive[0]; return e ? e.pos : null; };
 
+/** The part of the lesson that the button "again" begins */
+let lessonAgain = 0;
+const learn = (part: number) => start('learn', PARTS[part].from);
+
 function start(m: Mission, from = 0, show = false) {
   leaveAce(); entry.seen = from === 2; entry.over = false; slipped = 0; duel.feats.length = praised = 0;
   mission = m; midway = from; taught = show;
@@ -727,7 +728,7 @@ function start(m: Mission, from = 0, show = false) {
   $('menu').hidden = true; $('dialog').hidden = true; $('flight').hidden = false; $('flight').classList.toggle('taught', taught); $('controls').inert = taught; $('spot').hidden = true;
   sound.start(); void sound.tune(); radio.start(from > 0); $('hint').textContent = '';
   aim();
-  if (m === 'learn') lesson.start(from); else lesson.stop();
+  if (m === 'learn') { lessonAgain = partOf(from); lesson.start(from); } else lesson.stop();
 }
 
 function menu() {
@@ -1127,8 +1128,20 @@ const lesson = createLesson({
   find: findSpot,
   size: () => ({ w: width, h: height, wide, controls: controlsTop() }),
   praise() { sound.click(); thump('light'); },
-  finish() {
-    save('learnt', '1'); mode = 'over';
+  finish(part) {
+    mode = 'over';
+    const next = PARTS[part + 1], fly = { text: "Yo'lakdan uchish", go: () => start('takeoff', 1) };
+    save('lesson-part', String(next ? part + 1 : 0));
+    if (part === 0) {
+      lessonAgain = 1;
+      dialog('Barakalla, siz uchyapsiz!', [el('p', "Burish va tezlatishni o'rgandingiz. Endi yo'lakdan havoga o'zingiz ko'tariling.")], false, fly, "Belgilarni o'rganish");
+      return;
+    }
+    if (next) {
+      dialog(`${part + 1}-qism tugadi`, [el('p', `Keyingisi: ${next.name.toLowerCase()}. Xohlasangiz, avval uchib, keyin davom etasiz.`)], false, { text: 'Keyingi qism', go: () => learn(part + 1) }, 'Shu qismni takrorlash');
+      return;
+    }
+    save('learnt', '1'); lessonAgain = 0;
     dialog('Endi uchishga tayyorsiz', [el('p', "Belgilar va tugmalarni ko'rib chiqdingiz. Yo'lakdan o'zingiz uchib ko'ring.")], false, { text: 'Uchishni boshlash', go: () => start('takeoff', 1) }, "Boshidan o'rganish");
   },
 });
@@ -1137,11 +1150,11 @@ const medals = createMedals(saved, save), daily = createDaily(saved, save, (m, j
 
 /** The menu. What it says and how it is drawn is in ui/menu.ts. */
 const steps = createMenu({
-  saved, save, choose, start: (m) => { const show = m === 'landing' && saved('landing-by') === 'teacher'; if (show) save('landing-by', ''); start(m, 0, show); },
+  saved, save, choose, renewed, start: (m) => { const show = m === 'landing' && saved('landing-by') === 'teacher'; if (show) save('landing-by', ''); start(m, m === 'learn' ? PARTS[Number(saved('lesson-part')) || 0]?.from ?? 0 : 0, show); },
   best(m, jet) {
     if (m === 'race') { const b = bestRace(); return b ? `Rekord ${b.time.toFixed(2).replace('.', ',')} s` : ''; }
     const points = m === 'landing' ? Number(saved(bestKey(jet))) || 0 : Number(saved(m === 'duel' ? 'best-duel-points' : `best-${m}`)) || 0;
-    if (m === 'learn') return saved('learnt') ? "O'tilgan" : '';
+    if (m === 'learn') { const part = Number(saved('lesson-part')) || 0; return saved('learnt') ? "O'tilgan" : part ? `${part} / ${PARTS.length} qism` : ''; }
     return points ? m === 'landing' ? `Rekord ${points} ball` : m === 'range' ? `Rekord ${points} ta` : m === 'duel' || m === 'low' || beside(m) ? `Rekord ${points} ball` : `${points} s ortgan` : '';
   },
   // Not before the ground is sharp: on a slow line the two would hold each other up.
@@ -1299,7 +1312,7 @@ $('path').addEventListener('click', () => {
 addEventListener('keydown', (e) => { if (e.code === 'KeyC' && !e.repeat && !e.ctrlKey && !e.metaKey && taught && mode === 'flying' && !film) nextView(); });
 
 $('resume').addEventListener('click', resume);
-$('again').addEventListener('click', () => start(mission, 0, taught));
+$('again').addEventListener('click', () => { if (mission === 'learn') learn(lessonAgain); else start(mission, 0, taught); });
 $('mentor').addEventListener('click', () => start('landing', 0, true));
 $('quit').addEventListener('click', menu);
 function ignite() { if (mode === 'flying' && flight.cold) { flight.ignite(); $('engine').hidden = true; sound.click(); thump('medium'); } }
@@ -1322,6 +1335,11 @@ function told() { $('easy').setAttribute('aria-checked', String(easy())); $('fla
 $('easy').addEventListener('click', () => { save('easy', easy() ? '0' : '1'); assist.reset(); told(); });
 $('flash').addEventListener('click', () => { save('flash', saved('flash') === '0' ? '1' : '0'); told(); });
 told();
+// A phone short of memory takes the picture away. What was drawn once at the start (the mirrored sky) does not come back, so the page has to.
+renderer.domElement.addEventListener('webglcontextlost', () => {
+  if (mode === 'flying') pause();
+  opening.broken("Telefon o'yinni to'xtatdi", "Xotira yetmay qoldi. Boshqa ilovalarni yopib, qayta oching. Natijalaringiz saqlangan.", false);
+});
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return;
   if (mode === 'flying') pause();
@@ -1598,7 +1616,8 @@ function frame(now: number) {
 }
 
 // With good internet the real pictures are here at once, and nobody sees the small ones.
-await soon(1200);
+if (!slowNet) await soon(1200);
+opening.ready();
 $('loading').remove();
 board(craft);
 resize();

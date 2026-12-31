@@ -1,5 +1,5 @@
-@font-face{font-family:"Barlow Semi Condensed";src:url(./ui/fonts/barlow-500.woff2) format("woff2");font-weight:400 500;font-display:block}
-@font-face{font-family:"Barlow Semi Condensed";src:url(./ui/fonts/barlow-700.woff2) format("woff2");font-weight:600 800;font-display:block}
+@font-face{font-family:"Barlow Semi Condensed";src:url(./ui/fonts/barlow-500.woff2) format("woff2");font-weight:400 500;font-display:swap}
+@font-face{font-family:"Barlow Semi Condensed";src:url(./ui/fonts/barlow-700.woff2) format("woff2");font-weight:600 800;font-display:swap}
 /* One language for all screens: dark glass over the living picture, white words, and the one orange of a lit burner,
    which is only ever on the button that leads on. */
 :root{
@@ -117,14 +117,22 @@ dt{color:var(--dim)}
 :is(#settings,#medals) h2{margin-bottom:8px}#settings h3{margin:18px 0 4px}
 
 /* Loading: the runway at dusk, its lights come on as the files arrive */
-#loading{position:absolute;inset:0;z-index:1;overflow:hidden;background:#1b2a35}
-#loading h1{position:absolute;left:calc(var(--l) + 18px);top:calc(var(--t) + 18px)}
-#lights{position:absolute;bottom:0;left:-50%;width:200%;height:auto;overflow:visible;fill:var(--paint)}
+#loading{position:absolute;inset:0;z-index:1;overflow:hidden;background:#14202b}
+#loading header{position:absolute;z-index:1;left:calc(var(--l) + 18px);right:calc(var(--r) + 18px);top:calc(var(--t) + clamp(18px,7cqh,64px));text-wrap:balance}
+#loading h1{font-size:clamp(30px,min(11cqw,11cqh),64px);line-height:1.02}
+#loading header p{margin-top:8px;font-size:18px;color:#e3e9ed}
+#lights{position:absolute;bottom:0;left:-25%;width:150%;height:auto;overflow:visible;fill:var(--paint)}
 @media(orientation:landscape){#lights{left:50%;width:auto;height:112%;bottom:-6%;transform:translateX(-50%)}}
 #lights .sky{fill:url(#dusk)}#lights .ground{fill:var(--tar)}
 #lights .strip{fill:#1f2528}
-#lights>:not(.sky,.ground,.strip){opacity:.13;transition:opacity .3s}#lights g{fill:#ffe2a0}
-#lights>.on{opacity:1}
+#lights>:not(.sky,.ground,.strip){opacity:.22;transition:opacity .3s}#lights g{fill:#ffe2a0}
+#lights>.on{opacity:1!important}
+/* While nothing new has arrived the lights still run toward the far end: the game is at work, not stuck. */
+#lights>:is(path,g):not(.sky,.ground,.strip,.on){animation:run 1.8s linear infinite;animation-delay:calc(sibling-index()*.055s)}
+@keyframes run{0%,30%,to{opacity:.22}12%{opacity:.7}}
+/* The game cannot open or go on: said in words, with the way out */
+#broken{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:calc(var(--t) + 24px) max(24px,calc(50% - 210px)) calc(var(--b) + 24px);background:#0f151bf2;color:var(--paint);font-size:18px;line-height:1.35;user-select:text;-webkit-user-select:text}
+#broken .sign{margin-top:10px}
 #load-row{position:absolute;inset:auto 0 0;padding:16px calc(var(--r) + 18px) calc(var(--b) + 20px) calc(var(--l) + 18px);display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:12px;background:var(--tar)}
 #load-share{font-size:var(--big);font-variant-numeric:tabular-nums}
 #retry{width:100%}
@@ -178,13 +186,16 @@ dt{color:var(--dim)}
 #go{grid-row:5;padding:4px 14px 8px;display:grid;gap:12px}
 #about p{min-height:2.64em;text-wrap:pretty}#about .wrong{color:#ffb08a;font-weight:700}
 #about dl{margin-top:5px;display:flex;flex-wrap:wrap;gap:2px 22px;font-size:16px}
-.from{margin-top:9px;display:inline-flex;gap:3px;padding:3px;border-radius:11px;background:#0d1216b8;box-shadow:0 0 0 1px #ffffff2b}.from button{min-height:40px;padding:0 14px;border-radius:8px;font-size:16px;font-weight:600;color:#c9d2d7}.from [aria-checked=true]{background:#ffb53d;color:#14191d}
+.from{margin-top:9px;max-width:100%;overflow:auto hidden;scrollbar-width:none;touch-action:pan-x;display:inline-flex;gap:3px;padding:3px;border-radius:11px;background:#0d1216b8;box-shadow:0 0 0 1px #ffffff2b}.from button{min-height:40px;padding:0 14px;border-radius:8px;font-size:16px;font-weight:600;color:#c9d2d7}.from [aria-checked=true]{background:#ffb53d;color:#14191d}
 #signs{display:flex;gap:9px}#next{flex:1;min-height:60px;font-size:23px}#guide{font-size:18px;min-height:60px;padding-inline:15px}
 #credit{grid-row:6;padding:0 14px calc(var(--b) + 8px);font-size:12px;line-height:1.25;color:#b6c1c8;text-align:center}
 @container(max-height:740px){#stage:not(.wide) #modes button{height:136px;flex-basis:138px}#stage:not(.wide) #jet-said{display:none}#stage:not(.wide) #go{gap:9px}}
 @container(max-height:600px){#stage:not(.wide) #modes button{height:104px}#stage:not(.wide) #credit{font-size:11px}#stage:not(.wide) :is(#next,#guide){min-height:52px}}
 /* A low window: the jets stand where the name was. */
 @container(max-height:600px){.desk #menu h1{visibility:hidden}}
+@container(max-width:380px){#stage:not(.wide) #menu header :is(.open-settings,#open-medals) svg{display:none}#stage:not(.wide) #menu header{padding-inline:calc(var(--l) + 14px) calc(var(--r) + 14px)}}
+@container(max-width:335px){#stage:not(.wide) #menu header h1{font-size:17px}#stage:not(.wide) #menu header :is(.open-settings,#open-medals){padding:0 9px}}
+@container(max-width:430px){.from:has(:nth-child(5)){display:flex}.from:has(:nth-child(5)) button{flex:1 0 auto;padding:0 7px;font-size:15px}}
 @container(max-width:350px){#guide{font-size:16px;padding-inline:10px}#jets button{font-size:16px}}
 
 /* Wide: the jet's name and figures on the left, the jet beside them, the modes in a row along the bottom. */
@@ -266,7 +277,6 @@ dt{color:var(--dim)}
 #daily b,#daily small{display:block;line-height:1.2}#daily b{font-size:15px;color:var(--dim)}#daily small{font-size:17px;font-weight:700;color:var(--paint);text-wrap:pretty}
 #daily em{font-style:normal;font-weight:700;font-size:15px;max-width:5.5em;text-align:right;line-height:1.15;color:#ffc561}
 .wide #daily{grid-area:2/2;justify-self:end;margin:14px calc(var(--r) + 28px) 0 0;max-width:380px}.wide:not(.desk) #daily{margin:8px calc(var(--r) + 14px) 0 0;padding:5px 11px;min-height:46px}
-
-/* Something only a new page can cure */
-#trouble{position:absolute;inset:0;z-index:30;display:grid;align-content:center;justify-items:center;gap:14px;padding:28px;text-align:center;color:var(--paint);background:#10151af5;font-size:19px;line-height:1.35}
-#trouble p{max-width:26em;text-wrap:balance}#trouble button{margin-top:8px;min-width:220px}
+/* A laptop's window is low: the jet's figures give way, so that its name does not climb over the header. */
+@container(max-height:720px){.desk.wide #figures{display:none}.desk.wide #jet-name{font-size:clamp(48px,10cqh,72px);margin-top:12px}.desk.wide #modes button{height:clamp(104px,19cqh,150px)}}
+.wide .from{margin-right:8px}

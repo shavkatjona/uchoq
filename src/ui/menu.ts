@@ -1,5 +1,4 @@
 import { fileUrl, outdated } from '../files';
-import { trouble } from '../trouble';
 import { worded, type Hands } from './hands';
 import { PLANES, type Plane, type PlaneId } from '../planes';
 import type { Mission } from './coach';
@@ -23,7 +22,7 @@ const STICK_T: Way = [['stick'], "O'ngdagi dastak: pastga tortsangiz, burun ko't
 
 export const MISSIONS: Card[] = [
   {
-    id: 'learn', name: "O'rganish", about: "Oynadagi belgilar, ekranlar va tugmalar nima ekanini havoda bittalab ko'rasiz. Birinchi marta uchayotganlar shundan boshlasin.", level: 1, time: '5 daqiqa atrofida',
+    id: 'learn', name: "O'rganish", about: "Birinchi parvozingiz: samolyot havoda, uni burish va tezlatishni bir daqiqada o'rganasiz. Belgilar va ekranlar keyingi qismlarda.", level: 1, time: 'Har qismi 1-2 daqiqa',
     goal: "Belgilar va tugmalarni o'rganing.",
     tasks: ["Yoritilgan belgining izohini o'qing", "Vazifa chiqsa, o'zingiz bajarib ko'ring", "Bilganingizni o'tkazib yuboring"],
     keys: [NOSE, TURN, POWER, [['Enter'], 'keyingi izoh']], touch: [STICK_T, POWER_T],
@@ -182,11 +181,16 @@ interface Hooks {
   prepare(m: Mission): Promise<boolean>;
   /** The weather that is chosen for flights over the valley */
   weather(m: Mission): string;
+  /** Says that this version is no longer on the server */
+  renewed(): void;
   start(m: Mission): void;
   desk(): boolean;
   /** The panels have moved: the camera looks for the jet's new place */
   moved(): void;
 }
+
+/** The pictures of the modes, fetched ahead. Never fails: a missing picture only leaves its card plain. */
+export const menuPictures = () => Promise.all(MISSIONS.map(({ id }) => new Promise<void>((done) => { const i = new Image(); i.onload = i.onerror = () => done(); i.src = fileUrl(`mode-${id}.webp`); })));
 
 /** One screen: the jet and the mode are chosen side by side, and one button leads on. The first time a mode is flown, a card says how. */
 export function createMenu(hooks: Hooks) {
@@ -223,13 +227,15 @@ export function createMenu(hooks: Hooks) {
     $('figures').replaceChildren(...figures(p).filter((_, i) => i !== 1 && i !== 4).map(([n, v]) => el('div', '', el('dt', '', n), el('dd', '', v))));
     const words = el('p', wrong ? 'wrong' : '', wrong || c.about);
     if (wrong) words.setAttribute('role', 'alert');
-    about.replaceChildren(words, el('dl', '', level(c.level), line('Vaqti', c.time)), ...(mission === 'takeoff' ? [from_()] : mission === 'landing' ? [by()] : []), ...(SKIES.includes(mission) ? [sky()] : []));
+    about.replaceChildren(words, el('dl', '', level(c.level), line('Vaqti', c.time)), ...(mission === 'learn' ? [part()] : mission === 'takeoff' ? [from_()] : mission === 'landing' ? [by()] : []), ...(SKIES.includes(mission) ? [sky()] : []));
     for (const b of [next, go]) { b.setAttribute('aria-busy', String(busy)); b.firstElementChild!.textContent = busy ? 'Yuklanmoqda' : wrong ? 'Qayta urinish' : 'Boshlash'; }
   }
 
   /** Take-off: from the parking place with a cold engine, or straight from the runway */
   const parked = () => hooks.saved('begin') !== 'runway';
   const from_ = () => either('Qayerdan boshlash', 'begin', [["To'xtash joyidan", 'parking', parked()], ["Yo'lakdan", 'runway', !parked()]]);
+  /** The lesson: which of its parts. After a part the next one is already chosen. */
+  const part = () => either('Qaysi qism', 'lesson-part', ['Dastak', 'Belgilar', 'Ekranlar', 'Tugmalar', "Qo'nish"].map((name, i) => [name, String(i), (Number(hooks.saved('lesson-part')) || 0) === i]));
   /** Landing: with one's own hands, or looked at once while the instructor explains it */
   const shown = () => hooks.saved('landing-by') === 'teacher';
   const trial = (): Trial => { const t = hooks.saved('trial'); return isTrial(t) ? t : ''; };
@@ -269,7 +275,7 @@ export function createMenu(hooks: Hooks) {
     const late = setTimeout(refresh, 120); // no flicker when it is already here
     const ok = await work.catch((e) => { console.error(e); return false; });
     clearTimeout(late);
-    busy = false; if (!ok && outdated.yes) trouble('old'); if (!ok) wrong = "Yuklab bo'lmadi. Internetni tekshiring.";
+    busy = false; if (!ok && outdated.yes) hooks.renewed(); if (!ok) wrong = "Yuklab bo'lmadi. Internetni tekshiring.";
     refresh();
     return ok;
   }
@@ -305,7 +311,8 @@ export function createMenu(hooks: Hooks) {
 
   async function fly() {
     if (busy) return;
-    if (brief.hidden && !(mission === 'landing' && shown()) && (!hooks.saved('stick') || (mission !== 'learn' && !hooks.saved(`seen-${mission}`)))) { explain(); return; }
+    // The lesson itself says how: a newcomer is in the air after one press.
+    if (brief.hidden && mission !== 'learn' && !(mission === 'landing' && shown()) && (!hooks.saved('stick') || !hooks.saved(`seen-${mission}`))) { explain(); return; }
     const m = mission;
     if (!await bring() || !await wait(hooks.prepare(m)) || root.hidden || m !== mission) return;
     if (!(m === 'landing' && shown())) hooks.save(`seen-${m}`, '1');

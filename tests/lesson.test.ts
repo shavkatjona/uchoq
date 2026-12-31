@@ -2,10 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { PLANES, type PlaneId } from '../src/planes';
 import { Flight } from '../src/sim/flight';
-import { STEPS } from '../src/ui/lesson';
+import { PARTS, STEPS, partOf } from '../src/ui/lesson';
 
 describe('the lesson', () => {
   it('writes with the straight apostrophe', () => { expect(JSON.stringify(STEPS)).not.toMatch(/[\u2018\u2019\u02bb\u02bc]/); });
+
+  it('has parts that follow one another', () => {
+    expect(PARTS).toHaveLength(5);
+    PARTS.forEach((p, i) => {
+      expect(p.from).toBe(i ? PARTS[i - 1].from + PARTS[i - 1].count : 0);
+      expect(partOf(p.from)).toBe(i); expect(partOf(p.from + p.count - 1)).toBe(i);
+    });
+    // A first flight, not a lecture
+    expect(PARTS[0].count).toBeLessThanOrEqual(7);
+  });
 
   it('points only at things that exist', () => {
     const hud = readFileSync('src/ui/hud.ts', 'utf8'), page = readFileSync('index.html', 'utf8');
