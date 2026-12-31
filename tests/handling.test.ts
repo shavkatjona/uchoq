@@ -92,3 +92,13 @@ it('is smooth near the ground on a still day, and is moved about by a strong win
   const still = ripple(0), light = ripple(3), strong = ripple(9);
   expect(light).toBeGreaterThan(still); expect(strong).toBeGreaterThan(still * 1.5);
 });
+
+it.each(Object.keys(PLANES) as PlaneId[])('%s gathers way in a roll and stops where it is let go', (id) => {
+  const f = new Flight(); f.spec = PLANES[id].flight; f.startInAir(1500, 200, 0.8);
+  f.controls.roll = 1; f.update(1 / 60); const first = f.rates.roll;
+  for (let i = 1; i < 60; i++) f.update(1 / 60);
+  const full = f.rates.roll; let on = 0; f.controls.roll = 0;
+  expect(first).toBeLessThan(full * 0.08);
+  for (let i = 0; i < 60; i++) { f.update(1 / 60); on += f.rates.roll / 60; }
+  expect(on / full).toBeLessThan(0.12); expect(f.rates.roll).toBeGreaterThan(-0.05);
+});
