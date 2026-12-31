@@ -86,14 +86,19 @@ export class Meet {
   private readonly trim = new Vector3();
   private help(dt: number, f: Flight) {
     const c = f.controls, off = this.rel.length(), reach = this.kind === 'escort' ? 420 : 150;
-    if (off > reach || this.phase === 'rock' || f.onGround) { this.trim.set(0, 0, 0); return; }
+    if (off > reach || this.phase === 'rock' || (this.phase === 'follow' && this.kind === 'refuel') || f.onGround) { this.trim.set(0, 0, 0); return; }
     const free = 1 - Math.min(1, Math.hypot(c.pitch, c.roll) * 5), k = 1 - Math.exp(-dt * (0.9 + 1.5 * (1 - off / reach)));
     const pull = this.kind === 'escort' ? 0.16 : 0.3, most = this.kind === 'escort' ? 14 : off < 20 ? 4 : 11;
     // What the jet keeps sinking or sliding is learnt while it is near.
     if (off < 25 && free > 0) this.trim.addScaledVector(this.rel, dt * 0.12).clampLength(0, 5);
     this.v.copy(this.rel).multiplyScalar(pull).clampLength(0, most).add(this.trim).applyQuaternion(this.back.setFromAxisAngle(UP, this.heading)).add(this.big.vel);
-    // Along the way it always helps, to the sides only while the stick is free.
-    const ahead = this.lead.copy(this.big.vel).normalize(), more = (this.v.dot(ahead) - f.vel.dot(ahead)) * k;
+    // Along the way it only evens out what a lever set about right leaves over: idle drops back, much power runs ahead.
+    // Coming in too fast it brakes harder, unless the lever says otherwise. To the sides it helps while the stick is free.
+    const refuel = this.kind === 'refuel', fine = refuel ? 0.6 : 0.9, brake = c.throttle > 0.76 ? fine : off < (refuel ? 12 : 60) ? 1.2 : 30;
+    const ahead = this.lead.copy(this.big.vel).normalize(), own = this.big.vel.length(), miss = this.v.dot(ahead) - own;
+    // Never closer to the place than it can still stop with that little help.
+    const calm = own + clamp(miss, -0.8 * Math.sqrt(2 * fine * Math.abs(this.rel.z)) - 0.3, 0.8 * Math.sqrt(2 * fine * Math.abs(this.rel.z)) + 0.3);
+    const more = clamp((calm - f.vel.dot(ahead)) * k, -brake * dt, fine * dt);
     f.vel.addScaledVector(ahead, more);
     const cross = this.v.addScaledVector(ahead, -this.v.dot(ahead)).sub(this.now.copy(f.vel).addScaledVector(ahead, -f.vel.dot(ahead)));
     f.vel.addScaledVector(cross, k * free);
@@ -153,12 +158,17 @@ export class Meet {
   hint(desk: boolean) {
     if (this.kind === 'escort') {
       if (this.phase === 'find') return this.time < 9 ? "Noma'lum samolyotni toping: belgi qaysi tomonda ekanini ko'rsatadi" : `Yaqinlashing: ${(this.far / 1000).toFixed(1).replace('.', ',')} km. Yaqinda sekinlang`;
+      if (this.phase === 'hold' && this.far < 260 && Math.abs(this.rel.z) > 26) return this.rel.z > 0 ? (desk ? 'Q bilan tortqini pasaytiring: oldinga o\'tib ketyapsiz' : "Tortqini pasaytiring: oldinga o'tib ketyapsiz") : (desk ? 'Shift bilan tortqini oshiring: orqada qolyapsiz' : 'Tortqini oshiring: orqada qolyapsiz');
       if (this.phase === 'hold') return this.good ? 'Yaxshi! Uning chap yonida shunday turing' : 'Belgiga uching: uning chap qanoti yonida turasiz';
       if (this.phase === 'rock') return desk ? "Qanotingizni silkiting: A, keyin D, keyin yana A" : "Qanotingizni silkiting: dastakni chapga, o'ngga, yana chapga";
       return "U sizni tushundi va aerodromga burilyapti. Yonida uching";
     }
     if (this.phase === 'find') return 'Tanker oldinda. Uning orqasiga, pastroqdan yaqinlashing';
-    if (this.phase === 'hold') return this.good ? 'Ulandi! Dastakni tinch tuting' : this.far < 60 ? "Dastakni qo'yib yuboring: samolyot o'zi ohista yaqinlashadi" : 'Belgiga ohista yaqinlashing';
+    if (this.phase === 'hold') {
+      const lever = this.rel.z > 2.5 ? (desk ? 'Q bilan tortqini sal pasaytiring' : 'Tortqini sal pasaytiring') : this.rel.z < -2.5 ? (desk ? 'Shift bilan tortqini sal oshiring' : 'Tortqini sal oshiring') : '';
+      if (this.good) return lever ? `Ulandi! ${lever}` : 'Ulandi! Dastakni tinch tuting';
+      return this.far < 60 ? "Tortqi 40% atrofida, dastakni qo'yib yuboring: samolyot ohista yaqinlashadi" : 'Belgiga ohista yaqinlashing, tortqi 40% atrofida';
+    }
     return desk ? "Bak to'ldi! Q bilan sekinlab, orqaga chiqing" : "Bak to'ldi! Tortqini tushirib, orqaga chiqing";
   }
 }
