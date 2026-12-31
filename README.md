@@ -1,6 +1,6 @@
 # uchoq
 
-Realistik jet simulyator. Telegram Mini App sifatida, telefonda tik ekranda ishlaydi.
+Lochin Air: realistik jet simulyator. Telegram Mini App sifatida, telefonda tik ekranda ishlaydi.
 
 - Three.js + TypeScript + Vite, video faylni yig'ish uchun mp4-muxer. Natija `dist/` papkasi: `index.html`, yonidagi rasmlar va ovozlar, jami 13 MB atrofida.
 - Vertikal ham, gorizontal ham o'ynaladi. Telefon ekrani burilmasa, menyudagi tugma o'yinning o'zini 90 gradusga aylantiradi.

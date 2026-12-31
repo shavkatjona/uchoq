@@ -1,5 +1,5 @@
-@font-face{font-family:"Barlow Semi Condensed";src:url(./ui/fonts/barlow-500.woff2) format("woff2");font-weight:400 500;font-display:block}
-@font-face{font-family:"Barlow Semi Condensed";src:url(./ui/fonts/barlow-700.woff2) format("woff2");font-weight:600 800;font-display:block}
+@font-face{font-family:"Barlow Semi Condensed";src:url(./ui/fonts/barlow-500.woff2) format("woff2");font-weight:400 500;font-display:swap}
+@font-face{font-family:"Barlow Semi Condensed";src:url(./ui/fonts/barlow-700.woff2) format("woff2");font-weight:600 800;font-display:swap}
 /* One language for all screens: dark glass over the living picture, white words, and the one orange of a lit burner,
    which is only ever on the button that leads on. */
 :root{
@@ -117,14 +117,22 @@ dt{color:var(--dim)}
 :is(#settings,#medals) h2{margin-bottom:8px}#settings h3{margin:18px 0 4px}
 
 /* Loading: the runway at dusk, its lights come on as the files arrive */
-#loading{position:absolute;inset:0;z-index:1;overflow:hidden;background:#1b2a35}
-#loading h1{position:absolute;left:calc(var(--l) + 18px);top:calc(var(--t) + 18px)}
-#lights{position:absolute;bottom:0;left:-50%;width:200%;height:auto;overflow:visible;fill:var(--paint)}
+#loading{position:absolute;inset:0;z-index:1;overflow:hidden;background:#14202b}
+#loading header{position:absolute;z-index:1;left:calc(var(--l) + 18px);right:calc(var(--r) + 18px);top:calc(var(--t) + clamp(18px,7cqh,64px));text-wrap:balance}
+#loading h1{font-size:clamp(30px,min(11cqw,11cqh),64px);line-height:1.02}
+#loading header p{margin-top:8px;font-size:18px;color:#e3e9ed}
+#lights{position:absolute;bottom:0;left:-25%;width:150%;height:auto;overflow:visible;fill:var(--paint)}
 @media(orientation:landscape){#lights{left:50%;width:auto;height:112%;bottom:-6%;transform:translateX(-50%)}}
 #lights .sky{fill:url(#dusk)}#lights .ground{fill:var(--tar)}
 #lights .strip{fill:#1f2528}
-#lights>:not(.sky,.ground,.strip){opacity:.13;transition:opacity .3s}#lights g{fill:#ffe2a0}
-#lights>.on{opacity:1}
+#lights>:not(.sky,.ground,.strip){opacity:.22;transition:opacity .3s}#lights g{fill:#ffe2a0}
+#lights>.on{opacity:1!important}
+/* While nothing new has arrived the lights still run toward the far end: the game is at work, not stuck. */
+#lights>:is(path,g):not(.sky,.ground,.strip,.on){animation:run 1.8s linear infinite;animation-delay:calc(sibling-index()*.055s)}
+@keyframes run{0%,30%,to{opacity:.22}12%{opacity:.7}}
+/* The game cannot open or go on: said in words, with the way out */
+#broken{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:calc(var(--t) + 24px) max(24px,calc(50% - 210px)) calc(var(--b) + 24px);background:#0f151bf2;color:var(--paint);font-size:18px;line-height:1.35;user-select:text;-webkit-user-select:text}
+#broken .sign{margin-top:10px}
 #load-row{position:absolute;inset:auto 0 0;padding:16px calc(var(--r) + 18px) calc(var(--b) + 20px) calc(var(--l) + 18px);display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:12px;background:var(--tar)}
 #load-share{font-size:var(--big);font-variant-numeric:tabular-nums}
 #retry{width:100%}
@@ -183,6 +191,8 @@ dt{color:var(--dim)}
 #credit{grid-row:6;padding:0 14px calc(var(--b) + 8px);font-size:12px;line-height:1.25;color:#b6c1c8;text-align:center}
 @container(max-height:740px){#stage:not(.wide) #modes button{height:136px;flex-basis:138px}#stage:not(.wide) #jet-said{display:none}#stage:not(.wide) #go{gap:9px}}
 @container(max-height:600px){#stage:not(.wide) #modes button{height:104px}#stage:not(.wide) #credit{font-size:11px}#stage:not(.wide) :is(#next,#guide){min-height:52px}}
+@container(max-width:380px){#stage:not(.wide) #menu header :is(.open-settings,#open-medals) svg{display:none}#stage:not(.wide) #menu header{padding-inline:calc(var(--l) + 14px) calc(var(--r) + 14px)}}
+@container(max-width:335px){#stage:not(.wide) #menu header h1{font-size:17px}#stage:not(.wide) #menu header :is(.open-settings,#open-medals){padding:0 9px}}
 @container(max-width:350px){#guide{font-size:16px;padding-inline:10px}#jets button{font-size:16px}}
 
 /* Wide: the jet's name and figures on the left, the jet beside them, the modes in a row along the bottom. */

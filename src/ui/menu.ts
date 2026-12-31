@@ -186,6 +186,9 @@ interface Hooks {
   moved(): void;
 }
 
+/** The pictures of the modes, fetched ahead. Never fails: a missing picture only leaves its card plain. */
+export const menuPictures = () => Promise.all(MISSIONS.map(({ id }) => new Promise<void>((done) => { const i = new Image(); i.onload = i.onerror = () => done(); i.src = fileUrl(`mode-${id}.webp`); })));
+
 /** One screen: the jet and the mode are chosen side by side, and one button leads on. The first time a mode is flown, a card says how. */
 export function createMenu(hooks: Hooks) {
   const root = $('menu'), jets = $('jets'), modes = $('modes'), about = $('about'), next = $<HTMLButtonElement>('next'), brief = $('brief'), go = $<HTMLButtonElement>('brief-go');

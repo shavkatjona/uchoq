@@ -28,7 +28,7 @@ import { worded, type Hands } from './ui/hands';
 import { createHud } from './ui/hud';
 import { createLesson, type Step } from './ui/lesson';
 import { SHOWN, Teacher } from './sim/teacher';
-import { MISSIONS, createMenu, help, line, meter } from './ui/menu';
+import { MISSIONS, createMenu, help, line, menuPictures, meter } from './ui/menu';
 import { createMedals } from './ui/medals';
 import { createMap, createScreens } from './ui/mfd';
 import { plan } from './ui/plan';
@@ -65,6 +65,9 @@ import { createTerrain } from './world/terrain';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 startTelegram();
 
+/** From index.html: runs before this code is here, shows the share that has arrived and says when the game cannot open */
+declare const opening: { at(share: number): void; ready(): void; broken(title: string, say: string, copy: boolean): void };
+
 const stage = $('stage');
 const renderer = new WebGLRenderer({ canvas: $<HTMLCanvasElement>('view'), antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = ACESFilmicToneMapping;
@@ -81,9 +84,7 @@ const save = (key: string, value: string) => { chose.set(key, value); try { loca
 const chosen = saved('plane'), first: PlaneId = chosen === 'f35' || chosen === 'f18' ? chosen : 'f16';
 
 async function load(): Promise<[Assets, JetFiles]> {
-  const lights = [...$('lights').querySelectorAll(':scope>:not(linearGradient,.sky,.ground,.strip)')];
-  // The runway lights come on one after another, from the near end to the far one.
-  const progress = (p: number) => { $('load-share').textContent = `${Math.round(p * 100)}%`; lights.forEach((l, i) => l.classList.toggle('on', i < p * lights.length)); };
+  const progress = (p: number) => opening.at(p);
   for (;;) {
     try {
       let land = 0, jet = 0;
@@ -99,10 +100,10 @@ async function load(): Promise<[Assets, JetFiles]> {
     }
   }
 }
-const [assets, firstJet] = await load();
+const [assets, firstJet] = await load(), slowNet = performance.now() > 4000;
 const lone = setRelief(assets.world);
-/** The game opens with small copies of the big pictures; this is when the real ones are all in their place. */
-const sharp = sharpenAll(assets), soon = (ms: number) => Promise.race([sharp, new Promise((done) => setTimeout(done, ms))]);
+/** The game opens with small copies of the big pictures; this is when the real ones are all in their place. On slow internet the menu's pictures go first. */
+const sharp = (slowNet ? menuPictures() : Promise.resolve()).then(() => sharpenAll(assets)), soon = (ms: number) => Promise.race([sharp, new Promise((done) => setTimeout(done, ms))]);
 
 const world = new Scene();
 const sun = new DirectionalLight(SUN_COLOR, 3.1);
@@ -1303,6 +1304,11 @@ function told() { $('easy').setAttribute('aria-checked', String(easy())); $('fla
 $('easy').addEventListener('click', () => { save('easy', easy() ? '0' : '1'); assist.reset(); told(); });
 $('flash').addEventListener('click', () => { save('flash', saved('flash') === '0' ? '1' : '0'); told(); });
 told();
+// A phone short of memory takes the picture away. What was drawn once at the start (the mirrored sky) does not come back, so the page has to.
+renderer.domElement.addEventListener('webglcontextlost', () => {
+  if (mode === 'flying') pause();
+  opening.broken("Telefon o'yinni to'xtatdi", "Xotira yetmay qoldi. Boshqa ilovalarni yopib, qayta oching. Natijalaringiz saqlangan.", false);
+});
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return;
   if (mode === 'flying') pause();
@@ -1579,7 +1585,8 @@ function frame(now: number) {
 }
 
 // With good internet the real pictures are here at once, and nobody sees the small ones.
-await soon(1200);
+if (!slowNet) await soon(1200);
+opening.ready();
 $('loading').remove();
 board(craft);
 resize();
