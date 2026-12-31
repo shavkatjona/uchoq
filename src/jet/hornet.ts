@@ -62,22 +62,22 @@ export function hornetPanel(map: HTMLCanvasElement): DrawPanel {
         g.strokeStyle = LINE; g.lineWidth = 2; g.strokeRect(x + 4, y + 4, w - 8, 60);
         text(label, x + 13, y + 17, 17, DIM, 'left'); text(value, x + w - 13, y + 43, value.length > 5 ? 28 : 34, color, 'right');
       };
-      cell(437, 1032, 122, 'TEZLIK', String(Math.round(kt)), f.tooFast || f.stalling ? RED : GREEN);
-      cell(559, 1032, 122, 'BALANDLIK', String(Math.round(ft / 10) * 10));
-      cell(437, 1100, 122, 'YO\'NALISH', degrees);
+      cell(437, 1032, 122, 'AIRSPEED', String(Math.round(kt)), f.tooFast || f.stalling ? RED : GREEN);
+      cell(559, 1032, 122, 'ALTITUDE', String(Math.round(ft / 10) * 10));
+      cell(437, 1100, 122, 'HEADING', degrees);
       const up = Math.round(f.vel.y * FEET * 60 / 100) * 100;
-      cell(559, 1100, 122, 'VERTIKAL', `${up > 0 ? '+' : ''}${up}`);
-      cell(437, 1168, 122, 'YOQILG\'I', String(Math.round(f.fuel)), low ? RED : GREEN);
-      cell(559, 1168, 122, 'YUK (G)', readings.load.toFixed(1), Math.abs(readings.load) > 7 ? AMBER : GREEN);
+      cell(559, 1100, 122, 'VERT SPD', `${up > 0 ? '+' : ''}${up}`);
+      cell(437, 1168, 122, 'FUEL', String(Math.round(f.fuel)), low ? RED : GREEN);
+      cell(559, 1168, 122, 'LOAD (G)', readings.load.toFixed(1), Math.abs(readings.load) > 7 ? AMBER : GREEN);
     });
 
     // Left: the jet from above with its bombs, wheels and flaps
     screen(139, 1117, 214, 213, 12, () => {
       outline(g, 246, 1188, f);
-      text('SHASSI', 151, 1272, 19, DIM, 'left'); text(moving ? '...' : f.gear > 0.5 ? 'OCHIQ' : 'YOPIQ', 151, 1301, 27, moving ? AMBER : f.gear > 0.5 ? GREEN : DIM, 'left');
-      text('ZAKRILKA', 341, 1272, 19, DIM, 'right'); text(`${Math.round(f.flaps * 100)}%`, 341, 1301, 27, f.flaps > 0.01 ? GREEN : DIM, 'right');
-      if (f.controls.brake) text('TORMOZ', 246, 1138, 20, AMBER);
-      if (f.afterburner > 0.05) text('FORSAJ', 246, f.controls.brake ? 1160 : 1138, 20, AMBER);
+      text('GEAR', 151, 1272, 19, DIM, 'left'); text(moving ? '...' : f.gear > 0.5 ? 'DOWN' : 'UP', 151, 1301, 27, moving ? AMBER : f.gear > 0.5 ? GREEN : DIM, 'left');
+      text('FLAPS', 341, 1272, 19, DIM, 'right'); text(`${Math.round(f.flaps * 100)}%`, 341, 1301, 27, f.flaps > 0.01 ? GREEN : DIM, 'right');
+      if (f.controls.brake) text('SPD BRK', 246, 1138, 20, AMBER);
+      if (f.afterburner > 0.05) text('AB', 246, f.controls.brake ? 1160 : 1138, 20, AMBER);
     });
 
     // Right: where the runway lies. The rose turns, up is where the nose points.
@@ -107,9 +107,9 @@ export function hornetPanel(map: HTMLCanvasElement): DrawPanel {
       g.fillStyle = '#12321f'; g.fillRect(213, 1484, 150, 11); g.fillStyle = low ? RED : GREEN; g.fillRect(213, 1484, 150 * clamp(f.fuel / f.spec.fuel, 0, 1), 11);
       const rpm = String(Math.round(60 + 40 * f.rpm)), color = f.afterburner > 0.05 ? AMBER : GREEN;
       text('RPM', 288, 1514, 18, DIM); text(rpm, 236, 1514, 27, color); text(rpm, 340, 1514, 27, color);
-      text('kg/daq', 213, 1543, 18, DIM, 'left'); text(String(Math.round(flow)), 363, 1543, 25, GREEN, 'right');
+      text('kg/min', 213, 1543, 18, DIM, 'left'); text(String(Math.round(flow)), 363, 1543, 25, GREEN, 'right');
       const left = flow > 1 ? f.fuel / flow : 0;
-      text('daqiqa', 213, 1569, 18, DIM, 'left'); text(left > 0 && left < 100 ? String(Math.round(left)) : '--', 363, 1569, 25, low ? RED : GREEN, 'right');
+      text('min', 213, 1569, 18, DIM, 'left'); text(left > 0 && left < 100 ? String(Math.round(left)) : '--', 363, 1569, 25, low ? RED : GREEN, 'right');
     });
 
     // Lamps of the three wheels, flaps and brake in the narrow windows

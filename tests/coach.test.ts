@@ -17,7 +17,7 @@ test('after a stall it says to wait for speed, then to pull up, until the jet fl
     for (let t = 0; t < 70 && !f.crash; t += 1 / 60) {
       const text = hint(f, PLANES[id], 'free', 30 + t); if (text !== said.at(-1)) said.push(text);
       // Pulls until it stalls, and from then on does only what is said
-      const c = f.controls, fell = said.some((s) => s.startsWith('Tezlik kam'));
+      const c = f.controls, fell = said.some((s) => s.startsWith('Low speed'));
       c.pitch = !fell ? (f.attitude().pitch < 1.2 && t < 12 ? 1 : 0) : text.includes('pull up') ? 0.5 : 0; c.roll = text.includes('stick left') ? -0.4 : text.includes('stick right') ? 0.4 : 0; c.throttle = 0.1;
       f.update(1 / 60);
     }
