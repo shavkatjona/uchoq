@@ -72,7 +72,7 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   }
   if (f.lowFuel && !approach) return "Yoqilg'i kam: aerodromga qayting";
   if (mission === 'free' && elapsed < 9) return by("Dastak yonga: burilish. Pastga: ko'tarilish", "A va D: burilish. S: ko'tarilish, W: pasayish");
-  if (mission === 'free' && elapsed < 17) return by("Osmonga barmoq qo'yib suring: yonga va orqaga qaraysiz", "J va L ni bosib turing: yonga va orqaga qaraysiz");
+  if (mission === 'free' && elapsed < 17) return by("Osmonga barmoq qo'yib suring: yonga, orqaga yoki pastga, ekranlarga qaraysiz", "J va L ni bosib turing: yonga va orqaga qaraysiz");
   return '';
 }
 
