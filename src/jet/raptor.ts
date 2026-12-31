@@ -48,14 +48,14 @@ export function raptorPanel(map: HTMLCanvasElement): DrawPanel {
     // Two small screens beside it: speed and height, or what is wrong
     const danger = f.pullUp || f.stalling || f.wheelsForgotten || f.gearTooFast || f.tooFast, flash = performance.now() % 500 < 320;
     screen(304, 1064, 112, 88, () => {
-      text('TEZLIK', 312, 1080, 18, DIM, 'left'); text(String(Math.round(kt)), 360, 1116, 44, f.tooFast || f.stalling ? RED : WHITE); text('kt', 408, 1141, 15, DIM, 'right');
+      text('AIRSPEED', 312, 1080, 18, DIM, 'left'); text(String(Math.round(kt)), 360, 1116, 44, f.tooFast || f.stalling ? RED : WHITE); text('kt', 408, 1141, 15, DIM, 'right');
     });
     screen(700, 1064, 112, 88, () => {
-      const trouble = f.stalling ? 'TEZLIK KAM' : f.tooFast ? 'JUDA TEZ' : f.pullUp ? 'YER YAQIN' : f.wheelsForgotten || f.gearTooFast || f.gearJammed ? 'SHASSI' : low ? "YOQILG'I" : '';
+      const trouble = f.stalling ? 'STALL' : f.tooFast ? 'OVERSPEED' : f.pullUp ? 'PULL UP' : f.wheelsForgotten || f.gearTooFast || f.gearJammed ? 'GEAR' : low ? 'FUEL' : '';
       if (trouble) {
         if (!danger || flash) { g.fillStyle = danger ? '#7d1409' : '#5a3d00'; g.fillRect(700, 1064, 112, 88); }
         text(trouble, 756, 1108, 18, danger ? '#fff' : AMBER);
-      } else { text('BALANDLIK', 708, 1080, 17, DIM, 'left'); text(String(Math.round(ft / 10) * 10), 756, 1116, 37, WHITE); text('ft', 804, 1141, 15, DIM, 'right'); }
+      } else { text('ALTITUDE', 708, 1080, 17, DIM, 'left'); text(String(Math.round(ft / 10) * 10), 756, 1116, 37, WHITE); text('ft', 804, 1141, 15, DIM, 'right'); }
     });
 
     // Large screen: the land below, the jet in the middle, the way to the runway and how far it is
@@ -77,10 +77,10 @@ export function raptorPanel(map: HTMLCanvasElement): DrawPanel {
       g.save(); g.translate(804, 1272); g.scale(0.62, 0.62); shape(g); g.fillStyle = '#12262e'; g.fill(); g.strokeStyle = BLUE; g.lineWidth = 3; g.stroke();
       if (f.afterburner > 0.05) { g.fillStyle = AMBER; for (const x of [-8, 8]) { g.beginPath(); g.moveTo(x - 5, 66); g.lineTo(x + 5, 66); g.lineTo(x, 72 + 14 * f.afterburner); g.fill(); } }
       g.restore();
-      if (f.controls.brake) text('TORMOZ', 725, 1228, 15, AMBER, 'left');
-      if (f.afterburner > 0.05) text('FORSAJ', 883, 1228, 15, AMBER, 'right');
-      text('SHASSI', 725, 1341, 15, DIM, 'left'); text(moving ? '...' : f.gear > 0.5 ? 'OCHIQ' : 'YOPIQ', 725, 1366, 22, moving ? AMBER : f.gear > 0.5 ? GREEN : DIM, 'left');
-      text('ZAKRILKA', 883, 1341, 15, DIM, 'right'); text(`${Math.round(f.flaps * 100)}%`, 883, 1366, 22, f.flaps > 0.01 ? GREEN : DIM, 'right');
+      if (f.controls.brake) text('SPD BRK', 725, 1228, 15, AMBER, 'left');
+      if (f.afterburner > 0.05) text('AB', 883, 1228, 15, AMBER, 'right');
+      text('GEAR', 725, 1341, 15, DIM, 'left'); text(moving ? '...' : f.gear > 0.5 ? 'DOWN' : 'UP', 725, 1366, 22, moving ? AMBER : f.gear > 0.5 ? GREEN : DIM, 'left');
+      text('FLAPS', 883, 1341, 15, DIM, 'right'); text(`${Math.round(f.flaps * 100)}%`, 883, 1366, 22, f.flaps > 0.01 ? GREEN : DIM, 'right');
     });
 
     // Below: both engines and the fuel
@@ -92,11 +92,11 @@ export function raptorPanel(map: HTMLCanvasElement): DrawPanel {
         text(String(rpm), cx, 1541, 23, lit ? AMBER : WHITE);
       }
       text('RPM', 558, 1564, 14, DIM);
-      text("YOQILG'I", 479, 1590, 15, DIM, 'left'); text(`${Math.round(f.fuel)} kg`, 637, 1590, 23, low ? RED : WHITE, 'right');
+      text('FUEL', 479, 1590, 15, DIM, 'left'); text(`${Math.round(f.fuel)} kg`, 637, 1590, 23, low ? RED : WHITE, 'right');
       g.fillStyle = LINE; g.fillRect(479, 1606, 158, 9); g.fillStyle = low ? RED : GREEN; g.fillRect(479, 1606, 158 * clamp(f.fuel / f.spec.fuel, 0, 1), 9);
       const left = flow > 1 ? f.fuel / flow : 0;
-      text('kg/daq', 479, 1633, 15, DIM, 'left'); text(String(Math.round(flow)), 637, 1633, 20, WHITE, 'right');
-      text('daqiqa', 479, 1658, 15, DIM, 'left'); text(left > 0 && left < 100 ? String(Math.round(left)) : '--', 637, 1658, 20, low ? RED : WHITE, 'right');
+      text('kg/min', 479, 1633, 15, DIM, 'left'); text(String(Math.round(flow)), 637, 1633, 20, WHITE, 'right');
+      text('min', 479, 1658, 15, DIM, 'left'); text(left > 0 && left < 100 ? String(Math.round(left)) : '--', 637, 1658, 20, low ? RED : WHITE, 'right');
     });
   };
 }

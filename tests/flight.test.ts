@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AB_GATE, Flight, KNOTS, clamp, scoreLanding } from '../src/sim/flight';
 import { readFileSync } from 'node:fs';
+import { Pilot } from '../src/sim/pilot';
 import { PLANES } from '../src/planes';
 import { RANGE, Range } from '../src/sim/range';
 import { RUNWAY, groundHeight, setRelief } from '../src/sim/terrain-height';
@@ -522,4 +523,35 @@ it('the F-35A, armed, passes the speed of sound as slowly as the Australian parl
   const h = 30_000 * 0.3048 - 600, f = new Flight(); f.spec = PLANES.f35.flight; f.startInAir(h, 0.8 * 303.2, 1); f.rpm = 1; let t = 0;
   for (; t < 100 && f.mach < 1.2; t += DT) { f.controls.throttle = 1; f.fuel = 19_750 - f.spec.dryMass; f.controls.pitch = clamp((h - f.pos.y) * 0.002 - f.vel.y * 0.02, -0.5, 0.5); f.update(DT); }
   expect(Math.abs(t - 63.9)).toBeLessThan(4);
+});
+
+it('comes out of a stall by itself once the stick is let go', () => {
+  for (const id of ['f16', 'f35', 'f18', 'f22'] as const) {
+    const f = new Flight(); f.spec = PLANES[id].flight; f.startInAir(5000, 120, 0.4);
+    for (let t = 0; t < 14; t += 1 / 60) { f.controls.pitch = 1; f.update(1 / 60); }
+    expect(f.alpha).toBeGreaterThan(0.34); f.controls.pitch = 0;
+    for (let t = 0; t < 16; t += 1 / 60) f.update(1 / 60);
+    expect(f.alpha).toBeLessThan(0.3); expect(f.load).toBeGreaterThan(0.8); expect(f.crash).toBeNull();
+  }
+});
+
+it('meets uneven air more often the faster it flies, in rougher and calmer stretches, and hardly any high up', () => {
+  const air = (h: number, v: number) => { const f = new Flight(); f.spec = PLANES.f35.flight; f.startInAir(h, v, 0.6); const g: number[] = [];
+    for (let t = 0; t < 40; t += 1 / 60) { f.controls.roll = -f.attitude().bank * 0.6; f.controls.pitch = clamp(((h - f.pos.y) * 0.02 - f.vel.y) * 0.015, -1, 1); f.controls.throttle = 0.5 + (v - f.speed) * 0.05; f.update(1 / 60); if (t > 5) g.push(f.load); }
+    const m = g.reduce((a, b) => a + b) / g.length; return { rough: Math.sqrt(g.reduce((a, b) => a + (b - m) ** 2, 0) / g.length), turns: g.filter((x, i) => i && (x - m) * (g[i - 1] - m) < 0).length }; };
+  const slow = air(900, 130), fast = air(900, 260), high = air(6000, 240);
+  expect(fast.turns).toBeGreaterThan(slow.turns * 1.15); expect(fast.rough).toBeGreaterThan(slow.rough * 1.6);
+  expect(high.rough).toBeLessThan(fast.rough / 3); expect(fast.rough).toBeLessThan(0.15);
+});
+
+it('rough air makes the head nod a little, low and fast, and not high up', () => {
+  const nod = (h: number, v: number) => { const f = new Flight(), p = new Pilot(); f.spec = PLANES.f35.flight; f.startInAir(h, v, 0.8); p.reset(f); let most = 0, least = 9;
+    for (let t = 0; t < 30; t += 1 / 60) { f.controls.roll = -f.attitude().bank * 0.6; f.controls.pitch = clamp(((h - f.pos.y) * 0.02 - f.vel.y) * 0.012, -1, 1); f.update(1 / 60); p.update(1 / 60, f); if (t > 5) { most = Math.max(most, p.sag); least = Math.min(least, p.sag); } }
+    return most - least; };
+  const low = nod(150, 270); expect(low).toBeGreaterThan(2); expect(low).toBeLessThan(12); expect(nod(6000, 250)).toBeLessThan(1.2);
+});
+
+it('the engine needs time: four seconds or so to the burner from idle, a moment from full dry power', () => {
+  const lit = (from: number) => { const f = new Flight(); f.startInAir(3000, 150, from); let t = 0; for (f.controls.throttle = 1; t < 9 && f.afterburner < 0.06; t += 1 / 60) f.update(1 / 60); return t; };
+  expect(lit(0)).toBeGreaterThan(3); expect(lit(0)).toBeLessThan(4.8); expect(lit(0.92)).toBeGreaterThan(0.5); expect(lit(0.92)).toBeLessThan(1.3);
 });

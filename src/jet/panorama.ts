@@ -38,7 +38,7 @@ type Write = (s: string, x: number, y: number, size: number, color?: string, ali
 /** What is wrong, in a word or two, and whether it is dangerous */
 function alarm(f: Flight): [string, boolean] {
   const low = f.lowFuel, danger = f.pullUp || f.stalling || low || f.wheelsForgotten || f.gearTooFast || f.tooFast;
-  return [f.pullUp ? 'YER YAQIN' : f.stalling ? 'TEZLIK KAM' : f.wheelsForgotten ? 'SHASSI YOPIQ' : f.gearTooFast ? 'SHASSI: TEZ' : f.tooFast ? 'TEZLIK KATTA' : f.gearJammed ? 'SHASSI SINIQ' : low ? "YOQILG'I KAM" : f.afterburner > 0.05 ? 'FORSAJ' : f.controls.brake ? 'TORMOZ' : '', danger];
+  return [f.pullUp ? 'PULL UP' : f.stalling ? 'STALL' : f.wheelsForgotten ? 'GEAR UP' : f.gearTooFast ? 'GEAR SPEED' : f.tooFast ? 'OVERSPEED' : f.gearJammed ? 'GEAR FAIL' : low ? 'FUEL LOW' : f.afterburner > 0.05 ? 'AFTERBURNER' : f.controls.brake ? 'SPD BRK' : '', danger];
 }
 
 /** The F-35's screen: strip, tactical picture, flight and engine, in the sizes published for the real one. */
@@ -87,7 +87,7 @@ export function panoramaPanel(map: ReturnType<typeof createTactical>): DrawPanel
     if (warning) {
       g.fillStyle = danger ? '#a01b12' : '#4a3506'; g.fillRect(MID + 5, Y0 + 5, THIRD - MID - 10, BAR - Y0 - 10);
       text(warning, (MID + THIRD) / 2, y, 20, danger ? '#fff' : AMBER);
-    } else text('XABAR YO\'Q', (MID + THIRD) / 2, y, 18, DIM);
+    } else text('NO ADVISORIES', (MID + THIRD) / 2, y, 18, DIM);
     const h = Math.round(((heading + BEARING) * 180 / Math.PI + 360) % 360) || 360;
     text('R', THIRD + 10, y, 18, DIM, 'left'); text(f.heightAboveGround < 1500 ? String(Math.round(Math.max(0, f.heightAboveGround) * FEET / 10) * 10) : '----', THIRD + 92, y, 22, GREEN, 'right');
     text(`${String(h).padStart(3, '0')}°`, X1 - 12, y, 24, CYAN, 'right');
@@ -115,14 +115,14 @@ export function panoramaPanel(map: ReturnType<typeof createTactical>): DrawPanel
     g.strokeStyle = thrust > 100 ? AMBER : GREEN; g.beginPath(); g.arc(ex, ey, r, from, from + sweep * thrust / 150 + 0.001); g.stroke();
     g.strokeStyle = WHITE; g.lineWidth = 3;
     const m = from + sweep * 2 / 3; g.beginPath(); g.moveTo(ex + Math.cos(m) * 48, ey + Math.sin(m) * 48); g.lineTo(ex + Math.cos(m) * 65, ey + Math.sin(m) * 65); g.stroke();
-    text(String(thrust), ex, ey - 6, 38); text('TORTQI', ex, ey + 27, 16, DIM);
+    text(String(thrust), ex, ey - 6, 38); text('ETR', ex, ey + 27, 16, DIM);
     text('RPM', THIRD + 12, SUB - 43, 19, DIM, 'left'); text(`${Math.round(f.turns())}%`, X1 - 12, SUB - 43, 21, WHITE, 'right');
-    text('kg/daq', THIRD + 12, SUB - 17, 19, DIM, 'left'); text(String(Math.round(flow)), X1 - 12, SUB - 17, 21, VIOLET, 'right');
+    text('kg/min', THIRD + 12, SUB - 17, 19, DIM, 'left'); text(String(Math.round(flow)), X1 - 12, SUB - 17, 21, VIOLET, 'right');
 
     // Four small portals
     const w = (X1 - MID) / 4, at = (i: number) => MID + w * (i + 0.5);
-    text('SHASSI', at(0), SUB + 13, 16, DIM); text(moving ? '...' : f.gear > 0.5 ? 'OCHIQ' : 'YOPIQ', at(0), SUB + 32, 21, moving ? AMBER : f.gear > 0.5 ? GREEN : WHITE);
-    text('ZAKRILKA', at(0), SUB + 51, 15, DIM); text(`${Math.round(f.flaps * 100)}%`, at(0), SUB + 69, 21, f.flaps > 0.01 ? GREEN : WHITE);
+    text('GEAR', at(0), SUB + 13, 16, DIM); text(moving ? '...' : f.gear > 0.5 ? 'DOWN' : 'UP', at(0), SUB + 32, 21, moving ? AMBER : f.gear > 0.5 ? GREEN : WHITE);
+    text('FLAPS', at(0), SUB + 51, 15, DIM); text(`${Math.round(f.flaps * 100)}%`, at(0), SUB + 69, 21, f.flaps > 0.01 ? GREEN : WHITE);
     text('G', MID + w + 10, SUB + 25, 20, DIM, 'left'); text(readings.load.toFixed(1), MID + w * 2 - 9, SUB + 25, 27, Math.abs(readings.load) > 7.5 ? AMBER : WHITE, 'right');
     text('M', MID + w + 10, SUB + 57, 20, DIM, 'left'); text(readings.mach.toFixed(2), MID + w * 2 - 8, SUB + 57, 25, f.mach > 1 ? CYAN : WHITE, 'right');
     // Fuel: how full the tanks are, and how many minutes that lasts at this rate
@@ -130,7 +130,7 @@ export function panoramaPanel(map: ReturnType<typeof createTactical>): DrawPanel
     g.fillStyle = '#1d2a33'; g.fillRect(MID + w * 2 + 10, SUB + 11, 14, 58);
     const full = 58 * clamp(f.fuel / f.spec.fuel, 0, 1);
     g.fillStyle = low ? RED : VIOLET; g.fillRect(MID + w * 2 + 10, SUB + 69 - full, 14, full);
-    text(left > 0 && left < 100 ? String(Math.round(left)) : '--', MID + w * 2 + 56, SUB + 32, 29, low ? RED : WHITE); text('daqiqa', MID + w * 2 + 56, SUB + 60, 17, DIM);
+    text(left > 0 && left < 100 ? String(Math.round(left)) : '--', MID + w * 2 + 56, SUB + 32, 29, low ? RED : WHITE); text('min', MID + w * 2 + 56, SUB + 60, 17, DIM);
     surfaces(g, at(3), SUB + 41, f);
 
     g.strokeStyle = LINE; g.lineWidth = 2.5;
@@ -186,7 +186,7 @@ function few(g: CanvasRenderingContext2D, f: Flight, text: Write) {
     text(warning, (MID + X1) / 2, y, 34, danger ? '#fff' : AMBER);
   } else {
     const h = Math.round(((heading + BEARING) * 180 / Math.PI + 360) % 360) || 360;
-    text("YO'NALISH", MID + 14, y, 28, DIM, 'left'); text(`${String(h).padStart(3, '0')}°`, X1 - 12, y, 35, CYAN, 'right');
+    text('HDG', MID + 14, y, 28, DIM, 'left'); text(`${String(h).padStart(3, '0')}°`, X1 - 12, y, 35, CYAN, 'right');
   }
   horizon(g, MID, BAR, THIRD - MID, SUB - BAR, (MID + THIRD) / 2, (BAR + SUB) / 2 - 16, pitch, bank, 3.1);
   g.fillStyle = 'rgba(4,8,11,.8)'; g.fillRect(MID, SUB - 42, THIRD - MID, 42);
@@ -194,10 +194,10 @@ function few(g: CanvasRenderingContext2D, f: Flight, text: Write) {
   const ex = (THIRD + X1) / 2, ey = BAR + 96, r = 72, from = Math.PI * 0.75, sweep = Math.PI * 1.5;
   g.lineWidth = 14; g.lineCap = 'butt'; g.strokeStyle = '#1d2a33'; g.beginPath(); g.arc(ex, ey, r, from, from + sweep); g.stroke();
   g.strokeStyle = thrust > 100 ? AMBER : GREEN; g.beginPath(); g.arc(ex, ey, r, from, from + sweep * thrust / 150 + 0.001); g.stroke();
-  text(String(thrust), ex, ey, 54); text('TORTQI', ex, SUB - 23, 29, DIM);
+  text(String(thrust), ex, ey, 54); text('ETR', ex, SUB - 23, 29, DIM);
   const w = (X1 - MID) / 3, at = (i: number) => MID + w * (i + 0.5);
-  text('SHASSI', at(0), SUB + 20, 26, DIM); text(moving ? '...' : f.gear > 0.5 ? 'OCHIQ' : 'YOPIQ', at(0), SUB + 54, 33, moving ? AMBER : f.gear > 0.5 ? GREEN : WHITE);
-  text('ZAKR.', at(1), SUB + 20, 26, DIM); text(`${Math.round(f.flaps * 100)}%`, at(1), SUB + 54, 36, f.flaps > 0.01 ? GREEN : WHITE);
+  text('GEAR', at(0), SUB + 20, 26, DIM); text(moving ? '...' : f.gear > 0.5 ? 'DOWN' : 'UP', at(0), SUB + 54, 33, moving ? AMBER : f.gear > 0.5 ? GREEN : WHITE);
+  text('FLAPS', at(1), SUB + 20, 26, DIM); text(`${Math.round(f.flaps * 100)}%`, at(1), SUB + 54, 36, f.flaps > 0.01 ? GREEN : WHITE);
   text('G', at(2), SUB + 20, 26, DIM); text(readings.load.toFixed(1), at(2), SUB + 54, 38, Math.abs(readings.load) > 7.5 ? AMBER : WHITE);
   g.strokeStyle = LINE; g.lineWidth = 3; g.beginPath();
   for (const [a, b, c, d] of [[X0, BAR, X1, BAR], [X0 + 205, Y0, X0 + 205, BAR], [X0 + 305, Y0, X0 + 305, BAR], [THIRD, BAR, THIRD, SUB], [MID, SUB, X1, SUB], [MID + w, SUB, MID + w, Y1], [MID + w * 2, SUB, MID + w * 2, Y1]]) { g.moveTo(a, b); g.lineTo(c, d); }

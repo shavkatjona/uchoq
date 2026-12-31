@@ -24,8 +24,8 @@ describe('medals', () => {
 
 describe('ranks', () => {
   it('rise with experience and never ask for less', () => {
-    expect(rank(0)).toMatchObject({ name: 'Kursant', next: 'Leytenant', missing: 150, share: 0 });
-    expect(rank(150).name).toBe('Leytenant'); expect(rank(1e6)).toMatchObject({ name: 'General', next: null, share: 1 });
+    expect(rank(0)).toMatchObject({ name: 'Cadet [Kursant]', next: 'Lieutenant [Leytenant]', missing: 150, share: 0 });
+    expect(rank(150).name).toBe('Lieutenant [Leytenant]'); expect(rank(1e6)).toMatchObject({ name: 'General', next: null, share: 1 });
     for (let i = 1; i < RANKS.length; i++) expect(RANKS[i][1]).toBeGreaterThan(RANKS[i - 1][1]);
     expect(kept('x')).toBe(0); expect(kept('-4')).toBe(0); expect(kept('420')).toBe(420);
   });

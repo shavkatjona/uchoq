@@ -80,8 +80,8 @@ export class Range extends Gun {
         if (hit >= 0) this.balls.splice(hit, 1);
         this.burst++; this.row = this.since < 6 ? this.row + 1 : 1; this.since = 0;
         const far = balloon.at.distanceTo(f.pos);
-        if (this.row > 1) this.feats.push({ text: this.row === 2 ? 'Ikkitasi ketma-ket!' : this.row === 3 ? 'Uch ketma-ket!' : `${this.row} ta ketma-ket!`, more: this.row > 4 ? "To'xtatib bo'lmayapti" : '', points: 0 });
-        else if (hit >= 0 && far > 700) this.feats.push({ text: 'Uzoqdan!', more: `${Math.round(far / 10) * 10} metr`, points: 0 });
+        if (this.row > 1) this.feats.push({ text: `${this.row} in a row! [${this.row === 2 ? 'Ikkitasi' : this.row === 3 ? 'Uch' : `${this.row} ta`} ketma-ket!]`, more: this.row > 4 ? "Unstoppable [To'xtatib bo'lmayapti]" : '', points: 0 });
+        else if (hit >= 0 && far > 700) this.feats.push({ text: 'Long shot! [Uzoqdan!]', more: `${Math.round(far / 10) * 10} m`, points: 0 });
         onBurst(balloon.at.clone(), balloon.colour);
         this.hang(balloon, f, 1500 + this.random() * 1200);
         continue;
