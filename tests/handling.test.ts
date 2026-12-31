@@ -73,3 +73,11 @@ describe('handling', () => {
     expect(hint(f, PLANES.f16, 'landing', 20)).toMatch(/Yer yaqin|Juda tez/);
   });
 });
+
+it.each(Object.keys(PLANES) as PlaneId[])('%s keeps its nose where it is put on the way in to land', (id) => {
+  const f = new Flight(); f.spec = PLANES[id].flight; f.startOnFinal(); f.pos.y += 200; f.vel.multiplyScalar(0.95);
+  for (let i = 0; i < 20; i++) { f.controls.pitch = 0.5; f.update(1 / 60); }
+  f.controls.pitch = 0; for (let i = 0; i < 40; i++) f.update(1 / 60);
+  const put = f.attitude().pitch; for (let i = 0; i < 240; i++) f.update(1 / 60);
+  expect(Math.abs(f.attitude().pitch - put) * 57.3).toBeLessThan(2);
+});
