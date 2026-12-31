@@ -469,7 +469,8 @@ export class Flight {
     const most = Math.min(maxLoad, this.carried + (Math.min(0.45, maxAlpha) - this.alpha) * slope), least = Math.max(minLoad, this.carried - (this.alpha + 0.2) * slope);
     const level = lean + hold / perG, load = clamp(level + stick * (stick > 0 ? Math.max(most - level, 0) : Math.max(level - least, 0)), minLoad, maxLoad);
     // Held right back while slow, the nose goes on up to the angle the computer allows: the jet brakes on its own wing.
-    const beyond = 0.3 * clamp((stick - 0.85) / 0.15, 0, 1) * clamp((maxLoad - most) / 3, 0, 1), miss = clamp((load - this.carried) / slope, -0.3, 0.3);
+    // Nozzles that steer push the nose much further than the tail alone can.
+    const beyond = (maxAlpha > 1 ? 1.2 : 0.3) * clamp((stick - 0.85) / 0.15, 0, 1) * clamp((maxLoad - most) / 3, 0, 1), miss = clamp((load - this.carried) / slope, -0.3, 0.3);
     // Easier out than in, so that the nose does not spring back.
     return clamp((load - lean) * perG + miss / (miss * this.carried < 0 ? ride!.settle * 1.4 : ride!.settle) + beyond, -0.7, 0.7);
   }

@@ -176,7 +176,7 @@ export const PLANES: Record<PlaneId, Plane> = {
       liftSlope: 3.27, vortexLift: 0.4, flapLift: 0.03, drag: 0.0165, liftDrag: 0.16, waveDrag: 0.043, waveFall: 1.2, cruise: 0.9, dragRise: 0.88, brakeDrag: 0.055, gearSpeed: 154, flapSpeed: [123, 190],
       topSpeed: 411, soft: 0.8, hard: 6, tail: 0.29,
       feet: { main: 0.95, side: 1.62, nose: -5.12, tail: [5.8, 0.45] },
-      maxAlpha: 1.05, maxLoad: 9, minLoad: -3, roll: [2.1, 1.4], answer: [0.15, 0.18], approach: { speed: 70, pitch: 0.157, throttle: 0.4, fuel: 3000, angle: 0.209 },
+      maxAlpha: 1.05, maxLoad: 9, minLoad: -3, roll: [2.1, 1.4], answer: [0.15, 0.15], ride: { settle: 0.4, chop: 0.8, buffet: [0.35, 1.2] }, approach: { speed: 70, pitch: 0.157, throttle: 0.4, fuel: 3000, angle: 0.209 },
     },
     look: {
       cg: 10.8, nozzle: { x: 0.675, y: -0.15, core: 15.1, flame: 16.62, radius: 0.47, swing: 0, flat: [0.49, 0.24] },
