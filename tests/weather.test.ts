@@ -26,3 +26,10 @@ it('rain on the canopy is single taps with quiet between them', () => {
   let loud = 0, power = 0; for (const v of d) { loud = Math.max(loud, Math.abs(v)); power += v * v; }
   expect(loud).toBeGreaterThan(0.4); expect(loud).toBeLessThan(3); expect(loud / Math.sqrt(power / d.length)).toBeGreaterThan(5);
 });
+
+it('wheels tremble the jet while they swing out, and not once they hang still; the air brake as long as it is open', () => {
+  const f = new Flight(); f.spec = PLANES.f35.flight; f.startInAir(1500, 120, 0.5); f.update(1 / 60); expect(f.dragged).toBe(0);
+  let most = 0; f.controls.gearDown = true; for (let i = 0; i < 300; i++) { f.update(1 / 60); most = Math.max(most, f.dragged); }
+  expect(f.gear).toBe(1); expect(most).toBeGreaterThan(0.4); expect(f.dragged).toBe(0);
+  f.startInAir(1500, 220, 0.5); f.controls.brake = true; for (let i = 0; i < 120; i++) f.update(1 / 60); expect(f.dragged).toBeGreaterThan(0.4);
+});

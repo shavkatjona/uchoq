@@ -545,9 +545,18 @@ export class Flight {
   /** What the ailerons ask for by now */
   private rolled = 0;
   private readonly jolt = { pitch: 0, roll: 0, yaw: 0 };
+  /**
+   * Things that stand out into the air: the wheels while they swing out or in, one leg before the other with the doors open, and the
+   * air brake. The jet trembles with them, the more the faster it flies; wheels that hang still leave the final approach as it was. By judgement.
+   */
+  get dragged() {
+    if (this.onGround) return 0;
+    const swing = clamp(Math.min(this.gear, 1 - this.gear) * 8, 0, 1);
+    return 0.9 * swing * Math.min(this.indicated / 130, 1.2) ** 2 + 0.8 * this.airbrake * Math.min(this.indicated / 220, 1.2) ** 2;
+  }
   /** Uneven air also turns the jet a little, quicker the faster it flies through it. Without this it runs as if on rails. */
   private jostle(clearance: number) {
-    const t = this.time * clamp(this.speed / 160, 0.6, 1.9), k = this.spec.ride!.chop * (this.patch * clamp(clearance / 60, 0, 1) * clamp(1.2 - clearance / 5500, 0.3, 1) + 0.6 * this.cloud + this.rough * 0.2 * clamp(clearance / 30, 0.1, 1));
+    const t = this.time * clamp(this.speed / 160, 0.6, 1.9), k = this.spec.ride!.chop * (this.patch * clamp(clearance / 60, 0, 1) * clamp(1.2 - clearance / 5500, 0.3, 1) + 0.6 * this.cloud + this.rough * 0.2 * clamp(clearance / 30, 0.1, 1) + this.dragged);
     this.jolt.pitch = k * 0.011 * (Math.sin(t * 5.3 + 1) + 0.7 * Math.sin(t * 8.9) * Math.sin(t * 0.71) + 0.5 * Math.sin(t * 2.3 + 2));
     this.jolt.roll = k * 0.022 * (Math.sin(t * 3.1) + 0.8 * Math.sin(t * 6.7 + 1) * Math.sin(t * 0.47 + 1) + 0.5 * Math.sin(t * 1.3 + 4));
     this.jolt.yaw = k * 0.004 * (Math.sin(t * 2.7 + 3) + 0.6 * Math.sin(t * 6.1));
