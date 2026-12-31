@@ -1,4 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
+import { drawBoot, type Screen } from './boot';
+import { readings } from './readings';
 import { clamp, type Flight } from '../sim/flight';
 import { fileUrl } from '../files';
 import { SUN_DIR, WEATHER } from '../world/air';
@@ -33,17 +35,19 @@ export interface PanelSpec {
   flood?: string;
   /** Picture of its letters and scales, which are lit from behind at night */
   lit?: string;
+  /** Its screens, in the order in which they wake */
+  screens: Screen[];
   /** The area where the green symbols may appear, and the box they are laid out in. */
-  symbols: { outline: [number, number][]; left: number; right: number; top: number; helmet: boolean };
+  symbols: { outline: [number, number][]; left: number; right: number; top: number; helmet: boolean; /** Writes the hardest pull of the flight on the glass */ peak?: boolean };
 }
 
 /** Head-up display on a glass plate, round gauges and two small screens. */
 export const CLASSIC: PanelSpec = {
-  boresight: { x: 557, y: 700 }, windowBottom: 1235, screensBottom: 1738, focal: 1.2375, wide: { top: 470, bottom: 1432 }, dials: { top: 1110, bottom: 1890 }, rails: 0, flood: '#2b3833', lit: 'cockpit-lit.webp',
+  boresight: { x: 557, y: 700 }, windowBottom: 1235, screensBottom: 1738, focal: 1.2375, wide: { top: 470, bottom: 1432 }, dials: { top: 1110, bottom: 1890 }, rails: 0, flood: '#2b3833', lit: 'cockpit-lit.webp', screens: [[106, 1483, 226, 244], [785, 1483, 226, 244]],
   parts: { map: [785, 1483, 226, 244], fuel: [921, 1296, 118, 118], state: [106, 1483, 226, 244] },
   symbols: {
     outline: [[452, 509], [668, 509], [774, 642], [750, 760], [735, 900], [722, 1044], [592, 1044], [586, 1010], [530, 1010], [524, 1044], [396, 1044], [382, 900], [364, 760], [342, 642]],
-    left: 368, right: 748, top: 505, helmet: false,
+    left: 368, right: 748, top: 505, helmet: false, peak: true,
   },
 };
 
@@ -167,6 +171,7 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
       g.setTransform(k, 0, 0, k, 0, -spec.dials.top * k);
 
       drawPanel(g, f, small);
+      if (f.power > 0) drawBoot(g, spec.screens, readings.awake);
       spill.hidden = ghost.hidden = !WEATHER.uNight.value; lit.hidden = spill.hidden || !spec.lit;
       if (!lit.hidden && lit.dataset.of !== spec.lit) { lit.dataset.of = spec.lit; lit.src = fileUrl(spec.lit!); }
       if (!spill.hidden && performance.now() - spilt > 200) { spilt = performance.now(); spread(canvas); }
