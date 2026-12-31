@@ -67,6 +67,7 @@ import { createStrikeScene } from './world/strike';
 import { Duel, type Foe } from './sim/duel';
 import { createDuelScene } from './world/duel';
 import { contacts, createTactical } from './ui/tactical';
+import { uz } from './words';
 import { createFlareScene } from './world/flares';
 import { createStorm } from './world/storm';
 import { createSpeed } from './world/speed';
@@ -1747,7 +1748,7 @@ function frame(now: number) {
     }
     if (clock < slipped) hud.glitch((slipped - clock) / 0.42);
     const text = worded(taught ? "Ustoz uchyapti, siz qarab turing" : pilot.out > 0 ? "Ko'z oldingiz qorong'ilashdi: qo'yib yuboring, o'tib ketadi" : pilot.tired > 0.6 && flight.load > 6 ? "Ko'zingiz qorong'ilashyapti: burilishni bo'shating" : (mission === 'strike' && !flight.stalling && !(flight.pullUp && strike.phase === 'run') && strike.hint(flight, desk, elapsed)) || (mission === 'race' && !flight.stalling && race.hint(desk)) || (trial === 'glide' && !flight.onGround && !flight.pullUp && (flight.stalling ? "Tezlik kam! Burunni pastga tushiring" : gliding(flight, (touch, keys) => (desk ? keys : touch), elapsed))) || (mission === 'low' && !flight.stalling && !flight.pullUp && low.hint(flight, desk)) || (beside(mission) && !flight.stalling && !flight.pullUp && meet.hint(desk)) || (mission === 'duel' && !flight.stalling && !flight.pullUp && duel.hint(flight, desk)) || hint(flight, craft.plane, mission, elapsed, desk, way), hands());
-    if ($('hint').textContent !== text) { $('hint').textContent = text; hintHigh = $('hint').offsetHeight; }
+    if ($('hint').textContent !== (uz(text) || text)) { $('hint').textContent = uz(text) || text; hintHigh = $('hint').offsetHeight; }
     placeRadio(inside);
     if (mission === 'learn') lesson.update(dt, flight, controls.look(), true);
     else radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike, duel, race, meet, way, low, trial, weather, taught, chapter });
