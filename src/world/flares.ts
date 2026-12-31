@@ -1,6 +1,6 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Group, Points, ShaderMaterial, Vector3 } from 'three';
 import { BURN, LIT, type Flare } from '../sim/flares';
-import { AIR } from './air';
+import { AIR, WEATHER } from './air';
 
 /** Wisps of smoke, burning bodies at once, and points that make up the fire of one: a head and the flame behind it */
 const WISPS = 9000, BODIES = 40, FIRE = 6;
@@ -13,7 +13,7 @@ const GAP = 2, LAST = 6.5;
  * moment each wisp was born, so a sky full of it costs the game nothing.
  */
 export function createFlareScene() {
-  const group = new Group(), uniforms = { high: { value: 800 }, now: { value: 0 } };
+  const group = new Group(), uniforms = { ...WEATHER, high: { value: 800 }, now: { value: 0 } };
   const at = new Float32Array(WISPS * 3), born = new Float32Array(WISPS * 4).fill(-1e3), drift = new Float32Array(WISPS * 3), g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(at, 3)); g.setAttribute('born', new BufferAttribute(born, 4)); g.setAttribute('drift', new BufferAttribute(drift, 3));
   const smoke = new Points(g, new ShaderMaterial({

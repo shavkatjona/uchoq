@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, ShaderMaterial, type DataArrayTexture, type Texture, type Vector4 } from 'three';
-import { AIR } from './air';
+import { AIR, WEATHER } from './air';
 
 /** Layers of materials.webp, in the order they lie in the sheet. PLAIN has no picture, only its tint. */
 export const M = {
@@ -112,7 +112,7 @@ export const TALL = 40;
 /** Sun, blue light from the sky, warm light from the ground, and a mirrored sky on glass. */
 export function solidMaterial(materials: DataArrayTexture, shade: { map: Texture; box: Vector4 }) {
   return new ShaderMaterial({
-    uniforms: { sheet: { value: materials }, shade: { value: shade.map }, plot: { value: shade.box } },
+    uniforms: { ...WEATHER, sheet: { value: materials }, shade: { value: shade.map }, plot: { value: shade.box } },
     vertexShader: `attribute vec3 tint; attribute vec2 kind; varying vec3 w, nrm, vTint; varying vec2 vUv, vKind;
       void main(){ vec4 p = modelMatrix * vec4(position, 1.0); w = p.xyz; nrm = mat3(modelMatrix) * normal; vTint = tint; vUv = uv; vKind = kind; gl_Position = projectionMatrix * viewMatrix * p; }`,
     fragmentShader: `precision highp sampler2DArray;
@@ -132,7 +132,7 @@ export function solidMaterial(materials: DataArrayTexture, shade: { map: Texture
         vec3 c = vTint;
         if (vKind.x > -0.5) c *= texture(sheet, vec3(vUv, floor(vKind.x + 0.5))).rgb;
         float sunny = max(dot(n, SUN), 0.0);
-        if (sunny > 0.0) sunny *= sunlit(n);
+        if (sunny > 0.0) sunny = mix(sunny * sunlit(n), 0.25, uRain);
         vec3 light = vec3(1.0, 0.90, 0.76) * 1.55 * sunny + mix(vec3(0.27, 0.25, 0.20), vec3(0.42, 0.52, 0.68), n.y * 0.5 + 0.5) * 0.85;
         vec3 r = reflect(v, n);
         float edge = pow(1.0 - max(dot(-v, n), 0.0), 4.0);

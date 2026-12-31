@@ -24,18 +24,20 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #view{bottom:auto}
 #cockpit{position:absolute;top:0;transform-origin:0 0}
 #cockpit>*{position:absolute;left:0;width:100%}
-#panel,#shade,#glow{top:0;height:100%;display:block}
-#shade,#glow{-webkit-mask-size:100% 100%;mask-size:100% 100%}
+#panel,#shade,#bows,#glow{top:0;height:100%;display:block}
+#shade,#bows,#glow{-webkit-mask-size:100% 100%;mask-size:100% 100%}
 #shade{background:#04070b}
 #glow{overflow:hidden;mix-blend-mode:screen}
+/* Two bows of the canopy, as the sun draws them on the panel */
+#bows{overflow:hidden}#frame{position:absolute;inset:-60% -70%;opacity:0;background:radial-gradient(60% 34% at 50% 78%,#0000 87.6%,#04070b 88%,#04070b 96.6%,#0000 97%),linear-gradient(97deg,#0000 49.1%,#04070b 49.2%,#04070b 50.6%,#0000 50.7%)}
 #sweep{position:absolute;inset:-30% -60%;background:radial-gradient(42% 26% at 50% 60%,#5a4a3399,#3a302266 45%,#0000 75%)}
 #dials{inset:auto 0 auto 0}
 #cockpit.turned{-webkit-mask:linear-gradient(90deg,#0000 1%,#000 12%,#000 88%,#0000 99%);mask:linear-gradient(90deg,#0000 1%,#000 12%,#000 88%,#0000 99%)}#rails{transition:opacity .18s}#cockpit.turned #rails{opacity:0}
 
 #rails{top:0;height:100%;overflow:visible}
 /* Sideways the canopy is one clear bubble: the bow at the top of the picture is cut away. */
-#cockpit.wide>:is(#panel,#shade,#glow){clip-path:polygon(27.5% 23%,72.5% 23%,73% var(--sides),100% var(--sides),100% 100%,0 100%,0 var(--sides),27% var(--sides))}
-#cockpit.wide.helmet>:is(#panel,#shade,#glow){clip-path:polygon(5.5% 39%,94.5% 39%,94.5% 53.5%,100% 53.5%,100% 100%,0 100%,0 53.5%,5.5% 53.5%)}
+#cockpit.wide>:is(#panel,#shade,#bows,#glow){clip-path:polygon(27.5% 23%,72.5% 23%,73% var(--sides),100% var(--sides),100% 100%,0 100%,0 var(--sides),27% var(--sides))}
+#cockpit.wide.helmet>:is(#panel,#shade,#bows,#glow){clip-path:polygon(5.5% 39%,94.5% 39%,94.5% 53.5%,100% 53.5%,100% 100%,0 100%,0 53.5%,5.5% 53.5%)}
 
 kbd{display:none;font:600 13px/1 inherit;font-family:inherit;padding:4px 7px;border-radius:5px;background:#0b0f13;color:#eef2f4;box-shadow:inset 0 0 0 1px #5b6770}
 #full,.turn+#full{display:none}
@@ -175,7 +177,7 @@ dt{color:var(--dim)}
 #go{grid-row:5;padding:4px 14px 8px;display:grid;gap:12px}
 #about p{min-height:2.64em;text-wrap:pretty}#about .wrong{color:#ffb08a;font-weight:700}
 #about dl{margin-top:5px;display:flex;flex-wrap:wrap;gap:2px 22px;font-size:16px}
-#from{margin-top:9px;display:inline-flex;gap:3px;padding:3px;border-radius:11px;background:#0d1216b8;box-shadow:0 0 0 1px #ffffff2b}#from button{min-height:40px;padding:0 14px;border-radius:8px;font-size:16px;font-weight:600;color:#c9d2d7}#from [aria-checked=true]{background:#ffb53d;color:#14191d}
+.from{margin-top:9px;display:inline-flex;gap:3px;padding:3px;border-radius:11px;background:#0d1216b8;box-shadow:0 0 0 1px #ffffff2b}.from button{min-height:40px;padding:0 14px;border-radius:8px;font-size:16px;font-weight:600;color:#c9d2d7}.from [aria-checked=true]{background:#ffb53d;color:#14191d}
 #signs{display:flex;gap:9px}#next{flex:1;min-height:60px;font-size:23px}#guide{font-size:18px;min-height:60px;padding-inline:15px}
 #credit{grid-row:6;padding:0 14px calc(var(--b) + 8px);font-size:12px;line-height:1.25;color:#b6c1c8;text-align:center}
 @container(max-height:740px){#stage:not(.wide) #modes button{height:136px;flex-basis:138px}#stage:not(.wide) #jet-said{display:none}#stage:not(.wide) #go{gap:9px}}

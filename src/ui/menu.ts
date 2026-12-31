@@ -75,6 +75,8 @@ const ONLY: Partial<Record<Mission, [PlaneId, string]>> = {
   strike: ['f18', 'Bu missiya faqat F/A-18E bilan uchiladi: bombalar shunga osilgan.'],
   duel: ['f35', 'Havo jangi F-35A bilan uchiladi: nishon belgilari uning shlemida.'],
 };
+/** Modes whose weather can be chosen */
+const SKIES: Mission[] = ['takeoff', 'landing', 'free', 'range'];
 const comma = (x: number) => x.toFixed(1).replace('.', ',');
 
 /** Name, the figure as people say it, and the share of its bar, which starts from nothing */
@@ -144,6 +146,8 @@ interface Hooks {
   fetchJets(): void;
   /** Whatever a flight needs that is not here yet */
   prepare(m: Mission): Promise<boolean>;
+  /** The weather that is chosen for flights over the valley */
+  weather(): string;
   start(m: Mission): void;
   desk(): boolean;
   /** The panels have moved: the camera looks for the jet's new place */
@@ -185,7 +189,7 @@ export function createMenu(hooks: Hooks) {
     $('figures').replaceChildren(...figures(p).filter((_, i) => i !== 1 && i !== 4).map(([n, v]) => el('div', '', el('dt', '', n), el('dd', '', v))));
     const words = el('p', wrong ? 'wrong' : '', wrong || c.about);
     if (wrong) words.setAttribute('role', 'alert');
-    about.replaceChildren(words, el('dl', '', level(c.level), line('Vaqti', c.time)), ...(mission === 'takeoff' ? [from_()] : mission === 'landing' ? [by()] : []));
+    about.replaceChildren(words, el('dl', '', level(c.level), line('Vaqti', c.time)), ...(mission === 'takeoff' ? [from_()] : mission === 'landing' ? [by()] : []), ...(SKIES.includes(mission) ? [sky()] : []));
     for (const b of [next, go]) { b.setAttribute('aria-busy', String(busy)); b.firstElementChild!.textContent = busy ? 'Yuklanmoqda' : wrong ? 'Qayta urinish' : 'Boshlash'; }
   }
 
@@ -195,8 +199,9 @@ export function createMenu(hooks: Hooks) {
   /** Landing: with one's own hands, or looked at once while the instructor explains it */
   const shown = () => hooks.saved('landing-by') === 'teacher';
   const by = () => either("Kim qo'nadi", 'landing-by', [["O'zim qo'naman", '', !shown()], ["Ustoz ko'rsatsin", 'teacher', shown()]]);
+  const sky = () => either('Havo', 'weather', [['Kunduz', '', hooks.weather() === 'clear'], ['Tong', 'dawn', hooks.weather() === 'dawn'], ["Yomg'ir", 'rain', hooks.weather() === 'rain']]);
   function either(label: string, key: string, ways: [string, string, boolean][]) {
-    const box = el('div'); box.id = 'from'; box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', label);
+    const box = el('div'); box.className = 'from'; box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', label);
     for (const [name, value, on] of ways) {
       const b = radio(() => { hooks.save(key, value); refresh(); }, document.createTextNode(name));
       b.setAttribute('aria-checked', String(on)); box.append(b);

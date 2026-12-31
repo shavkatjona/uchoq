@@ -1,6 +1,6 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Group, Points, ShaderMaterial, Vector3, type Camera, type WebGLRenderer } from 'three';
 import type { Burst } from '../sim/strike';
-import { AIR, SUN_DIR as SUNWARD } from './air';
+import { AIR, SUN_DIR as SUNWARD, WEATHER } from './air';
 
 const BITS = 560;
 interface Bit {
@@ -18,7 +18,7 @@ const SOOT = new Color(0.034, 0.036, 0.042), ASH = new Color(0.17, 0.175, 0.185)
 export function createBlast() {
   const at = new Float32Array(BITS * 3), look = new Float32Array(BITS * 4), tone = new Float32Array(BITS * 4), g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(at, 3)); g.setAttribute('look', new BufferAttribute(look, 4)); g.setAttribute('tone', new BufferAttribute(tone, 4));
-  const uniforms = { high: { value: 800 } };
+  const uniforms = { ...WEATHER, high: { value: 800 } };
   // look: size, heat 0..1, how dense, a number of its own; tone: colour and how much light reaches this puff
   const vertexShader = `attribute vec4 look, tone; varying vec4 l, t; varying vec3 sun, ray; uniform float high;
     ${AIR}
