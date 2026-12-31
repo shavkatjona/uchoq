@@ -662,14 +662,16 @@ export function createHud(canvas: HTMLCanvasElement) {
         font(14, 700); text(value, x + bw / 2, boxY + 5 * u);
       };
       const lx = tl.x + (tight ? 0 : 5 * u), rx = br.x - (tight ? 43 : 47) * u;
-      box(lx, String(Math.round(readings.speed * KNOTS)), 34 * u);
+      box(lx, String(Math.round(Math.max(readings.speed * KNOTS, f.spec.leastShown ?? 0))), 34 * u);
       box(rx + 2 * u, String(Math.round(readings.height * FEET / 10) * 10), 42 * u);
-      places.speed = [lx, boxY - 25 * u, 34 * u, 36 * u]; places.height = [rx + 2 * u, boxY - 25 * u, 42 * u, 36 * u]; boxes = [places.speed, places.height]; scale = tl.y + 32 * u;
+      places.speed = [lx, boxY - 25 * u, 34 * u, 36 * u]; places.height = [rx + 2 * u, boxY - 25 * u, 42 * u, 36 * u]; boxes = [places.speed, places.height, [lx, boxY + 14 * u, 46 * u, (glass.helmet ? 96 : 54) * u]]; scale = tl.y + 32 * u;
       places.climb = [br.x - 42 * u, boxY + 14 * u, 40 * u, 14 * u]; places.list = [lx - 1 * u, boxY + 14 * u, 44 * u, 40 * u];
       places.heading = [cx - gw * 0.32, tl.y + 2 * u, gw * 0.64, 30 * u]; places.alarm = [cx - gw * 0.3, tl.y + 34 * u, gw * 0.6, 22 * u];
       font(11.5);
       text('kt', lx + 17 * u, boxY - 14 * u);
       text('ft', rx + 23 * u, boxY - 14 * u);
+      // The ladder breaks off around the list, or its figures get lost between the lines in a bank.
+      g.clearRect(lx - 2 * u, boxY + 15 * u, 42 * u, (glass.helmet ? 53 : tight ? glass.peak && readings.peak >= PEAK_FROM ? 26 : 13 : 39) * u);
       text(`G ${readings.load.toFixed(1)}`, lx, boxY + 25 * u, 'left');
       if (!tight) { text(`α ${(readings.alpha / DEG).toFixed(0)}°`, lx, boxY + 38 * u, 'left'); text(`M ${readings.mach.toFixed(2)}`, lx, boxY + 51 * u, 'left'); }
       // The F-16 and the F/A-18 keep the hardest pull of the flight on the glass.
