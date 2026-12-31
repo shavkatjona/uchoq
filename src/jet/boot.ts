@@ -19,7 +19,7 @@ export function drawBoot(g: CanvasRenderingContext2D, screens: Screen[], awake: 
     if (test < 0 || test > TEST) return;
     // Large enough to be read on a phone, but never more lines than fit
     const size = Math.min(30, w / 7), line = size * 1.35, left = x + w * 0.08, rows = Math.max(1, Math.floor((h - size) / line) - 1);
-    g.fillStyle = '#7dffab'; g.font = `700 ${size}px "Courier New", monospace`; g.fillText('SINOV', left, y + size);
+    g.fillStyle = '#7dffab'; g.font = `700 ${size}px "Courier New", monospace`; g.fillText('TEST', left, y + size);
     const done = Math.floor(test / TEST * (rows + 0.6));
     for (let n = 0; n < rows; n++) {
       if (n > done) break;
