@@ -72,7 +72,7 @@ import { createFlareScene } from './world/flares';
 import { createStorm } from './world/storm';
 import { createSpeed } from './world/speed';
 import { createTarget } from './world/target';
-import { createTerrain } from './world/terrain';
+import { createTerrain, THRIFT } from './world/terrain';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 startTelegram();
@@ -1509,18 +1509,18 @@ if (inTelegram) {
 // Any later tap wakes the sound again if the phone has stopped it.
 document.addEventListener('pointerup', () => { if (mode !== 'menu') sound.start(); });
 
-// Slow phones get fewer pixels instead of fewer frames.
+// Slow phones get fewer pixels instead of fewer frames, and with them fine ground only from closer by: more than half of the drawing time goes there.
 let slow = 0, fast = 0;
 function adapt(dt: number) {
   if (dt > 1) return;
-  slow = dt > 1 / 42 ? slow + 1 : Math.max(0, slow - 1);
+  slow = dt > 1 / 25 ? slow + 2 : dt > 1 / 42 ? slow + 1 : Math.max(0, slow - 1);
   fast = dt < 1 / 55 ? fast + 1 : 0;
   const max = sharpest();
   let next = ratio;
-  if (slow > 40) { next = Math.max(0.75, ratio * 0.82); slow = 0; }
+  if (slow > 40) { next = Math.max(0.65, ratio * 0.82); slow = 0; }
   else if (fast > 900 && ratio < max) { next = Math.min(max, ratio * 1.1); fast = 0; }
   if (next !== ratio) {
-    ratio = next;
+    ratio = next; THRIFT.value = ratio > max * 0.8 ? 1 : ratio > max * 0.6 ? 2 : 3.5;
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, canvasHeight, false);
   }
