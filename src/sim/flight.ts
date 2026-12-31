@@ -451,6 +451,9 @@ export class Flight {
     s.rudder = approach(s.rudder, clamp((want.yaw * 0.5 + (want.yaw - this.rates.yaw)) * gain * (this.onGround ? 1.2 : 0.8), -0.5, 0.5), 1.6 * dt);
   }
 
+  /** The most load the wing can give at this moment */
+  get most() { return Math.min(this.spec.maxLoad, this.carried + (Math.min(0.45, this.spec.maxAlpha) - this.alpha) * Math.max(this.perAngle, 2)); }
+
   private readonly jolt = { pitch: 0, roll: 0, yaw: 0 };
   /** Uneven air also turns the jet a little, quicker the faster it flies through it. Without this it runs as if on rails. */
   private jostle(clearance: number) {
@@ -466,7 +469,7 @@ export class Flight {
    */
   private bend(stick: number, hold: number, V: number) {
     const { maxLoad, minLoad, ride, maxAlpha } = this.spec, perG = G / Math.max(V, 60), lean = this.up.y, slope = Math.max(this.perAngle, 2);
-    const most = Math.min(maxLoad, this.carried + (Math.min(0.45, maxAlpha) - this.alpha) * slope), least = Math.max(minLoad, this.carried - (this.alpha + 0.2) * slope);
+    const most = this.most, least = Math.max(minLoad, this.carried - (this.alpha + 0.2) * slope);
     const level = lean + hold / perG, load = clamp(level + stick * (stick > 0 ? Math.max(most - level, 0) : Math.max(level - least, 0)), minLoad, maxLoad);
     // Held right back while slow, the nose goes on up to the angle the computer allows: the jet brakes on its own wing.
     // Nozzles that steer push the nose much further than the tail alone can.
