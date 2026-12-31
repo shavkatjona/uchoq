@@ -255,12 +255,17 @@ export class Strike {
     const threat = this.threat(f);
     // Too early a flare has burnt out before the missile is near enough to follow it.
     if (threat) return threat.far > LURE ? 'Raketa uchdi! Yaqinlashsin, tayyor turing' : desk ? 'Hozir! Probelni bosing: tuzoq' : 'Hozir! Tuzoqni bosing';
-    if (this.visible) return 'Radar sizni ko\'ryapti! Pastroq uching';
+    if (this.visible && f.warned > 3) return 'Radar sizni ko\'ryapti! Pastroq uching';
     if (this.news && this.phase === 'run') return "Nuqta saqlandi: xato qilsangiz, shu yerdan davom etasiz";
     if (this.phase === 'home') return f.pos.z < RUN.wall + 300 ? (desk ? 'Tegdi! S ni bosib turing, balandlang' : 'Tegdi! Dastakni pastga torting, balandlang') : 'Tog\'dan chiqdingiz. To\'g\'ri uching';
+    if (this.phase === 'attack' && !this.bombs.some((b) => b.own)) {
+      // Flown past it: the way back is round to the side on which it lies.
+      const x = this.target.x - f.pos.x, z = this.target.z - f.pos.z, far = Math.hypot(x, z);
+      if (x * f.vel.x + z * f.vel.z < -0.2 * far * f.speed) { const right = x * -f.vel.z + z * f.vel.x > 0; return desk ? `Nishon orqada qoldi: ${right ? 'D' : 'A'} bilan qayrilib qayting` : `Nishon orqada qoldi: ${right ? "o'ngga" : 'chapga'} qayrilib qayting`; }
+    }
     if (this.phase === 'attack') return this.bombs.some((b) => b.own) ? (desk ? 'Bomba tashlandi! Endi S ni bosib turing' : 'Bomba tashlandi! Dastakni pastga torting') : this.ready(f) ? (desk ? 'Hozir! R ni bosing' : 'Hozir! Tashlashni bosing') : "Doirachani nishon ustiga keltiring";
     if (f.pos.z > RUN.ridge - 2600) return "Do'nglikdan oshing: nishon uning ortida";
     if (elapsed < 7) return "Oldingi samolyot ortidan, ramkalar ichidan uching";
-    return elapsed < 14 ? "Balandlamang: radar ko'rib qoladi" : '';
+    return elapsed < 14 && f.warned > 4 ? "Balandlamang: radar ko'rib qoladi" : '';
   }
 }

@@ -103,6 +103,8 @@ export class Flight {
   density = 1.15;
   onGround = false;
   private ahead = false;
+  /** Seconds since the last alarm of ground ahead: advice to go lower waits for a while after it */
+  warned = 99;
   private lookout = 0;
   airTime = 0;
   crash: CrashReason | null = null;
@@ -214,7 +216,7 @@ export class Flight {
     this.overspeed = 0;
     this.indicated = 0;
     this.crash = null;
-    this.ahead = false; this.lookout = 0;
+    this.ahead = false; this.lookout = 0; this.warned = 99;
     this.touchdown = null;
     this.airTime = 0;
     this.time = this.phase;
@@ -280,6 +282,7 @@ export class Flight {
     const time = Math.min(dt, 0.5), n = Math.max(1, Math.ceil(time / STEP - 0.05));
     for (let i = 0; i < n && !this.crash; i++) this.step(time / n);
     if ((this.lookout -= time) <= 0) { this.lookout = 0.1; this.ahead = this.blocked(); }
+    this.warned = this.pullUp ? 0 : this.warned + time;
   }
 
   /**

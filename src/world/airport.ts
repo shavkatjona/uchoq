@@ -527,16 +527,19 @@ function boards() {
 
 // ---------------------------------------------------------------- lamps
 
-function lights(points: number[], colors: number[], size: number) {
+/** `day`: how much of its strength is left to the eye in full daylight */
+function lights(points: number[], colors: number[], size: number, day = 1) {
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(points), 3));
   g.setAttribute('tint', new BufferAttribute(new Float32Array(colors), 3));
   const m = new ShaderMaterial({
     transparent: true, depthWrite: false, blending: AdditiveBlending,
-    uniforms: { size: { value: size }, scale: { value: 1 }, uNight: WEATHER.uNight, uFog: WEATHER.uFog },
-    vertexShader: `attribute vec3 tint; varying vec3 c; uniform float size, scale, uNight, uFog; varying float f;
+    uniforms: { size: { value: size }, scale: { value: 1 }, uNight: WEATHER.uNight, uFog: WEATHER.uFog, uRain: WEATHER.uRain, uDawn: WEATHER.uDawn },
+    vertexShader: `attribute vec3 tint; varying vec3 c; uniform float size, scale, uNight, uFog, uRain, uDawn; varying float f;
       void main(){ c = tint; vec4 mv = modelViewMatrix * vec4(position, 1.0);
         float d = -mv.z; f = exp(-d / mix(16000.0, 26000.0, uNight)) * (1.0 + uNight * 0.5);
+        // By day a row of lamps far off is a faint sparkle, not a bright bar: each is much smaller than the pixel it is drawn on.
+        f *= mix(1.0, ${day.toFixed(2)} * clamp(1500.0 / d, 0.22, 1.0), clamp(1.0 - uNight - uFog - 0.55 * uRain - 0.5 * uDawn, 0.0, 1.0));
         // A lamp is seen through fog about three times as far as a painted line.
         if (uFog > 0.0) f *= 2.2 * exp(-d * clamp((${FOG_TOP.toFixed(1)} - position.y) / max(cameraPosition.y - position.y, 1.0), 0.0, 1.0) / ${(FOG_THICK * 0.95).toFixed(1)});
         gl_PointSize = clamp(size * scale * 900.0 / d * (1.0 + 1.3 * uNight + uFog), 1.9 * scale * (1.0 + 0.35 * uNight), (9.0 + 9.0 * uNight + 9.0 * uFog) * scale);
@@ -571,7 +574,7 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
   for (let z = -L + 60; z <= L - 60; z += 40) { add(139, z, 0.1, 0.25, 1); if (Math.abs(z) > 360) add(161, z, 0.1, 0.25, 1); }
   // Red ones on everything tall
   for (const [x, y, z] of [[405.5, 42.9, -65], [455, 27.6, -40], [485, 26.2, 215], [447, 16.6, 14], [-116, 14.2, RUNWAY.aimZ]]) add(x, z, 1, 0.05, 0.03, y);
-  const lamps = lights(p, c, 0.6);
+  const lamps = lights(p, c, 0.6, 0.6);
   group.add(lamps);
 
   // Green lamps in the middle of the way to the runway: they are lit ahead of the jet and go out behind it.

@@ -70,6 +70,9 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
   const pedals = $('pedals'), bar = $('bar');
   let push: { id: number; x: number } | null = null, foot = 0;
   const travel = () => pedals.clientWidth / 2 - bar.offsetWidth / 2 - 3;
+  // Sizes are asked for only when they change: asked in every frame, the browser would lay the page out anew each time.
+  const size = { lever: 0, stick: 0, foot: 0 }, measure = () => { size.lever = throttle.clientHeight; size.stick = stick.clientWidth; size.foot = Math.max(0, travel()); };
+  const watch = new ResizeObserver(measure); for (const e of [throttle, stick, pedals, bar]) watch.observe(e);
   pedals.addEventListener('pointerdown', (e) => { pedals.setPointerCapture(e.pointerId); push = { id: e.pointerId, x: across(e) }; });
   pedals.addEventListener('pointermove', (e) => { if (push?.id === e.pointerId) foot = clamp((across(e) - push.x) / travel(), -1, 1); });
   for (const kind of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) pedals.addEventListener(kind, (e) => { if (push?.id === e.pointerId) { push = null; foot = 0; } });
@@ -219,13 +222,13 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
     /** `other`: somebody else has the stick, and it is seen moving by itself */
     show(other = false) {
       const c = get();
-      lever.style.transform = `translateY(${-c.throttle * (throttle.clientHeight - GRIP)}px)`;
+      lever.style.transform = `translateY(${-c.throttle * (size.lever - GRIP)}px)`;
       const wet = c.throttle > AB_GATE, power = wet ? 'Forsaj' : `${Math.round(c.throttle * 100)}%`, says = lever.querySelector('small')!;
       if (says.textContent !== power) { says.textContent = power; throttle.classList.toggle('burner', wet); }
       throttle.setAttribute('aria-valuenow', String(Math.round(c.throttle * 100)));
-      const r = stick.clientWidth * 0.3;
+      const r = size.stick * 0.3;
       knob.style.transform = `translate(${(other ? travelled(c.roll) : clamp(pad.x + soft.x, -1, 1)) * r}px,${(other ? travelled(c.pitch) * lift() : clamp(pad.y + soft.y, -1, 1)) * r}px)`;
-      bar.style.transform = `translateX(${clamp(other ? c.yaw : push ? foot : soft.z, -1, 1) * Math.max(0, travel())}px)`;
+      bar.style.transform = `translateX(${clamp(other ? c.yaw : push ? foot : soft.z, -1, 1) * size.foot}px)`;
       if (other !== grip.classList.contains('other')) { grip.classList.toggle('other', other); grip.style.left = grip.style.top = ''; grip.hidden = !other || !stage.classList.contains('desk'); }
       if (other) dot.style.transform = `translate(${travelled(c.roll) * 60}px,${travelled(c.pitch) * lift() * 60}px)`;
       else if (!grip.hidden) dot.style.transform = `translate(${pad.x * reach * 0.62}px,${pad.y * reach * 0.62}px)`;

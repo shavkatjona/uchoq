@@ -24,9 +24,9 @@ export function gliding(f: Flight, by: (touch: string, keys: string) => string, 
   const kt = f.indicated * KNOTS, togo = f.pos.z - RUNWAY.aimZ, h = f.heightAboveGround, left = spare(f), side = f.pos.x;
   if (f.onGround || h < 3) return '';
   if (elapsed < 5) return "Dvigatel o'chdi. Balandlikni tejab, yo'lakka sirpanib boring";
+  if (togo < WHEELS && !f.controls.gearDown) return by("Endi shassini bosing: g'ildiraklar chiqadi", "Endi G ni bosing: g'ildiraklar chiqadi");
   if (h < 45 && togo < 900 && left > 1100 && !f.controls.brake) return by("Tezlik katta: tormozni bosing", "Tezlik katta: B ni bosing");
   if (h < 45) return by("Burunni ohista ko'taring", "S ni ohista bosing: burun ko'tariladi");
-  if (togo < WHEELS && !f.controls.gearDown) return by("Endi shassini bosing: g'ildiraklar chiqadi", "Endi G ni bosing: g'ildiraklar chiqadi");
   if (togo > WHEELS + 300 && f.controls.gearDown) return by("Shassini yig'ing: u sizni sekinlatadi", "G ni bosib, shassini yig'ing: u sizni sekinlatadi");
   if (Math.abs(side) > 60 + togo * 0.05) return side > 0 ? "Yo'lak chapda: ohista chapga buriling" : "Yo'lak o'ngda: ohista o'ngga buriling";
   if (kt < BEST - 35 && h > 150) return "Tezlik tushib ketdi: burunni biroz pastga tushiring";
