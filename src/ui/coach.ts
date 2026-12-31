@@ -51,7 +51,8 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   const approach = togo < 12_000 && lined && ft < 3500;
   if (approach && (mission === 'landing' || c.gearDown)) {
     if (!c.gearDown) return by("Shassini bosing: g'ildiraklar chiqadi", "G ni bosing: g'ildiraklar chiqadi");
-    if (ft < 45) return by("Tortqini tushiring, burunni ohista ko'taring", 'Q bilan tortqini tushiring, S ni ohista bosing');
+    // The faster it sinks, the higher up: about three seconds are left to read this and act.
+    if (ft < 45 || f.heightAboveGround < -f.vel.y * 3.2) return by("Burunni ohista ko'taring, tortqini tushiring", 'S ni ohista bosing, Q bilan tortqini tushiring');
     if (c.flaps < 1) return by("Zakrilkani bosing: 100% bo'lsin", "F ni bosing: zakrilka 100% bo'lsin");
     // Four metres a second is usual here. Whatever else is wrong, this comes first.
     if (f.vel.y < -8.5) return "Juda tez pasayapsiz: burunni ko'taring, tortqini oshiring";
