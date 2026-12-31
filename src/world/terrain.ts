@@ -11,7 +11,7 @@ import { cloudShade } from './sky';
 import { Builder, M } from './solid';
 import town from './town.json';
 import { createTraffic } from './traffic';
-import { BLOCK, COS, SIN, TURN, houses, local, world } from './village';
+import { BLOCK, COS, SIN, LANES, TURN, houses, local, world } from './village';
 
 /** Pixels across detail.webp */
 const DETAIL = 512;
@@ -425,7 +425,13 @@ function groundMaterial(a: Assets) {
         float sunny = mix(clamp(dot(normalize(nrm), SUN) * (1.0 + 1.9 * uDawn), 0.0, 1.0), 0.5, max(uRain, 0.18 * uDawn));
         c *= vec3(1.0,0.93,0.82) * 0.98 * mix(0.6, 1.34, sunny * 1.05) + vec3(0.060,0.084,0.092);
         c *= mix(vec3(1.0), vec3(0.50, 0.56, 0.66), texture2D(shade, p / 76000.0 + 0.5).r * (1.0 - uRain) * (1.0 - 0.6 * uDawn));
-        gl_FragColor = vec4(air(c, ray, cameraPosition.y), 1.0);
+        vec3 pool = vec3(0.0);
+        if (uNight > 0.0 && built > 0.0 && d < 6000.0) {
+          // What the street lamps light: a warm round on the road under each
+          float v = mod(q2.y, ${BLOCK.toFixed(1)}), lane = min(min(abs(v - ${(LANES[0] + 3.6).toFixed(1)}), abs(v - ${(LANES[1] + 3.6).toFixed(1)})), min(abs(v - ${(LANES[2] + 3.6).toFixed(1)}), abs(v - ${(LANES[3] + 3.6).toFixed(1)}))), u = mod(q2.x, 64.0) - 32.0, r2 = u * u + lane * lane;
+          pool = c * vec3(1.0, 0.60, 0.25) * 34.0 / (r2 + 60.0) * exp(-r2 / 420.0) * built;
+        }
+        gl_FragColor = vec4(air(c, ray, cameraPosition.y) + veil(pool, ray, cameraPosition.y) * uNight, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -668,11 +674,12 @@ function townMap(a: Assets) {
 function streetLamps(townAt: (x: number, z: number) => number) {
   const at: number[] = [], tint: number[] = [], rnd = random(11), half = MID / 2;
   const put = (x: number, z: number, high: number, r: number, g: number, b: number) => { at.push(x, groundHeight(x, z) + high, z); tint.push(r, g, b); };
-  const STREET = 64;
-  for (let u = -half * 1.4; u < half * 1.4; u += STREET) for (let v = -half * 1.4; v < half * 1.4; v += STREET) {
-    const [x, z] = world(u, v), here = townAt(x, z);
+  // One lamp every 64 m beside each street, where the ground shows its pool of light; lit windows and yards between them
+  const STREET = 64, far = Math.ceil(half * 1.4 / BLOCK) * BLOCK;
+  for (let u = -far + 32; u < far; u += STREET) for (let k = -far; k < far; k += STREET) {
+    const v = Math.floor(k / BLOCK) * BLOCK + LANES[Math.round((((k % BLOCK) + BLOCK) % BLOCK) / STREET) % 4] + 3.6, [x, z] = world(u, v), here = townAt(x, z);
     if (here > 0.3) {
-      if (rnd() < 0.78) put(x, z, 7, 1, 0.62, 0.24);
+      put(x, z, 7, 1, 0.62, 0.24);
       if (rnd() < 0.3) { const a = x + (rnd() - 0.5) * 50, b = z + (rnd() - 0.5) * 50, white = rnd() < 0.35; put(a, b, 3, white ? 0.7 : 0.8, white ? 0.78 : 0.55, white ? 0.9 : 0.25); }
     } else if (rnd() < 0.0035 && groundHeight(x, z) < 700 && !(Math.abs(x) < 800 && Math.abs(z) < 3500)) for (let i = 0; i < 4; i++) put(x + (rnd() - 0.5) * 220, z + (rnd() - 0.5) * 220, 4, 0.75, 0.5, 0.24);
   }

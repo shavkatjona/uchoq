@@ -1,10 +1,8 @@
 import { BufferAttribute, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, type Vector3 } from 'three';
 import { groundHeight } from '../sim/terrain-height';
 import { AIR, WEATHER } from './air';
-import { BLOCK, TURN, local, world } from './village';
+import { BLOCK, LANES, TURN, local, world } from './village';
 
-/** Middle of the streets painted in town.webp, in metres across a block; the wide street runs the other way at its edge. */
-const LANES = [0, 66, 130, 194];
 /** Cars live in a square this wide round the viewer; what drives out of it comes in again on the other side. */
 const SPAN = 1300;
 
