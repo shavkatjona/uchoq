@@ -3,9 +3,10 @@ import { Vector3 } from 'three';
 import { afterEach, expect, it } from 'vitest';
 import { PLANES } from '../src/planes';
 import { Flight, clamp } from '../src/sim/flight';
+import { Duel } from '../src/sim/duel';
 import { Low } from '../src/sim/low';
 import { Strike } from '../src/sim/strike';
-import { setGorge, setRelief } from '../src/sim/terrain-height';
+import { groundHeight, setGorge, setRelief } from '../src/sim/terrain-height';
 
 setRelief(JSON.parse(readFileSync('public/terrain.json', 'utf8')));
 afterEach(() => setGorge(null));
@@ -30,4 +31,15 @@ it('bombing run: past the target it says which way to turn back', () => {
   f.pos.copy(s.target).add(new Vector3(200, 300, 900)); f.vel.set(0, 0, 220); // flying towards +z, so +x lies to the left
   expect(s.hint(f, false, 60)).toContain("o'ngga"); f.pos.x -= 400; expect(s.hint(f, false, 60)).toContain('chapga');
   f.pos.z -= 2500; expect(s.hint(f, false, 60)).toContain('Doirachani');
+});
+
+it('air fight: too fast for a tight turn is said, and only until the jet is slower or points at the other', () => {
+  const f = new Flight(), d = new Duel(groundHeight); f.spec = PLANES.f35.flight; d.start(f, PLANES.f35.gun, 1);
+  const run = (speed: number, side: number, s: number) => { let text = ''; for (let t = 0; t < s; t += 0.1) {
+    f.vel.set(0, 0, -speed); f.indicated = speed; f.quat.identity(); for (const e of d.foes) { e.pos.copy(f.pos).add(new Vector3(side * 5000, 0, -3000)); e.life = 1; }
+    d.update(0.1, f, false, () => {}, () => {}); text = d.hint(f, false); } return text; };
+  for (let i = 0; i < 30 && !d.target; i++) run(150, 0, 1);
+  expect(d.target).not.toBeNull();
+  expect(run(260, 1, 1.5)).not.toContain('reduce power'); expect(run(260, 1, 3)).toContain('educe power');
+  expect(run(260, 0, 0.5)).not.toContain('educe power'); expect(run(150, 1, 5)).not.toContain('educe power');
 });
