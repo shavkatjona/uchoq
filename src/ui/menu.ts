@@ -166,6 +166,8 @@ const ALL_KEYS: Way[] = [
 const ALL_TOUCH: Way[] = [
   STICK_T, POWER_T, [['pedal'], "Pedal: burunni chapga, o'ngga siljitadi. Yerda samolyotni buradi"], [['key'], "Shassi: g'ildiraklar. Zakrilka: sekin uchishga yordam. Tormoz"], [['fire'], "Otish, missiyada tuzoq"], [['rocket'], "Raketa, missiyada bomba"], [['glance'], "Osmonga barmoq qo'yib suring: atrofga qaraysiz"],
 ];
+/** The controls of one mode, for whoever flies it the first time */
+export const lead = (m: Mission, desk: boolean, hands: Hands) => { const c = MISSIONS.find((x) => x.id === m)!; return ways(desk ? c.keys : c.touch, desk, hands); };
 export const help = (desk: boolean, hands: Hands) => ways(desk ? ALL_KEYS : ALL_TOUCH, desk, hands);
 
 interface Hooks {
@@ -179,6 +181,8 @@ interface Hooks {
   fetchJets(): void;
   /** Whatever a flight needs that is not here yet */
   prepare(m: Mission): Promise<boolean>;
+  /** The story: its card, and its page */
+  tale: { card(): { label: string; picture: string }; open(): void };
   /** The weather that is chosen for flights over the valley */
   weather(m: Mission): string;
   /** Says that this version is no longer on the server */
@@ -216,9 +220,13 @@ export function createMenu(hooks: Hooks) {
     b.style.backgroundImage = `url(${fileUrl(`mode-${id}.webp`)})`;
     return { id, b };
   });
-  jets.replaceChildren(...jetButtons.map((x) => x.b)); modes.replaceChildren(...modeButtons.map((x) => x.b));
+  jets.replaceChildren(...jetButtons.map((x) => x.b)); 
+  // The story comes first. It is no mode to choose: its card opens the next chapter at once.
+  const tale = el('button', 'tale', el('small'), el('b', '', 'Hikoya')) as HTMLButtonElement; tale.type = 'button'; tale.addEventListener('click', () => hooks.tale.open());
+  modes.replaceChildren(tale, ...modeButtons.map((x) => x.b));
 
   function draw() {
+    const { label, picture } = hooks.tale.card(); tale.firstElementChild!.textContent = label; tale.style.backgroundImage = `url(${fileUrl(picture)})`;
     const c = card(), p = PLANES[jet()], only = ONLY[mission];
     for (const { id, b } of jetButtons) { const on = id === jet(); b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; b.disabled = !!only && !on; }
     for (const { id, b } of modeButtons) { const on = id === mission; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; b.firstElementChild!.textContent = hooks.best(id, plane); }
@@ -266,8 +274,8 @@ export function createMenu(hooks: Hooks) {
 
   function refresh() { draw(); hooks.moved(); }
   const show = (smooth = true) => modeButtons.find((x) => x.id === mission)!.b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: smooth ? 'smooth' : 'instant' });
-  function pickMission(m: Mission) { const before = jet(); mission = m; wrong = ''; hooks.save('mission', m); if (jet() !== before) void bring(); else refresh(); show(); }
-  function pickPlane(id: PlaneId) { plane = id; hooks.save('plane', id); void bring(); }
+  function pickMission(m: Mission) { const before = jet(); mission = m; wrong = ''; hooks.save('mission', m); if (jet() !== before) void fetchPick(); else refresh(); show(); }
+  function pickPlane(id: PlaneId) { plane = id; hooks.save('plane', id); void fetchPick(); }
 
   /** Work that has to be fetched: the button says so, and says when it failed. */
   async function wait(work: Promise<boolean>) {
@@ -280,6 +288,10 @@ export function createMenu(hooks: Hooks) {
     return ok;
   }
   let turn = 0;
+  /** Pressed too early, and whether the flight itself is being made ready */
+  let eager = false, flying = false;
+  /** Another jet is picked: it comes, and the flight too if the button was pressed meanwhile. */
+  async function fetchPick() { eager = false; if (await bring() && eager && !root.hidden) { eager = false; void fly(); } }
   async function bring() {
     const mine = ++turn, work = hooks.choose(jet());
     refresh();
@@ -310,11 +322,15 @@ export function createMenu(hooks: Hooks) {
   function shut() { if (brief.hidden) return; brief.hidden = true; if (hooks.desk()) next.focus({ preventScroll: true }); hooks.moved(); }
 
   async function fly() {
-    if (busy) return;
+    // Pressed while the jet is still on its way: the flight begins as soon as it is here.
+    if (busy) { eager = !flying; return; }
     // The lesson itself says how: a newcomer is in the air after one press.
     if (brief.hidden && mission !== 'learn' && !(mission === 'landing' && shown()) && (!hooks.saved('stick') || !hooks.saved(`seen-${mission}`))) { explain(); return; }
     const m = mission;
-    if (!await bring() || !await wait(hooks.prepare(m)) || root.hidden || m !== mission) return;
+    flying = true;
+    const ready = await bring() && await wait(hooks.prepare(m));
+    flying = false;
+    if (!ready || root.hidden || m !== mission) return;
     if (!(m === 'landing' && shown())) hooks.save(`seen-${m}`, '1');
     (document.activeElement as HTMLElement | null)?.blur();
     if (!brief.hidden && !hooks.saved('stick')) hooks.save('stick', 'down');
@@ -377,12 +393,12 @@ export function createMenu(hooks: Hooks) {
     /** Before the flight the camera comes nearer. */
     get near() { return !brief.hidden; },
     open() {
-      root.hidden = false; brief.hidden = true; wrong = ''; draw(); show(false); void bring();
+      root.hidden = false; brief.hidden = true; wrong = ''; draw(); if (hooks.saved('mission')) show(false); else modes.scrollLeft = 0; void fetchPick();
       // The other jets come quietly once the first picture stands.
       setTimeout(hooks.fetchJets, 1500);
     },
     refresh: draw,
     /** The task of the day: its mode and jet are chosen, and the card says how it is flown. */
-    take(m: Mission, id: PlaneId) { mission = m; plane = id; wrong = ''; hooks.save('mission', m); hooks.save('plane', id); void bring(); show(); explain(); },
+    take(m: Mission, id: PlaneId) { mission = m; plane = id; wrong = ''; hooks.save('mission', m); hooks.save('plane', id); void fetchPick(); show(); explain(); },
   };
 }
