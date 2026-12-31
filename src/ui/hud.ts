@@ -124,11 +124,19 @@ export function createHud(canvas: HTMLCanvasElement) {
     g.stroke();
   };
 
+  /** A distance under a mark: the lines and figures of the ladder break off around it, or 5.7 km on a 5 cannot be read. Over speed and height it stays away. */
+  let boxes: [number, number, number, number][] = [], scale = 0;
+  const distance = (far: number, x: number, y: number, name = '') => {
+    const word = name + metres(far), half = g.measureText(word).width / 2 + 4;
+    if (boxes.some(([l, t, wide, tall]) => x + half > l && x - half < l + wide && y + 4 > t && y - 13 < t + tall)) return;
+    g.clearRect(x - half, y - 13, half * 2, 17); text(word, x, y);
+  };
+
   /** Two squares, the outer one dashed, and the distance */
   const frame = (x: number, y: number, s: number, far: number, bold: boolean) => {
     g.lineWidth = bold ? 3.4 : 2.2; g.strokeRect(x - s, y - s, s * 2, s * 2);
     g.lineWidth = 1.6; g.setLineDash([7, 5]); g.strokeRect(x - s * 1.7, y - s * 1.7, s * 3.4, s * 3.4); g.setLineDash([]);
-    g.font = '700 14px Arial, sans-serif'; text(metres(far), x, y + s * 1.7 + 17);
+    g.font = '700 14px Arial, sans-serif'; distance(far, x, y + s * 1.7 + 17);
   };
 
   /** Out of sight: a line from the cross towards it, and by how many degrees to turn */
@@ -225,7 +233,7 @@ export function createHud(canvas: HTMLCanvasElement) {
 
     /** Plain numbers for the outside view: the same units as in the cockpit, and everyday ones below. */
     drawOutside(f: Flight, top: number) {
-      g.clearRect(0, 0, w, h);
+      boxes = []; g.clearRect(0, 0, w, h);
       const up = Math.round(f.vel.y * FEET * 60 / 50) * 50, wide = w > h;
       // Sideways they stand between the hint and the round buttons, upright under the radio.
       const from = wide ? 74 + Math.max(Math.min(w * 0.31, 420), Math.min(w * 0.34, w > 1000 ? 420 : 300)) : 10, to = w - (wide ? 118 : 10), each = Math.min(wide ? 122 : 130, (to - from) / 3);
@@ -326,7 +334,7 @@ export function createHud(canvas: HTMLCanvasElement) {
           g.globalAlpha = Math.min(1, (far - 260) / 200); g.lineWidth = 2;
           const s = Math.max(13, RACE.radius / far * high / 2 * eye.projectionMatrix.elements[5] + 9);
           g.beginPath(); for (const a of [-1, 1]) { g.moveTo(p.x + a * s, p.y - 7); g.lineTo(p.x + a * (s + 9), p.y); g.lineTo(p.x + a * s, p.y + 7); } g.stroke();
-          g.font = '700 14px Arial, sans-serif'; text(metres(far), p.x, p.y - s - 8); g.globalAlpha = 1;
+          g.font = '700 14px Arial, sans-serif'; distance(far, p.x, p.y - s - 8); g.globalAlpha = 1;
         }
       }
       const across = 246, [x, y] = corner(across, top, view);
@@ -376,7 +384,7 @@ export function createHud(canvas: HTMLCanvasElement) {
         else if (m.far > 250) {
           const s = Math.max(14, 21 / m.far * zoom); g.lineWidth = 2;
           g.beginPath(); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { g.moveTo(big.x + a * s, big.y + b * s * 0.5); g.lineTo(big.x + a * s, big.y + b * s); g.lineTo(big.x + a * s * 0.5, big.y + b * s); } g.stroke();
-          g.font = '700 14px Arial, sans-serif'; text(`${escort ? 'BOGEY' : 'BULOQ'}  ${metres(m.far)}`, big.x, big.y - s - 8);
+          g.font = '700 14px Arial, sans-serif'; distance(m.far, big.x, view && big.y - s < scale + 20 ? big.y + s + 18 : big.y - s - 8, escort ? 'BOGEY  ' : 'BULOQ  ');
         }
       }
       // The place beside the airliner, as a ring in the air
@@ -421,7 +429,7 @@ export function createHud(canvas: HTMLCanvasElement) {
           g.moveTo(t.x + x * s, t.y + y * s * 0.55); g.lineTo(t.x + x * s, t.y + y * s); g.lineTo(t.x + x * s * 0.55, t.y + y * s);
         }
         g.stroke();
-        g.font = '700 14px Arial, sans-serif'; text(metres(far), t.x, t.y + s + 17);
+        g.font = '700 14px Arial, sans-serif'; distance(far, t.x, t.y + s + 17);
       } else {
         // Out of sight: an arrow at the edge shows which way to turn.
         const a = Math.atan2(t.y - high / 2, t.x - w / 2);
@@ -461,14 +469,14 @@ export function createHud(canvas: HTMLCanvasElement) {
         // One behind the other: the enemy's frame has the say.
         if (d.target) { const q = place(d.target.pos); if (!q.behind && Math.hypot(q.x - p.x, q.y - p.y) < 34) return; }
         const s = Math.max(11, size / far * pixels); g.save(); if (bad) g.strokeStyle = g.fillStyle = AMBER; g.lineWidth = 1.5;
-        g.beginPath(); g.arc(p.x, p.y, s, Math.PI, 0); g.stroke(); g.font = '700 13px Arial, sans-serif'; text(name, p.x, p.y - s - 6); if (far > 400) text(metres(far), p.x, p.y + 17); g.restore();
+        g.beginPath(); g.arc(p.x, p.y, s, Math.PI, 0); g.stroke(); g.font = '700 13px Arial, sans-serif'; text(name, p.x, p.y - s - 6); if (far > 400) distance(far, p.x, p.y + 17); g.restore();
       };
       friend(d.plane.pos, 'HUMO', 20, d.plane.shotAt); if (d.mate.life > 0) friend(d.mate.pos, 'BURGUT', 8, d.role === 'chased');
       const title = (e: Duel['foes'][number]) => (e.ace ? "QUZG'UN" : '');
       for (const e of d.alive) {
         if (e === d.target) continue;
         const p = place(e.pos), s = Math.max(9, 8 / e.pos.distanceTo(f.pos) * pixels);
-        if (seen(p)) { g.lineWidth = 1.6; g.strokeRect(p.x - s, p.y - s, s * 2, s * 2); g.font = '700 13px Arial, sans-serif'; text(metres(e.pos.distanceTo(f.pos)), p.x, p.y + s + 15); if (e.ace) text(title(e), p.x, p.y - s - 6); }
+        if (seen(p)) { g.lineWidth = 1.6; g.strokeRect(p.x - s, p.y - s, s * 2, s * 2); g.font = '700 13px Arial, sans-serif'; distance(e.pos.distanceTo(f.pos), p.x, p.y + s + 15); if (e.ace) text(title(e), p.x, p.y - s - 6); }
       }
       const e = d.target;
       if (e) {
@@ -656,7 +664,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       const lx = tl.x + (tight ? 0 : 5 * u), rx = br.x - (tight ? 43 : 47) * u;
       box(lx, String(Math.round(readings.speed * KNOTS)), 34 * u);
       box(rx + 2 * u, String(Math.round(readings.height * FEET / 10) * 10), 42 * u);
-      places.speed = [lx, boxY - 25 * u, 34 * u, 36 * u]; places.height = [rx + 2 * u, boxY - 25 * u, 42 * u, 36 * u];
+      places.speed = [lx, boxY - 25 * u, 34 * u, 36 * u]; places.height = [rx + 2 * u, boxY - 25 * u, 42 * u, 36 * u]; boxes = [places.speed, places.height]; scale = tl.y + 32 * u;
       places.climb = [br.x - 42 * u, boxY + 14 * u, 40 * u, 14 * u]; places.list = [lx - 1 * u, boxY + 14 * u, 44 * u, 40 * u];
       places.heading = [cx - gw * 0.32, tl.y + 2 * u, gw * 0.64, 30 * u]; places.alarm = [cx - gw * 0.3, tl.y + 34 * u, gw * 0.6, 22 * u];
       font(11.5);

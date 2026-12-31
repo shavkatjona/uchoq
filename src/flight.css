@@ -109,6 +109,8 @@
 /* Phone held sideways */
 .wide #top{inset:calc(var(--t) + 8px) calc(var(--r) + 12px) auto calc(var(--l) + 12px)}
 .wide #hint{flex:0 1 auto;max-width:min(28cqw,300px);margin-right:auto;font-size:15px}
+/* A small phone held sideways: the words end where the speed begins, and above the pedals. */
+@container(max-width:740px){.wide:not(.desk) #hint{max-width:calc(36.5cqw - 78px - var(--l));font-size:13px}#stage.wide:not(.desk) #radio{font-size:12.5px;line-height:1.15}}
 .wide #keys{gap:9px}.wide #keys button{min-height:46px}
 .wide #controls{height:auto;inset:auto 0 0;padding:0 calc(var(--r) + 16px) calc(var(--b) + 12px) calc(var(--l) + 14px);grid-template:auto auto/62px 104px auto;gap:9px 12px;justify-content:start;align-items:end;background:none;pointer-events:none}
 .wide #controls>*{pointer-events:auto}
@@ -119,9 +121,10 @@
 /* Both weapons lie under the left thumb: the right one never has to let go of the stick. */
 .wide :is(#fire,#rocket,#decoy){--w:84px}.wide #track{--w:72px}
 .wide #fire{left:calc(var(--l) + 196px);bottom:calc(var(--b) + 16px)}
-.wide #rocket{left:calc(var(--l) + 290px);right:auto;bottom:calc(var(--b) + 16px)}
-.wide #decoy{left:calc(var(--l) + 196px);bottom:calc(var(--b) + 110px)}
-.wide #track{left:calc(var(--l) + 296px);bottom:calc(var(--b) + 116px)}
+/* Two at the throttle and two at the stick: the jet's screens lie free between them. What is pressed while aiming stands by the thumb that does not steer. */
+.wide #rocket{left:calc(var(--l) + 196px);right:auto;bottom:calc(var(--b) + 108px)}
+.wide :is(#decoy,#track){left:auto;right:calc(var(--r) + 22px + clamp(150px,44cqh,220px));bottom:calc(var(--b) + 16px)}
+.wide #track{margin-right:6px;bottom:calc(var(--b) + 108px)}
 
 /* Computer: keys and the mouse fly the jet, so the touch stick goes and the rest shrinks into a corner. */
 .desk :is(#stick,#pedals){display:none}
@@ -133,7 +136,7 @@
 .desk #hint{max-width:min(36cqw,460px);font-size:17px;padding:8px 16px 8px 19px}
 .desk :is(#keys button,#top button,#fire,#rocket,#decoy):hover{filter:brightness(1.18)}
 .desk :is(#fire,#rocket,#decoy){left:auto;bottom:20px;width:112px;height:112px;right:24px;font-size:16px}
-.desk #rocket{right:150px}.desk #decoy{right:276px}.desk #track{left:auto;right:32px;bottom:148px;width:96px;height:96px;font-size:16px}
+.desk #rocket{right:150px}.desk #decoy{right:276px}.desk #track{left:auto;right:32px;margin:0;bottom:148px;width:96px;height:96px;font-size:16px}
 .desk :is(#fire,#rocket,#decoy) b{font-size:22px}
 .desk :is(#fire,#rocket,#decoy,#track) kbd{margin-top:3px;padding:3px 7px;font-size:12px}
 #grip{position:absolute;width:160px;height:160px;margin:-80px;border-radius:50%;border:1.5px solid #ffffff80;box-shadow:0 0 0 1px #0006,inset 0 0 0 1px #0006;pointer-events:none}
@@ -171,6 +174,7 @@
 #feat.plain{color:#f1f4f5;background:linear-gradient(90deg,#0c101300,#0c1013d9 13% 87%,#0c101300)}
 .wide #feat{top:47%}
 #feat.over{display:flex;align-items:baseline;gap:10px;padding:3px 22px 4px;white-space:nowrap}#feat.over[hidden]{display:none}#feat.over b{font-size:20px}#feat.over span{font-size:15px}
+#feat.over.up{flex-wrap:wrap;justify-content:center;gap:0 10px;width:max-content;padding:1px 18px 2px}#feat.over.up b{font-size:17px}#feat.over.up span{font-size:13px}#stage #feat.over.up .uz{display:inline;font-size:11px}
 @keyframes feat{0%{opacity:0;scale:1.35 .7}9%{opacity:1;scale:1}82%{opacity:1}100%{opacity:0}}
 
 /* The ace comes: the picture of a film, and a tap goes on */
