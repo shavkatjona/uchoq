@@ -103,7 +103,9 @@ export const PLANES: Record<PlaneId, Plane> = {
       liftSlope: 3.7, vortexLift: 0.45, flapLift: 0.05, drag: 0.02, liftDrag: 0.125, waveDrag: 0.044, dragRise: 0.86, brakeDrag: 0.07, gearSpeed: 154, flapSpeed: [123, 190],
       topSpeed: 411, soft: 0.8, hard: 6, tail: 0.262,
       feet: { main: 1.6, side: 1.18, nose: -1.9, tail: [6.9, 0.53] },
-      maxAlpha: 0.42, maxLoad: 9, minLoad: -3, roll: [2.6, 1.6], answer: [0.14, 0.2], approach: { speed: 85, pitch: 0.14, throttle: 0.4, fuel: 3000, angle: 0.196 },
+      maxAlpha: 0.42, maxLoad: 9, minLoad: -3, roll: [2.6, 1.6], answer: [0.14, 0.2],
+      // The lighter jet is thrown about more by uneven air, and "hardly shakes at all" when pulled hard (the same F-35 pilot, who flew it for 2,200 hours).
+      ride: { settle: 0.48, chop: 1, buffet: [0.24, 0.6] }, approach: { speed: 85, pitch: 0.14, throttle: 0.4, fuel: 3000, angle: 0.196 },
     },
     look: {
       cg: 8, nozzle: { y: -0.035, core: 13.45, flame: 14.88, radius: 0.47, swing: 1.5 },
@@ -153,7 +155,9 @@ export const PLANES: Record<PlaneId, Plane> = {
       liftSlope: 3.6, vortexLift: 0.9, flapLift: 0.75, drag: 0.0265, liftDrag: 0.155, waveDrag: 0.055, dragRise: 0.84, brakeDrag: 0.06, gearSpeed: 128.6, flapSpeed: [123, 190],
       topSpeed: 401, soft: 3, hard: 7.5, tail: 0.27,
       feet: { main: 1.13, side: 1.56, nose: -4.54, tail: [6.3, 0.51] },
-      maxAlpha: 0.61, maxLoad: 7.5, minLoad: -3, roll: [2.2, 1.73], answer: [0.18, 0.2], approach: { speed: 62.5, pitch: 0.07, throttle: 0.4, fuel: 2200, angle: 0.141 },
+      maxAlpha: 0.61, maxLoad: 7.5, minLoad: -3, roll: [2.2, 1.73], answer: [0.18, 0.2],
+      // Chosen by feel: a heavy jet, whose tail stands in the air that breaks from the wing's leading edge
+      ride: { settle: 0.48, chop: 0.95, buffet: [0.18, 1.3] }, approach: { speed: 62.5, pitch: 0.07, throttle: 0.4, fuel: 2200, angle: 0.141 },
     },
     look: {
       cg: 10.6, nozzle: { x: 0.575, y: -0.03, core: 15.62, flame: 17.27, radius: 0.44, swing: 1.6 },

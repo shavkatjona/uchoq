@@ -23,7 +23,7 @@ function steer(f: Flight, to: Vector3) {
   const turn = to.clone().sub(f.pos).normalize().sub(way).multiplyScalar(f.speed * 0.9).add(new Vector3(0, 9.81, 0));
   const b = turn.applyQuaternion(back), bank = Math.atan2(b.x, Math.max(b.y, 0.5));
   f.controls.roll = clamp(bank * 1.6, -0.8, 0.8);
-  f.controls.pitch = clamp((b.y - 9.81 * Math.max(0, new Vector3(0, 1, 0).applyQuaternion(back).y)) / 45, -0.5, 1);
+  f.controls.pitch = clamp((b.y - 9.81 * Math.max(0, new Vector3(0, 1, 0).applyQuaternion(back).y)) / 70, -0.5, 1);
 }
 
 function talk(mission: Mission, id: PlaneId, seconds: number, begin: (f: Flight, s: Strike, r: Range) => void, fly: (f: Flight, t: number, s: Strike) => void) {

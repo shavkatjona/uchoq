@@ -31,7 +31,7 @@ export class Teacher {
     if (f.onGround) {
       // The nose comes down by itself, then the brakes.
       push({ pitch: 0, roll: 0, throttle: 0 });
-      c.yaw = clamp((f.pos.x * 0.004 + f.vel.x * 0.03), -0.3, 0.3);
+      c.yaw = clamp(-f.pos.x * 0.004 - f.vel.x * 0.03, -0.3, 0.3);
       c.brake = pitch < 0.03 && f.speed < f.spec.approach.speed * 0.93;
       return;
     }
