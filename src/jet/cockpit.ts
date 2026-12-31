@@ -34,7 +34,7 @@ export interface PanelSpec {
   /** Picture of its letters and scales, which are lit from behind at night */
   lit?: string;
   /** The area where the green symbols may appear, and the box they are laid out in. */
-  symbols: { outline: [number, number][]; left: number; right: number; top: number; helmet: boolean };
+  symbols: { outline: [number, number][]; left: number; right: number; top: number; helmet: boolean; /** Writes the hardest pull of the flight on the glass */ peak?: boolean };
 }
 
 /** Head-up display on a glass plate, round gauges and two small screens. */
@@ -43,7 +43,7 @@ export const CLASSIC: PanelSpec = {
   parts: { map: [785, 1483, 226, 244], fuel: [921, 1296, 118, 118], state: [106, 1483, 226, 244] },
   symbols: {
     outline: [[452, 509], [668, 509], [774, 642], [750, 760], [735, 900], [722, 1044], [592, 1044], [586, 1010], [530, 1010], [524, 1044], [396, 1044], [382, 900], [364, 760], [342, 642]],
-    left: 368, right: 748, top: 505, helmet: false,
+    left: 368, right: 748, top: 505, helmet: false, peak: true,
   },
 };
 

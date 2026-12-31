@@ -1,6 +1,7 @@
-import { FEET, KNOTS, clamp, type Flight } from '../sim/flight';
+import { clamp, type Flight } from '../sim/flight';
 import { BEARING } from '../world/air';
 import type { DrawPanel } from './cockpit';
+import { readings } from './readings';
 
 /** Round gauges, horizon ball and two small screens. */
 export function classicPanel(left: HTMLCanvasElement, right: HTMLCanvasElement): DrawPanel {
@@ -87,12 +88,12 @@ export function classicPanel(left: HTMLCanvasElement, right: HTMLCanvasElement):
   return (context: CanvasRenderingContext2D, f: Flight, small: boolean) => {
     g = context;
     const { pitch, bank, heading } = f.attitude();
-    const kt = f.indicated * KNOTS, ft = f.altitude * FEET, fpm = f.vel.y * FEET * 60;
+    const { kt, ft, fpm, rpm } = readings;
     const T = Math.PI;
     needle(136, 1356, 57, clamp(kt / 900, 0, 1) * T * 2 * 0.9); hub(136, 1356);
     needle(287, 1356, 40, (ft / 10_000) * T * 2, '#f2f0e4', 8); needle(287, 1356, 57, ((ft % 1000) / 1000) * T * 2, '#f2f0e4', 4); hub(287, 1356);
     needle(285, 1205, 56, clamp(fpm / 6000, -1, 1) * T * 0.75 - T / 2); hub(285, 1205);
-    needle(828, 1357, 57, (-0.75 + 1.5 * f.turns() / 100) * T); hub(828, 1357);
+    needle(828, 1357, 57, (-0.75 + 1.5 * rpm / 100) * T); hub(828, 1357);
     needle(980, 1355, 57, (-0.75 + 1.5 * clamp(f.fuel / f.spec.fuel, 0, 1.03)) * T, f.lowFuel ? '#ff6a4a' : undefined); hub(980, 1355);
     for (const [x, y] of [[136, 1356], [287, 1356], [285, 1205], [828, 1357], [980, 1355]]) dome(x, y, 57);
 

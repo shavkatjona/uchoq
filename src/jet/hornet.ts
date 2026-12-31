@@ -1,4 +1,5 @@
 import { FEET, KNOTS, clamp, type Flight } from '../sim/flight';
+import { readings } from './readings';
 import { BEARING } from '../world/air';
 import type { DrawPanel, PanelSpec } from './cockpit';
 import { fuelFlow, horizon } from './panorama';
@@ -9,7 +10,7 @@ export const HORNET: PanelSpec = {
   parts: { map: [442, 1461, 235, 233], fuel: [205, 1444, 166, 139], state: [139, 1117, 214, 213] },
   symbols: {
     outline: [[454, 476], [664, 476], [750, 566], [734, 640], [708, 890], [590, 890], [588, 854], [528, 854], [526, 890], [408, 890], [384, 640], [366, 566]],
-    left: 388, right: 728, top: 470, helmet: false,
+    left: 388, right: 728, top: 470, helmet: false, peak: true,
   },
 };
 
@@ -67,7 +68,7 @@ export function hornetPanel(map: HTMLCanvasElement): DrawPanel {
       const up = Math.round(f.vel.y * FEET * 60 / 100) * 100;
       cell(559, 1100, 122, 'VERTIKAL', `${up > 0 ? '+' : ''}${up}`);
       cell(437, 1168, 122, 'YOQILG\'I', String(Math.round(f.fuel)), low ? RED : GREEN);
-      cell(559, 1168, 122, 'YUK (G)', f.load.toFixed(1), Math.abs(f.load) > 7 ? AMBER : GREEN);
+      cell(559, 1168, 122, 'YUK (G)', readings.load.toFixed(1), Math.abs(readings.load) > 7 ? AMBER : GREEN);
     });
 
     // Left: the jet from above with its bombs, wheels and flaps
@@ -124,9 +125,9 @@ export function hornetPanel(map: HTMLCanvasElement): DrawPanel {
     g.save(); g.beginPath(); g.arc(800, 1470, 46, 0, 7); g.clip();
     horizon(g, 754, 1424, 92, 92, 800, 1470, pitch, bank, 1.6); g.restore();
     glass(g, 800, 1470);
-    dial(g, 920, 1470, ['0', '2', '4', '6', '8'], clamp(kt / 1000, 0, 1)); text('kt', 920, 1489, 15, DIM);
-    dial(g, 800, 1588, ['0', '2', '4', '6', '8'], (ft % 1000) / 1000, ft / 10_000); text('ft', 800, 1607, 15, DIM);
-    dial(g, 920, 1587, ['0', '2', '4', '6', '4', '2'], clamp(f.vel.y * FEET * 60 / 12_000, -0.5, 0.5), undefined, -0.25); text('±', 920, 1606, 17, DIM);
+    dial(g, 920, 1470, ['0', '2', '4', '6', '8'], clamp(readings.kt / 1000, 0, 1)); text('kt', 920, 1489, 15, DIM);
+    dial(g, 800, 1588, ['0', '2', '4', '6', '8'], (readings.ft % 1000) / 1000, readings.ft / 10_000); text('ft', 800, 1607, 15, DIM);
+    dial(g, 920, 1587, ['0', '2', '4', '6', '4', '2'], clamp(readings.fpm / 12_000, -0.5, 0.5), undefined, -0.25); text('±', 920, 1606, 17, DIM);
   };
 }
 
