@@ -1,5 +1,6 @@
 import { FEET, KNOTS, type Flight } from '../sim/flight';
 import { BEARING } from '../world/air';
+import { touch } from '../jet/touch';
 import { RUNWAY, groundHeight, landEnds } from '../sim/terrain-height';
 
 const S = 320;
@@ -37,21 +38,22 @@ let shared: ReturnType<typeof relief> | undefined;
 /** Moving map: the valley, the runway and its centre line, always with the nose up. */
 export function createMap(w: number, h: number) {
   const canvas = screen(w, h), b = canvas.getContext('2d')!;
-  const land = shared ??= relief();
+  const near = shared ??= relief();
+  let far: typeof near | undefined;
   return {
     canvas,
     draw(f: Flight, small = false) {
       const { heading } = f.attitude();
-      const scale = Math.max(w, h) / 17_000;
       const cx = w / 2, cy = h * (small ? 0.43 : 0.6), ring = small ? 82 : 98;
+      const reach = touch.range / 3, scale = ring / (reach * 1000), land = reach > 5 ? far ??= relief(240, 210_000) : near;
       b.fillStyle = '#0e241c'; b.fillRect(0, 0, w, h);
       b.save();
       b.translate(cx, cy); b.rotate(-heading); b.scale(scale, scale); b.translate(-f.pos.x, -f.pos.z);
       b.drawImage(land.canvas, -land.span / 2, -land.span / 2, land.span, land.span);
-      b.strokeStyle = CYAN; b.lineWidth = 40; b.setLineDash([260, 200]);
+      b.strokeStyle = CYAN; b.lineWidth = Math.max(40, 1.4 / scale); b.setLineDash([260, 200]);
       b.beginPath(); b.moveTo(0, RUNWAY.halfLength); b.lineTo(0, 12_000); b.moveTo(0, -RUNWAY.halfLength); b.lineTo(0, -12_000); b.stroke();
       b.setLineDash([]);
-      b.strokeStyle = '#fff'; b.lineWidth = 230;
+      b.strokeStyle = '#fff'; b.lineWidth = Math.max(230, 5 / scale);
       b.beginPath(); b.moveTo(0, RUNWAY.halfLength); b.lineTo(0, -RUNWAY.halfLength); b.stroke();
       b.restore();
 
@@ -80,6 +82,8 @@ export function createMap(w: number, h: number) {
       }
 
       const km = Math.hypot(f.pos.x, f.pos.z) / 1000;
+      // How far the ring is
+      b.fillStyle = CYAN; b.textAlign = 'right'; b.font = `700 ${small ? 38 : 19}px Arial, sans-serif`; b.fillText(String(reach), w - (small ? 10 : 14), small ? 38 : 27); b.textAlign = 'center';
       if (small) {
         b.fillStyle = 'rgba(3,12,8,.8)'; b.fillRect(0, h - 58, w, 58);
         b.fillStyle = '#fff'; b.font = '700 46px Arial, sans-serif'; b.fillText(`${km.toFixed(km < 10 ? 1 : 0)} km`, w / 2, h - 13);
