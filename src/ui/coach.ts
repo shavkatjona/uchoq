@@ -21,7 +21,7 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   if (f.pullUp && f.heightAboveGround > 3) return by('Terrain! Pull the stick down [Yer yaqin! Dastakni pastga torting]', 'Terrain! Hold S [Yer yaqin! S ni bosib turing]');
   if (f.stalling) return by("Low speed! Add throttle, ease off the stick [Tezlik kam! Tortqini oshiring, dastakni bo'shating]", "Low speed! Let go of S, hold Shift [Tezlik kam! S ni qo'yib yuboring, Shift ni bosib turing]");
   // The speed is back but the nose still points down, and one who was told to let go keeps letting go.
-  if (f.fell < 25 && f.vel.y < -12 && !f.onGround) {
+  if (f.fell < 25 && f.vel.y < -12 && f.heightAboveGround > 25) {
     if (kt < 175) return by("Speed is building: leave the stick alone [Tezlik yig'ilyapti: dastakni bo'sh qoldiring]", "Speed is building: don't pull yet [Tezlik yig'ilyapti: S ga hali tegmang]");
     // Straight down the bank means nothing: any pull leads out.
     if (Math.abs(bank) > 0.5 && f.vel.y > -0.9 * f.speed) return bank > 0 ? by('Speed is back: level the wings, stick left [Tezlik yetarli: qanotni tekislang, dastakni chapga]', 'Speed is back: level the wings with A [Tezlik yetarli: A bilan qanotni tekislang]')
@@ -63,8 +63,10 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   const approach = togo < 12_000 && lined && ft < 3500;
   if (approach && (mission === 'landing' || c.gearDown)) {
     if (!c.gearDown) return by("Tap Gear: wheels down [Shassini bosing: g'ildiraklar chiqadi]", "Press G: wheels down [G ni bosing: g'ildiraklar chiqadi]");
+    // Full power and no longer sinking: the pilot has decided to go around, and words about too much speed would talk them out of it.
+    if (c.throttle > 0.75 && f.vel.y > -1 && togo < 3500) return 'Going around: climb straight ahead [Qayta aylanamiz: to\'g\'ri balandlang]';
     // Slow and falling, the last thing to do is to take power away.
-    if (kt < plane.approach[0] - 4 && f.vel.y < -4.6 && f.heightAboveGround > 2) return by('Too slow: throttle up, hold the nose [Sekinsiz: tortqini oshiring, burunni ushlang]', 'Too slow: hold Shift, keep the nose up [Sekinsiz: Shift ni bosing, burunni ushlang]');
+    if (kt < plane.approach[0] - 4 && f.vel.y < -4.6) return by('Too slow: throttle up, hold the nose [Sekinsiz: tortqini oshiring, burunni ushlang]', 'Too slow: hold Shift, keep the nose up [Sekinsiz: Shift ni bosing, burunni ushlang]');
     // The faster it sinks, the higher up: about three seconds are left to read this and act.
     if (ft < 45 || f.heightAboveGround < -f.vel.y * 3.2) return by("Flare: gently raise the nose, throttle back [Burunni ohista ko'taring, tortqini tushiring]", 'Flare: gently press S, throttle back with Q [S ni ohista bosing, Q bilan tortqini tushiring]');
     // A gust near the ground can take the lift away: there is no time left to wait for the round-out.

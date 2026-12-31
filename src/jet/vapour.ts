@@ -3,7 +3,7 @@ import {
 } from 'three';
 import type { LookSpec } from '../planes';
 import { clamp, type Flight } from '../sim/flight';
-import { AIR, WEATHER } from '../world/air';
+import { AIR, FOG_TOP, WEATHER } from '../world/air';
 
 const POINTS = 56;
 
@@ -178,19 +178,22 @@ export function createVapour(detail: Texture, clouds: Texture) {
     update(dt: number, f: Flight, eye: Vector3, time: number) {
       uniforms.time.value = time;
       // Low down the air is damp enough for mist; cold trails begin near 8 km.
-      const damp = clamp(1.2 - f.altitude / 4500, 0, 1), pull = clamp((f.load - 4.2) / 3.2, 0, 1) * damp;
+      const damp = clamp(1.2 - f.altitude / 4500, 0, 1), 
+        // Under rain and in fog the air holds almost all the water it can: a gentle turn is enough. How gentle is a guess.
+        full = Math.max(WEATHER.uRain.value * clamp((3000 - f.altitude) / 500, 0, 1), WEATHER.uFog.value * clamp((FOG_TOP + 150 - f.altitude) / 150, 0, 1)),
+        pull = clamp((f.load - 4.2 + 1.9 * full) / 3.2, 0, 1) * damp;
       wing.uniforms.power.value = pull * 0.85;
       wings.visible = pull > 0.02;
       // The whirls need a steep angle more than a heavy load.
-      whirl.uniforms.power.value = clamp((f.alpha - 0.13) / 0.12, 0, 1) * clamp((f.load - 2.5) / 3, 0, 1) * damp * 0.8; whirls.visible = whirl.uniforms.power.value > 0.02;
-// A cloud of the last moments before the speed of sound and just past it. Damp air is patchy, so it comes and goes in the wink of an
+      whirl.uniforms.power.value = clamp((f.alpha - 0.13) / 0.12, 0, 1) * clamp((f.load - 2.5 + 1.5 * full) / 3, 0, 1) * damp * 0.8; whirls.visible = whirl.uniforms.power.value > 0.02;
+      // A cloud of the last moments before the speed of sound and just past it. Damp air is patchy, so it comes and goes in the wink of an
       // eye, and the shock that cuts it off moves back along the jet as the speed grows.
       const M = f.mach, patchy = clamp(0.95 + 0.9 * Math.sin(time * 5.3) * Math.sin(time * 3.1 + 1) + 0.35 * Math.sin(time * 17), 0, 1);
       const near = clamp((M - 0.935) / 0.035, 0, 1) * clamp((1.03 - M) / 0.025, 0, 1) * clamp(damp * 1.4 - 0.2, 0, 1) * patchy;
       shock.uniforms.power.value = near * 0.82; cone.visible = cap.visible = near > 0.02;
       cone.position.set(0, 0.1, behind + 3.4 * clamp((M - 0.935) / 0.08, 0, 1));
       const [x, y, z] = look.lamps.red;
-      const thread = clamp((f.load - 3) / 2.5, 0, 1) * clamp(damp + 0.25, 0, 1) * 0.8;
+      const thread = (f.onGround ? 0 : clamp(Math.max((f.load - 3 + 1.4 * full) / 2.5, full * (f.alpha - 0.10) / 0.08), 0, 1)) * clamp(damp + 0.25, 0, 1) * 0.8;
       tips.forEach((r, i) => r.update(dt, p.set(i ? x : -x, y, z - look.cg + 0.9).applyQuaternion(f.quat).add(f.pos), thread, eye));
       if (f.wet) {
         const s = f.onGround ? clamp((f.speed - 20) / 45, 0, 1) * 0.42 : 0;

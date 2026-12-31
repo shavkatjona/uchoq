@@ -22,7 +22,7 @@ const NOON = SUN_DIR.clone();
 // In autumn it rises a little south of east here, 14 degrees to the left of the runway's own direction.
 const DAWN = towards((106 * Math.PI) / 180 - BEARING, (8.5 * Math.PI) / 180);
 /** Every material that uses AIR carries these, one set for all of them. */
-export const WEATHER = { uSun: { value: SUN_DIR }, uLit: { value: new Vector3(1, 1, 1) }, uDawn: { value: 0 }, uRain: { value: 0 }, uNight: { value: 0 }, uFog: { value: 0 }, /** Lightning lights everything for a moment. */ uFlash: { value: 0 }, /** The landing light: where it is, how strong, and which way it shines */ uBeam: { value: new Vector4() }, uBeamDir: { value: new Vector3(0, 0, -1) } };
+export const WEATHER = { /** Where the burner's flame is, and how bright */ uFire: { value: new Vector4() }, uSun: { value: SUN_DIR }, uLit: { value: new Vector3(1, 1, 1) }, uDawn: { value: 0 }, uRain: { value: 0 }, uNight: { value: 0 }, uFog: { value: 0 }, /** Lightning lights everything for a moment. */ uFlash: { value: 0 }, /** The landing light: where it is, how strong, and which way it shines */ uBeam: { value: new Vector4() }, uBeamDir: { value: new Vector3(0, 0, -1) } };
 /** Changes the sky's light everywhere at once. Shadows that are painted into the ground stay where the noon sun put them. */
 export function setWeather(w: Weather) {
   SUN_DIR.copy(w === 'dawn' ? DAWN : NOON);
@@ -33,7 +33,7 @@ export function setWeather(w: Weather) {
 
 /** Sky colour in a direction, and what a kilometre of air does to a colour behind it. */
 export const AIR = `
-uniform vec3 uSun, uLit, uBeamDir; uniform vec4 uBeam; uniform float uDawn, uRain, uNight, uFog, uFlash;
+uniform vec3 uSun, uLit, uBeamDir; uniform vec4 uBeam, uFire; uniform float uDawn, uRain, uNight, uFog, uFlash;
 #define FOGGY vec3(0.60, 0.635, 0.67)
 #define SUN uSun
 vec3 skyColor(vec3 v){
@@ -87,6 +87,8 @@ vec3 air(vec3 c, vec3 ray, float eyeY){
   if (uNight > 0.0) {
     vec3 p = cameraPosition + ray, q = p - uBeam.xyz; float s = length(q);
     light += vec3(1.0, 0.95, 0.86) * uBeam.w * smoothstep(0.90, 0.992, dot(q / max(s, 0.01), uBeamDir)) * 3600.0 / (s * s + 5200.0);
+    // The burner's flame, a few metres long, on the ground close to it
+    q = p - uFire.xyz; light += vec3(1.0, 0.50, 0.20) * uFire.w / (1.0 + dot(q, q) / 14.0);
     // Pools under the floodlights of the apron, one every 110 m
     float x = p.x - 352.0, z = (fract(p.z / 110.0 + 0.5) - 0.5) * 110.0;
     light += vec3(0.95, 0.74, 0.46) * 0.52 * exp(-(x * x + z * z) / 2100.0) * step(abs(p.z), 385.0) * smoothstep(40.0, 0.0, p.y);

@@ -30,6 +30,14 @@ describe('handling', () => {
     expect(turned).toBeGreaterThan(0.01); expect(turned).toBeLessThan(0.08); expect(Math.abs(f.attitude().bank)).toBeLessThan(0.08); expect(Math.abs(f.pos.y - y)).toBeLessThan(60);
   });
 
+  it.each(ids)('%s leaves its nose where a gentle pull has put it', (id) => {
+    const f = jet(id, 3000, 210, 0.8); f.unrest = 0; run(f, 2);
+    f.controls.pitch = 0.2; run(f, 1.5); const pace = f.rates.pitch, nose = f.attitude().pitch;
+    // Seconds of turning that the nose falls back by: a quarter is exact, more is restless. The F-35 keeps a little more of it.
+    f.controls.pitch = 0; run(f, 2); const back = (nose - f.attitude().pitch) / pace;
+    expect(back).toBeGreaterThan(0); expect(back).toBeLessThan(id === 'f35' ? 0.35 : 0.28);
+  });
+
   it.each(ids)('%s swings its nose with the pedals and straightens without them', (id) => {
     const f = jet(id); f.controls.yaw = 1;
     run(f, 2);

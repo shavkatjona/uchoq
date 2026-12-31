@@ -21,7 +21,7 @@ export function hornetPanel(map: HTMLCanvasElement): DrawPanel {
   const burn = fuelFlow();
   return (g, f) => {
     const { pitch, bank, heading } = f.attitude();
-    const kt = f.indicated * KNOTS, ft = f.altitude * FEET, course = heading + BEARING;
+    const kt = Math.max(f.indicated * KNOTS, f.spec.leastShown ?? 0), ft = f.altitude * FEET, course = heading + BEARING;
     const degrees = String(Math.round((course * 180 / Math.PI + 360) % 360) || 360).padStart(3, '0');
     const flow = burn(f), low = f.lowFuel, moving = f.gear > 0.01 && f.gear < 0.99;
     const text = (s: string, x: number, y: number, size: number, color = GREEN, align: CanvasTextAlign = 'center') => {
