@@ -162,6 +162,18 @@
   "h_night": [475.968, 4.28, "Lochin bir, yo'lak chiroqlari yoqildi. Chiroqlar bo'ylab keling."],
   "h_cross": [480.368, 5.16, "Lochin bir, yon shamol kuchli. Burunni shamolga biroz burib keling."],
   "h_rank": [485.648, 4.04, "Tabriklayman, Lochin bir! Sizga yangi unvon berildi."],
+  "b_dawn": [489.808, 4.52, "Qarang, tong otyapti. Endi bu osmon sizniki, Lochin."],
+  "h_cut": [494.448, 4.12, "Lochin bir, ovozingiz uzilib qolyapti. Eshityapsizmi?"],
+  "h_shadow": [498.688, 4.2, "Lochin bir, ortingizda bir dog' ko'rindi. Endi yo'q."],
+  "t_old": [503.008, 4.12, "Uch yil oldin ham shu yerda bir Lochinga yoqilg'i bergandim."],
+  "b_warm": [507.248, 4.44, "Suratda issiq nuqta bor, daraning oxirida. Davom eting."],
+  "q_name": [511.808, 2.84, "Bu nom avval meniki edi, Lochin."],
+  "q_ridge": [514.768, 3.638, "Do'nglik yaqin, Lochin. Shoshilma, men aytgandek."],
+  "q_calm": [518.526, 3.96, "Uch yildan beri birinchi marta jimlik. Rahmat, Lochin."],
+  "q_slow": [522.606, 3.32, "Tezlik tushyapti. Burunni sal pastga ber."],
+  "q_good": [526.046, 2.44, "Yaxshi ketyapsan. Shunday ushla."],
+  "q_fast": [528.606, 3.32, "Shoshma, tezlik ko'p. Burunni sal ko'tar."],
+  "q_flare": [532.046, 3.08, "Endi burunni sekin ko'tar. Sekin."],
   "p_start": [null, 3.934, "Hisor, men Lochin bir. Dvigatelni yoqishga ruxsat bering."],
   "p_taxi": [null, 3.686, "Dvigatel ishlayapti. Yo'lakka yurishga ruxsat bering."],
   "p_go": [null, 1.702, "Tushundim, yuryapman."],
@@ -178,5 +190,7 @@
   "p_ghostback": [null, 2.88, "U ham qanot silkitdi! Orqamdan kelyapti."],
   "p_tank": [null, 3.252, "Buloq, sizni ko'rib turibman. Yaqinlashyapman."],
   "p_thanks": [null, 1.7, "Rahmat, Buloq!"],
-  "p_dead": [null, 2.26, "Tushundim, sirpanib kelyapman."]
+  "p_dead": [null, 2.26, "Tushundim, sirpanib kelyapman."],
+  "p_cut": [null, 2.508, "Eshityapman, Hisor. Radiom joyida."],
+  "p_shadow": [null, 1.702, "Hech kimni ko'rmadim."]
 }

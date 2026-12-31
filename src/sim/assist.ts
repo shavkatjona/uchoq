@@ -7,7 +7,7 @@ const HARD = 50;
 
 /**
  * Easy flying: the stick says where to go, not how the wings should roll. To the side: the jet banks and comes round by itself.
- * Up and down: its path rises or sinks. Let go, and it levels its wings and keeps its path. It works the same stick as the player's.
+ * Up and down: its path rises or sinks. Near the runway with the wheels out it rounds out by itself. Let go, and it levels its wings and keeps its path. It works the same stick as the player's.
  */
 export class Assist {
   /** The path to be kept, in radians above the horizon; null while the hand decides */
@@ -37,7 +37,11 @@ export class Assist {
     const want = danger ? 0.5 : Math.abs(y) > 0.04 ? null : (this.path ??= Math.abs(now) < 0.05 && !c.gearDown ? 0 : clamp(now + ease, -1.1, 1.1));
     if (want === null || danger) this.path = null;
     // With the hand on the stick the path bends as fast as it asks, but never over the top.
-    const top = 0.95, room = y > 0 ? clamp((top - now) * 3, 0, 1) : clamp((top + now) * 3, 0, 1), turn = want === null ? y * Math.abs(y) ** 0.4 * (0.10 + 0.20 * quick) * room : clamp((want - now) * 1.4, -0.12, danger ? 0.45 : 0.16);
+    const top = 0.95, room = y > 0 ? clamp((top - now) * 3, 0, 1) : clamp((top + now) * 3, 0, 1); let turn = want === null ? y * Math.abs(y) ** 0.4 * (0.10 + 0.20 * quick) * room : clamp((want - now) * 1.4, -0.12, danger ? 0.45 : 0.16);
+    // Wheels out and the ground close: the lower, the slower it may sink, down to a soft touch. A hand that rounds out more than that still decides.
+    // Both are taken a second ahead, since the wing needs that long to answer.
+    const h = f.heightAboveGround, soon = now + (f.load - Math.cos(now)) * 9.81 / V * 0.7, floor = save && c.gearDown && h < 45 ? Math.asin(clamp(-(1 + Math.max(0, h + f.vel.y * 1.1) * 0.2) / V, -1, 0)) : -2;
+    if (floor > -2) { turn = Math.max(turn, clamp((floor - soon) * 1.6, -0.12, 0.2)); if (this.path !== null) this.path = Math.max(this.path, floor); }
     // What the wing must carry: the turn of the path, and the weight, more of it in a bank.
     const g = 9.81, lift = V * turn / g + Math.cos(now);
     if (line) tilt = Math.atan2(across, Math.max(lift * g, 3));

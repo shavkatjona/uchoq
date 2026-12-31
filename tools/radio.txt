@@ -183,3 +183,18 @@ h_fog|Lochin bir, yo'lakda tuman. Asboblarga qarab keling, chiroqlar yoniq.
 h_night|Lochin bir, yo'lak chiroqlari yoqildi. Chiroqlar bo'ylab keling.
 h_cross|Lochin bir, yon shamol kuchli. Burunni shamolga biroz burib keling.
 h_rank|Tabriklayman, Lochin bir! Sizga yangi unvon berildi.
+# The story in flight, told only while a chapter is flown (Radio.plot)
+b_dawn|Qarang, tong otyapti. Endi bu osmon sizniki, Lochin.
+h_cut|Lochin bir, ovozingiz uzilib qolyapti. Eshityapsizmi?
+p_cut|Eshityapman, Hisor. Radiom joyida.
+h_shadow|Lochin bir, ortingizda bir dog' ko'rindi. Endi yo'q.
+p_shadow|Hech kimni ko'rmadim.
+t_old|Uch yil oldin ham shu yerda bir Lochinga yoqilg'i bergandim.
+b_warm|Suratda issiq nuqta bor, daraning oxirida. Davom eting.
+q_name|Bu nom avval meniki edi, Lochin.
+q_ridge|Do'nglik yaqin, Lochin. Shoshilma, men aytgandek.
+q_calm|Uch yildan beri birinchi marta jimlik. Rahmat, Lochin.
+q_slow|Tezlik tushyapti. Burunni sal pastga ber.
+q_good|Yaxshi ketyapsan. Shunday ushla.
+q_fast|Shoshma, tezlik ko'p. Burunni sal ko'tar.
+q_flare|Endi burunni sekin ko'tar. Sekin.

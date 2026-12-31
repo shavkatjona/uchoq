@@ -9,7 +9,7 @@ import type { Meet } from './sim/meet';
 import type { Race } from './sim/race';
 import type { Strike } from './sim/strike';
 import type { Low } from './sim/low';
-import type { Trial } from './sim/trial';
+import { BEST, spare, type Trial } from './sim/trial';
 import { RUNWAY, inbound } from './sim/terrain-height';
 import { ROUND } from './sim/teacher';
 import type { Mission } from './ui/coach';
@@ -31,7 +31,7 @@ const LOWLY: Mission[] = ['strike', 'race', 'low'];
 /** When the jet warns of the ground by itself */
 const falling = (f: Flight) => f.pullUp;
 
-export interface Moment { flight: Flight; plane: Plane; mission: Mission; elapsed: number; range: Range; strike: Strike; duel?: Duel; race?: Race; meet?: Meet; way?: Route; low?: Low; /** A harder landing, and the weather it is flown in */ trial?: Trial; weather?: string; /** The instructor flies and talks, and the tower keeps quiet */ taught?: boolean }
+export interface Moment { flight: Flight; plane: Plane; mission: Mission; elapsed: number; range: Range; strike: Strike; duel?: Duel; race?: Race; meet?: Meet; way?: Route; low?: Low; /** A harder landing, and the weather it is flown in */ trial?: Trial; weather?: string; /** The instructor flies and talks, and the tower keeps quiet */ taught?: boolean; /** The chapter of the story that is flown, from 0; -1 outside it */ chapter?: number }
 
 /**
  * The radio: a tower that follows the flight and the player who answers it. Only one voice at a time.
@@ -132,10 +132,40 @@ export class Radio {
       if (m.mission === 'range') this.practice(m);
       this.tower(m);
     }
+    if ((m.chapter ?? -1) >= 0) this.plot(m, m.chapter! + 1);
     const f = m.flight;
     // The jet's own alarm about the ground comes first. In the gorge everybody flies that low, and the calls matter.
     if (!LOWLY.includes(m.mission) && this.on && falling(f)) this.silence();
     this.again('stall', !falling(f) && this.held('stall', f.stalling && !f.onGround, 0.8), 14, ALARM, 1, () => ['h_stall']);
+  }
+
+  /**
+   * What the story says during a flight: a line or two, and only into a silence. The calls of the flight itself, its alarms and
+   * a jet that is falling, stalling or about to touch down come first; a line whose moment has passed is left out.
+   */
+  private plot({ flight: f, elapsed, meet, race, duel, strike, trial, low }: Moment, chapter: number) {
+    const h = f.heightAboveGround, kt = f.indicated * KNOTS, up = () => !f.onGround;
+    if (this.on || this.queue.length || this.clock < this.free || falling(f) || f.stalling || !up()) return;
+    const calm = this.clock - this.quiet > 2.5, say = (key: string, when: boolean, says: Talk['lines'], still = up) => this.once(`plot-${key}`, when, CALL, 2, says, still);
+    if (chapter === 1) say('dawn', h > 200 && f.gear < 0.02, ['b_dawn']);
+    if (chapter === 3) say('cut', calm && low?.phase === 'fly' && elapsed > 28 && low.left > 20, ['h_cut', 'p_cut'], () => low!.phase === 'fly');
+    if (chapter === 4) say('shadow', calm && meet?.phase === 'follow' && meet.along > 8, ['h_shadow', 'p_shadow'], () => meet!.phase === 'follow');
+    if (chapter === 5) say('old', calm && meet?.phase === 'hold' && meet.good && meet.held > 5, ['t_old'], () => meet!.good);
+    if (chapter === 6) say('warm', calm && race?.phase === 'run' && race.next >= 8, ['b_warm'], () => race!.phase === 'run');
+    // In the middle of the fight with him, when nobody is shooting
+    if (chapter === 7) say('name', calm && duel?.mark === 2 && this.seen.has('ace') && !duel.threat(f) && !duel.behind(f) && duel.foes.some((e) => e.ace && e.life > 0), ['q_name'], () => duel!.phase === 'fight');
+    if (chapter === 9) {
+      say('ridge', strike.phase === 'run' && f.pos.z > RUN.ridge - 4200 && f.pos.z < RUN.ridge - 2700, ['q_ridge'], () => strike.phase === 'run');
+      say('calm', strike.phase === 'home' && this.seen.has('out'), ['q_calm']);
+    }
+    // The last landing: he talks the player down, by what the jet really does. Below that both hands are needed, and the words stop.
+    if (chapter === 10 && trial === 'glide' && this.seen.has('final')) {
+      const sink = Math.max(1, -f.vel.y), left = spare(f), fine = left > -300 && left < 2600 && !f.controls.brake && Math.abs(f.pos.x) < 60 + (f.pos.z - RUNWAY.aimZ) * 0.05;
+      // The same limits as the hint on the screen (trial.ts), so that the two never disagree
+      const advice: Line | null = kt < BEST - 35 ? 'q_slow' : fine && kt > BEST + 35 ? 'q_fast' : fine ? 'q_good' : null;
+      this.once('plot-flare', h < 45 && h / sink < 5, ALARM, 1, ['q_flare'], up);
+      if (advice && h > 150 && this.clock - this.quiet > 3) this.again('plot-glide', advice !== 'q_good' || this.clock - (this.last.get('plot-glide') ?? -99) > 24, 9, CHAT, 1, () => [advice], up);
+    }
   }
 
   /** The instructor's words, each when it can be seen: the signs on the way in, then what the hands do */

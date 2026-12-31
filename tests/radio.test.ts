@@ -26,7 +26,7 @@ function steer(f: Flight, to: Vector3) {
   f.controls.pitch = clamp((b.y - 9.81 * Math.max(0, new Vector3(0, 1, 0).applyQuaternion(back).y)) / 70, -0.5, 1);
 }
 
-function talk(mission: Mission, id: PlaneId, seconds: number, begin: (f: Flight, s: Strike, r: Range) => void, fly: (f: Flight, t: number, s: Strike) => void) {
+function talk(mission: Mission, id: PlaneId, seconds: number, begin: (f: Flight, s: Strike, r: Range) => void, fly: (f: Flight, t: number, s: Strike) => void, chapter = -1) {
   const f = new Flight(), s = new Strike(), r = new Range(groundHeight), plane = PLANES[id];
   f.spec = plane.flight;
   let busy = 0, clash = 0, t = 0;
@@ -36,7 +36,7 @@ function talk(mission: Mission, id: PlaneId, seconds: number, begin: (f: Flight,
     fly(f, t, s); f.update(1 / 30);
     if (mission === 'strike') s.update(1 / 30, f, () => {});
     if (mission === 'range') r.update(1 / 30, f, false, () => {}, () => {});
-    radio.update(1 / 30, { flight: f, plane, mission, elapsed: t, range: r, strike: s });
+    radio.update(1 / 30, { flight: f, plane, mission, elapsed: t, range: r, strike: s, chapter });
     if (s.phase === 'done' || s.phase === 'lost' || (f.touchdown && f.speed < 1)) break;
   }
   for (let i = 0; i < 900; i++) { t += 1 / 30; radio.update(1 / 30, null); }
@@ -61,9 +61,9 @@ describe('radio', () => {
       const { pitch } = f.attitude();
       f.controls.pitch = f.speed > 78 ? clamp((0.2 - pitch) * 4, -0.5, 0.6) : 0;
       if (f.heightAboveGround > 200) { f.controls.gearDown = false; f.controls.flaps = 0; f.controls.throttle = 0.6; }
-    });
+    }, 0);
     expect(f.crash).toBeNull(); expect(clash).toBe(0);
-    inOrder(said, ['p_ask', 'h_clear', 'p_clear', 'h_air', 'p_air', 'p_gear', 'h_climb', 'h_bye', 'p_bye']);
+    inOrder(said, ['p_ask', 'h_clear', 'p_clear', 'h_air', 'p_air', 'p_gear', 'b_dawn', 'h_climb', 'h_bye', 'p_bye']);
     // After that it checks on the pilot now and then, not all the time.
     expect(said.filter((id) => id.startsWith('h_ask')).length).toBeGreaterThan(0);
     expect(said.length).toBeLessThan(26);
@@ -115,9 +115,9 @@ describe('radio', () => {
       if (s.ready(f) && !own && s.spot.distanceTo(s.target) < 90) s.drop(f);
       const m = s.threat(f);
       if (m && m.far < 900 && t - flared > 1.2) { flared = t; s.flare(f); }
-    });
+    }, 8);
     expect(s.phase).toBe('done'); expect(clash).toBe(0);
-    inOrder(said, ['h_gorge', 'b_in', 'b_bridge1', 'b_low', 'p_lead', 'b_bridge2', 'b_ridge', 'p_drop', 'h_hit', 'p_done', 'h_done']);
+    inOrder(said, ['h_gorge', 'b_in', 'b_bridge1', 'b_low', 'p_lead', 'b_bridge2', 'q_ridge', 'b_ridge', 'p_drop', 'h_hit', 'h_out', 'q_calm', 'p_done', 'h_done']);
   });
 
   it('tells the story of the air fight, with the partner saved or lost', () => {
@@ -131,12 +131,13 @@ describe('radio', () => {
         if (d.mark !== act) { act = d.mark; since = 0; } since += 1 / 30;
         if (since > (act === 1 && !saved ? 110 : 45)) for (const e of d.alive) { e.life = 0; d.downed++; }
         d.missiles.length = 0; d.health = 1; d.update(1 / 30, f, false, () => {}, () => {}); d.missiles.length = 0;
-        radio.update(1 / 30, { flight: f, plane: PLANES.f35, mission: 'duel', elapsed: t, range: r, strike: s, duel: d });
+        radio.update(1 / 30, { flight: f, plane: PLANES.f35, mission: 'duel', elapsed: t, range: r, strike: s, duel: d, chapter: saved ? 6 : -1 });
       }
       for (let i = 0; i < 900; i++) radio.update(1 / 30, null);
       const said = radio.log.map((l) => l.id);
       expect(d.phase).toBe('done');
       inOrder(said, ['c_help', 'h_mayday', 'b_turned', 'h_twomore', 'b_help', ...(saved ? ['b_saved'] as const : ['b_down', 'h_chute'] as const), 'h_ace', 'q_hello', 'q_end', 'c_thanks', 'h_hero']);
+      expect(said.includes('q_name')).toBe(saved);
       expect(said.some((id) => id === 'p_flare' || id === (saved ? 'b_down' : 'b_saved'))).toBe(false);
     }
   });
@@ -166,5 +167,36 @@ describe('radio in the new flights', () => {
     const l = new Low();
     const { said } = run((f) => l.start(f), { low: l }, 97, (f) => { f.controls.pitch = clamp((groundHeight(f.pos.x + f.vel.x * 5, f.pos.z + f.vel.z * 5) + 260 - f.pos.y - f.vel.y * 3) * 0.004, -0.4, 0.8); f.controls.roll = -f.attitude().bank; }, 'low', (f) => l.update(1 / 30, f, () => {}));
     expect(said).toContain('h_lowfly'); expect(said).toContain('h_lowend');
+  });
+  it('tells the story in a chapter, and nowhere else', () => {
+    const level = (f: Flight) => { f.startInAir(1200, 200, 0.7); }, hold = (f: Flight) => { f.controls.pitch = clamp(-f.vel.y * 0.01, -0.3, 0.3); f.controls.roll = -f.attitude().bank; };
+    const cases: [number, Mission, object, Line[]][] = [
+      [4, 'escort', { meet: { kind: 'escort', phase: 'follow', along: 12 } }, ['p_ghostback', 'h_shadow', 'p_shadow']],
+      [5, 'refuel', { meet: { kind: 'refuel', phase: 'hold', good: true, held: 9, slips: 0, far: 30 } }, ['t_on', 't_old']],
+      [6, 'race', { race: { phase: 'run', next: 9 } }, ['h_race', 'b_warm']],
+      [3, 'low', { low: { phase: 'fly', left: 50 } }, ['h_lowfly', 'h_cut', 'p_cut']],
+    ];
+    for (const [n, mission, more, want] of cases) {
+      const said = run(level, { ...more, chapter: n - 1 }, 45, hold, mission).said, without = run(level, more, 45, hold, mission).said;
+      inOrder(said, want); expect(without).not.toContain(want[want.length - 1]);
+      expect(said.filter((id) => id === want[want.length - 1]).length).toBe(1);
+    }
+  });
+  it('has the old Lochin talk the jet down, without a word in the way of the touchdown', () => {
+    for (const lazy of [0, 1]) {
+      let down = 0, t = 0; const at: [number, Line][] = []; let n = 0;
+      const f = new Flight(), radio = new Radio(); f.spec = PLANES.f18.flight; f.startGliding(); radio.start();
+      for (; t < 220 && !f.crash && !(f.touchdown && f.speed < 1); t += 1 / 30) {
+        glidePilot(f, 1 / 30); if (lazy && t > 14 && t < 24) f.controls.pitch = 0.12;
+        f.update(1 / 30); radio.update(1 / 30, { flight: f, plane: PLANES.f18, mission: 'landing', elapsed: t, range: new Range(groundHeight), strike: new Strike(), trial: 'glide', chapter: 9 });
+        if (f.touchdown) down ||= t;
+        if (radio.log.length > n) at.push([t, radio.log[n++].id]);
+      }
+      if (process.env.TALK) writeFileSync(`${process.env.TALK}/glide${lazy}.txt`, `${f.crash} ${down}\n` + at.map(([s, id]) => `${s.toFixed(1)} ${id}`).join('\n'));
+      expect(f.crash).toBeNull(); inOrder(at.map((a) => a[1]), ['h_dead', 'q_good', 'q_flare', 'h_deadok']);
+      expect(at.filter(([, id]) => id[0] === 'q').length).toBeLessThan(9);
+      if (lazy) expect(at.map((a) => a[1])).toContain('q_slow');
+      for (const [s, id] of at) if (s < down && s > down - 8) expect(id).toBe('q_flare');
+    }
   });
 });
