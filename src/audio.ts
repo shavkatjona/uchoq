@@ -53,6 +53,9 @@ export class Sound {
   /** The mask: air drawn through the valve, and let out. `next`: when the next breath is due */
   private breath!: GainNode; private valve!: BiquadFilterNode;
   private next = 0;
+  /** The suit that squeezes the legs under load: `full` is how much air is in it, 0 to 1 */
+  private suit!: GainNode; private suitTone!: BiquadFilterNode;
+  private full = 0; private last = 0;
   private burstOn?: { src: AudioBufferSourceNode; gain: GainNode; outside: boolean };
   private volleys = new Map<number, AudioBuffer>();
   private lit = false;
@@ -157,6 +160,7 @@ export class Sound {
     [this.buffet] = this.hiss('bandpass', 480, 1.2, beat);
     [this.wind, this.windTone] = this.hiss('bandpass', 1600, 0.4);
     [this.motor] = this.hiss('bandpass', 900, 9);
+    [this.suit, this.suitTone] = this.hiss('bandpass', 3600, 0.8);
     [this.breath, this.valve] = this.hiss('bandpass', 1500, 1.1);
     for (const [pitch, level] of [[1, 0.05], [1.51, 0.028], [2.98, 0.012]]) {
       const [osc, gain] = this.tone('triangle', this.canopy);
@@ -199,17 +203,24 @@ export class Sound {
     const set = (p: AudioParam, v: number, k = 0.08) => p.setTargetAtTime(v, t, k);
     set(this.out.gain, this.muted ? 0 : 1, 0.02);
     set(this.flight.gain, active ? (this.speaker ? 0.4 : 0.65) : 0); // room under the limiter, so that the louder jet is louder
-    if (!active) { this.seeker(null); set(this.breath.gain, 0, 0.05); return; }
+    if (!active) { this.seeker(null); set(this.breath.gain, 0, 0.05); set(this.suit.gain, 0, 0.05); this.full = 0; return; }
     if (outside) { set(this.breath.gain, 0, 0.05); this.next = 0; } else this.breathe(strain);
+    // The valve lets air into the suit from about two G on, with a rush as long as the load grows, and lets it out in a softer sigh.
+    const past = Math.min(Math.max(t - this.last, 0), 0.1), was = this.full; this.last = t;
+    this.full += (Math.min(Math.max((f.load - 2) / 6, 0), 1) - was) * (1 - Math.exp(-past * 5));
+    const flow = past > 0 ? (this.full - was) / past : 0;
+    set(this.suit.gain, outside ? 0 : flow > 0 ? Math.min(0.55, flow * 0.75) + 0.035 * this.full : Math.min(0.3, -flow * 0.35) + 0.035 * this.full, 0.05);
+    set(this.suitTone.frequency, flow >= 0 ? 3300 + 1300 * this.full : 2100, 0.06);
 
     const ab = f.afterburner, thin = f.density / 1.225, n = (f.turning(0) + f.turning(1)) / 2, running = f.fuel > 0 ? 0.35 * Math.min(n * 6, 1) + 0.65 * n : 0.06;
     // From the ground: higher while it comes, lower once it has gone; the fan is heard ahead of the jet, the roar behind it.
     const doppler = pass ? Math.min(2, 340 / (340 - Math.min(pass.coming, 200))) : 1, ahead = pass ? pass.coming / Math.max(f.speed, 30) : 0;
     const near = pass ? Math.min(1.5, (70 / Math.max(pass.far, 20)) ** 0.7) : 1;
     set(this.canopy.frequency, pass ? 1500 + 12_000 * Math.min(1, 60 / pass.far) : outside ? 14_000 : 1900);
+    // In flight the pilot hears the air outside and the air blown into the cabin before the engine, which is far behind and leaves its noise there.
     // Thin air carries less sound. An engine without fuel winds down to a whisper.
-    set(this.engine.gain, (outside ? 1.35 : 1.05) * thin ** 0.6 * running * near, f.fuel > 0 ? 0.08 : 1.2);
-    set(this.cabin.gain, outside ? 0 : 0.06 * f.power);
+    set(this.engine.gain, (outside ? 1.35 : 1.05 - 0.37 * Math.min(f.speed / 150, 1)) * thin ** 0.6 * running * near, f.fuel > 0 ? 0.08 : 1.2);
+    set(this.cabin.gain, outside ? 0 : 0.17 * f.power);
     set(this.tyres.gain, f.onGround ? (pass ? 0.2 * near : 0.7) * Math.min(f.speed / 75, 1) ** 1.3 : 0);
     set(this.buffet.gain, f.onGround ? 0 : 1.2 * Math.min(1, Math.max(0, f.alpha - (f.spec.ride?.buffet[0] ?? 0.2)) / 0.12) * Math.min(1, thin * (f.speed / 120) ** 2) * (pass ? 0.3 * near : 1));
     // Lighting the burner is an event: a thump, then the roar.
