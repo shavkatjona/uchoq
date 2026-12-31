@@ -24,6 +24,9 @@ export class Builder {
   /** Everything added is turned round the vertical by this angle and moved here. */
   private ox = 0; private oy = 0; private oz = 0; private cos = 1; private sin = 0;
 
+  /** Points so far */
+  get size() { return this.p.length / 3; }
+
   at(x: number, z: number, turn = 0, y = 0) { this.ox = x; this.oy = y; this.oz = z; this.cos = Math.cos(turn); this.sin = Math.sin(turn); return this; }
 
   point(p: P3, n: P3, u: number, v: number, s: Skin, shade = 1) {
@@ -138,7 +141,16 @@ export function solidMaterial(materials: DataArrayTexture, shade: { map: Texture
         float edge = pow(1.0 - max(dot(-v, n), 0.0), 4.0);
         vec3 seen = r.y > 0.0 ? skyColor(r) : vec3(0.16, 0.15, 0.11);
         c = c * light + seen * vKind.y * (0.12 + 0.75 * edge) + vec3(1.0, 0.9, 0.75) * vKind.y * 3.0 * pow(max(dot(r, SUN), 0.0), 120.0);
-        gl_FragColor = vec4(air(c, ray, cameraPosition.y), 1.0);
+        vec3 lamp = vec3(0.0);
+        if (uNight > 0.0 && (abs(vKind.x - ${M.OFFICE.toFixed(1)}) < 0.5 || abs(vKind.x - ${M.CAB.toFixed(1)}) < 0.5)) {
+          // Someone is still at work behind some of the windows; the tower's cab keeps only a dim green light.
+          vec3 wall = texture(sheet, vec3(vUv, floor(vKind.x + 0.5))).rgb; float pane = smoothstep(0.16, 0.05, wall.r) * step(abs(n.y), 0.5), cab = step(abs(vKind.x - ${M.CAB.toFixed(1)}), 0.5);
+          vec2 room = floor(vec2(vUv.x * 3.0, vUv.y * 2.0)); float on = step(0.58, fract(sin(dot(room + floor(w.xz / 40.0), vec2(127.1, 311.7))) * 4375.85));
+          lamp = veil(mix(vec3(0.30, 0.205, 0.105) * on * (0.6 + 0.4 * fract(room.x * 0.37)), vec3(0.035, 0.06, 0.05), cab) * pane, ray, cameraPosition.y);
+        }
+        // The floodlights' glass over the apron
+        if (uNight > 0.0 && w.y > 24.9 && w.y < 25.9 && vKind.y > 0.55 && vKind.y < 0.65) lamp = vec3(2.2, 1.9, 1.4);
+        gl_FragColor = vec4(air(c, ray, cameraPosition.y) + lamp, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

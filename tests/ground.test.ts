@@ -44,6 +44,23 @@ describe('after touchdown', () => {
     };
     for (const id of ['f16', 'f35', 'f18', 'f22'] as PlaneId[]) { const dry = stop(id, false), wet = stop(id, true); expect(wet / dry).toBeGreaterThan(1.35); expect(wet / dry).toBeLessThan(2.3); }
   });
+  it('the tail scrapes when the nose is pulled too high too soon, and not when it is raised in time', () => {
+    const lift = (id: PlaneId, early: number) => {
+      const f = new Flight(); f.spec = PLANES[id].flight; f.startOnRunway(); f.controls.throttle = 1; let hit = false;
+      for (let t = 0; t < 60 && f.onGround && !f.crash; t += dt) { f.controls.pitch = f.indicated * KNOTS > PLANES[id].rotate - early ? 1 : 0; f.update(dt); hit ||= f.scraping; }
+      expect(f.crash).toBe(null); return hit;
+    };
+    for (const id of ['f16', 'f35', 'f18', 'f22'] as PlaneId[]) expect(lift(id, 0)).toBe(false);
+    expect(lift('f16', 45)).toBe(true);
+  });
+  it('after landing the nose held too high costs a scraped tail, held at ten degrees it does not', () => {
+    const roll = (nose: number) => {
+      const f = new Flight(); f.spec = PLANES.f18.flight; f.startOnFinal(300); f.pos.set(0, 5, f.pos.z); f.vel.y = -1; f.controls.throttle = 0;
+      for (let t = 0; t < 25 && !f.crash && !(f.touchdown && f.indicated * KNOTS < 70); t += dt) { f.controls.pitch = f.touchdown ? (nose > 1 ? 1 : clamp((nose - f.attitude().pitch) * 8, 0.16, 1)) : 0; f.update(dt); }
+      expect(f.crash).toBe(null); return f.touchdown!.tail;
+    };
+    expect(roll(0.17)).toBe(false); expect(roll(2)).toBe(true);
+  });
   it('on the grass a jet ploughs on and comes to rest upright', () => {
     const f = new Flight(); f.spec = PLANES.f35.flight; f.startOnFinal(300); f.pos.set(60, 4, f.pos.z); f.vel.y = -2;
     for (let t = 0; t < 10 && !f.crash; t += dt) f.update(dt);
