@@ -30,6 +30,8 @@ export class Meet {
   far = Infinity;
   /** Comes up from behind much too quickly */
   fast = false;
+  /** What the closing speed asks for on the way in, and whether the air brake was left out after it had done its work */
+  pace: 'more' | 'keep' | 'less' = 'keep'; private open = false; private gain = 0;
   private heading = 0; private bank = 0; private side = 0; private swung = 0; private answer = 0; private fuel = [0, 0];
   private readonly rel = new Vector3(); private readonly back = new Quaternion(); private readonly v = new Vector3(); private readonly m = new Matrix4(); private readonly lean = new Quaternion();
 
@@ -112,7 +114,11 @@ export class Meet {
   update(dt: number, f: Flight, on: (what: Meeting) => void) {
     if (this.phase === 'done' || this.phase === 'lost') return;
     this.time += dt; this.fly(dt); const s0 = this.big.vel.length();
-    this.place(f); this.fast = f.speed - s0 > 22; this.help(dt, f);
+    this.place(f); this.fast = f.speed - s0 > 22;
+    // Idle and the air brake take off about 5 m/s every second here; four seconds more for the hand.
+    const gain = this.gain = f.speed - s0; this.pace = gain < 18 && this.far > 900 ? 'more' : gain > 12 && this.far > 260 && this.far - 150 < gain * gain / 10 + gain * 4 ? 'less' : 'keep';
+    this.open = f.controls.brake && gain < 10;
+    this.help(dt, f);
     const s = MEET[this.kind], { rel } = this, room = ROOM[this.kind];
     this.nearest = Math.min(this.nearest, this.far);
     // Body, wings and tail as three spindles
@@ -129,9 +135,11 @@ export class Meet {
       if (now) { this.held += dt; if (this.kind === 'refuel') f.fuel = Math.min(this.fuel[1], f.fuel + (this.fuel[1] - this.fuel[0]) * dt / s.hold); } else { this.away += dt; if (this.kind === 'escort' && this.away > 3) this.held = this.held && Math.max(0.01, this.held - dt * 0.4); }
       if (this.held >= s.hold) { on('full'); this.phase = this.kind === 'escort' ? 'rock' : 'follow'; this.swings = this.side = 0; }
     } else if (this.phase === 'rock') {
-      const { bank } = f.attitude(), way = Math.abs(bank) > 0.3 ? Math.sign(bank) : 0; this.swung += dt;
+      // Far off nobody there sees the wings.
+      if (this.far >= 900) this.swings = this.side = 0;
+      const { bank } = f.attitude(), way = this.far < 900 && Math.abs(bank) > 0.3 ? Math.sign(bank) : 0; this.swung += dt;
       if (way && way !== this.side) { this.side = way; this.swings = this.swung > 5 ? 1 : this.swings + 1; this.swung = 0; }
-      if (this.swings >= 3 && this.far < 900) { this.phase = 'follow'; this.answer = 6; on('rocked'); }
+      if (this.swings >= 3) { this.phase = 'follow'; this.answer = 6; on('rocked'); }
     } else if (this.phase === 'follow') {
       this.good = this.far < 650;
       if (this.kind === 'refuel') { if (this.far > 75) this.phase = 'done'; } else if (this.good && (this.along += dt) >= s.follow) { this.phase = 'done'; }
@@ -157,10 +165,16 @@ export class Meet {
 
   hint(desk: boolean) {
     if (this.kind === 'escort') {
-      if (this.phase === 'find') return this.time < 9 ? "Noma'lum samolyotni toping: belgi qaysi tomonda ekanini ko'rsatadi" : `Yaqinlashing: ${(this.far / 1000).toFixed(1).replace('.', ',')} km. Yaqinda sekinlang`;
-      if (this.phase === 'hold' && this.far < 260 && Math.abs(this.rel.z) > 26) return this.rel.z > 0 ? (desk ? 'Q bilan tortqini pasaytiring: oldinga o\'tib ketyapsiz' : "Tortqini pasaytiring: oldinga o'tib ketyapsiz") : (desk ? 'Shift bilan tortqini oshiring: orqada qolyapsiz' : 'Tortqini oshiring: orqada qolyapsiz');
+      if (this.phase === 'find' || this.phase === 'hold') {
+        if (this.open) return desk ? "B bilan tormozni o'chiring: tezlik yetarlicha pasaydi" : "Tormozni o'chiring: tezlik yetarlicha pasaydi";
+        if (this.pace === 'less' && !this.good) return desk ? 'Endi sekinlang: Q bilan tortqini tushiring, B bilan tormozni yoqing' : 'Endi sekinlang: tortqini tushiring, tormozni yoqing';
+      }
+      if (this.phase === 'find') return this.time < 9 ? "Noma'lum samolyotni toping: belgi qaysi tomonda ekanini ko'rsatadi" : `Yaqinlashing: ${(this.far / 1000).toFixed(1).replace('.', ',')} km. ${this.pace === 'more' ? (desk ? 'Shift bilan tezlashing' : 'Tortqini oshiring') : 'Tezlikni saqlang'}`;
+      if (this.phase === 'hold' && this.far < 260 && Math.abs(this.rel.z) > 26 && (this.rel.z > 0 ? this.gain > -4 : this.gain < 5)) return this.rel.z > 0 ? (desk ? 'Q bilan tortqini pasaytiring: oldinga o\'tib ketyapsiz' : "Tortqini pasaytiring: oldinga o'tib ketyapsiz") : (desk ? 'Shift bilan tortqini oshiring: orqada qolyapsiz' : 'Tortqini oshiring: orqada qolyapsiz');
       if (this.phase === 'hold') return this.good ? 'Yaxshi! Uning chap yonida shunday turing' : 'Belgiga uching: uning chap qanoti yonida turasiz';
+      if (this.phase === 'rock' && this.far >= 900) return 'Uzoqlashib ketdingiz: qaytib, uning chap qanoti yonida turing';
       if (this.phase === 'rock') return desk ? "Qanotingizni silkiting: A, keyin D, keyin yana A" : "Qanotingizni silkiting: dastakni chapga, o'ngga, yana chapga";
+      if (!this.good && this.answer <= 0) return 'Uzoqlashib ketdingiz: qaytib, uning yonida uching';
       return "U sizni tushundi va aerodromga burilyapti. Yonida uching";
     }
     if (this.phase === 'find') return 'Tanker oldinda. Uning orqasiga, pastroqdan yaqinlashing';
