@@ -579,18 +579,18 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, 
   g.instanceCount = count;
   const m = new ShaderMaterial({
     uniforms: { ...WEATHER, sheet: { value: a.trees }, reach: { value: reach } },
-    vertexShader: `attribute vec4 at, look; uniform float reach; varying vec2 u; varying vec3 tint, w;
+    vertexShader: `attribute vec4 at, look; uniform float reach; varying vec2 u; varying vec3 tint, w; varying float dry;
       void main(){
         vec2 to = normalize(cameraPosition.xz - at.xz);
         float kind = mod(look.w, 10.0), x = look.w >= 10.0 ? -position.x : position.x;
         u = vec2((mod(kind, 4.0) + x * 0.985 + 0.5) * 0.25, (floor(kind / 4.0) + 0.995 - position.y * 0.985) * 0.5);
-        tint = look.rgb;
+        tint = look.rgb; dry = step(6.5, kind) * step(kind, 7.5);
         float away = distance(cameraPosition, at.xyz), size = at.w * (1.0 - smoothstep(reach * 0.8, reach, away));
         w = at.xyz + vec3(to.y, 0.0, -to.x) * position.x * size + vec3(0.0, position.y * size, 0.0);
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         if (away > reach) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }`,
-    fragmentShader: `varying vec2 u; varying vec3 tint, w; uniform sampler2D sheet;
+    fragmentShader: `varying vec2 u; varying vec3 tint, w; varying float dry; uniform sampler2D sheet;
       ${AIR}
       void main(){
         vec4 t = texture2D(sheet, u);
@@ -599,6 +599,8 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, 
         vec3 c = t.rgb * tint * 0.80 * vec3(0.90, 1.0, 0.78); float lit = dot(c, vec3(0.3, 0.6, 0.1));
         // The pictures' lime green and white stems turn to the duller green of leaves in the sun.
         c = mix(c, lit * vec3(0.88, 1.10, 0.52), 0.35) / (1.0 + 2.2 * max(lit - 0.10, 0.0));
+        // Grass beside the runway is as dry as the ground it grows from.
+        c = mix(c, (0.35 + 6.0 * dot(t.rgb, vec3(0.3, 0.6, 0.1))) * mix(vec3(0.125, 0.128, 0.040), vec3(0.200, 0.170, 0.080), fract(tint.r * 37.0)), dry);
         c = mix(c, vec3(0.075, 0.095, 0.045), smoothstep(1500.0, 4500.0, distance(w, cameraPosition)) * 0.8);
         gl_FragColor = vec4(air(c, w - cameraPosition, cameraPosition.y), 1.0);
         #include <tonemapping_fragment>

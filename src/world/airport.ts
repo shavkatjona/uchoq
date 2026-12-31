@@ -8,6 +8,7 @@ import type { PlaneId } from '../planes';
 import { EXITS, LINED, PAVED, SHELTERS, STANDS, TAXI, along, type Route, type Strip } from '../sim/field';
 import { RUNWAY } from '../sim/terrain-height';
 import { AIR, FOG_THICK, FOG_TOP, SUN_DIR, WEATHER } from './air';
+import { createBustle } from './bustle';
 import { grit } from './grit';
 import { Builder, M, TALL, solidMaterial, type Skin } from './solid';
 
@@ -407,9 +408,9 @@ function lay(a: Assets) {
   for (let x = 382; x < 562; x += 36) b.quad([x, 0, -440], [x + 36, 0, -440], [x + 36, 2.6, -440], [x, 2.6, -440], { ...panels, size: [9, 5] }, [0.75, 1]);
   // Vehicles
   const sand = plain(0.24, 0.23, 0.14), red = plain(0.42, 0.03, 0.02, 0.2);
-  truck(b, 318, STANDS[1] + 13, 0.1, sand, 'tank'); truck(b, 372, 60, Math.PI / 2, sand, 'box'); truck(b, 380, 250, 0, plain(0.55, 0.55, 0.5), 'tank'); truck(b, 379, 268, 0, sand, 'tank');
-  truck(b, 384, 155, 0, red, 'fire'); truck(b, 384, 163, 0, red, 'fire'); truck(b, 498, 130, Math.PI / 2, sand, 'box');
-  car(b, 312, STANDS[4] + 9, 0.9, plain(0.6, 0.6, 0.56, 0.3)); car(b, 370, -40, Math.PI / 2, plain(0.6, 0.42, 0.05, 0.3));
+  truck(b, 318, STANDS[1] + 13, 0.1, sand, 'tank'); truck(b, 387, 118, Math.PI / 2, sand, 'box'); truck(b, 380, 250, 0, plain(0.55, 0.55, 0.5), 'tank'); truck(b, 379, 268, 0, sand, 'tank');
+  truck(b, 384, 155, 0, red, 'fire'); truck(b, 384, 163, 0, red, 'fire'); truck(b, 489, 126, Math.PI / 2, sand, 'box');
+  car(b, 312, STANDS[4] + 9, 0.9, plain(0.6, 0.6, 0.56, 0.3)); car(b, 385, -38, Math.PI / 2, plain(0.6, 0.42, 0.05, 0.3));
   [0.5, 0.06, 0.3, 0.6, 0.12, 0.55].forEach((k, i) => car(b, 391, 26 + i * 3.1 + (i > 3 ? 40 : 0), 0.02 * i, plain(k, k * 0.98, k * (i % 2 ? 1.2 : 0.95), 0.4)));
   // Ground crew's trolleys, ladders and chocks beside every parked jet
   for (const z of STANDS) {
@@ -556,8 +557,8 @@ const WHEELS: Record<PlaneId, number[]> = { f16: [1.18, 1.62, -1.90], f35: [2.04
 export function createAirport(a: Assets, renderer: WebGLRenderer) {
   const group = new Group(), solid = lay(a), wind = sock();
   const shade = shadows(renderer, solid), halls = new Mesh(solid, solidMaterial(a.materials, shade));
-  const paved = paving(a), under = (paved.material as ShaderMaterial).uniforms;
-  group.add(paved, markings(a), halls, shade.quad, boards(), ...wind.meshes);
+  const paved = paving(a), under = (paved.material as ShaderMaterial).uniforms, life = createBustle(a.materials, shade, { truck, car });
+  group.add(paved, markings(a), halls, shade.quad, boards(), life.group, ...wind.meshes);
 
   // Edge, threshold and approach lights
   const p: number[] = [], c: number[] = [];
@@ -568,6 +569,8 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
   for (let x = -15; x <= 15; x += 2.5) add(x, L + 300, 1, 0.95, 0.85, 1.2);
   // Blue lamps along the taxiways and round the apron
   for (let z = -L + 60; z <= L - 60; z += 40) { add(139, z, 0.1, 0.25, 1); if (Math.abs(z) > 360) add(161, z, 0.1, 0.25, 1); }
+  // Red ones on everything tall
+  for (const [x, y, z] of [[405.5, 42.9, -65], [455, 27.6, -40], [485, 26.2, 215], [447, 16.6, 14], [-116, 14.2, RUNWAY.aimZ]]) add(x, z, 1, 0.05, 0.03, y);
   const lamps = lights(p, c, 0.6);
   group.add(lamps);
 
@@ -577,7 +580,8 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
   guide.visible = false; group.add(guide);
 
   // PAPI: at each end four lamps left of the runway that turn from white to red below the 3 degree slope.
-  const papi = lights([1, -1].flatMap((e) => [-46, -40, -34, -28].flatMap((x) => [x * e, 1, RUNWAY.aimZ * e])), new Array(24).fill(1), 3.4);
+  // The ninth is the airfield's beacon on the tower: a turning lamp that shows white and green by turns when the light is poor.
+  const papi = lights([...[1, -1].flatMap((e) => [-46, -40, -34, -28].flatMap((x) => [x * e, 1, RUNWAY.aimZ * e])), 402, 41.6, -68], new Array(27).fill(1), 3.4);
   group.add(papi);
   const papiTint = papi.geometry.getAttribute('tint') as BufferAttribute;
   // Listed from the outside in: the lamp nearest the runway asks for the steepest path, so the red ones grow from its side.
@@ -589,7 +593,7 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
     /** The sun stands elsewhere now, or not at all */
     sun() { shade.quad.visible = !WEATHER.uRain.value && !WEATHER.uFog.value && !WEATHER.uNight.value; if (shade.quad.visible) shade.draw(); },
     update(eye: Vector3, pixelRatio: number, time: number, jet: { pos: Vector3; quat: Quaternion; heightAboveGround: number }, plane: PlaneId, way: Route) {
-      wind.time.value = time;
+      wind.time.value = time; life.update(eye, time);
       const { x, y, z, w } = jet.quat;
       (under.jet.value as Vector4).set(jet.pos.x, jet.pos.z, Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)), Math.max(0, 1 - jet.heightAboveGround / 6));
       (under.wheel.value as Vector3).fromArray(WHEELS[plane]);
@@ -599,6 +603,8 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
         const angle = Math.atan2(eye.y, Math.max(eye.z * e - RUNWAY.aimZ, 1)) * 180 / Math.PI;
         slopes.forEach((s, i) => (angle > s ? papiTint.setXYZ(n * 4 + i, 1, 0.97, 0.9) : papiTint.setXYZ(n * 4 + i, 1, 0.06, 0.03)));
       });
+      const turn = time / 5 % 1, flash = Math.exp(-((((turn * 2) % 1 - 0.5) / 0.045) ** 2)) * (WEATHER.uNight.value || 0.8 * WEATHER.uRain.value || 0.7 * WEATHER.uDawn.value || WEATHER.uFog.value) * 2.2;
+      papiTint.setXYZ(8, flash * (turn < 0.5 ? 1 : 0.08), flash, flash * (turn < 0.5 ? 0.92 : 0.35));
       papiTint.needsUpdate = true;
       guide.visible = way.active;
       if (way.active) {
