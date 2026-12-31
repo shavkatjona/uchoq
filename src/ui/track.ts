@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import type { Tape } from '../film';
 import { RUNWAY, groundHeight } from '../sim/terrain-height';
+import { inTelegram } from '../telegram';
 
 /** What the picture says besides the way itself */
 export interface Told { title: string; jet: string; score: string; facts: [string, string][] }
@@ -93,7 +94,7 @@ export function createTrackPage(hand: (file: Blob, name: string) => Promise<'sav
   $('shot-close').addEventListener('click', close);
   addEventListener('keydown', (e) => { if (page.hidden) return; e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); } }, true);
   save.addEventListener('click', () => canvas.toBlob((b) => {
-    if (b) void hand(b, name).then((r) => { says.textContent = r === 'saved' ? 'Saqlandi' : r === 'no' ? 'Saqlash' : "Rasmni bosib turib saqlang"; });
+    if (b) void hand(b, name).then((r) => { says.textContent = r === 'saved' ? 'Saqlandi' : r === 'no' ? 'Saqlash' : inTelegram ? 'Skrinshot qilib oling' : "Rasmni bosib turib saqlang"; });
   }, 'image/png'));
   return {
     async open(way: Way[], told: Told, file: string) {

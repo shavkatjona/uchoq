@@ -1,4 +1,5 @@
 import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
+import { tgPhone } from './telegram';
 
 // Writes pictures and sound into an MP4 file on the player's own device. Every picture is drawn for the file, however long it takes,
 // so the film is smooth even where the game itself is not.
@@ -78,8 +79,16 @@ interface Saver { save(r: { filename: string; data: Blob }): Promise<unknown> }
 /** Inside Claude's page a file is handed over by the page around it; elsewhere the browser saves it. */
 const host = (window as unknown as { claude?: { use?: (name: string) => Promise<Saver | null> } }).claude;
 const saver: Promise<Saver | null> = host?.use ? host.use('downloads').catch(() => null) : Promise.resolve(null);
+/** Telegram on a phone drops files a page makes. An iPhone can hand them to its share sheet; Android has no such call there. */
+const sharable = (file: File) => !!navigator.canShare?.({ files: [file] });
+export const canHand = () => !tgPhone || sharable(new File([''], 'a.mp4', { type: 'video/mp4' }));
 /** `no`: the player said no. `closed`: this app cannot save files. */
 export async function hand(file: Blob, filename: string): Promise<'saved' | 'no' | 'closed'> {
+  if (tgPhone) {
+    const f = new File([file], filename, { type: file.type });
+    if (!sharable(f)) return 'closed';
+    try { await navigator.share({ files: [f] }); return 'saved'; } catch (e) { return (e as Error).name === 'AbortError' ? 'no' : 'closed'; }
+  }
   if (!host?.use) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = filename; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
