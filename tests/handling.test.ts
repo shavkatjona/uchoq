@@ -81,3 +81,14 @@ it.each(Object.keys(PLANES) as PlaneId[])('%s keeps its nose where it is put on 
   const put = f.attitude().pitch; for (let i = 0; i < 240; i++) f.update(1 / 60);
   expect(Math.abs(f.attitude().pitch - put) * 57.3).toBeLessThan(2);
 });
+
+it('is smooth near the ground on a still day, and is moved about by a strong wind', () => {
+  const ripple = (wind: number) => {
+    const f = new Flight(); f.spec = PLANES.f35.flight; f.setWind(wind, 0.5); f.startOnFinal(); f.pos.y += 150 - f.heightAboveGround;
+    const g: number[] = []; let last = 0;
+    for (let i = 0; i < 600; i++) { f.update(1 / 60); if (i > 60) g.push(Math.abs(f.load - last)); last = f.load; }
+    return g.reduce((a, b) => a + b) / g.length;
+  };
+  const still = ripple(0), light = ripple(3), strong = ripple(9);
+  expect(light).toBeGreaterThan(still); expect(strong).toBeGreaterThan(still * 1.5);
+});
