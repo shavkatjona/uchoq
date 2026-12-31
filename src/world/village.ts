@@ -79,6 +79,8 @@ function houseMaterial() {
           // Splashed earth at the foot, a grey plinth, and the shade under the eaves
           c = mix(c, vec3(0.24, 0.20, 0.155), 0.55 * smoothstep(0.75, 0.1, y)); if (home) c = mix(c, vec3(0.27, 0.26, 0.25), within(y, -2.0, 0.42, px));
           open = part < 2.5 ? smoothstep(half_.y - 0.15 - 0.8 * SUN.y, half_.y - 0.75 * SUN.y - 0.5, y) : 1.0;
+          // The low sun of the dawn reaches a wall only above the shadow of what stands before it.
+          if (part < 2.5) open *= mix(1.0, smoothstep(-0.25, 0.25, y - 0.9 - 1.9 * own), uDawn);
           if (home && part < 2.5) {
             // A window every 2.6 m or so; the yard side has the door and a glazed veranda in a third of the houses
             float count = max(floor(wide / 2.6), 1.0), step_ = wide / count, i = floor(a / step_), x = a - (i + 0.5) * step_, h = hash(vec2(i, own * 53.0 + part + (yard ? 7.0 : 0.0)));
@@ -139,7 +141,7 @@ function fenceMaterial() {
           vec3 paint = hue < 0.35 ? vec3(0.085, 0.14, 0.19) : hue < 0.6 ? vec3(0.07, 0.17, 0.12) : hue < 0.85 ? vec3(0.17, 0.085, 0.05) : vec3(0.30, 0.30, 0.30);
           c = mix(c, paint * (1.0 - 0.5 * within(abs(x), -1.0, 0.03, px)), gate);
         }
-        gl_FragColor = vec4(air(lit(c, n, 1.0), ray, cameraPosition.y), 1.0);
+        gl_FragColor = vec4(air(lit(c, n, 1.0 - 0.75 * uDawn * smoothstep(1.7, 1.1, q.y)), ray, cameraPosition.y), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

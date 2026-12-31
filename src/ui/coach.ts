@@ -20,6 +20,14 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   if (f.pullUp && Math.abs(bank) > 1.4) return bank > 0 ? by('Terrain! Level first: stick left [Yer yaqin! Avval dastakni chapga: tekislang]', 'Terrain! Level first: hold A [Yer yaqin! Avval A ni bosib tekislang]') : by("Terrain! Level first: stick right [Yer yaqin! Avval dastakni o'ngga: tekislang]", 'Terrain! Level first: hold D [Yer yaqin! Avval D ni bosib tekislang]');
   if (f.pullUp && f.heightAboveGround > 3) return by('Terrain! Pull the stick down [Yer yaqin! Dastakni pastga torting]', 'Terrain! Hold S [Yer yaqin! S ni bosib turing]');
   if (f.stalling) return by("Low speed! Add throttle, ease off the stick [Tezlik kam! Tortqini oshiring, dastakni bo'shating]", "Low speed! Let go of S, hold Shift [Tezlik kam! S ni qo'yib yuboring, Shift ni bosib turing]");
+  // The speed is back but the nose still points down, and one who was told to let go keeps letting go.
+  if (f.fell < 25 && f.vel.y < -12 && !f.onGround) {
+    if (kt < 175) return by("Speed is building: leave the stick alone [Tezlik yig'ilyapti: dastakni bo'sh qoldiring]", "Speed is building: don't pull yet [Tezlik yig'ilyapti: S ga hali tegmang]");
+    // Straight down the bank means nothing: any pull leads out.
+    if (Math.abs(bank) > 0.5 && f.vel.y > -0.9 * f.speed) return bank > 0 ? by('Speed is back: level the wings, stick left [Tezlik yetarli: qanotni tekislang, dastakni chapga]', 'Speed is back: level the wings with A [Tezlik yetarli: A bilan qanotni tekislang]')
+      : by("Speed is back: level the wings, stick right [Tezlik yetarli: qanotni tekislang, dastakni o'ngga]", 'Speed is back: level the wings with D [Tezlik yetarli: D bilan qanotni tekislang]');
+    return by('Speed is back: pull up gently [Tezlik yetarli: dastakni ohista pastga torting]', 'Speed is back: pull up gently with S [Tezlik yetarli: S ni ohista bosing]');
+  }
   // In the lesson the card does the talking.
   if (mission === 'learn') return '';
   if (mission === 'range' && elapsed < 9) return by('Put the ring on the balloon and tap Fire [Halqani shar ustiga keltirib, Otishni bosing]', 'Put the ring on the balloon and press Space [Halqani shar ustiga keltirib, Probelni bosing]');
@@ -55,6 +63,8 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   const approach = togo < 12_000 && lined && ft < 3500;
   if (approach && (mission === 'landing' || c.gearDown)) {
     if (!c.gearDown) return by("Tap Gear: wheels down [Shassini bosing: g'ildiraklar chiqadi]", "Press G: wheels down [G ni bosing: g'ildiraklar chiqadi]");
+    // Slow and falling, the last thing to do is to take power away.
+    if (kt < plane.approach[0] - 4 && f.vel.y < -4.6 && f.heightAboveGround > 2) return by('Too slow: throttle up, hold the nose [Sekinsiz: tortqini oshiring, burunni ushlang]', 'Too slow: hold Shift, keep the nose up [Sekinsiz: Shift ni bosing, burunni ushlang]');
     // The faster it sinks, the higher up: about three seconds are left to read this and act.
     if (ft < 45 || f.heightAboveGround < -f.vel.y * 3.2) return by("Flare: gently raise the nose, throttle back [Burunni ohista ko'taring, tortqini tushiring]", 'Flare: gently press S, throttle back with Q [S ni ohista bosing, Q bilan tortqini tushiring]');
     // A gust near the ground can take the lift away: there is no time left to wait for the round-out.

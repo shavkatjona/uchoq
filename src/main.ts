@@ -445,6 +445,7 @@ function roughness() {
 }
 /** Some people feel sick from a shaking picture and have told their device so. */
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.3 : 1;
+pilot.nods = calm;
 
 /** Inside, only the part of the world above the instrument panel is drawn. */
 function aim() {
@@ -943,7 +944,7 @@ function landed() {
   const drawn = !taught && !t.south && mission === 'landing'; if (drawn) { tries.push({ x: t.x, z: t.z }); target.mark(t.x, t.z); if (tries.length > 6) tries.shift(); }
   const title = taught ? "That's how the instructor lands [Ustoz shunday qo'ndi]" : trial === 'glide' ? "Landed with no engine! [Dvigatelsiz qo'ndingiz!]" : s.total >= 85 ? "Perfect landing! [A'lo qo'nish!]" : s.total >= 60 ? "Good landing [Yaxshi qo'nish]" : "You're down [Qo'ndingiz]";
   const honours = taught ? [] : medals.award({ mode: 'landing', sink: Math.abs(t.sinkRate), aside: Math.abs(t.x), off: Math.abs((t.south ? -t.z : t.z) - RUNWAY.aimZ), total: s.total, weather, trial });
-  watch(1.6, () => dialog(title, [score, ...(taught ? [] : [graded('landing', s.total, 100, 'points [ball]')]), ...honours, ...(record ? [el('p', 'New personal best [Yangi rekord]', 'record')] : []), ...(drawn ? [plan(tries, RUNWAY.aimZ, RUNWAY.halfWidth)] : []), dl, ...(taught || trial === 'glide' ? [] : advice(t, s))], false, taught ? OWN : mission === 'landing' && trial !== 'glide' && s.total < 85 ? { text: NEARER, go: () => start('landing', 1) } : undefined, taught ? "Show me again [Yana ko'rsatish]" : 'Fly again [Yana bir marta]'));
+  watch(1.6, () => dialog(title, [score, ...(taught ? [] : [graded('landing', s.total, 100, 'points [ball]')]), ...honours, ...(record ? [el('p', 'New personal best [Yangi rekord]', 'record')] : []), ...(drawn ? [plan(tries, RUNWAY.aimZ, RUNWAY.halfWidth)] : []), dl, ...(taught || trial === 'glide' ? [] : advice(t, s))], false, taught ? OWN : mission === 'landing' && trial !== 'glide' && s.total < 60 ? { text: NEARER, go: () => start('landing', 1) } : undefined, taught ? "Show me again [Yana ko'rsatish]" : 'Fly again [Yana bir marta]'));
 }
 
 /** Where most of the points went, and what to do about it next time */
@@ -1550,6 +1551,8 @@ function sense(dt: number) {
     const [from, hard] = flight.spec.ride?.buffet ?? [0.27, 1], deep = clamp((flight.alpha - from) / 0.2, 0, 1) * clamp(flight.indicated / 130, 0, 1);
     if (!flight.onGround && !taught && deep > 0.08 && clock - was.shaken > 0.3 - 0.19 * deep) { was.shaken = clock; thump(deep * hard > 0.9 ? 'medium' : 'light'); }
   }
+  // A bump that lifts out of the seat, while the hand is still
+  if (!fresh && !flight.onGround && !taught && Math.abs(pilot.bump) > 0.23 && Math.abs(c.pitch) < 0.25 && clock - was.shaken > 0.45) { was.shaken = clock; thump('light'); }
   Object.assign(was, { gearDown: c.gearDown, flaps: c.flaps, brake: c.brake, gear: flight.gear }); was.at.copy(flight.pos);
   readings.update(dt, flight);
   pilot.update(dt, flight, (force, nose) => { sound.joint(force, outside); if (nose) thump('medium'); });

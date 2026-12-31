@@ -24,10 +24,15 @@ export class Pilot {
   strain = 0;
   /** Pixels at scale 1: the head sunk by the load, thrown down by a knock, left behind by a roll */
   sag = 0; jolt = 0; sway = 0;
-  private sink = 0; private knocked = 0; private slow = 0;
+  /** The load beside what the body has got used to: a bump in the air, in G */
+  bump = 0;
+  /** Less for those whose device asks for a still picture */
+  nods = 1;
+  private used = 1; private sink = 0; private knocked = 0; private slow = 0;
   private front = 0; private main = 0; private raised = false;
 
   reset(f: Flight) {
+    this.bump = 0; this.used = f.load;
     this.tired = this.out = this.grey = this.red = this.strain = this.sag = this.jolt = this.sway = this.sink = this.knocked = this.slow = 0;
     this.front = piece(f.pos.z - NOSE); this.main = piece(f.pos.z); this.raised = false;
   }
@@ -60,8 +65,10 @@ export class Pilot {
       this.front = front; this.main = main;
     } else this.raised = f.attitude().pitch > 0.035;
 
+    // A steady load only presses; what the head nods to are the small quick changes of rough air.
+    this.used += (f.load - this.used) * (1 - Math.exp(-dt / 0.5)); this.bump = f.onGround ? 0 : f.load - this.used;
     // Small equal steps: a spring would fly apart in one long frame
-    const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n, load = clamp(f.load - 1, -3, 8) * 2.4;
+    const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n, load = clamp(f.load - 1, -3, 8) * 2.4 + clamp(this.bump, -0.4, 0.4) * 11 * this.nods;
     for (let i = 0; i < n; i++) {
       this.sink += ((load - this.sag) * 130 - this.sink * 13) * h; this.sag += this.sink * h;
       this.knocked += (-this.jolt * 260 - this.knocked * 13) * h; this.jolt += this.knocked * h;
