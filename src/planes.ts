@@ -74,6 +74,8 @@ export interface LookSpec {
   /** x: with two engines, how far each stands from the middle */
   nozzle: { x?: number; y: number; core: number; flame: number; radius: number; swing: number; /** A flat mouth that steers up and down: half its width and height where the flame leaves */ flat?: [number, number] };
   lamps: { red: [number, number, number]; white: [number, number, number][] };
+  /** The wing from above, metres: x, front and back edge behind the nose at its root, then at its tip */
+  wing: [number, number, number, number, number, number];
   glass: { color: number; opacity: number; metalness: number };
   /** How far the wheels move in and up while they fold, and which way each leg swings */
   gear: { mainIn: number; mainUp: number; main: number; noseUp: number; nose: number; noseFirst: boolean; /** `main` swings the legs out to the side instead of along the jet */ aside?: boolean };
@@ -115,7 +117,7 @@ export const PLANES: Record<PlaneId, Plane> = {
     },
     look: {
       cg: 8, nozzle: { y: -0.035, core: 13.45, flame: 14.88, radius: 0.47, swing: 1.5 },
-      lamps: { red: [4.63, 0.03, 9.6], white: [[0, 0.72, 14.39]] },
+      wing: [1.05, 6.55, 10.76, 4.62, 9.55, 10.76], lamps: { red: [4.63, 0.03, 9.6], white: [[0, 0.72, 14.39]] },
       glass: { color: 0x2a2410, opacity: 0.42, metalness: 0.55 },
       gear: { mainIn: 0.42, mainUp: 0.2, main: 1.5, noseUp: 0.3, nose: -1.5, noseFirst: false },
       eye: [0, 1.05, -3.6],
@@ -142,7 +144,7 @@ export const PLANES: Record<PlaneId, Plane> = {
     },
     look: {
       cg: 8.8, nozzle: { y: -0.015, core: 12.65, flame: 14.06, radius: 0.51, swing: 1.4 },
-      lamps: { red: [5.32, 0.02, 10.35], white: [[1.14, 0, 15.53], [-1.14, 0, 15.53]] },
+      wing: [1.4, 7.38, 12.48, 5.25, 9.95, 11.53], lamps: { red: [5.32, 0.02, 10.35], white: [[1.14, 0, 15.53], [-1.14, 0, 15.53]] },
       glass: { color: 0x4a3416, opacity: 0.6, metalness: 0.6 },
       gear: { mainIn: 1.0, mainUp: 0.55, main: 1.5, noseUp: 0.8, nose: 1.5, noseFirst: true },
       eye: [0, 0.95, -5.6],
@@ -169,7 +171,7 @@ export const PLANES: Record<PlaneId, Plane> = {
     },
     look: {
       cg: 10.6, nozzle: { x: 0.575, y: -0.03, core: 15.62, flame: 17.27, radius: 0.44, swing: 1.6 },
-      lamps: { red: [6.62, 0.16, 11.9], white: [[1.41, 1.35, 15.1]] },
+      wing: [1.4, 8.96, 13.49, 6.36, 11.59, 13.39], lamps: { red: [6.62, 0.16, 11.9], white: [[1.41, 1.35, 15.1]] },
       glass: { color: 0x20262a, opacity: 0.38, metalness: 0.5 },
       gear: { mainIn: 0.55, mainUp: 0.35, main: -1.5, noseUp: 0.35, nose: 1.5, noseFirst: false },
       eye: [0, 1.12, -6.05],
@@ -192,7 +194,7 @@ export const PLANES: Record<PlaneId, Plane> = {
     },
     look: {
       cg: 10.8, nozzle: { x: 0.675, y: -0.15, core: 15.1, flame: 16.62, radius: 0.47, swing: 0, flat: [0.49, 0.24] },
-      lamps: { red: [6.78, -0.36, 12.95], white: [[0, -0.12, 17.7]] },
+      wing: [1.95, 8.25, 14.8, 6.78, 12.64, 13.77], lamps: { red: [6.78, -0.36, 12.95], white: [[0, -0.12, 17.7]] },
       glass: { color: 0x4a3818, opacity: 0.5, metalness: 0.6 },
       gear: { mainIn: 0, mainUp: 0.42, main: 1.2, noseUp: 0.5, nose: 1.5, noseFirst: true, aside: true },
       eye: [0, 0.85, -6.85], reach: 11.5,

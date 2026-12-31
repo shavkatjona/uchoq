@@ -75,20 +75,44 @@ export function createVapour(detail: Texture, clouds: Texture) {
   const uniforms = { ...WEATHER, grain: { value: detail }, power: { value: 0 }, time: { value: 0 } };
   const sheet = (kind: number) => new ShaderMaterial({
     transparent: true, depthWrite: false, side: DoubleSide, uniforms: { ...uniforms, power: { value: 0 }, kind: { value: kind } },
-    vertexShader: 'varying vec2 u; varying vec3 n, v; void main(){ u = uv; vec4 p = modelViewMatrix * vec4(position, 1.0); v = -p.xyz; n = normalMatrix * normal; gl_Position = projectionMatrix * p; }',
-    fragmentShader: `varying vec2 u; varying vec3 n, v; uniform sampler2D grain; uniform float power, time, kind;
+    vertexShader: 'varying vec2 u, q; varying vec3 n, v; void main(){ u = uv; q = position.xz + position.y * vec2(1.7, 2.3); vec4 p = modelViewMatrix * vec4(position, 1.0); v = -p.xyz; n = normalMatrix * normal; gl_Position = projectionMatrix * p; }',
+    fragmentShader: `varying vec2 u, q; varying vec3 n, v; uniform sampler2D grain; uniform float power, time, kind; uniform vec3 uLit;
       void main(){
-        float a = texture2D(grain, u * vec2(0.9, 0.35) + vec2(0.0, time * 3.1)).g, b = texture2D(grain, u.yx * vec2(0.6, 1.3) - vec2(time * 4.3, 0.0)).r;
-        float shape = kind < 0.5 ? smoothstep(0.0, 0.45, u.x) * smoothstep(1.0, 0.6, u.x) * smoothstep(1.0, 0.72, u.y) * smoothstep(0.0, 0.7, u.y)
-          : smoothstep(1.0, 0.25, u.y) * smoothstep(0.0, 0.08, u.y) * (1.0 - 0.6 * pow(abs(dot(normalize(n), normalize(v))), 1.5));
-        float m = clamp(shape * (0.35 + 1.5 * (a * b * 2.2 - 0.2)), 0.0, 1.0);
-        gl_FragColor = vec4(vec3(0.86, 0.89, 0.94), m * power);
+        float m, slant = abs(dot(normalize(n), normalize(v)));
+        if (kind < 0.5) {
+          // The mist appears a little behind the front edge, is thickest over the middle and tears off behind the wing. Lumps of a
+          // metre or two run back through it; u.x goes from root to tip, u.y from the front edge backwards in chords.
+          vec2 g = q * 0.13 - vec2(0.0, time * 2.7);
+          float a = texture2D(grain, g).g, b = texture2D(grain, g * 2.6 - vec2(time * 0.7, time * 2.9)).r, lump = a * 0.65 + b * 0.35;
+          float front = smoothstep(0.03, 0.30, u.y + (lump - 0.5) * 0.35), end = 1.0 - smoothstep(0.75, 1.45, u.y + (lump - 0.5) * 1.1);
+          float side = smoothstep(-0.02, 0.10, u.x) * (1.0 - smoothstep(0.55, 1.0, u.x + (b - 0.5) * 0.3));
+          m = front * end * side * smoothstep(0.24, 0.60, lump) * mix(0.6, 1.0, slant);
+        } else if (kind < 1.5) {
+          float a = texture2D(grain, u * vec2(0.9, 0.35) + vec2(0.0, time * 3.1)).g, b = texture2D(grain, u.yx * vec2(0.6, 1.3) - vec2(time * 4.3, 0.0)).r;
+          m = smoothstep(1.0, 0.25, u.y) * smoothstep(0.0, 0.08, u.y) * (1.0 - 0.6 * pow(slant, 1.5)) * (0.35 + 1.5 * (a * b * 2.2 - 0.2));
+        } else {
+          // A whirl from the root of the wing: a firm core that swells and frays towards the tail
+          float w = abs(u.x * 2.0 - 1.0), a = texture2D(grain, vec2(u.x * 0.2, u.y * 0.9 - time * 2.6)).g;
+          m = (1.0 - smoothstep(0.15, 1.0, w + (a - 0.5) * 0.7 * u.y)) * smoothstep(0.0, 0.07, u.y) * (1.0 - smoothstep(0.35, 1.0, u.y + (a - 0.5) * 0.6)) * smoothstep(0.05, 0.4, slant);
+        }
+        gl_FragColor = vec4(vec3(0.86, 0.89, 0.94) * uLit, clamp(m, 0.0, 1.0) * power);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   });
-  const wing = sheet(0), shock = sheet(1), flat = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), wings: Mesh[] = [];
-  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const m = new Mesh(flat, wing); m.userData = { s, i }; m.renderOrder = 6; wings.push(m); onJet.add(m); }
+  const LAYERS = 5, wing = sheet(0), shock = sheet(1), whirl = sheet(2);
+  const wings = new Mesh(new BufferGeometry(), wing), whirls = new Mesh(new BufferGeometry(), whirl); wings.renderOrder = whirls.renderOrder = 6; onJet.add(wings, whirls);
+  /** Grids of points: `at` gives the place of (a, b), both 0 to 1, on each of so many sheets */
+  const grid = (sheets: number, na: number, nb: number, at: (k: number, a: number, b: number, to: Vector3) => [number, number]) => {
+    const g = new BufferGeometry(), xyz: number[] = [], uv: number[] = [], index: number[] = [], to = new Vector3();
+    for (let k = 0; k < sheets; k++) {
+      const first = xyz.length / 3;
+      for (let i = 0; i <= na; i++) for (let j = 0; j <= nb; j++) { uv.push(...at(k, i / na, j / nb, to)); xyz.push(to.x, to.y, to.z); }
+      for (let i = 0; i < na; i++) for (let j = 0; j < nb; j++) { const o = first + i * (nb + 1) + j; index.push(o, o + 1, o + nb + 1, o + 1, o + nb + 2, o + nb + 1); }
+    }
+    g.setAttribute('position', new BufferAttribute(new Float32Array(xyz), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)); g.setIndex(index); g.computeVertexNormals();
+    return g;
+  };
   const cone = new Mesh(new ConeGeometry(4.6, 5, 40, 1, true).rotateX(-Math.PI / 2), shock);
   cone.renderOrder = 6; onJet.add(cone);
 
@@ -113,8 +137,17 @@ export function createVapour(detail: Texture, clouds: Texture) {
     group, onJet,
     fit(l: LookSpec) {
       look = l;
-      const [x, y, z] = l.lamps.red, root = 1.1;
-      for (const m of wings) { m.scale.set(x - root, 1, 4.6 + m.userData.i * 0.5); m.position.set(m.userData.s * (x + root) / 2, y + 0.16 + m.userData.i * 0.16, z - l.cg - 0.6 + m.userData.i * 0.3); }
+      const y = l.lamps.red[1], [x0, f0, b0, x1, f1, b1] = l.wing;
+      wings.geometry.dispose(); whirls.geometry.dispose();
+      // Over each wing a low heap of sheets that follows its outline, arched along the way the air goes
+      wings.geometry = grid(LAYERS * 2, 6, 8, (k, a, b, to) => {
+        const h = Math.floor(k / 2), c = b * 1.5, front = f0 + (f1 - f0) * a, back = b0 + (b1 - b0) * a;
+        to.set((k % 2 ? 1 : -1) * (x0 * 0.8 + (x1 - x0 * 0.8) * a), y + 0.09 + (0.05 + 0.17 * h) * Math.sin(Math.min(c, 1.25) / 1.25 * 2.4) * (1.15 - 0.7 * a), front + (back - front) * c - l.cg); return [a, c];
+      });
+      whirls.geometry = grid(4, 1, 10, (k, a, b, to) => {
+        const w = (a - 0.5) * (0.22 + 1.0 * b), up = k > 1;
+        to.set((k % 2 ? 1 : -1) * (x0 * 0.92 + 0.25 * b) + (up ? 0 : w), y + 0.42 + 0.75 * b + (up ? w : 0), f0 - 1.3 + 9 * b - l.cg); return [a, b];
+      });
       cone.position.set(0, 0.1, 2.2);
       this.clear();
     },
@@ -133,8 +166,10 @@ export function createVapour(detail: Texture, clouds: Texture) {
       uniforms.time.value = time;
       // Low down the air is damp enough for mist; cold trails begin near 8 km.
       const damp = clamp(1.2 - f.altitude / 4500, 0, 1), pull = clamp((f.load - 4.2) / 3.2, 0, 1) * damp;
-      wing.uniforms.power.value = pull * 0.75;
-      for (const m of wings) m.visible = pull > 0.02;
+      wing.uniforms.power.value = pull * 0.85;
+      wings.visible = pull > 0.02;
+      // The whirls need a steep angle more than a heavy load.
+      whirl.uniforms.power.value = clamp((f.alpha - 0.13) / 0.12, 0, 1) * clamp((f.load - 2.5) / 3, 0, 1) * damp * 0.8; whirls.visible = whirl.uniforms.power.value > 0.02;
       const near = clamp(1 - Math.abs(f.mach - 0.985) / 0.035, 0, 1) * clamp(damp * 1.4 - 0.2, 0, 1);
       shock.uniforms.power.value = near * 0.95; cone.visible = near > 0.02;
       const [x, y, z] = look.lamps.red;
