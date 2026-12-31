@@ -11,8 +11,7 @@ function screen(width = S, height = S) {
   return c;
 }
 
-export function relief() {
-  const n = 200, span = 60_000;
+export function relief(n = 200, span = 60_000) {
   const c = document.createElement('canvas');
   c.width = c.height = n;
   const g = c.getContext('2d')!;

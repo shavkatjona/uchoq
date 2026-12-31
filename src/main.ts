@@ -14,6 +14,7 @@ import { readings } from './jet/readings';
 import { HORNET, hornetPanel } from './jet/hornet';
 import { RAPTOR, raptorPanel } from './jet/raptor';
 import { PANORAMA, panoramaPanel } from './jet/panorama';
+import { touch } from './jet/touch';
 import { createVapour } from './jet/vapour';
 import { PLANES, type PlaneId } from './planes';
 import { FEET, Flight, KNOTS, clamp, scoreLanding, type CrashReason, type LandingScore, type Touchdown } from './sim/flight';
@@ -65,7 +66,7 @@ import { CLOUDS, createClouds, createSky, inCloud } from './world/sky';
 import { createMeetScene } from './world/meet';
 import { createRaceScene } from './world/race';
 import { createStrikeScene } from './world/strike';
-import { Duel, type Foe } from './sim/duel';
+import { DUEL, Duel, type Foe } from './sim/duel';
 import { createDuelScene } from './world/duel';
 import { contacts, createTactical } from './ui/tactical';
 import { createFlareScene } from './world/flares';
@@ -762,7 +763,7 @@ function start(m: Mission, from = 0, show = false) {
   $('fire').hidden = $('rocket').hidden = m !== 'range' && m !== 'strike' && m !== 'duel'; $('decoy').hidden = $('track').hidden = m !== 'duel'; ($('rocket') as HTMLButtonElement).disabled = false;
   $('menu').hidden = true; $('dialog').hidden = true; $('flight').hidden = false; $('flight').classList.toggle('taught', taught); $('controls').inert = taught; $('spot').hidden = true;
   sound.start(); void sound.tune(); radio.start(from > 0); said = ''; put($('hint'), '');
-  readings.reset(flight); aim();
+  readings.reset(flight); touch.reset(); aim();
   if (m === 'learn') { lessonAgain = partOf(from); lesson.start(from); } else lesson.stop();
 }
 
@@ -1507,6 +1508,14 @@ if (inTelegram) {
 }
 // Any later tap wakes the sound again if the phone has stopped it.
 document.addEventListener('pointerup', () => { if (mode !== 'menu') sound.start(); });
+// The F-35's screen answers to a tap. A finger that moves looks around instead.
+let tap: { id: number; x: number; y: number; at: number } | null = null;
+stage.addEventListener('pointerdown', (e) => { tap = !e.button && !(e.target as Element).closest('button,#throttle,#stick,#pedals,#lesson,#dialog') ? { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp } : tap; });
+stage.addEventListener('pointerup', (e) => {
+  if (tap?.id !== e.pointerId) return;
+  const quick = e.timeStamp - tap.at < 350 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12; tap = null;
+  if (quick && mode === 'flying' && !outside && !taught && craft.plane.id === 'f35' && flight.power > 0.9 && touch.press(...craft.cockpit.under(e.clientX, e.clientY), performance.now())) nextPanel = nextDials = 0;
+});
 
 // Slow phones get fewer pixels instead of fewer frames.
 let slow = 0, fast = 0;
@@ -1712,6 +1721,8 @@ function frame(now: number) {
   if (inside) readings.check(flight);
   if (inside && now > nextDials) {
     nextDials = now + 32;
+    if (mission === 'duel') touch.stores = [{ name: 'RADAR', left: duel.left.radar, of: DUEL.radar }, { name: 'HEAT', left: duel.left.heat, of: DUEL.heat }, { name: 'GUN', left: duel.rounds, of: craft.plane.gun.rounds }, { name: 'FLARE', left: duel.decoys.left, of: DUEL.flares }];
+    else if (mission === 'range') touch.stores = [{ name: 'GUN', left: range.rounds, of: craft.plane.gun.rounds }];
     if (now > nextPanel) { nextPanel = now + 100; screens.draw(flight, cockpit.small); }
     cockpit.draw(flight);
     cockpit.light(flight.quat);
@@ -1720,7 +1731,7 @@ function frame(now: number) {
   // Rain falls from the grey lid down, not above it. A cloud is white from the inside, and darker on the panel.
   const flown = mode === 'flying' || mode === 'paused', look_ = inside ? view.boresight : MIDDLE;
   if (!inside) { MIDDLE.x = width / 2; MIDDLE.y = canvasHeight / 2; }
-  canopy.draw(mode === 'paused' ? 0 : dt, flown && !entry.on ? inCloud(eye.position) : 0, inside && flown && weather === 'rain' ? clamp((2600 - flight.pos.y) / 500, 0, 1) : 0, flight.speed, look_.x, look_.y, width, canvasHeight);
+  canopy.draw(mode === 'paused' ? 0 : dt, flown && !entry.on ? inCloud(eye.position) : 0, inside && flown && weather === 'rain' ? clamp((2600 - flight.pos.y) / 500, 0, 1) : 0, flight.speed, look_.x, look_.y, width, canvasHeight, inside);
   glass.draw(eye, flight.quat, inside && flown && !entry.on ? 1 - canopy.white : 0, width, canvasHeight);
   cheer();
   if (entry.on) { if (mode === 'flying') radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike, duel, race, meet, way, low, trial, weather, taught, chapter }); }
