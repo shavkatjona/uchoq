@@ -109,8 +109,15 @@ function paving(a: Assets) {
         }
         c *= clamp(1.0 + g2.g * 0.16 * exp(-d / 300.0) + g3.b * 0.26 + g4.r * 0.24, 0.45, 1.6);
         // The sky mirrored in worn stone, seen only at a flat angle
-        if (kind < 3.5) c += skyColor(normalize(vec3(ray.x, 0.25 * d, ray.z))) * mix(0.055, 0.5, uRain) * pow(1.0 - min(abs(ray.y) / d, 1.0), 6.0 - 2.5 * uRain); // wet, it mirrors much more
+        vec3 back = kind < 3.5 ? skyColor(normalize(vec3(ray.x, mix(0.25 * d, abs(ray.y) + 0.04 * d + g1.r * 0.03 * d, uRain), ray.z))) : vec3(0.0);
+        if (kind < 3.5) c += back * mix(0.055, 0.62, uRain) * pow(1.0 - min(abs(ray.y) / d, 1.0), 6.0 - 2.5 * uRain); // wet, it mirrors much more
         c *= 1.0 - 0.3 * uRain;
+        if (uRain > 0.0 && kind < 3.5) {
+          // Water stands in the hollows, a film that mirrors like glass; drops keep it from being quite smooth
+          vec2 lie = texture2D(grain, vec2(p.x / 37.0, p.y / 260.0) + 0.1).rg;
+          float pool = smoothstep(0.50, 0.78, 0.6 * lie.x + 0.4 * lie.y + 0.35 * g3.r + 0.12 * g2.r) * (1.0 - 0.3 * smoothstep(0.1, 0.4, s1.r)), flat2 = 1.0 - min(abs(ray.y) / d, 1.0);
+          c = mix(c, c * 0.62 + back * (0.03 + 0.92 * pow(flat2, 4.0)), pool * 0.85 * uRain);
+        }
         // Under the jet little of the sky is seen: a soft shade below the body and wings, a dark one where each tyre stands
         if (jet.w > 0.0) {
           vec2 off = p - jet.xy, q = vec2(dot(off, vec2(cos(jet.z), -sin(jet.z))), dot(off, vec2(sin(jet.z), cos(jet.z))));
