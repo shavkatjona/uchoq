@@ -41,3 +41,28 @@
 10b1|Quzg'un|Lochin, meni eshit. Tezlikni ushla, burunni ko'tarma. Samolyot sirpanib yetib boradi.
 10a1|Burgut|Bu nom uch yil egasini kutdi. Endi egasi bor.
 10a2|Hisor|Uyga xush kelibsiz, Lochin bir.
+11b1|Quzg'un|Bu stansiya emas. Signal juda zaif, kimdir uni qo'lda uryapti.
+11b2|Burgut|Uni balandda yaxshiroq eshitamiz. Bugun yangi samolyotda uchasiz: F-22.
+11a0|Hisor|Lochin bir, balandda signal tiniq eshitildi. Hammasini yozib oldik.
+11a1|Quzg'un|Bu qo'lni taniyman. Qaldirg'och shunday urardi. Mening sherigim.
+11a3|Quzg'un|Ha. Uni halok bo'lgan deb o'ylagandim.
+12b1|Hisor|Lochin bir, yo'lak bu yerdan ham ko'rinmayapti. Asboblarga ishoning.
+12a0|Burgut|Yozuvni o'qidik. Ikki so'z ekan: tirikman, kutyapman.
+12a1|Quzg'un|Uch yil. Uch yil kutibdi.
+12a2|Hisor|Signal eski aerodromdan kelyapti. Hamma uni tashlandiq deb o'ylardi.
+13b0|Burgut|Eski aerodrom atrofida begona radarlar bor. Tepaliklar orasidan, past borasiz.
+13b2|Quzg'un|Ustidan o'tib, qanotingni silkit. Qaldirg'och tushunadi.
+13a1|Quzg'un|Yolg'iz ekanmi?
+14b0|Hisor|U yerda yigirma uch kishi qolib ketgan. Radarlar ularni ham payqadi, vaqt oz.
+14b1|Burgut|Radioda aytib bo'lmaydi. Daradan tez o'tib, ularga xalta tashlab kelasiz.
+14b3|Burgut|Xarita va bitta so'z: uchinglar.
+14a1|Hisor|Radarda yangi nuqta! Eski aerodromdan samolyot ko'tarildi!
+14a2|Quzg'un|Bu Qaldirg'och. Uchyapti!
+15b0|Hisor|Samolyot juda eski, radiosi ham yo'q. Tog'lar orasida adashib qolishi mumkin.
+15b1|Quzg'un|O'zim borardim, lekin hali ucholmayman. Uni uyga olib kel, Lochin.
+15a0|Hisor|Qaldirg'och yo'lakda! Yigirma uch yo'lovchi, hammasi omon!
+15a1|Burgut|Lochin, bo'ron yetib keldi. Shamol yondan uryapti, siz ham qo'ning.
+16b1|Qaldirg'och|Lochin bir, men Qaldirg'och. Siz meni olib keldingiz, endi men sizni kutaman.
+16a1|Qaldirg'och|Uch yil signal berdim. Birinchi bo'lib siz eshitdingiz.
+16a2|Quzg'un|Kechir, Qaldirg'och. Men seni izlamadim.
+16a3|Qaldirg'och|Endi yonimdasan. Shuning o'zi yetadi.

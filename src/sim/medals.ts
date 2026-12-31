@@ -27,7 +27,8 @@ export const MEDALS = [
   { id: 'oneshot', mode: 'refuel', name: 'Bir urinishda', about: "Tankerdan bir marta ham uzilmay to'ldiring" },
   { id: 'grass', mode: 'low', name: "O't tebratgan", about: '25 metrdan past uchib, omon qoling' },
   { id: 'patient', mode: 'low', name: 'Yer bilan tillashgan', about: '60 soniya uzluksiz 120 metrdan past uching' },
-  { id: 'heir', mode: 'story', name: 'Lochin bir', about: "Hikoyani oxirigacha uchib o'ting" },
+  { id: 'heir', mode: 'story', name: 'Lochin bir', about: "Hikoyaning birinchi mavsumini uchib o'ting" },
+  { id: 'swallow', mode: 'story', name: "Qaldirg'och", about: "Hikoyaning ikkinchi mavsumini uchib o'ting" },
 ] as const satisfies readonly Medal[];
 export type MedalId = (typeof MEDALS)[number]['id'];
 
@@ -40,8 +41,8 @@ export type Deeds =
   | { mode: 'race'; missed: number; time: number; best: number | null }
   | { mode: 'escort' | 'refuel'; slips: number }
   | { mode: 'low'; lowest: number; longest: number }
-  /** The last chapter has been flown to its end */
-  | { mode: 'story' };
+  /** The last chapter of a season has been flown to its end */
+  | { mode: 'story'; season: number };
 
 /** `rockets`: how many were fired. `off` and `aside`: metres from the painted target and from the middle of the runway */
 export function earned(d: Deeds): MedalId[] {
@@ -51,7 +52,7 @@ export function earned(d: Deeds): MedalId[] {
     : d.mode === 'duel' ? [['spotless', d.won && d.health >= 1], ['friend', d.won && d.mate], ['gunner', d.gunned > 0], ['brave', !d.won && d.downed >= 3]]
     : d.mode === 'race' ? [['clean', !d.missed], ['shadow', d.best !== null && d.time < d.best]]
     : d.mode === 'low' ? [['grass', d.lowest < 25], ['patient', d.longest >= 60]]
-    : d.mode === 'story' ? [['heir', true]]
+    : d.mode === 'story' ? [['heir', d.season === 0], ['swallow', d.season === 1]]
     : d.mode === 'escort' ? [['guide', true], ['steady', !d.slips]] : [['drink', true], ['oneshot', !d.slips]];
   return list.filter(([, yes]) => yes).map(([id]) => id);
 }

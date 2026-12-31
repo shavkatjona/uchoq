@@ -102,6 +102,10 @@ dt{color:var(--dim)}
 #body .meter dd{font-weight:500;color:var(--dim)}#body .meter .mark{grid-row:1;grid-column:3;color:var(--paint);font-weight:700}
 #body .ways{gap:8px}
 #actions{display:grid;gap:9px;flex:none}
+/* After a flight the first button takes the whole width and the others stand in pairs, so that the result is not squeezed out. */
+:is(#dialog.over,.wide:not(.desk)) #actions{grid-template-columns:1fr 1fr}
+:is(#dialog.over,.wide:not(.desk)) #actions>:is(:nth-child(1 of :not([hidden])),:nth-last-child(1 of :not([hidden])):nth-child(even of :not([hidden]))){grid-column:1/-1}
+:is(#dialog.over,.wide:not(.desk)) #actions>:not(:nth-child(1 of :not([hidden])),:nth-last-child(1 of :not([hidden])):nth-child(even of :not([hidden]))){font-size:17px;padding-inline:6px}
 .pair{display:flex;gap:9px;flex:none}.pair .sign{flex:1}
 #brief ol{margin-top:12px;padding:0;list-style:none;counter-reset:n;display:grid;gap:9px}
 #brief li{display:flex;gap:11px;align-items:center;counter-increment:n;font-weight:500}
@@ -151,8 +155,6 @@ dt{color:var(--dim)}
 .wide:not(.desk) :is(#dialog,#settings,#medals,#brief){--gap:8px;padding:14px 16px 12px;gap:10px;width:clamp(300px,46cqw,440px)}
 .wide:not(.desk) #dialog{justify-content:space-between}
 .wide:not(.desk) #dialog h2{font-size:26px}
-.wide:not(.desk) #actions{grid-template-columns:1fr 1fr}.wide:not(.desk) #actions>:nth-child(1 of :not([hidden])){grid-column:1/-1}
-.wide:not(.desk) #actions:not(:has(#extra:not([hidden]))) #quit{grid-column:1/-1}
 .wide:not(.desk) #actions button{min-height:46px;font-size:18px;padding:6px 8px}
 .wide:not(.desk) #body .score{font-size:56px}.wide:not(.desk) #body>*+*{margin-top:8px}.wide:not(.desk) #body dl{gap:7px}
 /* What goes on below the edge fades out there. */
@@ -267,6 +269,9 @@ dt{color:var(--dim)}
 #body .risen{padding:11px 14px;border-radius:14px;background:#ffc561;color:#1b1406;font-weight:700;font-size:20px;line-height:1.2}
 .switch small{display:block;font-size:15px;font-weight:500;line-height:1.2;color:var(--dim)}
 #body .offer{display:grid;gap:9px;padding:13px 14px;border-radius:14px;background:#ffffff14}#body .offer .plain{min-height:48px}
+/* The next mode, over its own picture */
+#body .further{display:flex;align-items:flex-end;min-height:92px;width:100%;padding:12px 14px;border:0;border-radius:14px;background:#1b2530 center/cover;color:#fff;text-align:left;box-shadow:inset 0 -60px 46px -14px #0b1015e0,inset 0 0 0 1px #ffffff24}
+#body .further span{display:grid;gap:1px;text-shadow:0 1px 3px #000c}#body .further small{font-size:14px;opacity:.86}#body .further b{font-size:19px;font-weight:600}
 /* The way that was flown, as a picture to keep */
 #shot{position:absolute;inset:0;z-index:7;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:14px;padding:calc(var(--t) + 14px) 14px calc(var(--b) + 14px);background:#0b1015f2}
 #shot[hidden]{display:none}#shot canvas{position:static;width:auto;height:auto;user-select:auto;-webkit-user-select:auto;justify-self:center;align-self:center;max-width:100%;max-height:100%;border-radius:12px;box-shadow:0 0 0 1px #ffffff2e,0 14px 40px #000a}

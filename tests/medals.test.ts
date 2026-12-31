@@ -9,7 +9,7 @@ describe('medals', () => {
     expect(earned({ mode: 'duel', won: false, health: 0, mate: true, gunned: 0, downed: 3 })).toEqual(['brave']);
     expect(earned({ mode: 'duel', won: true, health: 1, mate: false, gunned: 1, downed: 5 })).toEqual(['spotless', 'gunner']);
     expect(earned({ mode: 'race', missed: 0, time: 60, best: null })).toEqual(['clean']);
-    expect(earned({ mode: 'story' })).toEqual(['heir']);
+    expect(earned({ mode: 'story', season: 0 })).toEqual(['heir']); expect(earned({ mode: 'story', season: 1 })).toEqual(['swallow']);
     expect(earned({ mode: 'race', missed: 1, time: 60, best: 61 })).toEqual(['shadow']);
   });
   it('are read back from the browser, whatever stands there', () => {

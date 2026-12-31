@@ -20,7 +20,7 @@ import { Tape, createCameras, cut, find, hold, lengthOf, type Pose, type Shot } 
 import { hand, makeMovie } from './movie';
 import { Radio } from './radio';
 import { Route } from './sim/field';
-import { outdated } from './files';
+import { outdated, fileUrl } from './files';
 import { cloud, guide, inTelegram, onBack, startTelegram, tg, tgPhone, thump, weakPhone } from './telegram';
 import { createKeeper } from './keep';
 import { hint, type Mission } from './ui/coach';
@@ -35,7 +35,7 @@ import { MISSIONS, createMenu, help, line, menuPictures, meter } from './ui/menu
 import { createDaily } from './ui/daily';
 import { createMedals } from './ui/medals';
 import { createStory } from './ui/story';
-import { BOAST, CHAPTERS, LINKS, PATIENCE } from './story';
+import { CHAPTERS, LINKS, PATIENCE, SEASONS, boast, endOf } from './story';
 import { createMap, createScreens } from './ui/mfd';
 import { plan } from './ui/plan';
 import { createTrackPage, wayOf } from './ui/track';
@@ -50,6 +50,7 @@ import { along, grade, type Graded } from './sim/grade';
 import { middle } from './sim/gorge';
 import { Strike, pathHeight, type Lost } from './sim/strike';
 import { MEET, Meet } from './sim/meet';
+import { onward } from './sim/next';
 import { RACE, Race, type Best } from './sim/race';
 import { createBalloons } from './world/balloons';
 import { createBlast } from './world/blast';
@@ -769,7 +770,8 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
   $('title').textContent = title;
   if (chapter >= 0 && mode === 'over' && !taught) {
     const n = chapter;
-    if (gain && n + 1 === CHAPTERS.length && !medals.has('heir')) { body.push(...medals.award({ mode: 'story' })); sound.chime(true); }
+    const end = gain ? endOf(n) : undefined;
+    if (end && !medals.has(end.medal)) { body.push(...medals.award({ mode: 'story', season: SEASONS.indexOf(end) })); sound.chime(true); }
     if (gain) { story.pass(n); first = { text: 'Hikoyaning davomi', go: () => { menu(); story.after(n); } }; }
     else if (++stumbled >= PATIENCE && n + 1 < CHAPTERS.length) {
       const b = el('button', "Bu bobni o'tkazib yuborish", 'plain') as HTMLButtonElement; b.type = 'button';
@@ -785,6 +787,8 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
     if (task) { body.unshift(task.row); sound.chime(true); }
     if (risen) { body.unshift(el('p', `Yangi unvon: ${risen}!`, 'risen')); radio.tell('h_rank'); sound.chime(true); }
     if (gain) { body.push(row); fell = 0; }
+    const on = gain && chapter < 0 ? onward(tried_, mission) : null;
+    if (on) body.push(further(on));
   }
   $('body').replaceChildren(...body);
   $('resume').hidden = $('tune').hidden = !canResume;
@@ -793,7 +797,7 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
   if (first) { $('extra').textContent = first.text; $('extra').onclick = first.go; }
   $('mentor').hidden = mission !== 'landing' || taught;
   $('watch').hidden = $('path').hidden = !FILMED.includes(mission) || record.count < 60 || record.to - record.from < 10;
-  $('dialog').hidden = false;
+  $('dialog').hidden = false; $('dialog').classList.toggle('over', mode === 'over');
   $('flight').hidden = true;
   if (mode === 'over') aim();
   if (desk) (first && first.text !== NEARER ? $('extra') : canResume ? $('resume') : $('again')).focus({ preventScroll: true });
@@ -869,6 +873,16 @@ function goOn() {
   return from ? { text: 'Shu joydan davom etish', go: () => start(mission, from) } : undefined;
 }
 
+/** Whether a mode has a result, in any jet */
+const tried_ = (m: Graded) => (m === 'landing' ? Object.keys(PLANES).some((id) => Number(saved(`best-landing${id === 'f16' ? '' : `-${id}`}`)) > 0) : !!saved(m === 'duel' ? 'best-duel-points' : `best-${m}`));
+/** After a flight that went well: the next mode that has not been flown, with its picture. It opens the page that explains it. */
+function further(m: Graded) {
+  const card = MISSIONS.find((c) => c.id === m)!, b = el('button', '', 'further') as HTMLButtonElement, words = el('span', '');
+  b.type = 'button'; b.style.backgroundImage = `url(${fileUrl(`mode-${m}.webp`)})`;
+  words.append(el('small', 'Buni hali uchmagansiz'), el('b', card.name)); b.append(words);
+  b.addEventListener('click', () => { menu(); steps.take(m, m === 'strike' ? 'f18' : 'f35'); });
+  return b;
+}
 /** The way through the gorge, for the easy controls */
 const GORGE = (z: number): [number, number] => [middle(z), pathHeight(z)];
 /** After a crash: a jet that levels itself, and in the gorge keeps off the walls */
@@ -913,7 +927,7 @@ function landed() {
   const drawn = !taught && !t.south && mission === 'landing'; if (drawn) { tries.push({ x: t.x, z: t.z }); target.mark(t.x, t.z); if (tries.length > 6) tries.shift(); }
   const title = taught ? "Ustoz shunday qo'ndi" : trial === 'glide' ? "Dvigatelsiz qo'ndingiz!" : s.total >= 85 ? "A'lo qo'nish!" : s.total >= 60 ? "Yaxshi qo'nish" : "Qo'ndingiz";
   const honours = taught ? [] : medals.award({ mode: 'landing', sink: Math.abs(t.sinkRate), aside: Math.abs(t.x), off: Math.abs((t.south ? -t.z : t.z) - RUNWAY.aimZ), total: s.total, weather, trial });
-  watch(1.6, () => dialog(title, [score, ...(taught ? [] : [graded('landing', s.total, 100, 'ball')]), ...honours, ...(record ? [el('p', 'Yangi rekord', 'record')] : []), ...(drawn ? [plan(tries, RUNWAY.aimZ, RUNWAY.halfWidth)] : []), dl, ...(taught || trial === 'glide' ? [] : advice(t, s))], false, taught ? OWN : mission === 'landing' && trial !== 'glide' ? { text: NEARER, go: () => start('landing', 1) } : undefined, taught ? "Yana ko'rsatish" : 'Yana bir marta'));
+  watch(1.6, () => dialog(title, [score, ...(taught ? [] : [graded('landing', s.total, 100, 'ball')]), ...honours, ...(record ? [el('p', 'Yangi rekord', 'record')] : []), ...(drawn ? [plan(tries, RUNWAY.aimZ, RUNWAY.halfWidth)] : []), dl, ...(taught || trial === 'glide' ? [] : advice(t, s))], false, taught ? OWN : mission === 'landing' && trial !== 'glide' && s.total < 85 ? { text: NEARER, go: () => start('landing', 1) } : undefined, taught ? "Yana ko'rsatish" : 'Yana bir marta'));
 }
 
 /** Where most of the points went, and what to do about it next time */
@@ -1141,7 +1155,7 @@ function skimmed() {
 /** The first chapter is over once the jet climbs away with its wheels in; outside the story a take-off has no end. */
 function departed() {
   mode = 'over'; gain = EARNED.B;
-  watch(2.4, () => dialog('Havodasiz!', [el('p', "Birinchi yolg'iz uchishingiz muvaffaqiyatli bo'ldi.")], false));
+  watch(2.4, () => dialog('Havodasiz!', [el('p', chapter ? "Samolyot balandlik olyapti, hammasi joyida." : "Birinchi yolg'iz uchishingiz muvaffaqiyatli bo'ldi.")], false));
 }
 
 function praise() {
@@ -1212,11 +1226,12 @@ const medals = createMedals(saved, save), daily = createDaily(saved, save, (m, j
 /** The story, over the modes: a chapter brings its own jet. */
 const story = createStory({
   saved, save, desk: () => desk,
-  honour() { const { rank, medals: n, all } = medals.pilot; return { disc: medals.disc('heir'), facts: [['Boblar', `${CHAPTERS.length}/${CHAPTERS.length}`], ['Unvon', rank], ['Medallar', `${n}/${all}`]] }; },
-  async share() {
-    if (tg.send(LINKS.telegram, BOAST)) return 'asked';
-    if (navigator.share) try { await navigator.share({ text: BOAST, url: LINKS.web }); return 'asked'; } catch (e) { if ((e as Error).name === 'AbortError') return 'asked'; }
-    try { await navigator.clipboard.writeText(`${BOAST} ${LINKS.web}`); return 'copied'; } catch { return 'no'; }
+  honour(season) { const { rank, medals: n, all } = medals.pilot; return { disc: medals.disc(SEASONS[season].medal), facts: [['Boblar', `${SEASONS[season].last + 1}/${CHAPTERS.length}`], ['Unvon', rank], ['Medallar', `${n}/${all}`]] }; },
+  async share(chapters) {
+    const words = boast(chapters);
+    if (tg.send(LINKS.telegram, words)) return 'asked';
+    if (navigator.share) try { await navigator.share({ text: words, url: LINKS.web }); return 'asked'; } catch (e) { if ((e as Error).name === 'AbortError') return 'asked'; }
+    try { await navigator.clipboard.writeText(`${words} ${LINKS.web}`); return 'copied'; } catch { return 'no'; }
   },
   voice: {
     on: () => !sound.muted, turn: () => $('sound').click(), hush: () => sound.hush(), say: (from, length, clear) => sound.tell(from, length, clear),
