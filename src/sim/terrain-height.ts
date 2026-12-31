@@ -1,5 +1,7 @@
 // Height of the ground in metres above the runway. Shared by the picture and by the physics.
 
+import { columns, summed } from '../pack';
+
 export const RUNWAY = { halfLength: 1400, halfWidth: 23, aimZ: 1100 };
 
 /**
@@ -14,31 +16,33 @@ export function inbound(pos: { x: number; z: number }, vel: { x: number; z: numb
   return { dir, togo, side, lined: straight && (dir > 0 ? Math.abs(side) < togo * 0.5 + 60 : Math.abs(side) < togo * 0.3 + 60 && meets) };
 }
 
-interface Packed { span: number; n: number; step: number; data: string }
-export interface ReliefData { grids: Packed[] }
+/** Written by tools/pack.mjs. `trees` is how many there are; each has a place and a colour. */
+export interface ReliefData { grids: { span: number; n: number; step: number }[]; trees: number; data: string }
 export interface Grid { span: number; n: number; h: Float32Array }
 
-function unpack({ span, n, step, data }: Packed): Grid {
-  const raw = atob(data);
-  const h = new Float32Array(n * n);
-  let at = 0;
-  const next = () => {
-    let u = 0, mul = 1, b: number;
-    do { b = raw.charCodeAt(at++); u += (b & 127) * mul; mul *= 128; } while (b & 128);
-    return u & 1 ? -(u + 1) / 2 : u / 2;
-  };
-  for (let j = 0; j < n; j++) {
-    let v = next() + (j ? h[(j - 1) * n] / step : 0);
-    h[j * n] = v * step;
-    for (let i = 1; i < n; i++) { v += next(); h[j * n + i] = v * step; }
-  }
-  return { span, n, h };
+/** Every height is told as how far it lies off the plane through its three neighbours to the left and above. */
+export function unpackRelief({ grids, trees, data }: ReliefData) {
+  const read = columns(data);
+  const ground = grids.map(({ span, n, step }): Grid => {
+    const d = read(n * n), h = new Float32Array(n * n);
+    for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k++) {
+      d[k] += (i ? d[k - 1] : 0) + (j ? d[k - n] : 0) - (i && j ? d[k - n - 1] : 0);
+      h[k] = d[k] * step;
+    }
+    return { span, n, h };
+  });
+  const [x, z, r, g, b] = Array.from({ length: 5 }, () => summed(read(trees)));
+  const shade = (v: number) => Math.min(255, v * 4);
+  return { grids: ground, trees: Array.from(x, (_, k) => [x[k] * 2, z[k] * 2, shade(r[k]) << 16 | shade(g[k]) << 8 | shade(b[k])] as const) };
 }
 
 let near: Grid | null = null, far: Grid | null = null;
 
+/** Returns the lone trees of the valley, which come in the same file: x, z, colour */
 export function setRelief(data: ReliefData | null) {
-  [near, far] = data ? data.grids.map(unpack) : [null, null];
+  const all = data && unpackRelief(data);
+  [near, far] = all ? all.grids : [null, null];
+  return all?.trees ?? [];
 }
 
 function sample({ span, n, h }: Grid, x: number, z: number) {

@@ -4,7 +4,7 @@ import {
 } from 'three';
 import { WINTER, loadWinter, type Assets } from '../assets';
 import { RUN, creek, floor, gorge, middle } from '../sim/gorge';
-import { groundHeight, inGorge, setGorge } from '../sim/terrain-height';
+import { groundHeight, inGorge, setGorge, type setRelief } from '../sim/terrain-height';
 import { AIR, SUN_DIR, withAir } from './air';
 import { paved } from '../sim/field';
 import { cloudShade } from './sky';
@@ -513,13 +513,13 @@ function powerLines(townAt: (x: number, z: number) => number) {
 }
 const ARMS = [[22, 5], [27, 6], [32, 4]];
 
-function trees(a: Assets) {
-  const list = a.world.trees, count = list.length / 3;
+function trees(a: Assets, list: Trees) {
+  const count = list.length;
   const at = new Float32Array(count * 4), look = new Float32Array(count * 4);
   const rnd = random(3);
   const c = new Color();
   for (let i = 0; i < count; i++) {
-    const [x, z, rgb] = [list[i * 3], list[i * 3 + 1], list[i * 3 + 2]];
+    const [x, z, rgb] = list[i];
     const kind = [0, 1, 4, 3, 0, 5, 2, 1][Math.floor(rnd() * 8)];
     const h = kind === 3 || kind === 5 ? 14 + rnd() * 9 : 7 + rnd() * 7;
     at.set([x, groundHeight(x, z) - 0.3, z, h], i * 4);
@@ -670,11 +670,13 @@ function townMap(a: Assets) {
   };
 }
 
-export function createTerrain(a: Assets) {
+type Trees = ReturnType<typeof setRelief>;
+
+export function createTerrain(a: Assets, lone: Trees) {
   const group = new Group();
   const material = groundMaterial(a);
   const townAt = townMap(a), close = bushes(a, townAt), homes = houses(townAt), low = scrub(a, townAt), masts = powerLines(townAt);
-  group.add(ground(FAR, 512, 16, NEAR / 2, material), ground(NEAR, 256, 8, 0, material), trees(a), homes.mesh, close.mesh, ...low.map((l) => l.mesh), masts.group);
+  group.add(ground(FAR, 512, 16, NEAR / 2, material), ground(NEAR, 256, 8, 0, material), trees(a, lone), homes.mesh, close.mesh, ...low.map((l) => l.mesh), masts.group);
   const finer = material.clone(); let patch: Group | null = null, wood: ReturnType<typeof spruces> | null = null, winter = false;
   // The clone reads the same pictures, not copies of them.
   for (const k of Object.keys(material.uniforms)) if (k !== 'cut') finer.uniforms[k] = material.uniforms[k];

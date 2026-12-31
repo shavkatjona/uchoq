@@ -58,7 +58,7 @@ export interface View {
 /** `small`: on a phone, where only a few large figures can be read. */
 export type DrawPanel = (g: CanvasRenderingContext2D, f: Flight, small: boolean) => void;
 
-export function createCockpit(url: string, spec: PanelSpec, drawPanel: DrawPanel) {
+export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel: DrawPanel) {
   const root = document.getElementById('cockpit')!;
   const image = document.getElementById('panel') as HTMLImageElement;
   const shade = document.getElementById('shade')!, glow = document.getElementById('glow')!, sweep = document.getElementById('sweep')!;
@@ -67,14 +67,18 @@ export function createCockpit(url: string, spec: PanelSpec, drawPanel: DrawPanel
   const g = canvas.getContext('2d')!;
   let k = 1, rest = 0, small = false;
   const inv = new Quaternion(), sun = new Vector3();
-  let lastShade = -1;
+  let lastShade = -1, url = '', shown = false;
+  void panel.then((u) => { url = u; if (shown) wear(); });
+  function wear() {
+    if (image.src === url) return;
+    image.src = url;
+    for (const e of [shade, glow]) e.style.maskImage = e.style.webkitMaskImage = `url("${url}")`;
+  }
 
   return {
     show(on: boolean) {
-      root.hidden = !on;
-      if (!on || image.src === url) return;
-      image.src = url;
-      for (const e of [shade, glow]) e.style.maskImage = e.style.webkitMaskImage = `url("${url}")`;
+      root.hidden = !on; shown = on;
+      if (on && url) wear();
     },
 
     /** Fits the picture so that its screens sit right above the touch controls. */

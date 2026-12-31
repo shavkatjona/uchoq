@@ -3,7 +3,7 @@ import {
   ACESFilmicToneMapping, CircleGeometry, DirectionalLight, HemisphereLight, Mesh, MeshBasicMaterial, PCFShadowMap, PMREMGenerator, PerspectiveCamera, Quaternion,
   Scene, Vector3, WebGLRenderer, type MeshStandardMaterial,
 } from 'three';
-import { loadAssets, loadJet, loadWinter, type Assets, type JetFiles } from './assets';
+import { loadAssets, loadJet, loadWinter, sharpenAll, type Assets, type JetFiles } from './assets';
 import { Sound } from './audio';
 import { CLASSIC, createCockpit, type View } from './jet/cockpit';
 import { classicPanel } from './jet/gauges';
@@ -70,9 +70,9 @@ async function load(): Promise<[Assets, JetFiles]> {
   const progress = (p: number) => { $('load-share').textContent = `${Math.round(p * 100)}%`; lights.forEach((l, i) => l.classList.toggle('on', i < p * lights.length)); };
   for (;;) {
     try {
-      const jet = loadJet(first);
-      const land = await loadAssets((p) => progress(p * 0.95));
-      return [land, await jet];
+      let land = 0, jet = 0;
+      const all = () => progress(land * 0.85 + jet);
+      return await Promise.all([loadAssets((p) => { land = p; all(); }), loadJet(first).then((j) => { jet = 0.15; all(); return j; })]);
     } catch (e) {
       console.error(e);
       $('load-text').textContent = "Yuklab bo'lmadi. Internetni tekshirib, qayta urining";
@@ -84,7 +84,9 @@ async function load(): Promise<[Assets, JetFiles]> {
   }
 }
 const [assets, firstJet] = await load();
-setRelief(assets.world);
+const lone = setRelief(assets.world);
+/** The game opens with small copies of the big pictures; this is when the real ones are all in their place. */
+const sharp = sharpenAll(assets), soon = (ms: number) => Promise.race([sharp, new Promise((done) => setTimeout(done, ms))]);
 
 const world = new Scene();
 const sun = new DirectionalLight(SUN_COLOR, 3.1);
@@ -93,7 +95,7 @@ sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 10, far: 70 });
 sun.shadow.normalBias = 0.04;
 world.add(sun, sun.target, new HemisphereLight(0xa9c6ee, 0x68655c, 1.0));
-const sky = createSky(assets.detail), clouds = createClouds(assets.clouds), rush = createSpeed(assets.clouds), land = createTerrain(assets), airport = createAirport(assets, renderer);
+const sky = createSky(assets.detail), clouds = createClouds(assets.clouds), rush = createSpeed(assets.clouds), land = createTerrain(assets, lone), airport = createAirport(assets, renderer);
 const vapour = createVapour(assets.detail, assets.clouds);
 world.add(sky, land.group, airport.group, clouds.mesh, rush.group, vapour.group);
 const range = new Range(groundHeight), smoke = createSmoke(), gunfire = createGunfire(smoke), balloons = createBalloons(smoke);
@@ -125,14 +127,14 @@ function assemble(id: PlaneId, files: JetFiles) {
   const room = createInside(id, PLANES[id].look.eye, reflections); jet.group.add(room);
   if (id === 'f35') {
     const map = createTactical();
-    return { plane: PLANES[id], jet, room, files, screens: map, cockpit: createCockpit(files.cockpitUrl, PANORAMA, panoramaPanel(map)) };
+    return { plane: PLANES[id], jet, room, files, screens: map, cockpit: createCockpit(files.panel, PANORAMA, panoramaPanel(map)) };
   }
   if (id === 'f18') {
     const map = createMap(320, 320);
-    return { plane: PLANES[id], jet, room, files, screens: map, cockpit: createCockpit(files.cockpitUrl, HORNET, hornetPanel(map.canvas)) };
+    return { plane: PLANES[id], jet, room, files, screens: map, cockpit: createCockpit(files.panel, HORNET, hornetPanel(map.canvas)) };
   }
   const screens = createScreens();
-  return { plane: PLANES[id], jet, room, files, screens, cockpit: createCockpit(files.cockpitUrl, CLASSIC, classicPanel(screens.left, screens.right)) };
+  return { plane: PLANES[id], jet, room, files, screens, cockpit: createCockpit(files.panel, CLASSIC, classicPanel(screens.left, screens.right)) };
 }
 /** The jet that leads the way in the gorge mission: the same shape, moved along its path instead of flown */
 let leader: ReturnType<typeof createJet> | null = null;
@@ -846,9 +848,11 @@ const steps = createMenu({
     if (m === 'learn') return saved('learnt') ? "O'tilgan" : '';
     return points ? m === 'landing' ? `Rekord ${points} ball` : m === 'range' ? `Rekord ${points} ta` : m === 'duel' ? `Rekord ${Math.floor(points / 60)}:${String(points % 60).padStart(2, '0')}` : `${points} s ortgan` : '';
   },
-  fetchJets() { for (const id of Object.keys(PLANES) as PlaneId[]) if (!hangar.has(id)) void fetchJet(id).catch(() => { /* asked for again when it is chosen */ }); },
+  // Not before the ground is sharp: on a slow line the two would hold each other up.
+  fetchJets() { void sharp.then(() => { for (const id of Object.keys(PLANES) as PlaneId[]) if (!hangar.has(id)) void fetchJet(id).catch(() => { /* asked for again when it is chosen */ }); }); },
   // The mountains wear winter pictures that nothing else needs.
-  prepare: async (m) => { if (m === 'strike') await loadWinter(); if (m === 'duel' && !rivals.ready) rivals.prepare(...await Promise.all([fetchJet('f16'), fetchJet('f35')]), reflections); return true; },
+  // Nobody flies without a panel. For the sharp ground a slow line gets a few seconds; then it comes during the flight.
+  prepare: async (m) => { await Promise.all([craft.files.panel, soon(6000)]); if (m === 'strike') await loadWinter(); if (m === 'duel' && !rivals.ready) rivals.prepare(...await Promise.all([fetchJet('f16'), fetchJet('f35')]), reflections); return true; },
   desk: () => desk,
   moved() { if (mode === 'menu') aim(); },
 });
@@ -1251,6 +1255,8 @@ function frame(now: number) {
   sound.gun(mode === 'flying' && !!gunner()?.firing, craft.plane.gun.rate, outside);
 }
 
+// With good internet the real pictures are here at once, and nobody sees the small ones.
+await soon(1200);
 $('loading').remove();
 board(craft);
 resize();
@@ -1258,6 +1264,6 @@ changeWind();
 menu();
 requestAnimationFrame(frame);
 // The voices come last. If a flight has begun meanwhile, the line on the air is heard from where it is.
-void sound.tune().then(() => { if (mode === 'flying') radio.resume(); });
+void sharp.then(() => sound.tune()).then(() => { if (mode === 'flying') radio.resume(); });
 
 if (import.meta.env.DEV) Object.assign(window, { sim: { get jet() { return craft.jet; }, flight, way, start, clamp, radio, sound, renderer, world, eye, range, strike, duel, pilot, nextView, record, openFilm, writeFilm, filmSound, teacher, land: () => { stopped = 1; }, get film() { return film; } } });
