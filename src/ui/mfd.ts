@@ -1,6 +1,6 @@
 import { FEET, KNOTS, type Flight } from '../sim/flight';
 import { BEARING } from '../world/air';
-import { RUNWAY, groundHeight } from '../sim/terrain-height';
+import { RUNWAY, groundHeight, landEnds } from '../sim/terrain-height';
 
 const S = 320;
 const GREEN = '#5dff8c', DIM = '#2b7a45', AMBER = '#ffc145', RED = '#ff5340', CYAN = '#6fd7ff';
@@ -19,8 +19,9 @@ export function relief(n = 200, span = 60_000) {
   for (let j = 0, k = 0; j < n; j++) {
     for (let i = 0; i < n; i++, k += 4) {
       const x = (i / n - 0.5) * span, z = (j / n - 0.5) * span;
-      const h = groundHeight(x, z);
-      const shade = (groundHeight(x - 150, z) - h) / 150;
+      // Past the measured land the map goes plain.
+      const known = Math.min(1, Math.max(0, (landEnds() - Math.max(Math.abs(x), Math.abs(z))) / 9000)), h = groundHeight(x, z) * known;
+      const shade = (groundHeight(x - 150, z) * known - h) / 150;
       const t = Math.min(h / 2400, 1);
       const v = 1 + Math.max(-0.5, Math.min(0.6, shade * 1.4));
       img.data[k] = (14 + 74 * t) * v; img.data[k + 1] = (36 + 40 * t) * v; img.data[k + 2] = (28 + 22 * t) * v;
