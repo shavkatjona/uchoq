@@ -8,7 +8,7 @@ import { Sound } from './audio';
 import { Heard } from './heard';
 import { CLASSIC, HOOD, createCockpit, type View } from './jet/cockpit';
 import { classicPanel } from './jet/gauges';
-import { createInside } from './jet/inside';
+import { createInside, FLOOD } from './jet/inside';
 import { createJet } from './jet/model';
 import { HORNET, hornetPanel } from './jet/hornet';
 import { RAPTOR, raptorPanel } from './jet/raptor';
@@ -427,9 +427,9 @@ const kept: boolean[] = [];
 function drawOwn() {
   const { jet, room } = craft, { near, far } = eye, under = world.children;
   under.forEach((o, i) => { kept[i] = o.visible; o.visible = o === jet.group || (o as DirectionalLight).isLight === true; });
-  room.visible = true; eye.near = 0.06; eye.far = 60; eye.updateProjectionMatrix();
+  room.visible = true; FLOOD.value = WEATHER.uNight.value * 0.9; eye.near = 0.06; eye.far = 60; eye.updateProjectionMatrix();
   renderer.clearDepth(); renderer.render(world, eye);
-  eye.near = near; eye.far = far; eye.updateProjectionMatrix(); room.visible = false;
+  eye.near = near; eye.far = far; eye.updateProjectionMatrix(); room.visible = false; FLOOD.value = 0;
   under.forEach((o, i) => { o.visible = kept[i]; });
 }
 
@@ -1706,7 +1706,7 @@ function frame(now: number) {
   const flown = mode === 'flying' || mode === 'paused', look_ = inside ? view.boresight : MIDDLE;
   if (!inside) { MIDDLE.x = width / 2; MIDDLE.y = canvasHeight / 2; }
   canopy.draw(mode === 'paused' ? 0 : dt, flown && !entry.on ? inCloud(eye.position) : 0, inside && flown && weather === 'rain' ? clamp((2600 - flight.pos.y) / 500, 0, 1) : 0, flight.speed, look_.x, look_.y, width, canvasHeight);
-  glass.draw(eye, inside && flown && !entry.on ? 1 - canopy.white : 0, width, canvasHeight);
+  glass.draw(eye, flight.quat, inside && flown && !entry.on ? 1 - canopy.white : 0, width, canvasHeight);
   cheer();
   if (entry.on) { if (mode === 'flying') radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike, duel, race, meet, way, low, trial, weather, taught, chapter }); }
   else if (mode === 'flying') {
