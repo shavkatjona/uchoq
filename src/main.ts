@@ -1530,6 +1530,8 @@ function adapt(dt: number) {
 function shine() {
   const { uBeam, uBeamDir } = WEATHER, on = flight.gear > 0.6 && flight.power > 0.5 ? 1 : 0;
   uBeam.value.set(flight.pos.x, flight.pos.y - 1, flight.pos.z, on * 0.85);
+  const { look } = craft.plane, lit = flight.afterburner; WEATHER.uFire.value.w = lit > 0.02 && flight.heightAboveGround < 80 ? (0.3 + 0.9 * lit) * (1 + 0.1 * Math.sin(clock * 53) * Math.sin(clock * 37)) : 0;
+  v.set(0, look.nozzle.y, look.nozzle.flame - look.cg + 2.2).applyQuaternion(flight.quat).add(flight.pos); WEATHER.uFire.value.x = v.x; WEATHER.uFire.value.y = v.y; WEATHER.uFire.value.z = v.z;
   uBeamDir.value.set(0, flight.onGround ? -0.06 : -0.13, -1).normalize().applyQuaternion(flight.quat);
 }
 const STILL = new Vector3(), MIDDLE = { x: 0, y: 0 };
