@@ -15,6 +15,7 @@ const ROOMS: Record<PlaneId, Room> = {
   f16: { half: 0.4, sill: 0.36, front: -1.05, back: 0.95, roof: 0.2 },
   f35: { half: 0.43, sill: 0.3, front: -1.0, back: 0.8, roof: 0.2 },
   f18: { half: 0.42, sill: 0.32, front: -1.05, back: 0.9, roof: 0.22 },
+  f22: { half: 0.44, sill: 0.34, front: -1.05, back: 0.9, roof: 0.3 },
 };
 
 export function createInside(id: PlaneId, eye: [number, number, number], mirror: Texture) {
@@ -71,11 +72,11 @@ export function createInside(id: PlaneId, eye: [number, number, number], mirror:
     const points = Array.from({ length: 15 }, (_, i) => { const a = from + i / 14 * (to - from); return new Vector3(-Math.cos(a) * w, -sill + Math.sin(a) ** 0.85 * (sill + top), z + lean * (1 - Math.sin(a))); });
     put(new TubeGeometry(new CatmullRomCurve3(points), 28, thick, 8), m);
   };
-  // The F-16's stands upright and covers the inner side of the frame on the jet's model; its feet are held on the sill.
+  // The F-22's glass is one piece without any frame. The F-16's stands upright and covers the inner side of the frame on the jet's model; its feet are held on the sill.
   if (id === 'f16') {
     bow(0.57, 0.024, 0.44, 0.235, 0, Math.PI, wall, 0);
     for (const side of [1, -1]) box(0.05, 0.05, 0.11, dark, side * 0.442, -sill + 0.03, 0.57);
-  } else bow(back - 0.12, 0.018, half * 0.94, roof);
+  } else if (id !== 'f22') bow(back - 0.12, 0.018, half * 0.94, roof);
   // The F-35's bow is in the picture down to its edge; here its feet go on to the sill.
   if (id === 'f35') for (const from of [0, Math.PI - 0.56]) bow(-0.77, 0.021, 0.45, 0.135, from, from + 0.56, wall);
   group.position.fromArray(eye);

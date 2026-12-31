@@ -544,7 +544,7 @@ function lights(points: number[], colors: number[], size: number) {
 }
 
 /** Where the tyres stand, measured on the models from the middle of the jet: main ones to the side and back, nose one back */
-const WHEELS: Record<PlaneId, number[]> = { f16: [1.18, 1.62, -1.90], f35: [2.04, 1.16, -4.70], f18: [1.55, 1.12, -4.55] };
+const WHEELS: Record<PlaneId, number[]> = { f16: [1.18, 1.62, -1.90], f35: [2.04, 1.16, -4.70], f18: [1.55, 1.12, -4.55], f22: [1.62, 0.95, -5.12] };
 
 export function createAirport(a: Assets, renderer: WebGLRenderer) {
   const group = new Group(), solid = lay(a), wind = sock();

@@ -90,11 +90,12 @@ export const MISSIONS: Card[] = [
 ];
 
 /** Top speed level and low (1000 m) with the burner lit, as the flight model really reaches it; checked in tests/menu.test.ts */
-export const TOP_SPEED: Record<PlaneId, number> = { f16: 1480, f35: 1250, f18: 1210 };
+export const TOP_SPEED: Record<PlaneId, number> = { f16: 1480, f35: 1250, f18: 1210, f22: 1515 };
 const SAID: Record<PlaneId, string> = {
   f16: "Yengil va eng chaqqoni. Qo'nishda tezroq keladi, e'tibor so'raydi.",
   f35: "Yangi avlod. Ko'rsatkichlar katta ekranda va shlemning oynasida.",
   f18: "Ikki dvigatelli, og'ir. Eng sekin va bosiq qo'nadi.",
+  f22: "Eng kuchlisi. Soplosi burilib, burunni oson ko'taradi.",
 };
 /** Modes that are flown in one jet only, and why */
 const ONLY: Partial<Record<Mission, [PlaneId, string]>> = {
@@ -117,7 +118,7 @@ export function figures({ id, flight, approach, gun }: Plane): [string, string, 
   return [
     ['Tezlik', `${TOP_SPEED[id]} km/soat`, TOP_SPEED[id] / 1600],
     ["Yonga ag'darilish", `soniyasiga ${roll}°`, roll / 260],
-    ["Og'irlik", `${comma(tons)} tonna`, tons / 21],
+    ["Og'irlik", `${comma(tons)} tonna`, tons / 27],
     ["Qo'nish tezligi", `${touch} km/soat`, touch / 330],
     ["To'pdagi o'q", `${gun.rounds} ta`, gun.rounds / 560],
   ];

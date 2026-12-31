@@ -1,5 +1,5 @@
-// Packs jet.json, f35.json, f18.json, parked.json and terrain.json for the network; src/pack.ts reads them.
-// Run last, after build_jet, build_f35, build_f18, build_realism (which reads the plain jet.json) or build_terrain: node tools/pack.mjs
+// Packs jet.json, f35.json, f18.json, f22.json, parked.json and terrain.json for the network; src/pack.ts reads them.
+// Run last, after build_jet, build_f35, build_f18, build_f22, build_realism (which reads the plain jet.json) or build_terrain: node tools/pack.mjs
 // A file that is packed already is left alone. The numbers are rounded to less than the eye can see: a jet's points to 0.6 mm.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { deflateRawSync, gzipSync } from 'node:zlib';
@@ -60,7 +60,7 @@ function terrain({ bearing, elevation, grids, trees }) {
     data: pack([...relief.map((r) => r.d), steps(t.map((x) => x[0])), steps(t.map((x) => x[1])), steps(shade(16)), steps(shade(8)), steps(shade(0))]) };
 }
 
-for (const [name, how] of Object.entries({ jet, f35: jet, f18: jet, parked, terrain })) {
+for (const [name, how] of Object.entries({ jet, f35: jet, f18: jet, f22: jet, parked, terrain })) {
   const file = `public/${name}.json`, text = readFileSync(file), was = JSON.parse(text);
   if (typeof was.data === 'string') { console.log(name, 'is packed already'); continue; }
   const now = JSON.stringify(how(was)); writeFileSync(file, now);

@@ -42,7 +42,7 @@ describe('from the shelter to the runway', () => {
     expect(along(STOP)[0]).toBeCloseTo(69, 0); expect(WAY[WAY.length - 1][0]).toBe(0);
   });
 
-  it.each(['f16', 'f35', 'f18'] as PlaneId[])('%s starts, rolls and lines up', (id) => {
+  it.each(['f16', 'f35', 'f18', 'f22'] as PlaneId[])('%s starts, rolls and lines up', (id) => {
     const { f, t, worst, warm, radio } = taxi(id);
     expect(f.crash).toBeNull(); expect(t).toBeLessThan(170); expect(worst).toBeLessThan(6);
     expect(warm).toBeGreaterThan(15); expect(warm).toBeLessThan(27);
