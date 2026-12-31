@@ -5,7 +5,7 @@ import type { Weather } from './world/air';
 import VOICES from './story-lines.json';
 
 /** Who speaks; nobody for what is only told */
-export type Who = '' | 'Siz' | 'Hisor' | 'Burgut' | "Quzg'un" | 'Buloq' | 'Uchuvchi';
+export type Who = '' | 'Siz' | 'Hisor' | 'Burgut' | "Quzg'un" | 'Buloq' | 'Uchuvchi' | "Qaldirg'och";
 /** Where the voice of a line lies in story.webm: chapter, b before the flight or a after it, place in the scene. Undefined for what is only written */
 export const voiceOf = (n: number, scene: 'b' | 'a', i: number) => (VOICES as unknown as Record<string, [from: number, length: number, clear: number] | undefined>)[`${n + 1}${scene}${i}`];
 /** How long a line stands before the next one is spoken, in seconds: its voice, or the time to read it */
@@ -25,6 +25,8 @@ export interface Chapter {
 /**
  * The story: the modes of the game in an order that makes sense, with a scene before and after each flight.
  * The player's call sign belonged to somebody else before, and that somebody is Quzg'un.
+ * The second season: a weak signal, tapped by hand. It is Qaldirg'och, Quzg'un's wingman of those days, who has waited three years on a
+ * field that everybody took for empty, with people who could not get away either.
  * A scene must hold whether Burgut came home from the air fight in his jet or by parachute.
  */
 export const CHAPTERS: Chapter[] = [
@@ -160,13 +162,102 @@ export const CHAPTERS: Chapter[] = [
       ['', "O'sha kecha Hisor radiosida tog' ortidan yana bir signal eshitildi."],
     ],
   },
+  {
+    title: 'Yangi qanot', mission: 'takeoff', plane: 'f22', weather: 'rain', picture: 'story-rain.webp', task: "F-22 da yomg'irda ko'tariling va shassini yig'ing.",
+    before: [
+      ['', "Ikki hafta o'tdi. Yomg'ir ham, tog' ortidagi signal ham tinmayapti."],
+      ["Quzg'un", "Bu stansiya emas. Signal juda zaif, kimdir uni qo'lda uryapti."],
+      ['Burgut', "Uni balandda yaxshiroq eshitamiz. Bugun yangi samolyotda uchasiz: F-22."],
+      ['Siz', "Tayyorman."],
+    ],
+    after: [
+      ['Hisor', "Lochin bir, balandda signal tiniq eshitildi. Hammasini yozib oldik."],
+      ["Quzg'un", "Bu qo'lni taniyman. Qaldirg'och shunday urardi. Mening sherigim."],
+      ['Siz', "U ham o'sha kuni yo'qolganmidi?"],
+      ["Quzg'un", "Ha. Uni halok bo'lgan deb o'ylagandim."],
+    ],
+  },
+  {
+    title: 'Tumandagi xabar', mission: 'landing', plane: 'f22', weather: 'fog', picture: 'story-fog.webp', task: "Tumanda asboblarga qarab qo'ning.",
+    before: [
+      ['', "Yozuv bortda, uni yerga olib tushish kerak. Aerodromni esa tuman bosdi."],
+      ['Hisor', "Lochin bir, yo'lak bu yerdan ham ko'rinmayapti. Asboblarga ishoning."],
+    ],
+    after: [
+      ['Burgut', "Yozuvni o'qidik. Ikki so'z ekan: tirikman, kutyapman."],
+      ["Quzg'un", "Uch yil. Uch yil kutibdi."],
+      ['Hisor', "Signal eski aerodromdan kelyapti. Hamma uni tashlandiq deb o'ylardi."],
+    ],
+  },
+  {
+    title: 'Jim salom', mission: 'low', plane: 'f35', weather: 'dawn', picture: 'story-hills.webp', task: "Tepaliklar orasidan past uchib, eski aerodromga yeting.",
+    before: [
+      ['Burgut', "Eski aerodrom atrofida begona radarlar bor. Tepaliklar orasidan, past borasiz."],
+      ['Siz', "U yerda nima qilaman?"],
+      ["Quzg'un", "Ustidan o'tib, qanotingni silkit. Qaldirg'och tushunadi."],
+    ],
+    after: [
+      ['Siz', "Angar oldida bir uchuvchi menga qo'l silkitdi!"],
+      ["Quzg'un", "Yolg'iz ekanmi?"],
+      ['Siz', "Yo'q. Yonida eski yo'lovchi samolyoti bor, atrofida odamlar."],
+    ],
+  },
+  {
+    title: "Eng qisqa yo'l", mission: 'race', plane: 'f35', task: "Daradan iloji boricha tez o'tib, xaltani yetkazing.",
+    before: [
+      ['Hisor', "U yerda yigirma uch kishi qolib ketgan. Radarlar ularni ham payqadi, vaqt oz."],
+      ['Burgut', "Radioda aytib bo'lmaydi. Daradan tez o'tib, ularga xalta tashlab kelasiz."],
+      ['Siz', "Xaltada nima bor?"],
+      ['Burgut', "Xarita va bitta so'z: uchinglar."],
+    ],
+    after: [
+      ['', "Xalta angar yoniga tushdi. Bir soatdan keyin signal to'xtadi."],
+      ['Hisor', "Radarda yangi nuqta! Eski aerodromdan samolyot ko'tarildi!"],
+      ["Quzg'un", "Bu Qaldirg'och. Uchyapti!"],
+    ],
+  },
+  {
+    title: "Yigirma uch yo'lovchi", mission: 'escort', plane: 'f35', task: "Qaldirg'ochning samolyotini topib, uyga boshlab keling.",
+    before: [
+      ['Hisor', "Samolyot juda eski, radiosi ham yo'q. Tog'lar orasida adashib qolishi mumkin."],
+      ["Quzg'un", "O'zim borardim, lekin hali ucholmayman. Uni uyga olib kel, Lochin."],
+      ['Siz', "Olib kelaman."],
+    ],
+    after: [
+      ['Hisor', "Qaldirg'och yo'lakda! Yigirma uch yo'lovchi, hammasi omon!"],
+      ['Burgut', "Lochin, bo'ron yetib keldi. Shamol yondan uryapti, siz ham qo'ning."],
+    ],
+  },
+  {
+    title: 'Uchta qanot', mission: 'landing', plane: 'f35', trial: 'cross', picture: 'story-cross.webp', task: "Kuchli yon shamolda yo'lakka qo'ning.",
+    before: [
+      ['', "Yo'lovchilar yerda, siz esa hali havodasiz. Shamol kuchayib boryapti."],
+      ["Qaldirg'och", "Lochin bir, men Qaldirg'och. Siz meni olib keldingiz, endi men sizni kutaman."],
+      ['Siz', "Ko'rib turibman. Kelyapman."],
+    ],
+    after: [
+      ['', "Siz kabinadan tushganingizda, ikkovi yo'lak chetida turardi."],
+      ["Qaldirg'och", "Uch yil signal berdim. Birinchi bo'lib siz eshitdingiz."],
+      ["Quzg'un", "Kechir, Qaldirg'och. Men seni izlamadim."],
+      ["Qaldirg'och", "Endi yonimdasan. Shuning o'zi yetadi."],
+      ['', "O'sha kecha radio jim edi. Birinchi marta bu yaxshi xabar edi."],
+    ],
+  },
 ];
+
+/** The last chapter of each season, from 0, and what its last page says */
+export const SEASONS = [
+  { last: 9, medal: 'heir', title: 'Siz Lochin birsiz', words: "Uch yil egasini kutgan nom endi sizniki.", more: "Tog' ortidan yangi signal keldi." },
+  { last: 15, medal: 'swallow', title: 'Hamma uyda', words: "Signalni eshitdingiz va yigirma uch kishini uyga olib keldingiz.", more: "Yangi boblar yozilyapti." },
+] as const;
+/** The season that chapter n ends, or none */
+export const endOf = (n: number) => SEASONS.find((s) => s.last === n);
 
 export const pictureOf = (c: Chapter, after = false) => (after && c.then) || (c.picture ?? `mode-${c.mission}.webp`);
 /** Chapters finished so far, from what the browser has kept */
 export const finished = (text: string | null) => { const n = Number(text); return Number.isInteger(n) && n > 0 ? Math.min(n, CHAPTERS.length) : 0; };
 /** Where a friend is sent: inside Telegram to the game's bot, elsewhere to its own address */
 export const LINKS = { telegram: 'https://t.me/lochinair_game?startapp=story', web: 'https://lochinair.com/' };
-export const BOAST = "Men Lochin birman! Lochin Air hikoyasidagi 10 bobni uchib o'tdim. Endi navbat sizga.";
+export const boast = (chapters: number) => `Men Lochin birman! Lochin Air hikoyasining ${chapters} bobini uchib o'tdim. Endi navbat sizga.`;
 /** Failed tries of one chapter after which it may be left out */
 export const PATIENCE = 3;

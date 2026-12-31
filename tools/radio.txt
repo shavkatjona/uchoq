@@ -198,3 +198,5 @@ q_slow|Tezlik tushyapti. Burunni sal pastga ber.
 q_good|Yaxshi ketyapsan. Shunday ushla.
 q_fast|Shoshma, tezlik ko'p. Burunni sal ko'tar.
 q_flare|Endi burunni sekin ko'tar. Sekin.
+h_tapping|Eshityapmiz, Lochin bir. Signal tiniqlashyapti, yana balandroq.
+h_swallow|Lochin bir, Qaldirg'och havoda. Radiosi yo'q, yoniga boring.

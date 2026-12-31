@@ -1,6 +1,6 @@
 import './story.css';
 import { fileUrl } from '../files';
-import { CHAPTERS, finished, pictureOf, standing, voiceOf, type Said } from '../story';
+import { CHAPTERS, SEASONS, endOf, finished, pictureOf, standing, voiceOf, type Said } from '../story';
 import type { Hands } from './hands';
 import { lead as controlsOf } from './menu';
 
@@ -13,9 +13,9 @@ interface Hooks {
   fly(n: number): Promise<boolean>;
   desk(): boolean;
   /** The medal of the story and what the pilot is by now, for the last page */
-  honour(): { disc: Node; facts: [string, string][] };
+  honour(season: number): { disc: Node; facts: [string, string][] };
   /** Sends the player's news to a friend: `asked` when the phone shows whom to send it to, `copied` when the link waits to be pasted */
-  share(): Promise<'asked' | 'copied' | 'no'>;
+  share(chapters: number): Promise<'asked' | 'copied' | 'no'>;
   /** The voices of the scenes. `ready` brings them; `say` is false where there is no sound. */
   voice: { on(): boolean; turn(): void; ready(): Promise<void>; say(from: number, length: number, clear: boolean): boolean; hush(): void };
 }
@@ -101,26 +101,26 @@ export function createStory({ saved, save, fly, desk, voice, honour, share }: Ho
   /** The scene after chapter n */
   function after(n: number) {
     list.hidden = true;
-    const last = n + 1 === CHAPTERS.length;
-    show(n, last ? 'Hikoya tugadi' : `${n + 1}-bob tugadi`, CHAPTERS[n].title, [talk(CHAPTERS[n].after)], last ? 'Davomi' : 'Keyingi bob', () => (last ? ending() : open(n + 1)), last ? 'Boblar' : 'Menyu', last ? chapters : close, 'a');
+    const last = endOf(n);
+    show(n, last ? `${SEASONS.indexOf(last) + 1}-mavsum tugadi` : `${n + 1}-bob tugadi`, CHAPTERS[n].title, [talk(CHAPTERS[n].after)], last ? 'Davomi' : 'Keyingi bob', () => (last ? ending(SEASONS.indexOf(last)) : open(n + 1)), last ? 'Boblar' : 'Menyu', last ? chapters : close, 'a');
   }
   /** The last page: what the player has become, to be kept as a picture of the screen or sent to a friend */
-  function ending() {
+  function ending(season: number) {
     list.hidden = false;
-    const { disc, facts } = honour(), dl = el('dl', '', ...facts.map(([name, value]) => el('div', '', el('dt', '', name), el('dd', '', value))));
-    show(CHAPTERS.length - 1, 'Hikoya tugadi', 'Siz Lochin birsiz', [el('div', 'crown', disc, el('p', '', "Uch yil egasini kutgan nom endi sizniki."), dl), el('p', 'told', "Tog' ortidan yangi signal keldi. Hikoya davom etadi.")], 'Ulashish', () => {
-      const word = go.firstElementChild!;
-      void share().then((how) => { if (how !== 'asked') word.textContent = how === 'copied' ? 'Havola nusxalandi' : "Yuborib bo'lmadi"; });
-    }, 'Menyu', close, undefined, true);
+    const { last, title, words, more } = SEASONS[season], further = last + 1 < CHAPTERS.length, { disc, facts } = honour(season), send = el('button', 'send', 'Ulashish') as HTMLButtonElement, dl = el('dl', '', ...facts.map(([name, value]) => el('div', '', el('dt', '', name), el('dd', '', value))));
+    send.type = 'button'; send.addEventListener('click', () => { void share(last + 1).then((how) => { if (how !== 'asked') send.textContent = how === 'copied' ? 'Havola nusxalandi' : "Yuborib bo'lmadi"; }); });
+    show(last, `${season + 1}-mavsum tugadi`, title, [el('div', 'crown', disc, el('p', '', words), dl, send), el('p', 'told', more)], further ? '2-mavsum' : 'Tayyor', () => (further ? open(last + 1) : close()), 'Menyu', close, undefined, true);
   }
   /** Finished ones can be flown again; what comes later keeps its name to itself. */
   function chapters() {
     list.hidden = true;
-    const at = done(), rows = CHAPTERS.map((c, i) => {
+    const at = done(), rows = CHAPTERS.flatMap((c, i) => {
       const b = el('button', i < at ? 'done' : '', el('i', '', String(i + 1)), el('b', '', i > at ? 'Hali yopiq' : c.title), el('small', '', i < at ? "O'tilgan" : i === at ? 'Navbatdagi' : '')) as HTMLButtonElement;
-      b.type = 'button'; b.disabled = i > at; b.addEventListener('click', () => open(i)); return b;
+      b.type = 'button'; b.disabled = i > at; b.addEventListener('click', () => open(i));
+      const s = SEASONS.findIndex((x, k) => i === (k ? SEASONS[k - 1].last + 1 : 0));
+      return s < 0 ? [b] : [el('h3', '', `${s + 1}-mavsum`), b];
     });
-    show(Math.min(at, CHAPTERS.length - 1), `${at}/${CHAPTERS.length} bob o'tilgan`, 'Boblar', [el('div', 'chapters', ...rows)], at === CHAPTERS.length ? 'Yakun' : '', ending, 'Orqaga', () => open());
+    show(Math.min(at, CHAPTERS.length - 1), `${at}/${CHAPTERS.length} bob o'tilgan`, 'Boblar', [el('div', 'chapters', ...rows)], at > SEASONS[0].last ? 'Yakun' : '', () => ending(at === CHAPTERS.length ? SEASONS.length - 1 : 0), 'Orqaga', () => open());
   }
 
   ear.addEventListener('click', () => { voice.turn(); void read(); });

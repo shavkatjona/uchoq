@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { CHAPTERS, BOAST, LINKS, finished, pictureOf, voiceOf } from '../src/story';
+import { CHAPTERS, LINKS, SEASONS, boast, endOf, finished, pictureOf, voiceOf } from '../src/story';
 
 describe('the story', () => {
   it('has a scene before and after every flight, and a picture', () => {
@@ -30,7 +30,8 @@ describe('the story', () => {
     expect(written.sort()).toEqual(spoken.sort());
   });
   it('boasts with the right number of chapters, and sends friends to addresses that are ours', () => {
-    expect(BOAST).toContain(`${CHAPTERS.length} bob`); expect(BOAST).not.toMatch(/[\u2018\u2019\u02bb\u02bc]/);
+    expect(SEASONS.at(-1)!.last).toBe(CHAPTERS.length - 1); expect(endOf(9)?.medal).toBe('heir'); expect(endOf(3)).toBeUndefined();
+    expect(boast(10)).toContain('10 bob'); expect(boast(10) + JSON.stringify(SEASONS)).not.toMatch(/[\u2018\u2019\u02bb\u02bc]/);
     expect(LINKS).toEqual({ telegram: 'https://t.me/lochinair_game?startapp=story', web: 'https://lochinair.com/' });
   });
 });

@@ -35,7 +35,7 @@ import { MISSIONS, createMenu, help, line, menuPictures, meter } from './ui/menu
 import { createDaily } from './ui/daily';
 import { createMedals } from './ui/medals';
 import { createStory } from './ui/story';
-import { BOAST, CHAPTERS, LINKS, PATIENCE } from './story';
+import { CHAPTERS, LINKS, PATIENCE, SEASONS, boast, endOf } from './story';
 import { createMap, createScreens } from './ui/mfd';
 import { plan } from './ui/plan';
 import { createTrackPage, wayOf } from './ui/track';
@@ -770,7 +770,8 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
   $('title').textContent = title;
   if (chapter >= 0 && mode === 'over' && !taught) {
     const n = chapter;
-    if (gain && n + 1 === CHAPTERS.length && !medals.has('heir')) { body.push(...medals.award({ mode: 'story' })); sound.chime(true); }
+    const end = gain ? endOf(n) : undefined;
+    if (end && !medals.has(end.medal)) { body.push(...medals.award({ mode: 'story', season: SEASONS.indexOf(end) })); sound.chime(true); }
     if (gain) { story.pass(n); first = { text: 'Hikoyaning davomi', go: () => { menu(); story.after(n); } }; }
     else if (++stumbled >= PATIENCE && n + 1 < CHAPTERS.length) {
       const b = el('button', "Bu bobni o'tkazib yuborish", 'plain') as HTMLButtonElement; b.type = 'button';
@@ -1154,7 +1155,7 @@ function skimmed() {
 /** The first chapter is over once the jet climbs away with its wheels in; outside the story a take-off has no end. */
 function departed() {
   mode = 'over'; gain = EARNED.B;
-  watch(2.4, () => dialog('Havodasiz!', [el('p', "Birinchi yolg'iz uchishingiz muvaffaqiyatli bo'ldi.")], false));
+  watch(2.4, () => dialog('Havodasiz!', [el('p', chapter ? "Samolyot balandlik olyapti, hammasi joyida." : "Birinchi yolg'iz uchishingiz muvaffaqiyatli bo'ldi.")], false));
 }
 
 function praise() {
@@ -1225,11 +1226,12 @@ const medals = createMedals(saved, save), daily = createDaily(saved, save, (m, j
 /** The story, over the modes: a chapter brings its own jet. */
 const story = createStory({
   saved, save, desk: () => desk,
-  honour() { const { rank, medals: n, all } = medals.pilot; return { disc: medals.disc('heir'), facts: [['Boblar', `${CHAPTERS.length}/${CHAPTERS.length}`], ['Unvon', rank], ['Medallar', `${n}/${all}`]] }; },
-  async share() {
-    if (tg.send(LINKS.telegram, BOAST)) return 'asked';
-    if (navigator.share) try { await navigator.share({ text: BOAST, url: LINKS.web }); return 'asked'; } catch (e) { if ((e as Error).name === 'AbortError') return 'asked'; }
-    try { await navigator.clipboard.writeText(`${BOAST} ${LINKS.web}`); return 'copied'; } catch { return 'no'; }
+  honour(season) { const { rank, medals: n, all } = medals.pilot; return { disc: medals.disc(SEASONS[season].medal), facts: [['Boblar', `${SEASONS[season].last + 1}/${CHAPTERS.length}`], ['Unvon', rank], ['Medallar', `${n}/${all}`]] }; },
+  async share(chapters) {
+    const words = boast(chapters);
+    if (tg.send(LINKS.telegram, words)) return 'asked';
+    if (navigator.share) try { await navigator.share({ text: words, url: LINKS.web }); return 'asked'; } catch (e) { if ((e as Error).name === 'AbortError') return 'asked'; }
+    try { await navigator.clipboard.writeText(`${words} ${LINKS.web}`); return 'copied'; } catch { return 'no'; }
   },
   voice: {
     on: () => !sound.muted, turn: () => $('sound').click(), hush: () => sound.hush(), say: (from, length, clear) => sound.tell(from, length, clear),

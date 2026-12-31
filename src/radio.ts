@@ -148,6 +148,7 @@ export class Radio {
     if (this.on || this.queue.length || this.clock < this.free || falling(f) || f.stalling || !up()) return;
     const calm = this.clock - this.quiet > 2.5, say = (key: string, when: boolean, says: Talk['lines'], still = up) => this.once(`plot-${key}`, when, CALL, 2, says, still);
     if (chapter === 1) say('dawn', h > 200 && f.gear < 0.02, ['b_dawn']);
+    if (chapter === 11) say('tapping', h > 200 && f.gear < 0.02, ['h_tapping']);
     if (chapter === 3) say('cut', calm && low?.phase === 'fly' && elapsed > 28 && low.left > 20, ['h_cut', 'p_cut'], () => low!.phase === 'fly');
     if (chapter === 4) say('shadow', calm && meet?.phase === 'follow' && meet.along > 8, ['h_shadow', 'p_shadow'], () => meet!.phase === 'follow');
     if (chapter === 5) say('old', calm && meet?.phase === 'hold' && meet.good && meet.held > 5, ['t_old'], () => meet!.good);
@@ -342,10 +343,11 @@ export class Radio {
   }
 
   /** The airliner itself is silent: that is why somebody has to fly there. The tanker talks for itself. */
-  private beside({ meet: m, elapsed }: Moment) {
+  private beside({ meet: m, elapsed, chapter }: Moment) {
     if (!m) return;
     if (m.kind === 'escort') {
-      this.once('in', elapsed > 0.8, CALL, 5, ['h_ghost', 'p_ghost']);
+      // In the second season it is known who sits in there.
+      this.once('in', elapsed > 0.8, CALL, 5, [chapter === 14 ? 'h_swallow' : 'h_ghost', 'p_ghost']);
       this.once('near', m.phase === 'hold', CALL, 6, ['p_ghostnear', 'h_ghosthold'], () => m.phase === 'hold');
       this.once('rock', m.phase === 'rock', CALL, 6, ['h_ghostrock'], () => m.phase === 'rock');
       this.once('back', m.phase === 'follow', CALL, 6, ['p_ghostback']);
