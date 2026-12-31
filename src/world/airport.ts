@@ -3,6 +3,7 @@ import {
   Points, Quaternion, RGFormat, Scene, ShaderMaterial, UnsignedByteType, Vector3, Vector4, WebGLRenderTarget, type WebGLRenderer,
 } from 'three';
 import type { Assets, ParkedJet } from '../assets';
+import { columns, corners, summed } from '../pack';
 import type { PlaneId } from '../planes';
 import { EXITS, LINED, PAVED, SHELTERS, STANDS, TAXI, along, type Route, type Strip } from '../sim/field';
 import { RUNWAY } from '../sim/terrain-height';
@@ -333,9 +334,9 @@ function car(b: Builder, x: number, z: number, turn: number, paint: Skin) {
 }
 
 function parkedJets(b: Builder, j: ParkedJet) {
-  const bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-  const raw = bytes(j.mesh), pad = (j.points * 6) % 4 ? 2 : 0, points = Float32Array.from(new Int16Array(raw.buffer, 0, j.points * 3), (v) => v / 32767 * j.scale);
-  const faces = new Uint16Array(raw.buffer, j.points * 6 + pad), paint = bytes(j.paint);
+  const read = columns(j.data), column = () => summed(read(j.points)), xyz = [column(), column(), column()], rgb = [column(), column(), column()];
+  const points = Float32Array.from({ length: j.points * 3 }, (_, k) => xyz[k % 3][Math.floor(k / 3)] * 4 / 32767 * j.scale);
+  const paint = Uint8Array.from({ length: j.points * 3 }, (_, k) => rgb[k % 3][Math.floor(k / 3)]), faces = Uint16Array.from(corners(read(j.corners), [j.corners]));
   const place = (x: number, z: number, turn: number) => { b.at(x, z, turn, 2); b.shape(points, faces, paint); };
   STANDS.forEach((z, i) => { if (i !== 2) place(334, z, Math.PI / 2 + (i % 3 - 1) * 0.012); });
   place(230, SHELTERS[1], -Math.PI / 2);

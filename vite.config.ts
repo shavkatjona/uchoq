@@ -14,6 +14,8 @@ const files = () => readdirSync('public').map((name) => {
 });
 const kept = (list: ReturnType<typeof files>): Plugin => ({
   name: 'kept-files', enforce: 'post',
+  // These start together with the code instead of after it.
+  transformIndexHtml: () => ['terrain.json', 'land.webp', 'ground-near-s.webp', 'ground-mid-s.webp'].map((name) => ({ tag: 'link', attrs: { rel: 'preload', as: 'fetch', crossorigin: 'anonymous', href: `./${list.find((f) => f.name === name)!.as}` }, injectTo: 'head' as const })),
   generateBundle(_, bundle) {
     // Squeezed once here, so that the server does not do it for every player.
     const squeeze = (name: string, data: string | Uint8Array) => { if (/\.(js|css|html)$/.test(name)) this.emitFile({ type: 'asset', fileName: `${name}.gz`, source: gzipSync(data, { level: 9 }) }); };

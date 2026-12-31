@@ -16,6 +16,8 @@ Boshida `uchoq.<akkaunt>.workers.dev` manzili yetadi. O'z domeni keyin shu Worke
 
 O'z serverining oldiga oddiy Cloudflare (proksi) qo'yish bu o'yin uchun mos emas: [shartlariga ko'ra](https://www.cloudflare.com/service-specific-terms-application-services) trafikning katta qismi rasm va ovoz bo'lsa, xizmat cheklanishi mumkin.
 
+Birinchi ochilish: menyu 1,4 MB bilan ochiladi (avval 6,7 MB edi). Katta rasmlarning kichik nusxasi oldin keladi, aniqlari orqada yuklanib o'rniga qo'yiladi (`src/assets.ts`). Rasm o'zgarsa `python3 tools/small.py`, samolyot yoki relyef o'zgarsa `node tools/pack.mjs` ishga tushiriladi.
+
 ## 2-yo'l: o'z serveri
 
 1. Serverda `nginx` va `rsync` o'rnatiladi, `server/nginx.conf` dagi `oyin.example` o'z domeniga almashtiriladi va `/etc/nginx/nginx.conf` o'rniga qo'yiladi. Bu fayl butun sozlamani almashtiradi: serverda boshqa saytlar bo'lsa, faqat ikkita `server` bo'limini oling. Serverda IPv6 bo'lmasa, `listen [::]` larni olib tashlang.
