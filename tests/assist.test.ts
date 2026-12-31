@@ -101,3 +101,8 @@ describe('easy flying in the gorge', () => {
     expect(f.crash).toBe(null); expect(s.phase).toBe('attack'); expect(seen).toBeLessThan(3);
   });
 });
+
+it.each(Object.keys(PLANES) as PlaneId[])('%s never falls over in easy flying, however long the stick is held in the corner', (id) => {
+  const f = new Flight(), a = new Assist(); f.spec = PLANES[id].flight; f.startInAir(1500, 200, 0.8);
+  for (let i = 0; i < 720; i++) { a.fly(f, 1, 1, 1 / 60); f.update(1 / 60); expect(Math.abs(f.attitude().bank)).toBeLessThan(1.35); expect(f.attitude().pitch).toBeLessThan(1.3); }
+});

@@ -14,7 +14,7 @@ import { BEARING } from '../world/air';
 
 const DEG = Math.PI / 180;
 /** The green of the symbols and its dark edge: deeper over snow, where the pale one would be lost */
-const GREEN = { usual: ['#62ff9c', '#00240e', 4], snow: ['#12d866', '#002a10', 3] } as const;
+const GREEN = { usual: ['#62ff9c', '#00240e', 4], snow: ['#4dff8e', '#001c0b', 5] } as const;
 /** All symbols turn to this while a missile comes. */
 const DANGER = ['#ff8168', '#3a0600', 5] as const;
 
@@ -77,8 +77,8 @@ export function createHud(canvas: HTMLCanvasElement) {
   };
 
   /** Where the counters of a mission stand: under the round buttons at the right, or in the middle of an upright phone. In the cockpit they keep off the
-   *  figures of speed and height: on the dark hood under a helmet's picture, on a glass plate just below its figures. */
-  const corner = (across: number, top: number, view: View | null) => (w > h ? [w - 12 - across, top + 60] : [(w - across) / 2, !view ? top + 110 : view.symbols.helmet ? view.top + HOOD * view.scale + 4 : view.boresight.y + 88 * view.scale]);
+   *  figures of speed and height: on the dark hood under a helmet's picture, under a glass plate, on the panel's edge. */
+  const corner = (across: number, top: number, view: View | null) => (w > h ? [w - 12 - across, top + 60] : [(w - across) / 2, !view ? top + 110 : view.symbols.helmet ? view.top + HOOD * view.scale + 4 : view.top + (Math.max(...view.symbols.outline.map((p) => p[1])) + 6) * view.scale]);
 
   type Place = (p: Vector3) => { x: number; y: number; behind: boolean };
   /** Where a point of the world is on the screen */
@@ -538,9 +538,10 @@ export function createHud(canvas: HTMLCanvasElement) {
 
       const tl = { x: view.left + glass.left * view.scale, y: view.top + glass.top * view.scale };
       const br = { x: view.left + glass.right * view.scale };
-      const gw = br.x - tl.x, u = gw / (glass.helmet ? 220 : 182);
+      const gw = br.x - tl.x, plain = gw / (glass.helmet ? 220 : 182);
+      // On an upright phone the F-22's and F/A-18E's glass is a thumb wide: the figures stay large enough to read, and there are fewer of them.
+      const tight = !glass.helmet && plain < 0.78, u = tight ? 0.8 : plain;
       const cx = (tl.x + br.x) / 2;
-
       g.strokeStyle = g.fillStyle = ink;
       g.lineWidth = Math.max(1.4, 1.7 * u);
       // Green on a white cloud needs a dark edge.
@@ -553,10 +554,12 @@ export function createHud(canvas: HTMLCanvasElement) {
       // Pitch ladder
       const flatHeading = new Quaternion().setFromAxisAngle(v.set(0, 1, 0), -heading);
       const at = (deg: number, side: number) =>
-        project(dir.set(Math.sin(side * DEG), Math.tan(deg * DEG), -Math.cos(side * DEG)).applyQuaternion(flatHeading).normalize());
+        // To the side by the same width at every height: measured along the horizon the lines would close up near the vertical.
+        project(dir.set(Math.tan(side * DEG), Math.sin(deg * DEG), -Math.cos(deg * DEG)).applyQuaternion(flatHeading).normalize());
       const centre = Math.round(pitch / DEG / 5) * 5;
       font(11);
       const span = glass.helmet ? 10 : 15;
+      const beside = (y: number) => tight && y > nose.y - 24 * u && y < nose.y + 44 * u;
       for (let d = centre - span; d <= centre + span; d += 5) {
         if (Math.abs(d) > 85) continue;
         const inner = d === 0 ? 1.4 : glass.helmet ? 2 : 1.5, outer = d === 0 ? glass.helmet ? 15 : 9 : glass.helmet ? 5 : 3.4;
@@ -570,7 +573,8 @@ export function createHud(canvas: HTMLCanvasElement) {
             g.lineTo(b.x - Math.sin(-bank) * down, b.y + Math.cos(bank) * down);
           }
           g.stroke();
-          if (d) text(String(Math.abs(d)), b.x + s * 8 * u, b.y + 4 * u);
+          // The figures lie along their line, so upside down they stand on their heads.
+          if (d && !beside(b.y)) { g.save(); g.translate(b.x, b.y); g.rotate(Math.atan2((b.y - a.y) * s, (b.x - a.x) * s)); text(String(Math.abs(d)), s * 8 * u, 4 * u); g.restore(); }
         }
       }
       g.setLineDash([]);
@@ -585,6 +589,8 @@ export function createHud(canvas: HTMLCanvasElement) {
       g.stroke();
       }
 
+      // Words that must stay legible are written last, on a cleared spot.
+      let last = () => {};
       // Flight path marker
       if (f.speed > 15) {
         const p = project(dir.copy(f.vel).normalize());
@@ -601,7 +607,8 @@ export function createHud(canvas: HTMLCanvasElement) {
           places.bracket = [x - 46 * u, mid - tall - 2 * u, 54 * u, 2 * tall + 4 * u];
           g.save(); g.lineWidth *= good ? 1.7 : 1;
           g.beginPath(); g.moveTo(x + 5 * u, mid - tall); g.lineTo(x, mid - tall); g.lineTo(x, mid + tall); g.lineTo(x + 5 * u, mid + tall); g.moveTo(x, mid); g.lineTo(x + 5 * u, mid); g.stroke(); g.restore();
-          font(10.5, 700); text(good ? "TO'G'RI" : off > 0 ? 'SEKIN' : 'TEZ', x - 5 * u, mid + 4 * u, 'right');
+          const word = good ? "TO'G'RI" : off > 0 ? 'SEKIN' : 'TEZ';
+          last = () => { font(10.5, 700); const wide = g.measureText(word).width + 4 * u; g.clearRect(x - 7 * u - wide, mid - 7 * u, wide + 4 * u, 14 * u); text(word, x - 5 * u, mid + 4 * u, 'right'); };
         }
       }
 
@@ -637,7 +644,7 @@ export function createHud(canvas: HTMLCanvasElement) {
         g.strokeRect(x, boxY - 10 * u, bw, 20 * u);
         font(14, 700); text(value, x + bw / 2, boxY + 5 * u);
       };
-      const lx = tl.x + 5 * u, rx = br.x - 47 * u;
+      const lx = tl.x + (tight ? 0 : 5 * u), rx = br.x - (tight ? 43 : 47) * u;
       box(lx, String(Math.round(f.indicated * KNOTS)), 34 * u);
       box(rx + 2 * u, String(Math.round(f.altitude * FEET / 10) * 10), 42 * u);
       places.speed = [lx, boxY - 25 * u, 34 * u, 36 * u]; places.height = [rx + 2 * u, boxY - 25 * u, 42 * u, 36 * u];
@@ -647,8 +654,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       text('kt', lx + 17 * u, boxY - 14 * u);
       text('ft', rx + 23 * u, boxY - 14 * u);
       text(`G ${f.load.toFixed(1)}`, lx, boxY + 25 * u, 'left');
-      text(`α ${(f.alpha / DEG).toFixed(0)}°`, lx, boxY + 38 * u, 'left');
-      text(`M ${f.mach.toFixed(2)}`, lx, boxY + 51 * u, 'left');
+      if (!tight) { text(`α ${(f.alpha / DEG).toFixed(0)}°`, lx, boxY + 38 * u, 'left'); text(`M ${f.mach.toFixed(2)}`, lx, boxY + 51 * u, 'left'); }
       if (glass.helmet) {
         text(`GS ${Math.round(Math.hypot(f.vel.x, f.vel.z) * KNOTS)}`, lx, boxY + 64 * u, 'left');
         // Weapon, rounds, and whether it may fire
@@ -682,9 +688,21 @@ export function createHud(canvas: HTMLCanvasElement) {
       g.moveTo(cx, top + 2 * u); g.lineTo(cx - 3.5 * u, top + 8 * u); g.lineTo(cx + 3.5 * u, top + 8 * u); g.closePath();
       g.stroke();
 
+      last();
       // Below the heading tape, even when the nose points at it
       const [alarm, size] = warning(f);
       if (alarm) { font(size, 700); text(alarm, cx, Math.max(nose.y - 34 * u, tl.y + 48 * u)); }
+      // Behind everything written so far, so that a cleared spot is shaded as well
+      g.globalCompositeOperation = 'destination-over'; g.shadowBlur = 0;
+      // The plate takes a little of the daylight, and the signs stand out by it.
+      if (tight) { g.fillStyle = 'rgba(6,20,20,.2)'; g.fillRect(tl.x - gw, tl.y - gw, gw * 3, gw * 5); }
+      // Against snow a pilot lowers the dark visor: a shade behind the signs, without an edge, so that green can be read on white.
+      if (snowy) {
+        const r = gw * 0.72, y = view.boresight.y + 32 * u, shade = g.createRadialGradient(cx, y, r * 0.35, cx, y, r);
+        shade.addColorStop(0, 'rgba(6,16,20,.42)'); shade.addColorStop(1, 'rgba(6,16,20,0)');
+        g.save(); g.translate(0, y * 0.2); g.scale(1, 0.8); g.fillStyle = shade; g.fillRect(cx - r, y - r, 2 * r, 2 * r); g.restore();
+      }
+
       g.restore();
     },
   };

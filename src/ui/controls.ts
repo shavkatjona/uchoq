@@ -2,7 +2,7 @@ import '../flight.css';
 import { AB_GATE, clamp, type Controls } from '../sim/flight';
 import { thump } from '../telegram';
 import { urgent } from './coach';
-import { gated, meant } from './stick';
+import { gated, keyed, meant } from './stick';
 
 const $ = (id: string) => document.getElementById(id)!;
 /** Height of the throttle's grip in pixels, as in flight.css */
@@ -112,6 +112,18 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
   for (const kind of ['pointerup', 'pointercancel'] as const) addEventListener(kind, (e) => { if (glance?.id === e.pointerId) { glance = null; look.x = look.y = 0; } });
   stage.addEventListener('contextmenu', (e) => e.preventDefault());
 
+  // A browser makes no click of a finger that taps while another one lies on the glass. With the thumb on the stick the buttons
+  // would be dead, so such a tap is turned into a click here; if the browser sends its own after all, that one is dropped.
+  const fingers = new Map<number, HTMLElement | null>(); let made: { on: HTMLElement; at: number } | null = null;
+  addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') fingers.set(e.pointerId, (e.target as Element).closest?.<HTMLElement>('#flight button, #lesson button') ?? null); }, true);
+  addEventListener('pointerup', (e) => {
+    const on = fingers.get(e.pointerId), alone = fingers.size < 2 && e.isPrimary; fingers.delete(e.pointerId);
+    if (!on || alone || !on.isConnected || !on.contains(document.elementFromPoint(e.clientX, e.clientY))) return;
+    on.click(); made = { on, at: e.timeStamp };
+  }, true);
+  addEventListener('pointercancel', (e) => { fingers.delete(e.pointerId); }, true);
+  addEventListener('click', (e) => { if (e.isTrusted && made?.on.contains(e.target as Node) && e.timeStamp - made.at < 500) { e.stopImmediatePropagation(); e.preventDefault(); made = null; } }, true);
+
   const act: Record<string, () => void> = {
     gear: () => { get().gearDown = !get().gearDown; },
     flaps: () => { const c = get(); c.flaps = c.flaps >= 1 ? 0 : c.flaps + 0.5; },
@@ -168,6 +180,8 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
     look: () => (held.has('KeyV') ? { x: 0, y: -9999 } : look),
     /** Where the hand is, straight and unbent: for the easy controls */
     hand: () => { const m = meant(hand.x, hand.y); return { x: clamp(m.x + soft.x, -1, 1), y: clamp(m.y + soft.y, -1, 1) * lift() }; },
+    /** Whether the stick is held over right now, also while the picture stands still */
+    pushing: () => Math.hypot(pad.x, pad.y) > 0.25 || ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'].some((k) => held.has(k)),
     track: () => active() && (following || held.has('KeyK')),
     fire: () => active() && shooting() && (pressed || held.has('Space')),
     /** True once for each press */
@@ -180,15 +194,15 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
       const kx = axis(['ArrowRight', 'KeyD'], ['ArrowLeft', 'KeyA']);
       const ky = axis(['ArrowDown', 'KeyS'], ['ArrowUp', 'KeyW']);
       // A tap is a small correction; holding a key moves the stick all the way in about a second.
-      soft.x += (kx - soft.x) * (1 - Math.exp(-dt * (kx ? 2.6 : 9)));
-      soft.y += (ky - soft.y) * (1 - Math.exp(-dt * (ky ? 2.6 : 9)));
+      // The other key first brings it back through the middle, as fast as letting go would.
+      soft.x = keyed(soft.x, kx, 2.6, dt); soft.y = keyed(soft.y, ky, 2.6, dt);
       // A finger or a mouse moves in small steps; the stick has some weight.
       const k = 1 - Math.exp(-dt * 24);
       hand.x += (pad.x - hand.x) * k; hand.y += (pad.y - hand.y) * k;
       const m = meant(hand.x, hand.y);
       c.roll = clamp(curve(m.x, 2) + soft.x, -1, 1);
       const kz = clamp(axis(['KeyX'], ['KeyZ']) + curve(foot, 1.3), -1, 1);
-      soft.z += (kz - soft.z) * (1 - Math.exp(-dt * (kz ? 3.5 : 9)));
+      soft.z = keyed(soft.z, kz, 3.5, dt);
       c.yaw = Math.abs(soft.z) < 0.01 ? 0 : soft.z;
       c.pitch = clamp(curve(m.y) + soft.y, -1, 1) * lift();
       // Left almost level, the jet finishes the job, as an autopilot holding the wings does: nobody drifts off by a few degrees.

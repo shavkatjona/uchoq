@@ -65,8 +65,9 @@ hull('body', 'body', ST, section, 26, 14)
 
 
 # Air intake: a thin lip under the cockpit, its duct, and the belly behind it.
-loft('body', 'intake', [(4.40, .700, .285, -.800, 2.7), (4.46, .735, .315, -.800, 2.7), (5.2, .765, .345, -.785, 2.8), (6.5, .780, .395, -.735, 2.8),
-                        (8.2, .760, .430, -.640, 2.6), (10.0, .690, .400, -.500, 2.4), (11.6, .55, .30, -.36, 2.2), (12.6, .40, .18, -.28, 2)], 24, 5,
+INTAKE = [(4.40, .700, .285, -.800, 2.7), (4.46, .735, .315, -.800, 2.7), (5.2, .765, .345, -.785, 2.8), (6.5, .780, .395, -.735, 2.8),
+          (8.2, .760, .430, -.640, 2.6), (10.0, .690, .400, -.500, 2.4), (11.6, .55, .30, -.36, 2.2), (12.6, .40, .18, -.28, 2)]
+loft('body', 'intake', INTAKE, 24, 5,
      span=(4.2, 12.7), shear=-.55)
 loft('body', 'duct', [(4.40, .700, .285, -.800, 2.7), (4.55, .665, .255, -.800, 2.6), (5.4, .60, .27, -.77, 2.4), (6.6, .44, .30, -.70, 2), (6.62, .01, .01, -.70, 2)], 24, 3,
      span=(4.2, 6.7), inward=True, shear=-.55)
@@ -186,6 +187,26 @@ hose('gearR', [(.60, -.90, 9.64), (.76, -1.10, 9.70), (.92, -1.36, 9.72), (1.06,
 # Doors: hinged along the belly
 door('doorNR', 'intake', [(.22, -1.05, 5.75), (.22, -1.05, 7.2), (.27, -1.42, 7.1), (.27, -1.42, 5.85)], .03, pivot=(.22, -1.05, 6.5), axis=(0, 0, 1))
 door('doorR', 'intake', [(.78, -.70, 8.75), (.78, -.66, 10.3), (1.06, -1.05, 10.25), (1.06, -1.08, 8.85)], .03, pivot=(.78, -.68, 9.5), axis=(0, 0, 1))
+
+# Open wheel wells: sheets that lie just outside the belly and show only while the doors are open. They follow the round of the belly
+# from x0 out to where the door hangs, at the height y1.
+LOFT = np.array(INTAKE)
+
+
+def well(name, x0, y1, s0, s1, flat=False):
+    S_ = np.linspace(s0, s1, 14); P = np.zeros((14, 10, 3))
+    for i, q in enumerate(S_):
+        r = ring([[q, *(PchipInterpolator(LOFT[:, 0], LOFT[:, k])(q) for k in (1, 2, 3, 4))]], 1200)[0]
+        lo = np.searchsorted(r[:, 0], x0) if x0 else 0
+        hi = np.searchsorted(r[:, 0], y1) if flat else np.searchsorted(r[:, 1], y1)
+        d = np.r_[0, np.cumsum(np.hypot(*np.diff(r[lo:hi + 1, :2], axis=0).T))]; at = np.linspace(0, d[-1], 10)
+        P[i, :, 0], P[i, :, 1], P[i, :, 2] = np.interp(at, d, r[lo:hi + 1, 0]), np.interp(at, d, r[lo:hi + 1, 1]), q
+    n = grid_normals(P); n = n * (-1 if n[7, 4, 1] > 0 else 1); P[..., :2] += .012 * n[..., :2]
+    if not x0: P[:, 0, 0] = 0
+    add(name, P, rect('dark', np.full((14, 10), .5), np.full((14, 10), .5)), flip=grid_normals(P)[7, 4, 1] > 0)
+
+
+well('wellN', 0, .21, 5.78, 7.15, flat=True); well('wellR', .30, -.69, 8.72, 10.28)
 
 # ---------------------------------------------------------------- cockpit
 loft('glass', 'frame', [(2.32, .03, .04, .40), (2.55, .17, .22, .40), (3.05, .335, .55, .40), (3.65, .425, .82, .40), (4.25, .455, .93, .40), (4.85, .445, .91, .40), (5.45, .395, .80, .40), (6.02, .352, .705, .40)], 26, 5)

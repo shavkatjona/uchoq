@@ -407,6 +407,9 @@ def ambient(pos, nor, hit):
     i = distance_transform_edt(~hit, return_indices=True)[1]
     pos, nor = pos[i[0], i[1]], nor[i[0], i[1]]
     if 'doors' in R: m = chart_mask('doors'); ao[m] = np.maximum(ao[m], .6)      # a hinge that starts inside the body would leave a black spot
+    # So would a tailplane's root, and the boom beside it, when the tailplane turns and shows what was inside.
+    for n in ('stab', 'boom'):
+        if n in R: m = chart_mask(n); ao[m] = np.maximum(ao[m], .55)
     return pos, nor, ao
 
 

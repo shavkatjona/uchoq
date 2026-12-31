@@ -16,17 +16,21 @@ export interface Step {
   set?: Setting;
   /** With this the jet really flies, until the pilot has done it (for `hold` seconds). Without it the picture stands still. */
   done?: (f: Flight, look: { x: number; y: number }) => boolean; hold?: number;
+  /** Once done, the picture stands still until the thumb has left the stick, so that the roll does not go on. */
+  settle?: boolean;
+  /** The way to push depends on which wing hangs. */
+  sides?: boolean;
 }
 
 const HANDS = 'Dastak va tortqi', GLASS = 'Oynadagi belgilar', SCREENS = 'Kabina ekranlari', BUTTONS = 'Tugmalar', LANDING = "Qo'nish belgilari";
-const level = (f: Flight) => Math.abs(f.attitude().bank) < 12 * DEG;
+const level = (f: Flight) => Math.abs(f.attitude().bank) < 15 * DEG;
 
 export const STEPS: Step[] = [
   { part: HANDS, title: 'Siz havodasiz', set: 'air', text: "Samolyot baland va xavfsiz joyda uchyapti. Bir daqiqada uni o'zingiz boshqarishni o'rganasiz." },
   { part: HANDS, title: "Burunni ko'taring", spot: { button: 'stick' }, text: "O'ngdagi dastakni pastga torting va ushlab turing.", keys: 'S tugmasini bosib turing. Sichqoncha bilan ham bo\'ladi: bosib, pastga torting.', done: (f) => f.attitude().pitch > 10 * DEG },
   { part: HANDS, title: 'Endi burunni tushiring', spot: { button: 'stick' }, text: 'Dastakni tepaga suring: burun ufqdan pastga tushsin.', keys: 'W tugmasini bosib turing: burun ufqdan pastga tushsin.', done: (f) => f.attitude().pitch < -2 * DEG },
-  { part: HANDS, title: 'Chapga buriling', set: 'air', spot: { button: 'stick' }, text: "Dastakni chapga suring. Samolyot avval yonboshlaydi, keyin o'sha tomonga buriladi.", keys: "A tugmasini bosib turing. Samolyot avval yonboshlaydi, keyin o'sha tomonga buriladi.", done: (f) => Math.abs(f.attitude().bank) > 30 * DEG },
-  { part: HANDS, title: 'Endi tekislang', spot: { button: 'stick' }, text: "Dastakni o'ngga suring. Qanotlar ufqqa tekis bo'lganda qo'yib yuboring.", keys: "D tugmasini bosing. Qanotlar ufqqa tekis bo'lganda qo'yib yuboring.", done: level, hold: 0.5 },
+  { part: HANDS, title: 'Chapga buriling', set: 'air', spot: { button: 'stick' }, text: "Dastakni chapga suring. Samolyot avval yonboshlaydi, keyin o'sha tomonga buriladi.", keys: "A tugmasini bosib turing. Samolyot avval yonboshlaydi, keyin o'sha tomonga buriladi.", done: (f) => Math.abs(f.attitude().bank) > 30 * DEG, settle: true },
+  { part: HANDS, title: 'Endi tekislang', spot: { button: 'stick' }, text: "Dastakni o'ngga suring. Qanotlar ufqqa tekis bo'lganda qo'yib yuboring.", keys: "D tugmasini bosing. Qanotlar ufqqa tekis bo'lganda qo'yib yuboring.", done: level, hold: 0.4, sides: true },
   { part: HANDS, title: "To'liq kuch bering", spot: { button: 'throttle' }, text: "Chapdagi tortqini tepaga suring. To'siqqa yetganda yana itaring, forsaj yonadi: eng kuchli tortish, lekin yoqilg'i tez tugaydi.", keys: "Shift tugmasini bosib turing. Forsaj yonadi: eng kuchli tortish, lekin yoqilg'i tez tugaydi.", done: (f) => f.afterburner > 0.3, hold: 1 },
   { part: HANDS, title: 'Kuchni kamaytiring', spot: { button: 'throttle' }, text: "Tortqini yarmigacha tushiring. Oddiy uchishda shuncha kuch yetadi.", keys: "Q tugmasini bosib turing: tortqi 60% dan pastga tushsin. Oddiy uchishda shuncha kuch yetadi.", done: (f) => f.controls.throttle < 0.6 },
 
@@ -64,6 +68,8 @@ export const partOf = (step: number) => PARTS.findIndex((p) => p.name === STEPS[
 interface Hooks {
   desk(): boolean;
   hands(): Hands;
+  /** Whether a thumb or a key holds the stick over */
+  pushing(): boolean;
   /** Puts the jet where the step needs it, with the pilot's eye in the cockpit */
   place(at: Setting | null): void;
   /** Where a sign on the glass or a screen is now, in pixels; nothing if it is not in sight */
@@ -78,7 +84,7 @@ interface Hooks {
 export function createLesson(hooks: Hooks) {
   const root = $('lesson'), spot = $('spot'), zoom = $<HTMLCanvasElement>('zoom'), next = $<HTMLButtonElement>('lesson-next'), back = $<HTMLButtonElement>('lesson-back');
   let at = 0, on = false, held = 0, cheer = 0;
-  const step = () => STEPS[at];
+  const step = () => STEPS[at], said = root.querySelector('.say')!, say = (text: string) => { if (said.textContent !== text) said.textContent = text; };
 
   function show(i: number) {
     at = i; held = cheer = 0;
@@ -117,7 +123,7 @@ export function createLesson(hooks: Hooks) {
     stop,
     get at() { return at; },
     /** While a sign is explained the picture stands still. */
-    get still() { return on && !step().done; },
+    get still() { return on && (!step().done || (cheer > 0 && !!step().settle)); },
     /** The screens may lie below the edge of a wide window: the head goes down to them. */
     get down() { const s = step().spot; return on && !!s && 'panel' in s; },
     update(dt: number, f: Flight, look: { x: number; y: number }, visible: boolean) {
@@ -125,10 +131,11 @@ export function createLesson(hooks: Hooks) {
       root.hidden = !visible;
       if (!visible) { spot.hidden = true; return; }
       const s = step();
-      if (cheer > 0) { if ((cheer -= dt) <= 0) { go(at + 1); return; } }
+      if (cheer > 0) { cheer -= dt; if (cheer <= 0) { if (!s.settle || !hooks.pushing()) { go(at + 1); return; } cheer = 0.01; } }
       else if (s.done) {
         held = s.done(f, look) ? held + dt : 0;
-        if (held > (s.hold ?? 0)) { cheer = 1.2; root.classList.add('good'); root.querySelector('h2')!.textContent = 'Barakalla!'; hooks.praise(); }
+        if (held > (s.hold ?? 0)) { cheer = 1.2; root.classList.add('good'); root.querySelector('h2')!.textContent = 'Barakalla!'; hooks.praise(); if (s.settle) say(hooks.desk() ? "Endi tugmani qo'yib yuboring." : "Endi dastakni qo'yib yuboring."); }
+        else if (s.sides) { const right = f.attitude().bank <= 0; say(worded(hooks.desk() && s.keys ? (right ? s.keys : s.keys.replace('D tugmasini', 'A tugmasini')) : right ? s.text : s.text.replace("o'ngga", 'chapga'), hooks.hands())); }
       }
       const { w, h, wide, controls } = hooks.size();
       const box = s.spot ? hooks.find(s.spot) : null;

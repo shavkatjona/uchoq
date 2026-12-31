@@ -61,6 +61,9 @@ export type CrashReason = 'terrain' | 'hard' | 'gear' | 'bank' | 'nose' | 'offRu
 /** So much of the jet's tilt the springs of the legs take up, the wheels staying on the ground */
 export const GIVE = (pitch: number, bank: number) => ({ pitch: clamp(pitch, -0.032, 0.007), bank: clamp(bank, -0.035, 0.035) });
 
+/** What ends a landing without breaking the jet to pieces: it slides on */
+const SLIDES: CrashReason[] = ['grass', 'offRunway', 'gear', 'bank', 'nose', 'hard'];
+
 /** The trial with a dead engine: how far out and how high it begins, in metres, and how fast */
 export const GLIDE = { far: 9500, height: 1450, speed: 130 };
 
@@ -114,6 +117,8 @@ export class Flight {
   stores = 0;
   /** Steady wind 10 m above the runway, m/s: where the air moves to. */
   readonly breeze = new Vector3();
+  /** Rain on the runway: the tyres hold less */
+  wet = false;
   private overspeed = 0;
   /** Angle between the nose and the path over the ground, positive when sliding right */
   private skid = 0;
@@ -196,7 +201,7 @@ export class Flight {
 
   private reset(controls: Controls, fuel = this.spec.startFuel) {
     this.controls = controls;
-    this.rates = { pitch: 0, yaw: 0, roll: 0 };
+    this.rates = { pitch: 0, yaw: 0, roll: 0 }; this.rolled = this.dump = 0;
     this.gear = controls.gearDown ? 1 : 0;
     this.flaps = controls.flaps;
     this.airbrake = 0;
@@ -276,6 +281,23 @@ export class Flight {
   }
 
   /**
+   * After a landing that went wrong on the airfield the jet does not stand still at once: it ploughs on through the grass or along the
+   * runway, dips its nose and swings a little to the side. Returns its speed; 0 when it stands, or when there is nothing left to slide.
+   */
+  skate(dt: number) {
+    if (!this.crash || !SLIDES.includes(this.crash) || this.vel.x ** 2 + this.vel.z ** 2 < 0.2) return 0;
+    const V = Math.hypot(this.vel.x, this.vel.z), slow = Math.max(0, V - (this.onPavement() ? 4.2 : 6.5) * Math.min(dt, 0.1)), soft = this.onPavement() ? 0 : 1;
+    this.vel.set(this.vel.x * slow / V, 0, this.vel.z * slow / V);
+    this.pos.addScaledVector(this.vel, dt); this.time += dt;
+    const low = this.crash === 'gear' ? 0.95 : GEAR_LENGTH - (this.crash === 'hard' ? 0.5 : 0.28 * soft), shake = Math.min(V / 40, 1);
+    const at = groundHeight(this.pos.x, this.pos.z) + low + 0.05 * shake * soft * Math.sin(this.time * 17), k = 1 - Math.exp(-dt * 6);
+    this.pos.y += (at - this.pos.y) * k;
+    const { pitch, bank } = this.attitude(), lean = this.crash === 'bank' ? Math.sign(bank) * 0.12 : 0.02 * soft * shake * Math.sin(this.time * 6);
+    this.quat.multiply(this.dq.set((-0.035 * soft + 0.012 * shake * Math.sin(this.time * 13) - pitch) * k / 2, 0.05 * shake * dt * Math.sin(this.phase + 1), -(lean - bank) * k / 2, 1)).normalize();
+    return slow;
+  }
+
+  /**
    * As the real ground warning does: follows the path a moment further as it bends now, then a firm pull with level wings,
    * and looks whether that path meets the ground. With the wheels out the jet is meant to come near it.
    */
@@ -311,6 +333,8 @@ export class Flight {
     const fold = clamp((jet.flapSpeed[1] - this.indicated) / (jet.flapSpeed[1] - jet.flapSpeed[0]), 0, 1);
     this.flaps = approach(this.flaps, c.flaps * fold, dt / 3);
     this.airbrake = approach(this.airbrake, c.brake && V > 15 ? 1 : 0, dt / 0.8);
+    // On the wheels with the engine idling the computer turns the surfaces against the wind by itself: drag, and weight on the tyres.
+    this.dump = approach(this.dump, jet.dump && this.onGround && this.touchdown && c.throttle < 0.15 && c.pitch < 0.2 && V > 10 ? 1 : 0, dt / 0.6);
     if (this.starting) {
       const twin = jet.engines === 2, s = this.spool, length = twin ? 9 : 13;
       s[0] = Math.min(1, s[0] + dt / length);
@@ -355,14 +379,14 @@ export class Flight {
     // Past about 26 degrees the flow lets go of the wing: no more lift, a great deal of drag.
     const past = Math.max(0, this.alpha - 0.45), bent = this.alpha - past;
     const strakes = jet.vortexLift * Math.max(0, bent - 0.14);
-    let cl = 0.12 + (jet.liftSlope * squeeze * (1 + 0.1 * (1 - cushion))) * bent + strakes + jet.flapLift * this.flaps + 0.10 * this.surfaces.slat / SLAT;
+    let cl = 0.12 + (jet.liftSlope * squeeze * (1 + 0.1 * (1 - cushion))) * bent + strakes + jet.flapLift * this.flaps * (2 - this.flaps) - 0.4 * this.dump + 0.10 * this.surfaces.slat / SLAT;
     const over = Math.max(0, Math.abs(this.alpha) - jet.maxAlpha);
     cl *= Math.max(0.3, 1 - over * 4) * (1 - 0.8 * past);
     cl = clamp(cl, -1.1, 1.9);
     const rise = clamp((this.mach - jet.dragRise) / 0.2, 0, 1);
     const waveDrag = jet.waveDrag * rise * rise * (3 - 2 * rise) / Math.max(1, 1 + (this.mach - 1.06) * (jet.waveFall ?? 0.6));
     const cd = jet.drag + 0.003 * this.stores + (this.gearJammed ? 0.01 : 0) + jet.liftDrag * cushion * cl * cl + 0.022 * this.gear + 0.035 * this.flaps
-      + jet.brakeDrag * this.airbrake + waveDrag + 1.6 * over + 2.2 * past;
+      + jet.brakeDrag * this.airbrake + (jet.dump ?? 0) * this.dump + waveDrag + 1.6 * over + 2.2 * past;
 
     this.carried = q * jet.wingArea * cl / (this.mass * G);
     this.perAngle = q * jet.wingArea * (jet.liftSlope * squeeze + (bent > 0.14 ? jet.vortexLift : 0)) / (this.mass * G);
@@ -378,7 +402,7 @@ export class Flight {
     const sigma = rho / 1.225, thin = Math.max(0, 1 - sigma), M = this.mach;
     const ram = M < 1 ? M * M : 1 + 1.1 * (M - 1) - 0.9 * (M - 1) ** 2;
     const dryLapse = Math.pow(sigma, 1.15) * Math.max(0.2, 1 + (0.75 * thin - 0.05) * ram) * (1 + (jet.cruise ?? 0) * thin * clamp((M - 0.9) / 0.6, 0, 1));
-    const wetLapse = Math.pow(sigma, 1.05) * Math.max(0.2, 1 + (0.17 + 1.1 * thin) * ram);
+    const wetLapse = Math.pow(sigma, 1.05) * Math.max(0.2, 1 + ((jet.ram?.[0] ?? 0.17) + (jet.ram?.[1] ?? 1.1) * thin) * ram);
     // Less air through the engine, less fuel to burn with it.
     const lit = (this.turning(0) + this.turning(1)) / 2;
     this.fuel = Math.max(0, this.fuel - lit * (jet.burn[0] + jet.burn[1] * this.rpm + jet.burn[2] * this.afterburner) * dryLapse * dt);
@@ -399,12 +423,13 @@ export class Flight {
       const hard = this.onPavement();
       const flatF = this.tmp.set(this.fwd.x, 0, this.fwd.z).normalize();
       const vf = this.vel.x * flatF.x + this.vel.z * flatF.z;
-      const mu = (hard ? 0.02 : 0.14) + (c.brake ? (hard ? 0.42 : 0.2) : 0);
+      // NASA measured 0.44 to 0.47 for tyres on a dry runway, and on a wet one far less, falling with speed; how much less is set by judgement.
+      const grip = this.wet ? clamp(0.3 - 0.0022 * Math.abs(vf), 0.13, 0.3) : 0.42, mu = (hard ? 0.02 : 0.14) + (c.brake ? (hard ? grip : 0.2) : 0);
       const roll = Math.min(mu * normal, m * Math.abs(vf) / dt) * Math.sign(vf);
       const sx = -flatF.z, sz = flatF.x;
       const vs = this.vel.x * sx + this.vel.z * sz;
       this.skid = vf > 5 ? Math.atan2(vs, vf) : 0;
-      const side = clamp(vs * m * 8, -0.8 * normal, 0.8 * normal);
+      const hold = hard && this.wet ? 0.5 : 0.8, side = clamp(vs * m * 8, -hold * normal, hold * normal);
       this.force.x -= roll * flatF.x + side * sx;
       this.force.z -= roll * flatF.z + side * sz;
       this.drags = roll / (m * G); this.leans = side / (m * G);
@@ -432,7 +457,9 @@ export class Flight {
     this.rotate(dt, V, q);
   }
 
-  /** Light, uneven air: strongest over warm ground, gone high up and just above the runway. */
+  /** How rough the wind runs over the ground: in the last few hundred metres it breaks up on trees and houses. Gone on the wheels. */
+  private rough = 0;
+  /** Light, uneven air: strongest over warm ground and gone high up. Near the ground it is the wind that makes it: a still day is smooth, a windy one is work. */
   private bumps(clearance: number) {
     const t = this.time, strength = 0.9 * clamp(clearance / 120, 0, 1) * clamp(1.25 - clearance / 2600, 0.12, 1);
     this.gust.set(
@@ -440,6 +467,12 @@ export class Flight {
       Math.sin(t * 1.31) + 0.55 * Math.sin(t * 3.7 + 2) + 0.3 * Math.sin(t * 7.9),
       0.6 * Math.sin(t * 0.57 + 4),
     ).multiplyScalar(strength);
+    // A breeze hardly breaks up, a strong wind does. Up and down it is weaker than sideways, and weaker still close to the runway.
+    const wind = Math.hypot(this.breeze.x, this.breeze.z), blow = this.rough = this.onGround ? 0 : wind * clamp(wind / 8, 0, 1) * clamp(1.4 - clearance / 350, 0, 1);
+    if (!blow) return;
+    this.gust.x += blow * 0.2 * (Math.sin(t * 1.13 + 2) + 0.7 * Math.sin(t * 2.9 + 1) * Math.sin(t * 0.37));
+    this.gust.y += blow * 0.12 * clamp(clearance / 25, 0.15, 1) * (Math.sin(t * 1.77 + 4) + 0.7 * Math.sin(t * 4.3) * Math.sin(t * 0.53 + 1));
+    this.gust.z += blow * 0.18 * (Math.sin(t * 0.91) + 0.6 * Math.sin(t * 2.3 + 3));
   }
 
   /** The flight computer moves the surfaces at the speed of real hydraulics. */
@@ -469,10 +502,14 @@ export class Flight {
     r.db += ((over - r.bank) * 42 - r.db * 4.6) * dt; r.bank += r.db * dt;
   }
 
+  /** How far the surfaces stand against the wind after touchdown, 0 to 1 */
+  private dump = 0;
+  /** What the ailerons ask for by now */
+  private rolled = 0;
   private readonly jolt = { pitch: 0, roll: 0, yaw: 0 };
   /** Uneven air also turns the jet a little, quicker the faster it flies through it. Without this it runs as if on rails. */
   private jostle(clearance: number) {
-    const t = this.time * clamp(this.speed / 160, 0.6, 1.9), k = this.spec.ride!.chop * clamp(clearance / 60, 0, 1) * clamp(1.2 - clearance / 5500, 0.3, 1);
+    const t = this.time * clamp(this.speed / 160, 0.6, 1.9), k = this.spec.ride!.chop * (clamp(clearance / 60, 0, 1) * clamp(1.2 - clearance / 5500, 0.3, 1) + this.rough * 0.2 * clamp(clearance / 30, 0.1, 1));
     this.jolt.pitch = k * 0.011 * (Math.sin(t * 5.3 + 1) + 0.7 * Math.sin(t * 8.9) * Math.sin(t * 0.71) + 0.5 * Math.sin(t * 2.3 + 2));
     this.jolt.roll = k * 0.022 * (Math.sin(t * 3.1) + 0.8 * Math.sin(t * 6.7 + 1) * Math.sin(t * 0.47 + 1) + 0.5 * Math.sin(t * 1.3 + 4));
     this.jolt.yaw = k * 0.004 * (Math.sin(t * 2.7 + 3) + 0.6 * Math.sin(t * 6.1));
@@ -502,7 +539,7 @@ export class Flight {
 
     if (this.onGround) {
       // The nose comes up at the speed this wing needs, sooner in a wind from ahead.
-      qc = c.pitch * 0.16 * clamp((this.indicated - jet.approach.speed * 0.6) / 20, 0, 1);
+      qc = Math.sign(c.pitch) * Math.abs(c.pitch) ** 0.7 * 0.19 * clamp((this.indicated - jet.approach.speed * 0.6) / 20, 0, 1);
       this.sway(dt);
       const rock = this.rock, high = pitch - rock.pitch;
       if (c.pitch < 0.15) qc -= high * 1.2;
@@ -539,7 +576,7 @@ export class Flight {
         qc += (free - qc) * k;
       }
       // Pedals: the nose goes aside until the air pushes it back. It takes a little roll with it.
-      rc += c.yaw * 0.3 * clamp(9000 / Math.max(q, 1), 0.25, 1) * authority * (this.alpha > 0.35 ? 1.8 : 1);
+      rc += c.yaw * 0.3 * clamp(9000 / Math.max(q, 1), 0.25, 1) * authority * (1 + ((jet.pedal ?? 1.8) - 1) * clamp((this.alpha - 0.24) / 0.14, 0, 1));
       pc += c.yaw * 0.07 * authority;
       // At its limit the wing does not let go evenly: one side drops first.
       if (this.alpha > jet.maxAlpha - 0.02 && authority < 0.8) pc += Math.sin(this.time * 1.7 + this.phase) * 0.5;
@@ -565,7 +602,11 @@ export class Flight {
     this.steer(dt, { pitch: qc, roll: pc, yaw: rc }, V, q);
     const k = dt / (this.onGround ? 0.12 : jet.answer[1]);
     this.rates.pitch += (qc - this.rates.pitch) * k;
-    this.rates.roll += (pc - this.rates.roll) * (this.onGround ? k : dt / jet.answer[0]);
+    // The ailerons need a moment to reach out, so a roll gathers way instead of starting at once. To stop it the air helps them: that goes quicker.
+    if (this.onGround) { this.rolled = pc; this.rates.roll += (pc - this.rates.roll) * k; } else {
+      this.rolled += (pc - this.rolled) * Math.min(1, dt / 0.035);
+      this.rates.roll += (this.rolled - this.rates.roll) * dt / jet.answer[0] * (this.rolled * this.rates.roll < this.rates.roll ** 2 ? 1.7 : 1);
+    }
     this.rates.yaw += (rc - this.rates.yaw) * k;
 
     this.dq.set(this.rates.pitch * dt / 2, -this.rates.yaw * dt / 2, -this.rates.roll * dt / 2, 1);

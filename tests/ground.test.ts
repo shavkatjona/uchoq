@@ -1,0 +1,60 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { PLANES, type PlaneId } from '../src/planes';
+import { clamp, Flight, KNOTS } from '../src/sim/flight';
+import { CROSS } from '../src/sim/trial';
+import { RUNWAY, setRelief } from '../src/sim/terrain-height';
+import { hint } from '../src/ui/coach';
+
+setRelief(JSON.parse(readFileSync('public/terrain.json', 'utf8')));
+const dt = 1 / 120;
+
+/** Full stop on the brakes, then the stick held half or right back from the speed at which the nose is raised */
+const go = (id: PlaneId, power: number, stick: number) => {
+  const f = new Flight(); f.spec = PLANES[id].flight; f.startOnRunway(); const c = f.controls;
+  c.brake = true; c.throttle = power; for (let i = 0; i < 600; i++) f.update(dt); c.brake = false; const from = f.pos.z;
+  for (let t = 0; t < 60 && f.onGround; t += dt) { c.pitch = f.indicated * KNOTS > PLANES[id].rotate ? stick : 0; f.update(dt); }
+  return { f, speed: f.indicated * KNOTS, run: from - f.pos.z };
+};
+
+describe('lifting off', () => {
+  // F-16: 70 kt and 3 for every 1000 lb is the pilots' rule of thumb: 150 kt at the weight the game starts with.
+  it('F-16 leaves the ground at the speed its weight asks for', () => { const { f, speed } = go('f16', 0.8, 0.5); expect(Math.abs(speed - (70 + 3 * f.mass * 2.2046 / 1000))).toBeLessThan(6); });
+  // Flight International: nose up at 120 kt, off at about 125, in a jet a little heavier than this one
+  it('F/A-18E leaves it soon after the nose is raised', () => { expect(go('f18', 0.8, 1).speed).toBeLessThan(132); expect(go('f18', 1, 1).speed).toBeLessThan(141); });
+});
+
+describe('after touchdown', () => {
+  // Flight International: 121 kt, 8 kt of wind from ahead, brakes at 100 kt, stopped within 610 m
+  it('F/A-18E stops as short as the real one, nearly', () => {
+    const f = new Flight(); f.spec = PLANES.f18.flight; f.setWind(4, 0); f.startOnFinal(300); f.fuel = 1090; f.pos.set(0, 5, f.pos.z); f.vel.y = -1; let from = 0;
+    f.controls.throttle = 0.05;
+    for (let t = 0; t < 60 && !f.crash && !(f.touchdown && f.speed < 2); t += dt) { if (f.touchdown && !from) from = f.pos.z; f.controls.brake = !!from && f.indicated * KNOTS < 100; f.update(dt); }
+    expect(f.crash).toBe(null); expect(from - f.pos.z).toBeLessThan(680);
+  });
+  it('rain makes the stop longer, on the pedals the jet stays on the runway in a side wind', () => {
+    const stop = (id: PlaneId, wet: boolean) => {
+      const f = new Flight(); f.spec = PLANES[id].flight; f.wet = wet; f.setWind(CROSS.speed, CROSS.from); f.startOnFinal(300); f.pos.set(0, 5, f.pos.z); f.vel.y = -1; let from = 0, aside = 0;
+      for (let t = 0; t < 90 && !f.crash && !(f.touchdown && f.speed < 2); t += dt) {
+        const c = f.controls; c.throttle = 0.05;
+        if (f.touchdown) { from ||= f.pos.z; c.brake = true; c.yaw = clamp(-f.pos.x * 0.004 - f.vel.x * 0.04, -0.4, 0.4); aside = Math.max(aside, Math.abs(f.pos.x)); }
+        f.update(dt);
+      }
+      expect(f.crash).toBe(null); expect(aside).toBeLessThan(RUNWAY.halfWidth - 5); return from - f.pos.z;
+    };
+    for (const id of ['f16', 'f35', 'f18', 'f22'] as PlaneId[]) { const dry = stop(id, false), wet = stop(id, true); expect(wet / dry).toBeGreaterThan(1.35); expect(wet / dry).toBeLessThan(2.3); }
+  });
+  it('on the grass a jet ploughs on and comes to rest upright', () => {
+    const f = new Flight(); f.spec = PLANES.f35.flight; f.startOnFinal(300); f.pos.set(60, 4, f.pos.z); f.vel.y = -2;
+    for (let t = 0; t < 10 && !f.crash; t += dt) f.update(dt);
+    expect(f.crash).toBe('grass'); const at = f.pos.clone(); let t = 0; for (; t < 40 && f.skate(1 / 60) > 0; t += 1 / 60);
+    expect(f.pos.distanceTo(at)).toBeGreaterThan(200); expect(t).toBeLessThan(20); expect(Math.abs(f.attitude().bank)).toBeLessThan(0.1); expect(Math.abs(f.attitude().pitch)).toBeLessThan(0.1);
+  });
+});
+
+it('the coach does not praise a way that ends beside the runway', () => {
+  const f = new Flight(); f.spec = PLANES.f16.flight; f.startOnFinal(900); f.pos.x = 30;
+  for (let i = 0; i < 5; i++) f.update(1 / 60);
+  expect(hint(f, PLANES.f16, 'landing', 30)).toMatch(/chapga/); f.pos.x = -30; expect(hint(f, PLANES.f16, 'landing', 30)).toMatch(/o'ngga/);
+  expect(RUNWAY.halfWidth).toBeLessThan(30);
+});
