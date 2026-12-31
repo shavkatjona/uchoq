@@ -329,9 +329,9 @@ function groundMaterial(a: Assets) {
         float slope = 1.0 - normalize(nrm).y;
 
         // Flying low: the satellite's blur gives way to painted streets and roofs, or to crop rows and tracks.
-        float plain = (1.0 - lawn) * (1.0 - smoothstep(22000.0, 24000.0, m));
+        float plain = 1.0 - lawn, charted = 1.0 - smoothstep(22000.0, 24000.0, m); // the map of the towns ends there, the fields go on
         vec2 q2 = vec2(${COS.toFixed(6)} * p.x - ${SIN.toFixed(6)} * p.y, ${SIN.toFixed(6)} * p.x + ${COS.toFixed(6)} * p.y);
-        float lived = texture2D(land, p / ${MID.toFixed(1)} + 0.5).r, built = smoothstep(0.25, 0.42, lived * (1.0 + (2.2 * a3.g + 1.6 * a2.g) * smoothstep(700.0, 1800.0, d))) * plain;
+        float lived = texture2D(land, p / ${MID.toFixed(1)} + 0.5).r, built = smoothstep(0.25, 0.42, lived * (1.0 + (2.2 * a3.g + 1.6 * a2.g) * smoothstep(700.0, 1800.0, d))) * plain * charted;
         float close = 0.0, flat_ = 0.0;
         // What each of these branches adds fades to nothing at its border, so the coarse pixels there do not show.
         // Beyond 8 km none of this can be made out, and skipping it keeps phones cool.
@@ -350,6 +350,7 @@ function groundMaterial(a: Assets) {
         vec2 mid2 = (cell + vec2((strip + 0.5) / strips, 0.5)) * vec2(200.0, 320.0);
         vec2 at = vec2(${COS.toFixed(6)} * mid2.x + ${SIN.toFixed(6)} * mid2.y, -${SIN.toFixed(6)} * mid2.x + ${COS.toFixed(6)} * mid2.y);
         vec3 soft = mix(textureLod(near, at / ${NEAR.toFixed(1)} + 0.5, 2.5).rgb, textureLod(mid, at / ${MID.toFixed(1)} + 0.5, 1.5).rgb, step(9800.0, max(abs(at.x), abs(at.y))));
+        if (m > 22000.0) soft = mix(soft, textureLod(far, at / ${FAR.toFixed(1)} + 0.5, 0.5).rgb, smoothstep(22000.0, 23500.0, m));
         soft /= 1.0 + 2.2 * max(dot(soft, vec3(0.3, 0.6, 0.1)) - 0.12, 0.0);
         float sown = fract(pick * 31.0 + strip * 0.37);
         vec3 kind = sown < 0.3 ? vec3(0.085, 0.135, 0.035) : sown < 0.5 ? vec3(0.14, 0.17, 0.05) : sown < 0.72 ? vec3(0.20, 0.135, 0.08) : sown < 0.88 ? vec3(0.30, 0.24, 0.13) : vec3(0.045, 0.075, 0.025);
@@ -363,11 +364,11 @@ function groundMaterial(a: Assets) {
         vec3 farm = mix(c, mix(soft, c, 0.18), flat_) * (1.0 + rows * (0.4 + 0.6 * flat_));
         farm = mix(farm, vec3(0.30, 0.245, 0.165) * (0.8 + crop.g * 0.4), track * flat_ * 0.8 * min(1.0, 4.0 / pixel));
         farm = mix(farm, vec3(0.075, 0.095, 0.035) * (0.6 + crop.g), verge * flat_ * 0.7);
-        c = mix(c, farm, (1.0 - built) * plain * smoothstep(0.21, 0.56, exp(-d / 5200.0)));
+        c = mix(c, farm, (1.0 - built) * plain * mix(smoothstep(8000.0, 5200.0, d), smoothstep(0.21, 0.56, exp(-d / 5200.0)), charted));
         c = mix(c, street, built * smoothstep(0.12, 0.5, close));
         } else flat_ = plain * (1.0 - built) * (1.0 - smoothstep(0.004, 0.02, slope));
         // Orchards and gardens: thick round a village, so that it has no cut edge, and between its houses
-        float garden = smoothstep(0.02, 0.14, textureLod(land, p / ${MID.toFixed(1)} + 0.5, 2.5).r + 0.22 * a3.g + 0.12 * a2.g) * plain * smoothstep(9000.0, 6000.0, d);
+        float garden = smoothstep(0.02, 0.14, textureLod(land, p / ${MID.toFixed(1)} + 0.5, 2.5).r + 0.22 * a3.g + 0.12 * a2.g) * plain * charted * smoothstep(9000.0, 6000.0, d);
         if (garden > 0.01) {
           // Close by real trees stand there; from far off only the tone of many crowns is left.
           float dense = mix(0.75 + 1.2 * a3.r, 0.45, built), far_ = smoothstep(500.0, 1100.0, d);
@@ -406,7 +407,7 @@ function groundMaterial(a: Assets) {
           c *= clamp(1.0 + 2.4 * cut * hilly, 0.42, 1.75);
         }
         // Out here one satellite pixel covers 50 m, and its colours turn into gaudy blots close by.
-        c = mix(c, dot(c, vec3(0.3, 0.6, 0.1)) * vec3(1.12, 1.0, 0.74), 0.55 * smoothstep(24000.0, 27000.0, m) * smoothstep(12000.0, 3000.0, d));
+        c = mix(c, dot(c, vec3(0.3, 0.6, 0.1)) * vec3(1.12, 1.0, 0.74), 0.55 * smoothstep(24000.0, 27000.0, m) * smoothstep(12000.0, 3000.0, d) * (1.0 - 0.7 * flat_));
         // Too steep for soil: bare rock in tilted layers, projected from the side so that it does not smear
         float rock = smoothstep(0.24, 0.44, slope + 0.25 * a3.g);
         if (rock > 0.01 && d < 14000.0) {
