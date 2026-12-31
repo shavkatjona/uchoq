@@ -1,5 +1,5 @@
 import './film.css';
-import { canFilm, hand } from '../movie';
+import { canFilm, canHand, hand } from '../movie';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -34,8 +34,8 @@ export function createFilmBar(work: Work) {
 
   function offer() {
     ready = null; play(false); ask.hidden = false; root.classList.remove('making'); share.hidden = take.hidden = true;
-    const can = canFilm(); ways.hidden = !can;
-    say.textContent = can ? `${Math.round(work.seconds())} soniyalik video, Full HD sifatda. Qaysi shaklda kerak?` : "Bu brauzer video fayl yasay olmaydi. O'yinni yangi Chrome yoki Safari brauzerida ochib ko'ring.";
+    const out = canHand(), can = out && canFilm(); ways.hidden = !can;
+    say.textContent = !out ? "Telegram ichida video faylni saqlab bo'lmaydi. Telefoningizda ekranni yozib oling yoki o'yinni Chrome'da oching: lochinair.com" : can ? `${Math.round(work.seconds())} soniyalik video, Full HD sifatda. Qaysi shaklda kerak?` : "Bu brauzer video fayl yasay olmaydi. O'yinni yangi Chrome yoki Safari brauzerida ochib ko'ring.";
     $('film-bar').hidden = true;
   }
   function back() { if (busy) { stop = true; return; } ask.hidden = true; root.classList.remove('making'); $('film-bar').hidden = false; ready = null; play(true); }

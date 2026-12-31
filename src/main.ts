@@ -19,7 +19,8 @@ import { Tape, createCameras, cut, find, hold, lengthOf, type Pose, type Shot } 
 import { hand, makeMovie } from './movie';
 import { Radio } from './radio';
 import { Route } from './sim/field';
-import { startTelegram, thump } from './telegram';
+import { cloud, guide, inTelegram, onBack, startTelegram, tg, tgPhone, thump, weakPhone } from './telegram';
+import { createKeeper } from './keep';
 import { hint, type Mission } from './ui/coach';
 import { createCanopy } from './ui/canopy';
 import { createControls } from './ui/controls';
@@ -77,7 +78,17 @@ renderer.shadowMap.type = PCFShadowMap;
 /** Choices of this visit, for browsers that keep nothing */
 const chose = new Map<string, string>();
 const saved = (key: string) => { try { return localStorage.getItem(key) ?? chose.get(key) ?? null; } catch { return chose.get(key) ?? null; } };
-const save = (key: string, value: string) => { chose.set(key, value); try { localStorage.setItem(key, value); } catch { /* private mode */ } };
+const note = (key: string, value: string) => { chose.set(key, value); try { localStorage.setItem(key, value); } catch { /* private mode */ } };
+/** Records and choices go to the player's store at Telegram as well. What belongs to this phone alone stays on it. */
+const keeper = cloud && createKeeper(cloud, { get: saved, set: note }), LOCAL = ['pin-asked', 'landing-by', 'sideways', 'muted'];
+const save = (key: string, value: string) => { note(key, value); if (!LOCAL.includes(key)) keeper?.saved(key); };
+if (keeper) {
+  let had: string[] = [];
+  try { had = Object.keys(localStorage).filter((k) => /^(best-|seen-|xp$|rank$|medals$|learnt$|stick$|easy$)/.test(k)); } catch { /* private mode */ }
+  // The records come before the menu is drawn; a slow answer is not waited for and is seen on the next visit to the menu.
+  await Promise.race([keeper.restore(had), new Promise((done) => setTimeout(done, 1500))]);
+}
+
 const chosen = saved('plane'), first: PlaneId = chosen === 'f35' || chosen === 'f18' ? chosen : 'f16';
 
 async function load(): Promise<[Assets, JetFiles]> {
@@ -240,7 +251,7 @@ let outside = false;
 let passing = false;
 let elapsed = 0, clock = 0;
 let width = 0, height = 0;
-let ratio = Math.min(devicePixelRatio || 1, 2);
+let ratio = Math.min(devicePixelRatio || 1, weakPhone ? 1 : 2);
 let shake = 0;
 let view!: View;
 /** Wide: the layout for a phone held sideways. Turned: the game rotates itself, because the phone's screen did not. */
@@ -725,11 +736,13 @@ function menu() {
   aim();
 }
 
+let flown = 0;
 /** `first`: a button before all the others, for a way on that only this result has */
 function dialog(title: string, body: Node[], canResume: boolean, first?: { text: string; go: () => void }, again = 'Boshidan boshlash') {
   $('title').textContent = title;
   // A flight that has ended counts for the pilot, also one that went wrong; a new rank is said first.
   if (mode === 'over' && !taught && mission !== 'learn') {
+    flown++;
     const { row, risen } = medals.earn(Math.round((gain || TRIED) * (midway && gain ? 0.5 : 1)));
     if (risen) { body.unshift(el('p', `Yangi unvon: ${risen}!`, 'risen')); radio.tell('h_rank'); sound.chime(true); }
     if (gain) { body.push(row); fell = 0; }
@@ -1115,6 +1128,8 @@ const lesson = createLesson({
 });
 
 const medals = createMedals(saved, save);
+// A link like t.me/bot?startapp=duel opens the menu on that mode.
+if (MISSIONS.some((c) => c.id === tg.asked)) save('mission', tg.asked);
 
 /** The menu. What it says and how it is drawn is in ui/menu.ts. */
 const steps = createMenu({
@@ -1282,18 +1297,31 @@ addEventListener('keydown', (e) => { if (e.code === 'KeyC' && !e.repeat && !e.ct
 $('resume').addEventListener('click', resume);
 $('again').addEventListener('click', () => start(mission, 0, taught));
 $('mentor').addEventListener('click', () => start('landing', 0, true));
-$('quit').addEventListener('click', menu);
+$('quit').addEventListener('click', () => {
+  menu();
+  // Asked once, by Telegram's own window, when the player has flown enough to want to come back.
+  if (flown > 1 && tg.canPin && !saved('pin-asked')) { save('pin-asked', '1'); tg.pin(); }
+});
 function ignite() { if (mode === 'flying' && flight.cold) { flight.ignite(); $('engine').hidden = true; sound.click(); thump('medium'); } }
 $('engine').addEventListener('click', ignite);
 addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.repeat && mode === 'flying' && flight.cold) { e.preventDefault(); ignite(); } });
 const screenButtons = [$('full'), $('screen')];
 for (const b of screenButtons) {
-  b.hidden = !document.fullscreenEnabled;
   b.addEventListener('click', () => {
+    if (inTelegram && tg.canFill) { tg.fill(!tg.full); return; }
     void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => { for (const s of screenButtons) s.hidden = true; });
   });
 }
-const filled = () => $('screen').setAttribute('aria-checked', String(!!document.fullscreenElement));
+const filled = () => {
+  const own = inTelegram && tg.canFill;
+  $('screen').hidden = !own && !document.fullscreenEnabled;
+  // A phone in Telegram is full already: the switch in the settings is enough there.
+  $('full').hidden = $('screen').hidden || (own && tgPhone);
+  $('screen').setAttribute('aria-checked', String(own ? tg.full : !!document.fullscreenElement));
+  $('pin').hidden = !tg.canPin;
+};
+tg.onChange(filled);
+$('pin').addEventListener('click', () => tg.pin());
 document.addEventListener('fullscreenchange', filled); filled();
 const hear = (on: boolean) => { sound.muted = !on; $('sound').setAttribute('aria-checked', String(on)); };
 hear(saved('muted') !== '1');
@@ -1303,13 +1331,22 @@ function told() { $('easy').setAttribute('aria-checked', String(easy())); $('fla
 $('easy').addEventListener('click', () => { save('easy', easy() ? '0' : '1'); assist.reset(); told(); });
 $('flash').addEventListener('click', () => { save('flash', saved('flash') === '0' ? '1' : '0'); told(); });
 told();
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) return;
+function rest() {
+  void keeper?.flush();
   if (mode === 'flying') pause();
   if (film && !bar.busy) bar.end();
   sound.update(flight, craft.plane.sound, false, true); if (film) sound.hush();
   sound.sleep();
-});
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) rest(); });
+tg.onAway(rest);
+if (inTelegram) {
+  /** What leads one step back, the uppermost page first. A new page belongs in this list. */
+  const BACK = ['shot-close', 'medals-close', 'settings-close', 'film-back', 'film-close', 'brief-close', 'quit', 'entry', 'pause'].map($);
+  const inSight = (e: HTMLElement) => !e.closest('[hidden]');
+  onBack(() => BACK.find(inSight)?.click());
+  setInterval(() => guide(!inSight($('menu')) || BACK.some(inSight), mode === 'flying'), 200);
+}
 // Any later tap wakes the sound again if the phone has stopped it.
 document.addEventListener('pointerup', () => { if (mode !== 'menu') sound.start(); });
 

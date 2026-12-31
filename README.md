@@ -37,7 +37,8 @@ npm run build   # dist/
 | `src/ui` | HUD, ekranlar, boshqaruv, maslahatlar |
 | `public` | Tayyor rasmlar va relyef |
 | `tools` | Ularni ochiq ma'lumotlardan yasaydigan Python skriptlar |
-| `src/telegram.ts` | Telegram SDK, faqat Telegram ichida yuklanadi |
+| `src/telegram.ts` | Telegram bilan aloqa (to'liq ekran, orqaga tugmasi, chetlar, tebranish). Telegram skripti yuklanmaydi, uning voqealari to'g'ridan-to'g'ri ishlatiladi. Yangi sahifa qo'shilsa, `main.ts` dagi `BACK` ro'yxatiga yoziladi |
+| `src/keep.ts` | Natijalar Telegramdagi xotirada ham turadi va yangi telefonda qaytadi |
 
 ## Klaviatura
 
