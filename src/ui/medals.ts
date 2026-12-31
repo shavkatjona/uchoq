@@ -20,7 +20,7 @@ const row = (m: Medal, note: string, cls = '') => el('li', cls, disc(m), el('div
 export function createMedals(saved: (key: string) => string | null, save: (key: string, value: string) => void) {
   const $ = (id: string) => document.getElementById(id)!, page = $('medals'), opener = $('open-medals');
   const have = () => counts(saved('medals'));
-  const told = () => { const n = Object.keys(have()).length; opener.lastElementChild!.replaceChildren(el('i', '', 'Medallar '), n ? `${n}/${MEDALS.length}` : ''); opener.classList.toggle('some', n > 0); };
+  const told = () => { const n = Object.keys(have()).length; opener.lastElementChild!.textContent = n ? ` ${n}/${MEDALS.length}` : ''; };
   /** Experience so far. Who earned medals before there were ranks begins with what they are worth. */
   const xp = () => kept(saved('xp'));
   if (saved('xp') === null) { const n = Object.keys(have()).length * MEDAL; save('xp', String(n)); save('rank', String(rank(n).at)); }

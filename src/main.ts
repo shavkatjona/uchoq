@@ -1,4 +1,5 @@
 import './style.css';
+import './paper.css';
 import {
   ACESFilmicToneMapping, CircleGeometry, DirectionalLight, HemisphereLight, Mesh, MeshBasicMaterial, PCFShadowMap, PMREMGenerator, PerspectiveCamera, Quaternion,
   Matrix4, Scene, Vector3, WebGLRenderer, type MeshStandardMaterial,
@@ -78,6 +79,8 @@ startTelegram();
 declare const opening: { at(share: number): void; ready(): void; broken(title: string, say: string, copy: boolean): void };
 
 const stage = $('stage');
+// The glass and the signs of the airfield are painted with these letters; no page on the way there asks the browser for them.
+for (const weight of [500, 700]) void document.fonts?.load(`${weight} 20px "Barlow Semi Condensed"`).catch(() => { /* another narrow face stands in */ });
 const renderer = new WebGLRenderer({ canvas: $<HTMLCanvasElement>('view'), antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
@@ -1485,7 +1488,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) rest(
 tg.onAway(rest);
 if (inTelegram) {
   /** What leads one step back, the uppermost page first. A new page belongs in this list. */
-  const BACK = ['shot-close', 'story-back', 'medals-close', 'settings-close', 'film-back', 'film-close', 'brief-close', 'quit', 'entry', 'pause'].map($);
+  const BACK = ['shot-close', 'story-back', 'medals-close', 'settings-close', 'film-back', 'film-close', 'pick-close', 'brief-close', 'quit', 'entry', 'pause'].map($);
   const inSight = (e: HTMLElement) => !e.closest('[hidden]');
   onBack(() => BACK.find(inSight)?.click());
   setInterval(() => guide(!inSight($('menu')) || BACK.some(inSight), mode === 'flying'), 200);
