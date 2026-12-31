@@ -345,7 +345,7 @@ function widen(dt: number) {
   if (mode !== 'flying') return;
   const push = clamp((flight.speed - lastSpeed) / Math.max(dt, 0.001), -12, 14);
   lastSpeed = flight.speed;
-  if (snap) pull = 0; else pull += (push - pull) * Math.min(1, dt * 1.5);
+  if (snap) pull = 0; else pull += (push - pull) * Math.min(1, dt * 2.6);
   if (snap || !outside || Math.abs(haste() - widened) > 0.004) { widened = snap ? haste() : widened + (haste() - widened) * Math.min(1, dt * 1.2); if (!outside) turnHead(dt); lens(); }
 }
 
@@ -389,8 +389,8 @@ function turnHead(dt: number) {
   const above = chase ? Math.max(0, chaseUp - 0.3) * (1 - round_) + round_ * clamp(chaseUp + Math.atan((0.4 * canvasHeight - view.boresight.y) / F), -0.6, 1.25) : free ? (1 - round_) * Math.max(0, want.y - reach.up) / F * 2 + round_ * clamp(want.y / F * 1.5, -0.6, 2) : 0;
   gaze.up += (Math.min(1.25, above) - gaze.up) * k; if (Math.abs(gaze.up) < 1e-4) gaze.up = 0;
   if (tall !== (gaze.side !== 0 || gaze.up !== 0)) stretch(!tall);
-  // The head sinks under load, nods with the brakes, and the whole seat trembles.
-  const rough = roughness(), dip = (pilot.sag + pilot.jolt - Math.min(0, pull) * 0.7 + wobble(clock * 17, 1) * rough * 1.5) * ahead.scale;
+  // The head sinks under load, nods with the brakes, is pressed back by the burner, and the whole seat trembles.
+  const rough = roughness(), dip = Math.max(-11, pilot.sag + pilot.jolt - pull * 0.7 + wobble(clock * 17, 1) * rough * 1.5) * ahead.scale;
   const aside = head.x + (wobble(clock * 14, 2) * rough * 0.9 - pilot.sway) * ahead.scale;
   view.boresight.x = ahead.boresight.x + aside; view.boresight.y = ahead.boresight.y + head.y;
   view.left = ahead.left + aside; view.top = ahead.top + head.y - dip;
