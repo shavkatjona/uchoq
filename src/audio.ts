@@ -259,7 +259,7 @@ export class Sound {
   }
 
   /** `strain`: how hard the pilot fights the load. `pass`: the listener stands `far` metres off and the jet comes nearer at `coming` m/s. */
-  update(f: Flight, voice: Plane['sound'], active: boolean, outside: boolean, strain = 0, pass?: { far: number; coming: number }) {
+  update(f: Flight, voice: Plane['sound'], active: boolean, outside: boolean, strain = 0, pass?: { far: number; coming: number; silent?: boolean; boom?: boolean }) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     const set = (p: AudioParam, v: number, k = 0.08) => p.setTargetAtTime(v, t, k);
@@ -277,7 +277,11 @@ export class Sound {
     const ab = f.afterburner, thin = f.density / 1.225, n = (f.turning(0) + f.turning(1)) / 2, running = f.fuel > 0 ? 0.35 * Math.min(n * 6, 1) + 0.65 * n : 0.06;
     // From the ground: higher while it comes, lower once it has gone; the fan is heard ahead of the jet, the roar behind it.
     const doppler = pass ? Math.min(2, 340 / (340 - Math.min(pass.coming, 200))) : 1, ahead = pass ? pass.coming / Math.max(f.speed, 30) : 0;
-    const near = pass ? Math.min(1.5, (70 / Math.max(pass.far, 20)) ** 0.7) : 1;
+    if (pass?.boom && !this.muted) { this.burst('lowpass', 900, 3, 0.22, 0.6); this.burst('lowpass', 900, 2.6, 0.3, 0.6, 0.11); this.burst('lowpass', 160, 1.4, 2.2, 0.6, 0.15); }
+    // Loudest 125 degrees off the nose. Ahead of it a flying jet is about 3 dB weaker at cruise power (F-35 flyovers measured by
+    // Brigham Young University); more with the burner, and weaker again straight behind: those two are guesses.
+    const turn = Math.acos(Math.min(1, Math.max(-1, ahead))) * 57.3, lobe = pass ? 10 ** (-(turn < 125 ? (3 + 5 * f.afterburner) * ((125 - turn) / 125) ** 1.5 : 4 * ((turn - 125) / 55) ** 2) / 20) : 1;
+    const near = pass?.silent ? 0 : pass ? Math.min(1.5, (70 / Math.max(pass.far, 20)) ** 0.7) : 1;
     set(this.canopy.frequency, pass ? 1500 + 12_000 * Math.min(1, 60 / pass.far) : outside ? 14_000 : 1900);
     // In flight the pilot hears the air outside and the air blown into the cabin before the engine, which is far behind and leaves its noise there.
     // Thin air carries less sound. An engine without fuel winds down to a whisper.
@@ -288,8 +292,8 @@ export class Sound {
     // Lighting the burner is an event: a thump, then the roar.
     if (ab > 0.02 && !this.lit) { this.lit = true; if (!this.muted) this.burst('lowpass', outside ? 1500 : 1000, (outside ? 2.2 : 1.8) * thin ** 0.6, 0.55); }
     else if (ab < 0.005) this.lit = false;
-    set(this.rumble.gain, (0.3 + 0.5 * f.rpm + 0.5 * ab) * voice.roar * (1 - 0.35 * ahead));
-    set(this.roar.gain, (0.09 + voice.idle * (1 - f.rpm) + 0.3 * f.rpm + 0.25 * ab) * voice.roar * (1 - 0.35 * ahead));
+    set(this.rumble.gain, (0.3 + 0.5 * f.rpm + 0.5 * ab) * voice.roar * lobe);
+    set(this.roar.gain, (0.09 + voice.idle * (1 - f.rpm) + 0.3 * f.rpm + 0.25 * ab) * voice.roar * lobe);
     set(this.roarTone.frequency, (520 + 500 * f.rpm) * voice.tone * doppler);
     // It begins at full dry power and is strongest behind the jet.
     set(this.crackle.gain, (0.12 * Math.max(0, f.rpm - 0.8) / 0.2 + (outside ? 1.15 : 0.7) * ab) * voice.roar / 1.4 * (1 - 0.75 * Math.max(0, ahead)));
@@ -391,11 +395,15 @@ export class Sound {
     src.stop(t + length);
   }
 
-  /** Tyres squeal, then the gear thumps. */
-  touchdown(sinkRate: number) {
+  /**
+   * Each main wheel chirps as it is spun up, one a moment after the other, then the legs take the weight. In the cockpit the thump
+   * comes through the frame and the chirp hardly at all. `far`: metres to somebody who stands beside the runway
+   */
+  touchdown(sinkRate: number, outside = true, far = 0) {
     if (!this.ctx) return;
-    this.burst('bandpass', 2300, 2.2, 0.4, 5);
-    this.burst('lowpass', 700, Math.min(0.5 + sinkRate * 0.25, 1.6), 0.35);
+    const late = far / 340, k = outside ? Math.min(1, (90 / Math.max(far, 1)) ** 0.7) : 0.4, hard = Math.min(0.5 + sinkRate * 0.25, 1.6);
+    for (const [at, hz, loud] of [[0, 2300, 1], [0.075, 2050, 0.8]]) { this.burst('bandpass', hz, 2.2 * k * loud, 0.2, 6, late + at); this.burst('highpass', 2600, 0.35 * k * loud, 0.12, 0.7, late + at); }
+    for (const at of [0.02, 0.1]) this.burst('lowpass', outside ? 700 : 420, hard * (outside ? 0.8 * k : 1.25), 0.32, 0.8, late + at);
   }
 
   /** Target practice: a balloon bursts */
