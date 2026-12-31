@@ -23,7 +23,8 @@
 /* What is said on the radio, in words */
 #radio{position:absolute;top:calc(var(--t) + 58px);left:10px;right:10px;width:max-content;max-width:calc(100% - 20px);margin:0 auto;padding:4px 11px;border-radius:8px;background:#0c1013a6;pointer-events:none;text-align:center;font-weight:500;font-size:15px;line-height:1.25;text-shadow:0 1px 2px #000;text-wrap:balance}
 #radio b{margin-right:.45em;font-weight:700;color:var(--amber)}#radio b::after{content:":"}#radio[data-who=Siz] b{color:#8fd0ff}#radio[data-who=Burgut] b{color:#a8e58c}
-.wide #radio{left:calc(var(--l) + 64px);right:auto;margin:0;max-width:min(31cqw,420px);text-align:left;text-wrap:pretty}.desk #radio{font-size:17px}
+.wide #radio{left:calc(var(--l) + 64px);right:auto;margin:0;max-width:min(31cqw,420px);text-align:left;text-wrap:pretty}/* Held sideways the words end where the F-35's speed begins. */
+.wide:not(.desk) #radio{max-width:calc(36.5cqw - 64px - var(--l));font-size:14px}.desk #radio{font-size:17px}
 
 /* Console */
 #controls{position:absolute;inset:auto 0 0;height:calc(var(--console) + var(--b));padding:12px 14px calc(12px + var(--b));display:grid;grid-template:minmax(0,1fr) 38px/64px minmax(0,1fr) auto;gap:10px 12px;background:linear-gradient(#0b0f1300,#0b0f13d9 22%,#0b0f13)}

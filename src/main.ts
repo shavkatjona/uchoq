@@ -25,6 +25,7 @@ import { cloud, guide, inTelegram, onBack, startTelegram, tg, tgPhone, thump, we
 import { createKeeper } from './keep';
 import { hint, type Mission } from './ui/coach';
 import { createCanopy } from './ui/canopy';
+import { createGlass } from './ui/glass';
 import { createControls } from './ui/controls';
 import { createFilmBar } from './ui/film';
 import { worded, type Hands } from './ui/hands';
@@ -164,7 +165,7 @@ const sound = new Sound();
 /** What the jet did in this flight, for the film */
 const record = new Tape();
 const radio = new Radio((from, length, clear) => { sound.speak(from, length, clear); if (mode === 'flying') record.notes.push({ t: elapsed, kind: 'speak', from, length, clear }); }, () => sound.hush());
-const canopy = createCanopy($('cockpit'));
+const glass = createGlass($('cockpit')), canopy = createCanopy($('cockpit'));
 const flight = new Flight(), pilot = new Pilot(), sight = createSight($('hud'));
 
 /** Outside shape, cockpit and screens of one aircraft. */
@@ -731,7 +732,7 @@ function start(m: Mission, from = 0, show = false) {
   wasOnGround = flight.onGround;
   vapour.clear(); target.group.visible = m === 'landing';
   balloons.clear(); smoke.clear(); decoys.clear(); balloons.group.visible = m === 'range';
-  land.gorge(canyon(m)); hud.snow(canyon(m)); sky.material.uniforms.winter.value = canyon(m) ? 1 : 0; ground.group.visible = canyon(m);
+  land.gorge(canyon(m)); hud.snow(canyon(m) || picked(m) === 'fog'); sky.material.uniforms.winter.value = canyon(m) ? 1 : 0; ground.group.visible = canyon(m);
   // The race runs through the same gorge, with the same bridges in it.
   if (canyon(m)) { strike.start(flight, m === 'strike' ? from : 0); ground.clear(strike); }
   if (m === 'strike') bringLeader(); else if (leader) leader.group.visible = false;
@@ -1677,6 +1678,7 @@ function frame(now: number) {
   const flown = mode === 'flying' || mode === 'paused', look_ = inside ? view.boresight : MIDDLE;
   if (!inside) { MIDDLE.x = width / 2; MIDDLE.y = canvasHeight / 2; }
   canopy.draw(mode === 'paused' ? 0 : dt, flown && !entry.on ? inCloud(eye.position) : 0, inside && flown && weather === 'rain' ? clamp((2600 - flight.pos.y) / 500, 0, 1) : 0, flight.speed, look_.x, look_.y, width, canvasHeight);
+  glass.draw(eye, inside && flown && !entry.on ? 1 - canopy.white : 0, width, canvasHeight);
   cheer();
   if (entry.on) { if (mode === 'flying') radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike, duel, race, meet, way, low, trial, weather, taught, chapter }); }
   else if (mode === 'flying') {

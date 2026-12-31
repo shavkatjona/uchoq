@@ -23,14 +23,14 @@ export interface Step {
 }
 
 const HANDS = 'Dastak va tortqi', GLASS = 'Oynadagi belgilar', SCREENS = 'Kabina ekranlari', BUTTONS = 'Tugmalar', LANDING = "Qo'nish belgilari";
-const level = (f: Flight) => Math.abs(f.attitude().bank) < 12 * DEG;
+const level = (f: Flight) => Math.abs(f.attitude().bank) < 15 * DEG;
 
 export const STEPS: Step[] = [
   { part: HANDS, title: 'Siz havodasiz', set: 'air', text: "Samolyot baland va xavfsiz joyda uchyapti. Bir daqiqada uni o'zingiz boshqarishni o'rganasiz." },
   { part: HANDS, title: "Burunni ko'taring", spot: { button: 'stick' }, text: "O'ngdagi dastakni pastga torting va ushlab turing.", keys: 'S tugmasini bosib turing. Sichqoncha bilan ham bo\'ladi: bosib, pastga torting.', done: (f) => f.attitude().pitch > 10 * DEG },
   { part: HANDS, title: 'Endi burunni tushiring', spot: { button: 'stick' }, text: 'Dastakni tepaga suring: burun ufqdan pastga tushsin.', keys: 'W tugmasini bosib turing: burun ufqdan pastga tushsin.', done: (f) => f.attitude().pitch < -2 * DEG },
   { part: HANDS, title: 'Chapga buriling', set: 'air', spot: { button: 'stick' }, text: "Dastakni chapga suring. Samolyot avval yonboshlaydi, keyin o'sha tomonga buriladi.", keys: "A tugmasini bosib turing. Samolyot avval yonboshlaydi, keyin o'sha tomonga buriladi.", done: (f) => Math.abs(f.attitude().bank) > 30 * DEG, settle: true },
-  { part: HANDS, title: 'Endi tekislang', spot: { button: 'stick' }, text: "Dastakni o'ngga suring. Qanotlar ufqqa tekis bo'lganda qo'yib yuboring.", keys: "D tugmasini bosing. Qanotlar ufqqa tekis bo'lganda qo'yib yuboring.", done: level, hold: 0.5, sides: true },
+  { part: HANDS, title: 'Endi tekislang', spot: { button: 'stick' }, text: "Dastakni o'ngga suring. Qanotlar ufqqa tekis bo'lganda qo'yib yuboring.", keys: "D tugmasini bosing. Qanotlar ufqqa tekis bo'lganda qo'yib yuboring.", done: level, hold: 0.4, sides: true },
   { part: HANDS, title: "To'liq kuch bering", spot: { button: 'throttle' }, text: "Chapdagi tortqini tepaga suring. To'siqqa yetganda yana itaring, forsaj yonadi: eng kuchli tortish, lekin yoqilg'i tez tugaydi.", keys: "Shift tugmasini bosib turing. Forsaj yonadi: eng kuchli tortish, lekin yoqilg'i tez tugaydi.", done: (f) => f.afterburner > 0.3, hold: 1 },
   { part: HANDS, title: 'Kuchni kamaytiring', spot: { button: 'throttle' }, text: "Tortqini yarmigacha tushiring. Oddiy uchishda shuncha kuch yetadi.", keys: "Q tugmasini bosib turing: tortqi 60% dan pastga tushsin. Oddiy uchishda shuncha kuch yetadi.", done: (f) => f.controls.throttle < 0.6 },
 
