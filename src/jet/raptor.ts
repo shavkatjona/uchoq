@@ -1,0 +1,110 @@
+import { FEET, KNOTS, clamp } from '../sim/flight';
+import type { DrawPanel, PanelSpec } from './cockpit';
+import { fuelFlow, horizon } from './panorama';
+
+/** The F-22: head-up display on one curved glass, keypad below it, two small screens, one large with a smaller one on each side and below. No canopy bow. */
+export const RAPTOR: PanelSpec = {
+  boresight: { x: 557, y: 625 }, windowBottom: 1150, screensBottom: 1700, focal: 1.2375, wide: { top: 425, bottom: 1425 }, dials: { top: 960, bottom: 1680 }, rails: 0, sides: '44%',
+  parts: { map: [447, 1185, 221, 221], fuel: [471, 1500, 173, 173], state: [718, 1215, 172, 172] },
+  symbols: {
+    outline: [[430, 490], [492, 466], [624, 466], [686, 490], [712, 535], [704, 900], [412, 900], [404, 535]],
+    left: 414, right: 702, top: 474, helmet: false,
+  },
+};
+
+const WHITE = '#eef2ee', DIM = '#8fa3a0', LINE = '#33464a', GREEN = '#4dff88', AMBER = '#ffc145', RED = '#ff5340', BLUE = '#62b8ff';
+type G = CanvasRenderingContext2D;
+
+export function raptorPanel(map: HTMLCanvasElement): DrawPanel {
+  const burn = fuelFlow();
+  return (g, f) => {
+    const { pitch, bank, heading } = f.attitude();
+    const kt = f.indicated * KNOTS, ft = f.altitude * FEET;
+    const flow = burn(f), low = f.lowFuel, moving = f.gear > 0.01 && f.gear < 0.99;
+    const text = (s: string, x: number, y: number, size: number, color = WHITE, align: CanvasTextAlign = 'center') => {
+      g.font = `700 ${size}px Arial, sans-serif`; g.fillStyle = color; g.textAlign = align; g.fillText(s, x, y);
+    };
+    const screen = (x: number, y: number, w: number, h: number, inside: () => void) => {
+      g.save();
+      g.beginPath(); g.rect(x, y, w, h); g.clip();
+      g.fillStyle = '#04080a'; g.fillRect(x, y, w, h);
+      if (f.power > 0) inside();
+      if (f.power < 1) { g.fillStyle = `rgba(4,7,9,${1 - f.power})`; g.fillRect(x, y, w, h); }
+      const s = g.createLinearGradient(x, y, x + w, y + h);
+      s.addColorStop(0, 'rgba(200,220,255,.09)'); s.addColorStop(0.35, 'rgba(200,220,255,.03)'); s.addColorStop(0.36, 'rgba(0,0,0,0)');
+      g.fillStyle = s; g.fillRect(x, y, w, h);
+      g.restore();
+    };
+    g.textBaseline = 'middle'; g.lineCap = 'butt';
+
+    // Window of the keypad: load and speed against sound
+    screen(556, 966, 100, 97, () => {
+      text('G', 564, 990, 19, DIM, 'left'); text(f.load.toFixed(1), 648, 990, 33, Math.abs(f.load) > 8 ? AMBER : GREEN, 'right');
+      g.fillStyle = LINE; g.fillRect(560, 1013, 92, 2);
+      text('M', 564, 1039, 19, DIM, 'left'); text(f.mach.toFixed(2), 648, 1039, 33, GREEN, 'right');
+    });
+
+    // Two small screens beside it: speed and height, or what is wrong
+    const danger = f.pullUp || f.stalling || f.wheelsForgotten || f.gearTooFast || f.tooFast, flash = performance.now() % 500 < 320;
+    screen(304, 1064, 112, 88, () => {
+      text('TEZLIK', 312, 1080, 18, DIM, 'left'); text(String(Math.round(kt)), 360, 1116, 44, f.tooFast || f.stalling ? RED : WHITE); text('kt', 408, 1141, 15, DIM, 'right');
+    });
+    screen(700, 1064, 112, 88, () => {
+      const trouble = f.stalling ? 'TEZLIK KAM' : f.tooFast ? 'JUDA TEZ' : f.pullUp ? 'YER YAQIN' : f.wheelsForgotten || f.gearTooFast || f.gearJammed ? 'SHASSI' : low ? "YOQILG'I" : '';
+      if (trouble) {
+        if (!danger || flash) { g.fillStyle = danger ? '#7d1409' : '#5a3d00'; g.fillRect(700, 1064, 112, 88); }
+        text(trouble, 756, 1108, 18, danger ? '#fff' : AMBER);
+      } else { text('BALANDLIK', 708, 1080, 17, DIM, 'left'); text(String(Math.round(ft / 10) * 10), 756, 1116, 37, WHITE); text('ft', 804, 1141, 15, DIM, 'right'); }
+    });
+
+    // Large screen: the land below, the jet in the middle, the way to the runway and how far it is
+    screen(447, 1184, 222, 223, () => g.drawImage(map, 447, 1184, 222, 223));
+
+    // Left: artificial horizon under a rose that shows the runway
+    screen(226, 1215, 173, 173, () => {
+      const cx = 312, cy = 1301;
+      horizon(g, 226, 1215, 173, 173, cx, cy, pitch, bank, 2.1);
+      g.strokeStyle = AMBER; g.lineWidth = 4; g.beginPath(); g.moveTo(cx - 46, cy); g.lineTo(cx - 16, cy); g.lineTo(cx - 16, cy + 8); g.moveTo(cx + 46, cy); g.lineTo(cx + 16, cy); g.lineTo(cx + 16, cy + 8); g.stroke();
+      if (Math.hypot(f.pos.x, f.pos.z) > 300) {
+        g.save(); g.translate(cx, cy); g.rotate(Math.atan2(-f.pos.x, f.pos.z) - heading);
+        g.fillStyle = GREEN; g.beginPath(); g.moveTo(0, -80); g.lineTo(9, -63); g.lineTo(-9, -63); g.fill(); g.restore();
+      }
+    });
+
+    // Right: the jet from above with its wheels, flaps, brake and burner
+    screen(717, 1215, 174, 173, () => {
+      g.save(); g.translate(804, 1272); g.scale(0.62, 0.62); shape(g); g.fillStyle = '#12262e'; g.fill(); g.strokeStyle = BLUE; g.lineWidth = 3; g.stroke();
+      if (f.afterburner > 0.05) { g.fillStyle = AMBER; for (const x of [-8, 8]) { g.beginPath(); g.moveTo(x - 5, 66); g.lineTo(x + 5, 66); g.lineTo(x, 72 + 14 * f.afterburner); g.fill(); } }
+      g.restore();
+      if (f.controls.brake) text('TORMOZ', 725, 1228, 15, AMBER, 'left');
+      if (f.afterburner > 0.05) text('FORSAJ', 883, 1228, 15, AMBER, 'right');
+      text('SHASSI', 725, 1341, 15, DIM, 'left'); text(moving ? '...' : f.gear > 0.5 ? 'OCHIQ' : 'YOPIQ', 725, 1366, 22, moving ? AMBER : f.gear > 0.5 ? GREEN : DIM, 'left');
+      text('ZAKRILKA', 883, 1341, 15, DIM, 'right'); text(`${Math.round(f.flaps * 100)}%`, 883, 1366, 22, f.flaps > 0.01 ? GREEN : DIM, 'right');
+    });
+
+    // Below: both engines and the fuel
+    screen(471, 1499, 174, 175, () => {
+      const rpm = Math.round(60 + 40 * f.rpm), lit = f.afterburner > 0.05;
+      for (const cx of [514, 602]) {
+        g.lineWidth = 7; g.strokeStyle = LINE; g.beginPath(); g.arc(cx, 1540, 30, Math.PI * 0.75, Math.PI * 2.25); g.stroke();
+        g.strokeStyle = lit ? AMBER : GREEN; g.beginPath(); g.arc(cx, 1540, 30, Math.PI * 0.75, Math.PI * (0.75 + 1.5 * clamp(f.rpm * 0.8 + 0.2, 0, 1))); g.stroke();
+        text(String(rpm), cx, 1541, 23, lit ? AMBER : WHITE);
+      }
+      text('RPM', 558, 1564, 14, DIM);
+      text("YOQILG'I", 479, 1590, 15, DIM, 'left'); text(`${Math.round(f.fuel)} kg`, 637, 1590, 23, low ? RED : WHITE, 'right');
+      g.fillStyle = LINE; g.fillRect(479, 1606, 158, 9); g.fillStyle = low ? RED : GREEN; g.fillRect(479, 1606, 158 * clamp(f.fuel / f.spec.fuel, 0, 1), 9);
+      const left = flow > 1 ? f.fuel / flow : 0;
+      text('kg/daq', 479, 1633, 15, DIM, 'left'); text(String(Math.round(flow)), 637, 1633, 20, WHITE, 'right');
+      text('daqiqa', 479, 1658, 15, DIM, 'left'); text(left > 0 && left < 100 ? String(Math.round(left)) : '--', 637, 1658, 20, low ? RED : WHITE, 'right');
+    });
+  };
+}
+
+/** The F-22 from above, about 150 units long. */
+function shape(g: G) {
+  const half = [[0, -76], [4, -62], [7, -42], [16, -32], [17, -24], [54, 27], [49, 37], [18, 45], [35, 58], [34, 68], [26, 71], [15, 62], [9, 57], [0, 60]];
+  g.beginPath();
+  half.forEach(([x, y], i) => { if (i) g.lineTo(x, y); else g.moveTo(x, y); });
+  half.reverse().forEach(([x, y]) => g.lineTo(-x, y));
+  g.closePath();
+}

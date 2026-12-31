@@ -1,6 +1,6 @@
 /** Everything that makes one aircraft different from another: size, weight, engine, limits and moving parts. */
 
-export type PlaneId = 'f16' | 'f35' | 'f18';
+export type PlaneId = 'f16' | 'f35' | 'f18' | 'f22';
 
 export interface FlightSpec {
   /** Two are started one after the other */
@@ -28,6 +28,10 @@ export interface FlightSpec {
   waveDrag: number;
   /** Mach number where that wall begins */
   dragRise: number;
+  /** How quickly that wall sinks again beyond the speed of sound; 0.6 unless the jet is made to cruise there */
+  waveFall?: number;
+  /** Extra dry thrust high up beyond the speed of sound, for engines that need no burner there: a share at Mach 1.5 and more */
+  cruise?: number;
   brakeDrag: number;
   /** Fastest speed for the wheels, and where the flaps begin and finish folding by themselves; m/s as shown on the instruments */
   gearSpeed: number;
@@ -62,11 +66,13 @@ export interface LookSpec {
   /** Metres from the nose to the centre of gravity */
   cg: number;
   /** x: with two engines, how far each stands from the middle */
-  nozzle: { x?: number; y: number; core: number; flame: number; radius: number; swing: number };
+  nozzle: { x?: number; y: number; core: number; flame: number; radius: number; swing: number; /** A flat mouth that steers up and down: half its width and height where the flame leaves */ flat?: [number, number] };
   lamps: { red: [number, number, number]; white: [number, number, number][] };
   glass: { color: number; opacity: number; metalness: number };
   /** How far the wheels move in and up while they fold, and which way each leg swings */
-  gear: { mainIn: number; mainUp: number; main: number; noseUp: number; nose: number; noseFirst: boolean };
+  gear: { mainIn: number; mainUp: number; main: number; noseUp: number; nose: number; noseFirst: boolean; /** `main` swings the legs out to the side instead of along the jet */ aside?: boolean };
+  /** Half the side of the square that the jet's outline on the ground needs, metres; 9 unless it is a long one */
+  reach?: number;
   /** Where the pilot's eyes are, in the jet's own axes */
   eye: [number, number, number];
 }
@@ -97,7 +103,9 @@ export const PLANES: Record<PlaneId, Plane> = {
       liftSlope: 3.7, vortexLift: 0.45, flapLift: 0.05, drag: 0.02, liftDrag: 0.125, waveDrag: 0.044, dragRise: 0.86, brakeDrag: 0.07, gearSpeed: 154, flapSpeed: [123, 190],
       topSpeed: 411, soft: 0.8, hard: 6, tail: 0.262,
       feet: { main: 1.6, side: 1.18, nose: -1.9, tail: [6.9, 0.53] },
-      maxAlpha: 0.42, maxLoad: 9, minLoad: -3, roll: [2.6, 1.6], answer: [0.14, 0.2], approach: { speed: 85, pitch: 0.14, throttle: 0.4, fuel: 3000, angle: 0.196 },
+      maxAlpha: 0.42, maxLoad: 9, minLoad: -3, roll: [2.6, 1.6], answer: [0.14, 0.2],
+      // The lighter jet is thrown about more by uneven air, and "hardly shakes at all" when pulled hard (the same F-35 pilot, who flew it for 2,200 hours).
+      ride: { settle: 0.48, chop: 1, buffet: [0.24, 0.6] }, approach: { speed: 85, pitch: 0.14, throttle: 0.4, fuel: 3000, angle: 0.196 },
     },
     look: {
       cg: 8, nozzle: { y: -0.035, core: 13.45, flame: 14.88, radius: 0.47, swing: 1.5 },
@@ -147,7 +155,9 @@ export const PLANES: Record<PlaneId, Plane> = {
       liftSlope: 3.6, vortexLift: 0.9, flapLift: 0.75, drag: 0.0265, liftDrag: 0.155, waveDrag: 0.055, dragRise: 0.84, brakeDrag: 0.06, gearSpeed: 128.6, flapSpeed: [123, 190],
       topSpeed: 401, soft: 3, hard: 7.5, tail: 0.27,
       feet: { main: 1.13, side: 1.56, nose: -4.54, tail: [6.3, 0.51] },
-      maxAlpha: 0.61, maxLoad: 7.5, minLoad: -3, roll: [2.2, 1.73], answer: [0.18, 0.2], approach: { speed: 62.5, pitch: 0.07, throttle: 0.4, fuel: 2200, angle: 0.141 },
+      maxAlpha: 0.61, maxLoad: 7.5, minLoad: -3, roll: [2.2, 1.73], answer: [0.18, 0.2],
+      // Chosen by feel: a heavy jet, whose tail stands in the air that breaks from the wing's leading edge
+      ride: { settle: 0.48, chop: 0.95, buffet: [0.18, 1.3] }, approach: { speed: 62.5, pitch: 0.07, throttle: 0.4, fuel: 2200, angle: 0.141 },
     },
     look: {
       cg: 10.6, nozzle: { x: 0.575, y: -0.03, core: 15.62, flame: 17.27, radius: 0.44, swing: 1.6 },
@@ -155,6 +165,29 @@ export const PLANES: Record<PlaneId, Plane> = {
       glass: { color: 0x20262a, opacity: 0.38, metalness: 0.5 },
       gear: { mainIn: 0.55, mainUp: 0.35, main: -1.5, noseUp: 0.35, nose: 1.5, noseFirst: false },
       eye: [0, 1.12, -6.05],
+    },
+  },
+  // Published: empty 43,340 lb, internal fuel 18,000 lb, wing 840 sq ft, two engines of 26,000 / 35,000 lb, +9 / -3 g, Mach 1.76
+  // without the burner, about 2 with it, 800 kt low down, trimmed beyond 60 degrees to the air, 480 rounds (Wikipedia; US Air Force).
+  // Lift slope from the Virginia Tech study (2005); 12 degrees to the air on approach (F-22 test programme paper, FAS).
+  // Not published, so chosen: fuel burn, roll rate, speed on approach, limits of wheels and flaps.
+  f22: {
+    // 6,000 a minute and 480 rounds
+    gun: { rate: 100, rounds: 480, speed: 1050, port: [1.5, 0.24, -3.9] },
+    id: 'f22', name: 'F-22A', approach: [126, 146], rotate: 128, sound: { whine: 0.78, tone: 0.72, roar: 1.6, idle: 0.14, fan: 0.65 },
+    flight: {
+      engines: 2, dryMass: 19_660, fuel: 8165, startFuel: 5400, wingArea: 78, wingSpan: 13.56, dryThrust: 231_000, burnerThrust: 311_000, burn: [0.22, 4.6, 11.5],
+      liftSlope: 3.27, vortexLift: 0.4, flapLift: 0.03, drag: 0.0165, liftDrag: 0.16, waveDrag: 0.043, waveFall: 1.2, cruise: 0.9, dragRise: 0.88, brakeDrag: 0.055, gearSpeed: 154, flapSpeed: [123, 190],
+      topSpeed: 411, soft: 0.8, hard: 6, tail: 0.29,
+      feet: { main: 0.95, side: 1.62, nose: -5.12, tail: [5.8, 0.45] },
+      maxAlpha: 1.05, maxLoad: 9, minLoad: -3, roll: [2.1, 1.4], answer: [0.15, 0.15], ride: { settle: 0.4, chop: 0.8, buffet: [0.35, 1.2] }, approach: { speed: 70, pitch: 0.157, throttle: 0.4, fuel: 3000, angle: 0.209 },
+    },
+    look: {
+      cg: 10.8, nozzle: { x: 0.675, y: -0.15, core: 15.1, flame: 16.62, radius: 0.47, swing: 0, flat: [0.49, 0.24] },
+      lamps: { red: [6.78, -0.36, 12.95], white: [[0, -0.12, 17.7]] },
+      glass: { color: 0x4a3818, opacity: 0.5, metalness: 0.6 },
+      gear: { mainIn: 0, mainUp: 0.42, main: 1.2, noseUp: 0.5, nose: 1.5, noseFirst: true, aside: true },
+      eye: [0, 0.85, -6.85], reach: 11.5,
     },
   },
 };

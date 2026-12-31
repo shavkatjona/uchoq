@@ -51,7 +51,7 @@ h2{font-size:var(--title);line-height:1.08;font-weight:700;text-wrap:balance}
 h3{font-size:var(--small);font-weight:700;color:var(--dim)}
 :is(#menu,#brief,#dialog,#settings,#medals,#loading){color:var(--paint);font-size:var(--text);line-height:1.32}
 :is(#menu,#brief,#dialog,#settings,#medals,#loading) button:focus-visible{outline:3px solid var(--paint);outline-offset:2px}
-:is(#menu,#brief,#dialog,#settings,#medals) svg{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+:is(#menu,#brief,#dialog,#settings,#medals,#story) svg{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
 /* Buttons */
 .sign,.plain,#actions button{min-height:54px;padding:8px 18px;border-radius:var(--radius);font-weight:700;font-size:20px;line-height:1.1}
@@ -165,8 +165,8 @@ dt{color:var(--dim)}
 #menu header h1{margin-right:auto}#menu header{gap:8px}
 #menu :is(.open-settings,#open-medals){background:var(--tar-up);padding:0 13px}
 #jet{grid-row:2;padding:8px 14px 0;text-shadow:0 1px 10px #0a101699}
-#jets{display:grid;grid-template-columns:repeat(3,1fr);padding:4px;border-radius:15px;background:var(--glass);text-shadow:none}
-#jets button{min-height:44px;border-radius:11px;font-size:18px;font-weight:700;color:var(--dim);transition:background-color .15s,color .15s}
+#jets{display:grid;grid-template-columns:repeat(4,auto);padding:4px;border-radius:15px;background:var(--glass);text-shadow:none}
+#jets button{min-height:44px;border-radius:11px;font-size:17px;white-space:nowrap;font-weight:700;color:var(--dim);transition:background-color .15s,color .15s}
 #jets [aria-checked=true]{background:var(--paint);color:#10151a}
 #jets button:disabled{opacity:.42;cursor:default}
 #jet-name{display:none}
@@ -174,7 +174,7 @@ dt{color:var(--dim)}
 #figures{display:none}
 #figures div{display:grid}
 #figures dt{font-size:var(--small)}#figures dd{font-weight:700;font-size:20px;font-variant-numeric:tabular-nums;white-space:nowrap}
-#space{grid-row:3}
+#space{grid-area:3/1}
 /* Modes as pictures from the game itself, side by side; upright they slide under the finger. */
 #modes{grid-row:4;display:flex;gap:10px;padding:6px 14px 10px;overflow:auto hidden;scroll-snap-type:x proximity;scroll-padding:0 14px;scrollbar-width:none}
 #modes::-webkit-scrollbar{display:none}#modes::after{display:none}
@@ -183,6 +183,7 @@ dt{color:var(--dim)}
 #modes b,#modes small{position:absolute;left:13px;right:10px}
 #modes b{bottom:11px;font-size:20px;line-height:1.05}
 #modes small{top:10px;right:auto;padding:3px 9px;border-radius:9px;background:#0a1016c4;font-size:14px;font-weight:700}#modes small:empty{display:none}
+#modes .tale small{background:#ffc561;color:#1b1406}
 #modes [aria-checked=true]{box-shadow:0 0 0 3px var(--paint),0 6px 18px #0009}
 #go{grid-row:5;padding:4px 14px 8px;display:grid;gap:12px}
 #about p{min-height:2.64em;text-wrap:pretty}#about .wrong{color:#ffb08a;font-weight:700}
@@ -192,6 +193,8 @@ dt{color:var(--dim)}
 #credit{grid-row:6;padding:0 14px calc(var(--b) + 8px);font-size:12px;line-height:1.25;color:#b6c1c8;text-align:center}
 @container(max-height:740px){#stage:not(.wide) #modes button{height:136px;flex-basis:138px}#stage:not(.wide) #jet-said{display:none}#stage:not(.wide) #go{gap:9px}}
 @container(max-height:600px){#stage:not(.wide) #modes button{height:104px}#stage:not(.wide) #credit{font-size:11px}#stage:not(.wide) :is(#next,#guide){min-height:52px}}
+/* A low window: the jets stand where the name was. */
+@container(max-height:600px){.desk #menu h1{visibility:hidden}}
 @container(max-width:380px){#stage:not(.wide) #menu header :is(.open-settings,#open-medals) svg{display:none}#stage:not(.wide) #menu header{padding-inline:calc(var(--l) + 14px) calc(var(--r) + 14px)}}
 @container(max-width:335px){#stage:not(.wide) #menu header h1{font-size:17px}#stage:not(.wide) #menu header :is(.open-settings,#open-medals){padding:0 9px}}
 @container(max-width:430px){.from:has(:nth-child(5)){display:flex}.from:has(:nth-child(5)) button{flex:1 0 auto;padding:0 7px;font-size:15px}}
@@ -202,12 +205,12 @@ dt{color:var(--dim)}
   background:linear-gradient(90deg,#0a10168c,#0a101640 22%,#0a101612 38%,#0a101600 56%),linear-gradient(#0a101673,#0a101600 16%,#0a101600 52%,#0a1016d9 78%,#0a1016f2)}
 .wide #menu header{grid-area:1/1/2/3;padding:calc(var(--t) + 18px) calc(var(--r) + 28px) 0 calc(var(--l) + 28px)}
 .wide #jet{grid-area:2/1;align-self:end;padding:0 0 18px calc(var(--l) + 28px)}
-.wide #jets{width:max-content;grid-template-columns:repeat(3,auto)}.wide #jets button{padding:0 18px}
+.wide #jets{width:max-content;grid-template-columns:repeat(4,auto)}.wide #jets button{padding:0 18px}
 .wide #jet-name{display:block;margin-top:18px;font-size:clamp(56px,7.4cqw,104px);line-height:.92;white-space:nowrap}
 .wide #jet-said{margin-top:10px;padding:0;text-align:left;max-width:25em;font-size:18px}
 .wide #figures{display:flex;gap:24px;margin-top:16px}
 .wide #space{grid-area:2/2;margin-right:calc(var(--r) + 20px)}
-.wide #modes{grid-area:3/1/4/3;display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:10px;padding:4px calc(var(--r) + 28px) 14px calc(var(--l) + 28px);overflow:visible}
+.wide #modes{grid-area:3/1/4/3;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px;padding:4px calc(var(--r) + 28px) 14px calc(var(--l) + 28px);overflow:visible}
 .wide #modes button{height:clamp(120px,21cqh,190px)}
 .desk #modes button:hover{transform:translateY(-4px)}.wide #modes b{font-size:clamp(17px,1.55cqw,22px);left:11px;right:6px;bottom:12px}
 .wide #go{grid-area:4/1/5/3;padding:0 calc(var(--r) + 28px) 8px calc(var(--l) + 28px);grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:28px}
@@ -269,6 +272,13 @@ dt{color:var(--dim)}
 #shot[hidden]{display:none}#shot canvas{position:static;width:auto;height:auto;user-select:auto;-webkit-user-select:auto;justify-self:center;align-self:center;max-width:100%;max-height:100%;border-radius:12px;box-shadow:0 0 0 1px #ffffff2e,0 14px 40px #000a}
 #shot .pair{width:min(100%,460px);justify-self:center}#shot .pair .plain{flex:1}
 .wide:not(.desk) #body .risen{padding:5px 11px;font-size:17px}
+
+/* The task of the day: a strip over the sky, above the jet */
+#daily{grid-area:3/1;align-self:start;z-index:1;margin:7px 14px 0;padding:9px 13px;min-height:56px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:0 12px;align-items:center;text-align:left;border-radius:var(--radius-big);background:var(--glass);box-shadow:0 0 0 1px #ffffff2b}
+#daily[hidden]{display:none}#daily svg{width:28px;height:28px;color:#ffb53d}#daily.done svg{color:#8fe08a}
+#daily b,#daily small{display:block;line-height:1.2}#daily b{font-size:15px;color:var(--dim)}#daily small{font-size:17px;font-weight:700;color:var(--paint);text-wrap:pretty}
+#daily em{white-space:pre;font-style:normal;font-weight:700;font-size:15px;max-width:5.5em;text-align:right;line-height:1.15;color:#ffc561}
+.wide #daily{grid-area:2/2;justify-self:end;margin:14px calc(var(--r) + 28px) 0 0;max-width:380px}.wide:not(.desk) #daily{grid-area:1/1/2/3;justify-self:center;align-self:end;margin:0 85px 0 0;max-width:42cqw;padding:3px 11px;min-height:44px;gap:0 9px}.wide:not(.desk) #daily small{font-size:15px;line-height:1.1}.wide:not(.desk) #daily b{font-size:13px}
 /* A laptop's window is low: the jet's figures give way, so that its name does not climb over the header. */
 @container(max-height:720px){.desk.wide #figures{display:none}.desk.wide #jet-name{font-size:clamp(48px,10cqh,72px);margin-top:12px}.desk.wide #modes button{height:clamp(104px,19cqh,150px)}}
 .wide .from{margin-right:8px}

@@ -21,6 +21,12 @@ describe('records at Telegram', () => {
     await createKeeper(cloud, fresh, 0).restore([]);
     expect(Object.fromEntries(fresh.m)).toEqual(Object.fromEntries(old.m));
   });
+  it('keep the later task of the day and the further chapter', () => {
+    expect(better('daily', '{"day":9,"row":1}', '{"day":8,"row":7}')).toBe('{"day":9,"row":1}');
+    expect(better('daily', '{"day":9,"row":1}', '{"day":9,"row":8}')).toBe('{"day":9,"row":8}');
+    expect(better('daily', 'x', '{"day":9,"row":8}')).toBe('{"day":9,"row":8}');
+    expect(better('story', '2', '5')).toBe('5');
+  });
   it('keep the better of two phones and the settings of this one', async () => {
     const cloud = store({ xp: '500', 'best-low': '70', stick: 'up', medals: '{"a":3,"b":1}', 'best-race': race(90) });
     const here = phone({ xp: '200', 'best-low': '95', stick: 'down', medals: '{"a":1,"c":2}', 'best-race': race(85) }), k = createKeeper(cloud, here, 0);
@@ -37,4 +43,5 @@ describe('records at Telegram', () => {
   });
   it('a torn race is dropped', () => { expect(better('best-race', race(85), '{"time":1')).toBe(race(85)); });
 });
-it('compares versions as numbers', () => { expect(atLeast('7.10', '7.7')).toBe(true); expect(atLeast('7.7', '7.10')).toBe(false); expect(atLeast('8.0', '8.0')).toBe(true); });
+it('compares versions as numbers', () => { expect(atLeast('7.10', '7.7')).toBe(true); expect(atLeast('7.7', '7.10')).toBe(false); expect(atLeast('8.0', '8.0')).toBe(true);
+});

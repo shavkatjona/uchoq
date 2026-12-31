@@ -28,7 +28,7 @@ describe('easy flying', () => {
     const f = new Flight(), a = new Assist(); f.spec = PLANES[id].flight; f.setWind(3, 0.9); f.startOnFinal();
     for (let t = 0; t < 200 && !f.crash && !(f.touchdown && f.speed < 3); t += dt) {
       const togo = f.pos.z - RUNWAY.aimZ, h = f.heightAboveGround, V = f.spec.approach.speed, c = f.controls;
-      if (f.onGround) { c.pitch = c.roll = 0; c.throttle = 0; c.brake = f.speed < 65; c.yaw = Math.max(-0.3, Math.min(0.3, f.pos.x * 0.004 + f.vel.x * 0.03)); }
+      if (f.onGround) { c.pitch = c.roll = 0; c.throttle = 0; c.brake = f.speed < 80; c.yaw = Math.max(-0.3, Math.min(0.3, -f.pos.x * 0.004 - f.vel.x * 0.03)); }
       else {
         const line = (togo - 120) * 0.0524 + 2, sink = h < 12 ? -(0.8 + h * 0.3) : -f.speed * 0.052 + Math.max(-2, Math.min(2, (line - f.pos.y) * 0.1));
         c.throttle = Math.max(0.1, Math.min(0.9, f.spec.approach.throttle + (V - f.indicated) * 0.05)); if (h < 4) c.throttle = 0.1;

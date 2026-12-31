@@ -182,14 +182,17 @@ def thick(c, t): return 5 * t * (.2969 * np.sqrt(c) - .126 * c - .3516 * c ** 2 
 
 
 def blade(name, plan, chart, t, s0, s1, c0, c1, place, ns=10, nc=14, camber=0.0, nose=True, two=None, **kw):
-    """One closed piece of an aerofoil. plan(s) -> leading edge, chord; place(span, s, y) -> xyz."""
+    """One closed piece of an aerofoil. plan(s) -> leading edge, chord; place(span, s, y) -> xyz.
+    c0 and c1, the shares of the chord where it begins and ends, may change along the span: then they are functions of it."""
     sp = np.linspace(s0, s1, ns)
     q = np.linspace(0, 1, nc)
-    c = c0 + (c1 - c0) * (q ** 2 if c0 == 0 else q)
+    if np.isscalar(c0) and c0 == 0: q = q ** 2
+    from_, to = (np.asarray(k(sp) if callable(k) else np.full(ns, float(k)))[:, None] for k in (c0, c1)); c0 = from_.max()
+    c = from_ + (to - from_) * q[None]
     le, ch = plan(sp)
-    S = le[:, None] + c[None] * ch[:, None]
+    S = le[:, None] + c * ch[:, None]
     X = np.repeat(sp[:, None], nc, 1)
-    H = thick(c, t)[None] * ch[:, None]
+    H = thick(c, t) * ch[:, None]
     C = camber * 4 * c * (1 - c) * ch[:, None]
     charts = two or (chart, chart)
     faces = []

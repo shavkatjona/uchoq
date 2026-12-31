@@ -20,7 +20,12 @@ export function better(key: string, here: string | null, there: string | null): 
     for (const [id, n] of Object.entries(b)) if (n > (all[id] ?? 0)) { all[id] = n; more = true; }
     return more ? JSON.stringify(all) : here;
   }
-  if (key === 'xp' || key === 'rank' || key.startsWith('best-')) return Number(there) > Number(here) ? there : here;
+  // The task of the day: the later day, and on one day the longer row
+  if (key === 'daily') {
+    const a = parse(here) as { day?: number; row?: number } | null, b = parse(there) as { day?: number; row?: number } | null, worth = (x: typeof a) => (x?.day ?? -1) * 1e4 + (x?.row ?? 0);
+    return worth(b) > worth(a) ? there : here;
+  }
+  if (key === 'xp' || key === 'rank' || key === 'story' || key.startsWith('best-')) return Number(there) > Number(here) ? there : here;
   return here;
 }
 
