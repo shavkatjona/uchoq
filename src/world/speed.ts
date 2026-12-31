@@ -23,17 +23,19 @@ function sheet(count: number, corners: number[], seeds: number) {
  * those left behind come back in front.
  */
 export function createSpeed(clouds: Texture) {
-  const shared = { uVel: { value: new Vector3() }, uSize: { value: new Vector2(1, 1) }, uShow: { value: 0 } };
+  const shared = { uRain: WEATHER.uRain, uVel: { value: new Vector3() }, uSize: { value: new Vector2(1, 1) }, uShow: { value: 0 } };
   const dust = new Mesh(sheet(260, [0, -1, 0, 1, -1, 0, 0, 1, 0, 1, 1, 0], 3), new ShaderMaterial({
     transparent: true, depthWrite: false,
     uniforms: { ...shared, uAt: { value: new Vector3() } },
-    vertexShader: `attribute vec3 seed; uniform vec3 uAt, uVel; uniform vec2 uSize; uniform float uShow; varying float a, side;
+    vertexShader: `attribute vec3 seed; uniform vec3 uAt, uVel; uniform vec2 uSize; uniform float uShow, uRain; varying float a, side;
       void main(){
         vec3 p = mod(seed * ${DUST.toFixed(1)} - uAt, ${DUST.toFixed(1)}) - ${(DUST / 2).toFixed(1)};
         // As long as the way it goes past during one fiftieth of a second, like a film camera sees it
         vec4 v0 = vec4(mat3(viewMatrix) * p, 1.0), v1 = vec4(mat3(viewMatrix) * (p - uVel * 0.02), 1.0);
         float d = length(p);
         a = uShow * smoothstep(5.0, 16.0, d) * (1.0 - smoothstep(34.0, 54.0, d));
+        // In clear air nothing is seen against the sky; only over the darker ground a little dust and chaff catches the sun.
+        a *= mix(0.3 * smoothstep(0.0, -0.12, p.y / d), 1.0, uRain);
         side = position.y;
         if (max(v0.z, v1.z) > -3.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
         vec4 c0 = projectionMatrix * v0, c1 = projectionMatrix * v1;
