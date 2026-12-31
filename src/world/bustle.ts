@@ -1,4 +1,4 @@
-import { BufferAttribute, CustomBlending, DoubleSide, Group, Mesh, MinEquation, OneFactor, ShaderMaterial, Vector4, type DataArrayTexture, type Vector3 } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, CustomBlending, DoubleSide, Group, Mesh, MinEquation, OneFactor, ShaderMaterial, Vector4, type DataArrayTexture, type Vector3 } from 'three';
 import { STANDS } from '../sim/field';
 import { WEATHER } from './air';
 import { Builder, M, solidMaterial, type Skin } from './solid';
@@ -98,7 +98,40 @@ export function createBustle(materials: DataArrayTexture, shade: Parameters<type
   });
   const bodies = new Mesh(g, solid), cast = new Mesh(g, dark), group = new Group();
   bodies.frustumCulled = cast.frustumCulled = false; cast.renderOrder = 4.1;
-  group.add(bodies, cast);
+  // After dark whatever drives has its lamps on: two white ones and their light on the road before it, two red ones behind. The follow-me car flashes.
+  const spot: number[] = [], corner: number[] = [], tint: number[] = [], whose: number[] = [];
+  const lamp = (k: number, at: [number, number, number], kind: number, c: [number, number, number]) => { for (const q of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) { spot.push(...at); corner.push(q[0], q[1], kind); tint.push(...c); whose.push(k); } };
+  ones.forEach((o, k) => {
+    if (!o.way || o.walks) return;
+    let front = 0, rear = 0; const p = g.getAttribute('position'); for (let i = k ? ends[k - 1] : 0; i < ends[k]; i++) { front = Math.min(front, p.getX(i)); rear = Math.max(rear, p.getX(i)); }
+    for (const s of [-0.75, 0.75]) { lamp(k, [front - 0.05, 0.8, s], 0, [1.0, 0.9, 0.7]); lamp(k, [rear + 0.05, 0.9, s], 1, [0.6, 0.03, 0.01]); }
+    lamp(k, [front, 0.07, 0], 2, [0.30, 0.27, 0.20]);
+    if (k === 0) lamp(k, [0.2, 1.75, 0], 3, [1.0, 0.5, 0.05]);
+  });
+  const lg = new BufferGeometry(); for (const [name, a, n] of [['position', spot, 3], ['corner', corner, 3], ['tint', tint, 3], ['who', whose, 1]] as const) lg.setAttribute(name, new BufferAttribute(new Float32Array(a), n));
+  const lamps = new Mesh(lg, new ShaderMaterial({
+    transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide, uniforms: { ...WEATHER, ...moving, time: { value: 0 } },
+    vertexShader: `attribute vec3 corner, tint; uniform float time, uNight; varying vec3 c; varying vec3 q; ${move}
+      void main(){
+        q = corner; vec3 at = stand(position), ahead = normalize(stand(position - vec3(1.0, 0.0, 0.0)) - at), to = cameraPosition - at; float d = length(to), face = dot(ahead, to / d);
+        c = tint; vec4 v;
+        if (corner.z > 1.5 && corner.z < 2.5) { vec3 side = vec3(-ahead.z, 0.0, ahead.x); c *= uNight; v = viewMatrix * vec4(at + ahead * (corner.x + 1.0) * 11.0 + side * corner.y * (1.6 + 1.3 * (corner.x + 1.0)), 1.0); }
+        else {
+          // A lamp shines the way it points; from far off it is smaller than a pixel and keeps its size, but loses light.
+          float r = max(0.16 + 0.22 * uNight, d * 0.0022);
+          c *= corner.z < 0.5 ? smoothstep(-0.05, 0.8, face) * 1.6 : corner.z < 1.5 ? smoothstep(0.1, 0.5, -face) : pow(max(sin(time * 7.5), 0.0), 6.0) * 1.5;
+          c *= mix(0.45, 1.0, uNight) * min(1.0, 500.0 / d + 0.25);
+          v = viewMatrix * vec4(at, 1.0); v.xy += corner.xy * r; v.z += 0.3;
+        }
+        gl_Position = projectionMatrix * v;
+      }`,
+    fragmentShader: `varying vec3 c, q; void main(){ float a, r = length(q.xy);
+      if (q.z > 1.5 && q.z < 2.5) { float x = (q.x + 1.0) * 0.5; a = smoothstep(0.0, 0.16, x) * (1.0 - x) * (1.0 - x) * (1.0 - q.y * q.y) * 1.3; }
+      else a = 0.35 * smoothstep(1.0, 0.0, r) + smoothstep(0.5, 0.15, r);
+      gl_FragColor = vec4(c * a, 1.0); }`,
+  }));
+  lamps.frustumCulled = false; lamps.renderOrder = 7;
+  group.add(bodies, cast, lamps);
   return {
     group,
     update(eye: Vector3, time: number) {
@@ -106,6 +139,7 @@ export function createBustle(materials: DataArrayTexture, shade: Parameters<type
       group.visible = Math.hypot(eye.x - 400, eye.z - 200) < 4000 && eye.y < 3000;
       if (!group.visible) return;
       cast.visible = !WEATHER.uRain.value && !WEATHER.uFog.value && !WEATHER.uNight.value;
+      lamps.visible = !!(WEATHER.uNight.value || WEATHER.uRain.value || WEATHER.uFog.value || WEATHER.uDawn.value); lamps.material.uniforms.time.value = time;
       ones.forEach((o, i) => {
         if (o.way) {
           const s = (o.from ?? 0) + time * o.speed!, half = o.walks ? 0.4 : 2.4, [x0, z0] = place(o.way, s - half), [x1, z1] = place(o.way, s + half), l = Math.hypot(x1 - x0, z1 - z0) || 1;
