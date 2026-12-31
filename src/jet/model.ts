@@ -6,7 +6,7 @@ import {
 } from 'three';
 import type { JetFiles } from '../assets';
 import type { LookSpec, Plane } from '../planes';
-import { clamp, type Flight } from '../sim/flight';
+import { clamp, type Flight, GIVE } from '../sim/flight';
 import { groundHeight } from '../sim/terrain-height';
 import { SUN_DIR, WEATHER } from '../world/air';
 
@@ -464,6 +464,8 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
       before = time;
       // Loaded tyres are pressed flat against the ground for about a hand's length.
       const strut = f.strut - (f.onGround ? 0.012 : 0);
+      // When the jet dips its nose or leans on its springs, the legs slide in and out so that every wheel stays on the ground.
+      const { pitch, bank } = f.attitude(), give = f.onGround ? GIVE(pitch, bank) : { pitch: 0, bank: 0 }, { feet } = f.spec;
       for (const w of wheelsOn) {
         // Off the ground they run down slowly.
         w.pace = f.onGround ? f.speed / w.radius : w.pace * Math.exp(-dt * 0.5);
@@ -499,7 +501,7 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
         if (wheels.aside) leg.mesh.rotation.z = sign * fold * wheels.main; else leg.mesh.rotation.x = fold * wheels.main;
         leg.mesh.position.copy(leg.home);
         leg.mesh.position.x -= sign * wheels.mainIn * fold;
-        leg.mesh.position.y += wheels.mainUp * fold + strut;
+        leg.mesh.position.y += wheels.mainUp * fold + strut + feet.main * give.pitch + sign * feet.side * give.bank;
         mesh(`gear${side}`).visible = f.gear > 0.1;
         turn(`door${side}`, (clamp(f.gear / 0.14, 0, 1) - 1) * 1.05);
         turn(`doorN${side}`, (clamp(f.gear / 0.14, 0, 1) - 1) * 1.7);
@@ -510,11 +512,11 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
       const nose = parts.get('gearN')!, noseFold = 1 - (wheels.noseFirst ? down(f.gear, 0.55, 0.4) : down(f.gear, 0.12, 0.8));
       turn('gearN', noseFold * wheels.nose);
       nose.mesh.position.copy(nose.home);
-      nose.mesh.position.y += wheels.noseUp * noseFold + strut;
+      nose.mesh.position.y += wheels.noseUp * noseFold + strut + feet.nose * give.pitch;
       mesh('gearN').visible = f.gear > 0.1 && noseFold < 0.99;
       const brace = parts.get('braceN'), hole = parts.get('wellN');
       // The brace folds flat ahead of the leg, up against the roof of the well.
-      if (brace) { turn('braceN', -noseFold * 0.45); brace.mesh.position.y = brace.home.y + noseFold * 0.35 + strut; brace.mesh.visible = noseFold < 0.9; }
+      if (brace) { turn('braceN', -noseFold * 0.45); brace.mesh.position.y = brace.home.y + noseFold * 0.35 + strut + feet.nose * give.pitch; brace.mesh.visible = noseFold < 0.9; }
       if (hole) hole.mesh.visible = f.gear > 0.01;
       turn('rudder', s.rudder);
       // The nozzle narrows at cruise power and opens wide for the burner.

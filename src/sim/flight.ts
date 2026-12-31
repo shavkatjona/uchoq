@@ -58,6 +58,9 @@ export interface Touchdown {
 
 export type CrashReason = 'terrain' | 'hard' | 'gear' | 'bank' | 'nose' | 'offRunway' | 'grass' | 'bridge' | 'building';
 
+/** So much of the jet's tilt the springs of the legs take up, the wheels staying on the ground */
+export const GIVE = (pitch: number, bank: number) => ({ pitch: clamp(pitch, -0.032, 0.007), bank: clamp(bank, -0.035, 0.035) });
+
 /** The trial with a dead engine: how far out and how high it begins, in metres, and how fast */
 export const GLIDE = { far: 9500, height: 1450, speed: 130 };
 
@@ -138,7 +141,8 @@ export class Flight {
    * deeper, and in a bank one of them does. `tail`: the same for the tail pipe, which nothing springs.
    */
   private reach(tail = false) {
-    const { pitch, bank } = this.attitude(), s = Math.sin(pitch), c = Math.cos(pitch) * Math.cos(bank), { main, side, nose, tail: [far, deep] } = this.spec.feet;
+    const { pitch: real, bank: tilt } = this.attitude(), given = GIVE(real, tilt), pitch = tail ? real : real - given.pitch, bank = tail ? tilt : tilt - given.bank;
+    const s = Math.sin(pitch), c = Math.cos(pitch) * Math.cos(bank), { main, side, nose, tail: [far, deep] } = this.spec.feet;
     if (tail) return far * s + deep * c;
     return TYRE + (GEAR_LENGTH - TYRE) * c + Math.max(main * s + side * Math.abs(Math.sin(bank)), nose * s);
   }
@@ -403,6 +407,7 @@ export class Flight {
       const side = clamp(vs * m * 8, -0.8 * normal, 0.8 * normal);
       this.force.x -= roll * flatF.x + side * sx;
       this.force.z -= roll * flatF.z + side * sz;
+      this.drags = roll / (m * G); this.leans = side / (m * G);
       this.airTime = 0;
       if (!hard && V > 25 && !this.onAirfield()) this.crash = 'offRunway';
       if (this.pos.x > 170 && V > 0.5 && (blocked(this.pos.x, this.pos.z, 4.5) || blocked(this.pos.x + flatF.x * 7, this.pos.z + flatF.z * 7, 1.2))) { this.crash = 'building'; return; }
@@ -454,6 +459,16 @@ export class Flight {
   /** The most load the wing can give at this moment */
   get most() { return Math.min(this.spec.maxLoad, this.carried + (Math.min(0.45, this.spec.maxAlpha) - this.alpha) * Math.max(this.perAngle, 2)); }
 
+  /** The jet on the springs of its legs: the pull of the tyres on the ground, and how far the nose and the wings have given way to it */
+  private drags = 0; private leans = 0;
+  private readonly rock = { pitch: 0, bank: 0, dp: 0, db: 0 };
+  /** Brakes press the nose down, and it comes up again when they let go or the jet stands. In a turn the jet leans outwards. */
+  private sway(dt: number) {
+    const r = this.rock, down = clamp(-0.055 * this.drags, -0.028, 0.006), over = clamp(0.075 * this.leans, -0.032, 0.032);
+    r.dp += ((down - r.pitch) * 42 - r.dp * 4.2) * dt; r.pitch += r.dp * dt;
+    r.db += ((over - r.bank) * 42 - r.db * 4.6) * dt; r.bank += r.db * dt;
+  }
+
   private readonly jolt = { pitch: 0, roll: 0, yaw: 0 };
   /** Uneven air also turns the jet a little, quicker the faster it flies through it. Without this it runs as if on rails. */
   private jostle(clearance: number) {
@@ -487,16 +502,19 @@ export class Flight {
     if (this.onGround) {
       // The nose comes up at the speed this wing needs, sooner in a wind from ahead.
       qc = c.pitch * 0.16 * clamp((this.indicated - jet.approach.speed * 0.6) / 20, 0, 1);
-      if (c.pitch < 0.15) qc -= pitch * 1.2;
-      if (pitch <= 0) qc = Math.max(qc, -pitch * 5);
+      this.sway(dt);
+      const rock = this.rock, high = pitch - rock.pitch;
+      if (c.pitch < 0.15) qc -= high * 1.2;
+      if (high <= 0) qc = Math.max(qc, -high * 9 + rock.dp); else if (high < 0.01 && qc <= 0) qc = -high * 9 + rock.dp;
       if (pitch > 0.21) qc = Math.min(qc, 0);
       // Too slow for the tail to carry the nose: it comes down even with the stick held back.
       if (pitch > 0) qc -= 0.12 * clamp((46 - this.indicated) / 8, 0, 1);
-      pc = -bank * 5;
+      pc = (rock.bank - bank) * 7 + rock.db;
       rc = clamp(c.roll + c.yaw, -1, 1) * 0.45 * clamp(V / 4.5, 0, 1) * clamp(1.05 - V / 70, 0.07, 1);
       // After a landing with the nose into the wind the tyres swing it round to where the jet is going.
       if (this.touchdown && V > 10) rc += clamp(this.skid * 3, -0.35, 0.35);
     } else {
+      Object.assign(this.rock, { pitch: 0, bank: 0, dp: 0, db: 0 });
       const maxPitchRate = Math.min(0.36, (8 * G) / Math.max(V, 60));
       qc = c.pitch * maxPitchRate * authority;
       if (qc > 0) qc *= clamp((jet.maxAlpha - 0.02 - this.alpha) / 0.08, 0, 1);
