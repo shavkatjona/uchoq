@@ -4,7 +4,6 @@ import type { Graded } from '../sim/grade';
 import { put } from '../words';
 
 const JET: PlaneId = 'f35';
-const TICK = '<path d="m6 12.5 4 4 8-9"/>', SUN = '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/>';
 
 /** The task of the day: a strip in the menu that leads to it, and a line in the result of the flight that did it */
 export function createDaily(saved: (key: string) => string | null, save: (key: string, value: string) => void, take: (m: Graded, jet: PlaneId) => void) {
@@ -15,10 +14,9 @@ export function createDaily(saved: (key: string) => string | null, save: (key: s
     // Whoever has not flown yet learns to fly first.
     strip.hidden = !(Number(saved('xp')) > 0) && !saved('learnt');
     strip.classList.toggle('done', done);
-    strip.querySelector('svg')!.innerHTML = done ? TICK : SUN;
     put(strip.querySelector('b')!, done ? "Today's task is done [Bugungi topshiriq bajarildi]" : "Today's task [Bugungi topshiriq]");
     put(strip.querySelector('small')!, done ? 'A new one comes tomorrow [Ertaga yangisi keladi]' : t.text);
-    put(strip.querySelector('em')!, row > 1 ? `${row} days\nin a row [${row} kun ketma-ket]` : done ? '' : `+${worth(row + 1)}`);
+    put(strip.querySelector('em')!, row > 1 ? `${row} days in a row [${row} kun ketma-ket]` : done ? '' : `+${worth(row + 1)}`);
   }
   strip.addEventListener('click', () => {
     const t = task(today());
