@@ -62,10 +62,10 @@ export interface FlightSpec {
   answer: [number, number];
   /**
    * The stick asks for load instead of a turning speed of the nose: the jet bends its path at once, and lets go of it as soon as the
-   * stick is free. `settle`: seconds in which the wing takes the load it is asked for; `chop`: how much uneven air moves the jet;
+   * stick is free. `settle`: seconds in which the wing takes the load it is asked for; `hold`: how much longer it takes to give a gentle load back, so that the nose stays where the thumb leaves it; `chop`: how much uneven air moves the jet;
    * `buffet`: the angle to the air, radians, at which it begins to shake, and how hard it shakes against the others.
    */
-  ride?: { settle: number; chop: number; buffet: [number, number] };
+  ride?: { settle: number; hold: number; chop: number; buffet: [number, number] };
   /** How the landing mission begins: m/s, nose angle, throttle and kg of fuel */
   approach: { speed: number; pitch: number; throttle: number; fuel: number; /** Angle to the air that the bracket marks, radians */ angle: number };
 }
@@ -115,7 +115,7 @@ export const PLANES: Record<PlaneId, Plane> = {
       feet: { main: 1.6, side: 1.18, nose: -1.9, tail: [6.9, 0.53] },
       pedal: 0.4, maxAlpha: 0.42, maxLoad: 9, minLoad: -3, roll: [2.6, 1.6], answer: [0.14, 0.2],
       // The lighter jet is thrown about more by uneven air, and "hardly shakes at all" when pulled hard (the same F-35 pilot, who flew it for 2,200 hours).
-      ride: { settle: 0.48, chop: 1, buffet: [0.24, 0.6] }, approach: { speed: 85, pitch: 0.14, throttle: 0.33, fuel: 3000, angle: 0.196 },
+      ride: { settle: 0.48, hold: 2.6, chop: 1, buffet: [0.24, 0.6] }, approach: { speed: 85, pitch: 0.14, throttle: 0.33, fuel: 3000, angle: 0.196 },
     },
     look: {
       cg: 8, nozzle: { y: -0.035, core: 13.45, flame: 14.88, radius: 0.47, swing: 1.5 },
@@ -141,7 +141,7 @@ export const PLANES: Record<PlaneId, Plane> = {
       pedal: 2.4, maxAlpha: 0.87, maxLoad: 9, minLoad: -3, roll: [1.9, 0.8], answer: [0.18, 0.16],
       // It answers the stick at once, "not delayed like the F-16", and shakes "quite a bit" when pulled hard, from moderate angles on
       // (a Norwegian F-35 pilot, The Aviationist, 2016). He gives no numbers: these are chosen by feel.
-      ride: { settle: 0.42, chop: 1, buffet: [0.15, 1.7] },
+      ride: { settle: 0.42, hold: 4.5, chop: 1, buffet: [0.15, 1.7] },
       approach: { speed: 80, pitch: 0.18, throttle: 0.45, fuel: 2500, angle: 0.227 },
     },
     look: {
@@ -169,7 +169,7 @@ export const PLANES: Record<PlaneId, Plane> = {
       feet: { main: 1.13, side: 1.56, nose: -4.54, tail: [6.3, 0.51] },
       pedal: 0.9, maxAlpha: 0.84, maxLoad: 7.5, minLoad: -3, roll: [2.2, 1.73], answer: [0.18, 0.2],
       // Chosen by feel: a heavy jet, whose tail stands in the air that breaks from the wing's leading edge
-      ride: { settle: 0.48, chop: 0.95, buffet: [0.28, 1.1] }, approach: { speed: 62.5, pitch: 0.092, throttle: 0.44, fuel: 2200, angle: 0.141 },
+      ride: { settle: 0.48, hold: 2.6, chop: 0.95, buffet: [0.28, 1.1] }, approach: { speed: 62.5, pitch: 0.092, throttle: 0.44, fuel: 2200, angle: 0.141 },
     },
     look: {
       cg: 10.6, nozzle: { x: 0.575, y: -0.03, core: 15.62, flame: 17.27, radius: 0.44, swing: 1.6 },
@@ -192,7 +192,7 @@ export const PLANES: Record<PlaneId, Plane> = {
       liftSlope: 3.27, vortexLift: 0.4, lead: 0.52, trail: 0.12, flapLift: 0.03, drag: 0.0165, liftDrag: 0.16, waveDrag: 0.043, waveFall: 1.2, cruise: 0.9, dragRise: 0.88, dump: 0.07, brakeDrag: 0.055, gearSpeed: 154, flapSpeed: [123, 190],
       topSpeed: 411, soft: 0.8, hard: 6, tail: 0.29,
       feet: { main: 0.95, side: 1.62, nose: -5.12, tail: [5.8, 0.45] },
-      pedal: 2.4, maxAlpha: 1.05, maxLoad: 9, minLoad: -3, roll: [2.1, 1.4], answer: [0.15, 0.15], ride: { settle: 0.4, chop: 0.8, buffet: [0.35, 1.2] }, approach: { speed: 70, pitch: 0.157, throttle: 0.28, fuel: 3000, angle: 0.209 },
+      pedal: 2.4, maxAlpha: 1.05, maxLoad: 9, minLoad: -3, roll: [2.1, 1.4], answer: [0.15, 0.15], ride: { settle: 0.4, hold: 2.6, chop: 0.8, buffet: [0.35, 1.2] }, approach: { speed: 70, pitch: 0.157, throttle: 0.28, fuel: 3000, angle: 0.209 },
     },
     look: {
       cg: 10.8, nozzle: { x: 0.675, y: -0.15, core: 15.1, flame: 16.62, radius: 0.47, swing: 0, flat: [0.49, 0.24] },
