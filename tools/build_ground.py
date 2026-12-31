@@ -95,8 +95,8 @@ json.dump(dict(
     houses=[v for h in houses for v in (*r1(*h[:5]), int(h[5].clip(0, 255)[0]) << 16 | int(h[5].clip(0, 255)[1]) << 8 | int(h[5].clip(0, 255)[2]))],
     # corner, size, and on which side the street is (-1: at the low edge)
     yards=[v for q in yards for v in (*r1(*q[:4]), q[4])],
-    # the bigger crowns; the last ones of the list stand along the main street
-    trees=[v for q in trees if q[2] > 1.7 for v in r1(*q[:2])]),
+    # middle and radius of every crown; the last ones of the list stand along the main street
+    crowns=[v for q in trees for v in r1(*q)]),
     open('src/world/town.json', 'w'), separators=(',', ':'))
 
 # ---------------------------------------------------------------- farmland, 128 m
