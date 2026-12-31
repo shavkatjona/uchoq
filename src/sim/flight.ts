@@ -128,6 +128,8 @@ export class Flight {
   readonly breeze = new Vector3();
   /** Rain on the runway: the tyres hold less */
   wet = false;
+  /** How uneven the air of this weather is, 1 on a clear day; and how deep the jet is inside a cloud, 0 to 1 */
+  unrest = 1; cloud = 0;
   /** The tail drags along the runway */
   scraping = false;
   private overspeed = 0;
@@ -486,9 +488,12 @@ export class Flight {
   private patch = 1;
   /** Light, uneven air: strongest over warm ground and gone high up. Near the ground it is the wind that makes it: a still day is smooth, a windy one is work. */
   private bumps(clearance: number) {
+    // Fog and night air lie still, a rain cloud is rough up to its base and beyond, and inside any big cloud the air goes up and down.
+    // All of it stays within what forecasters call light, 1.5 to 6 m/s (Bureau of Meteorology); how much for each weather is a guess.
     const t = this.through, k = t * 0.06, p = 0.5 + 0.28 * Math.sin(k + 1) + 0.22 * Math.sin(k * 2.7 + 3);
     this.patch = 1 + (1.5 * p * p - 0.6) * clamp((clearance - 30) / 90, 0, 1); // the last metres before the runway stay as they were
-    const strength = 0.9 * this.patch * clamp(clearance / 120, 0, 1) * clamp(1.25 - clearance / 2600, 0.12, 1);
+    this.patch *= 1 + (this.unrest - 1) * clamp((clearance - 30) / 90, 0, 1);
+    const strength = 0.9 * this.patch * clamp(clearance / 120, 0, 1) * clamp(1.25 - clearance / (2600 * Math.max(1, this.unrest)), 0.12, 1) + 0.9 * this.cloud;
     this.gust.set(
       Math.sin(t * 0.83 + 1) + 0.5 * Math.sin(t * 2.17),
       Math.sin(t * 1.31) + 0.55 * Math.sin(t * 3.7 + 2) + 0.3 * Math.sin(t * 7.9),
@@ -542,7 +547,7 @@ export class Flight {
   private readonly jolt = { pitch: 0, roll: 0, yaw: 0 };
   /** Uneven air also turns the jet a little, quicker the faster it flies through it. Without this it runs as if on rails. */
   private jostle(clearance: number) {
-    const t = this.time * clamp(this.speed / 160, 0.6, 1.9), k = this.spec.ride!.chop * (this.patch * clamp(clearance / 60, 0, 1) * clamp(1.2 - clearance / 5500, 0.3, 1) + this.rough * 0.2 * clamp(clearance / 30, 0.1, 1));
+    const t = this.time * clamp(this.speed / 160, 0.6, 1.9), k = this.spec.ride!.chop * (this.patch * clamp(clearance / 60, 0, 1) * clamp(1.2 - clearance / 5500, 0.3, 1) + 0.6 * this.cloud + this.rough * 0.2 * clamp(clearance / 30, 0.1, 1));
     this.jolt.pitch = k * 0.011 * (Math.sin(t * 5.3 + 1) + 0.7 * Math.sin(t * 8.9) * Math.sin(t * 0.71) + 0.5 * Math.sin(t * 2.3 + 2));
     this.jolt.roll = k * 0.022 * (Math.sin(t * 3.1) + 0.8 * Math.sin(t * 6.7 + 1) * Math.sin(t * 0.47 + 1) + 0.5 * Math.sin(t * 1.3 + 4));
     this.jolt.yaw = k * 0.004 * (Math.sin(t * 2.7 + 3) + 0.6 * Math.sin(t * 6.1));

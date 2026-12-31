@@ -47,6 +47,15 @@ export function shocks(d: Float32Array, hz: number, chance = Math.random) {
   const k = 0.3 / Math.sqrt(power / d.length); for (let i = 0; i < d.length; i++) d[i] *= k;
 }
 
+/** Drops that hit the canopy: about 220 a second, most of them small, each a short dull tap */
+export function patter(d: Float32Array, hz: number, chance = Math.random) {
+  d.fill(0);
+  for (let n = Math.round(d.length / hz * 220); n > 0; n--) {
+    const at = Math.floor(chance() * d.length), size = 0.12 + 0.88 * chance() ** 5, turn = 6.283 * (700 + 1700 * chance()) / hz, fall = 1 / (hz * (0.0015 + 0.003 * size));
+    for (let i = 0; i < hz * 0.014; i++) d[(at + i) % d.length] += size * Math.sin(i * turn) * Math.exp(-i * fall);
+  }
+}
+
 /**
  * The tone that tells the angle of attack by ear: beeps a second, 0 for silence, Infinity for a steady tone.
  * F-16: a tone from 15 degrees on with the wheels down. F/A-18: beeps that quicken from 15 to 35 degrees with the flaps half down and
@@ -83,6 +92,9 @@ export class Sound {
   private hood!: BiquadFilterNode;
   private torn!: GainNode;
   private tornTone!: BiquadFilterNode;
+  /** Rain on the canopy; `rain`: how hard it falls, 0 to 1 */
+  rain = 0;
+  private drops!: GainNode; private dropsTone!: BiquadFilterNode; private sheet!: GainNode;
   private motor!: GainNode;
   private whines: { osc: OscillatorNode; gain: GainNode; pitch: number; level: number }[] = [];
   private warn!: GainNode;
@@ -221,6 +233,8 @@ export class Sound {
     sway.buffer = this.noise; sway.loop = true; slow.type = 'lowpass'; slow.frequency.value = 13; slow.Q.value = 0.7; deep.gain.value = 26;
     sway.connect(slow).connect(deep).connect(gusts.gain); gusts.connect(this.hood); sway.start(0, Math.random() * 5);
     [this.torn, this.tornTone] = this.hiss('bandpass', 520, 0.7, gusts);
+    const taps = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate); patter(taps.getChannelData(0), ctx.sampleRate);
+    [this.drops, this.dropsTone] = this.hiss('bandpass', 1300, 0.5, this.flight, taps); [this.sheet] = this.hiss('bandpass', 2100, 0.6);
     [this.motor] = this.hiss('bandpass', 900, 9);
     [this.suit, this.suitTone] = this.hiss('bandpass', 3600, 0.8);
     [this.breath, this.valve] = this.hiss('bandpass', 1500, 1.1);
@@ -311,6 +325,12 @@ export class Sound {
     const pull = f.onGround ? 0 : Math.min(1, Math.max(0, Math.abs(f.load) - 2.5) / 5), out = Math.min(1, f.speed / 95) ** 2;
     set(this.torn.gain, (pass ? 0.4 * near : outside ? 0.6 : 1) * (1.1 * pull * Math.min(air, 1) + (0.4 * f.gear + 0.55 * f.airbrake) * out * (f.onGround ? 0.4 : 1)), 0.12);
     set(this.tornTone.frequency, 480 + 260 * Math.max(pull, f.airbrake));
+
+    // Standing still single drops are heard on the canopy. The faster it flies the more of them it meets, until they run into one hiss. Set by judgement.
+    const swift = Math.min(1, f.speed / 110), beaten = outside ? 0 : this.rain;
+    set(this.drops.gain, beaten * (0.35 + 0.35 * swift) * (1 - 0.55 * Math.min(1, f.speed / 260)), 0.2);
+    set(this.dropsTone.frequency, 1300 + 900 * swift);
+    set(this.sheet.gain, beaten * 0.42 * swift ** 1.5, 0.2);
 
     // Hydraulics while the gear or the flaps travel
     const travel = Math.abs(f.gear - this.gear) + Math.abs(f.flaps - this.flaps) > 1e-5;
