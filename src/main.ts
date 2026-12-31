@@ -24,6 +24,7 @@ import { hint, type Mission } from './ui/coach';
 import { createCanopy } from './ui/canopy';
 import { createControls } from './ui/controls';
 import { createFilmBar } from './ui/film';
+import { worded, type Hands } from './ui/hands';
 import { createHud } from './ui/hud';
 import { createLesson, type Step } from './ui/lesson';
 import { SHOWN, Teacher } from './sim/teacher';
@@ -233,7 +234,7 @@ let wasOnGround = true;
 const controls = createControls(() => flight.controls, () => turned, () => mode === 'flying' && !taught && !(mission === 'learn' && lesson.still), nextView, () => {
   if (film) return; // Escape closes the film, and the game behind it stays as it was
   if (mode === 'flying') pause(); else if (mode === 'paused') resume();
-}, () => mission === 'range' || mission === 'strike' || mission === 'duel', () => (flight.onGround ? null : flight.attitude().bank), () => flight.gear);
+}, () => mission === 'range' || mission === 'strike' || mission === 'duel', () => (flight.onGround ? null : flight.attitude().bank), () => flight.gear, () => (hands() === 'up' ? -1 : 1));
 
 /** Cockpit, behind the jet, beside its way, and the cockpit again */
 function nextView() {
@@ -241,6 +242,7 @@ function nextView() {
   snap = true; sight.blink(0.7, 0.22); aim();
 }
 
+const hands = (): Hands => (saved('stick') === 'up' ? 'up' : 'down');
 let sideways = saved('sideways') === '1';
 const bestKey = (id = craft.plane.id) => (id === 'f16' ? 'best-landing' : `best-landing-${id}`);
 const store = {
@@ -670,7 +672,7 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
   hud.clear();
 }
 
-function pause() { leaveAce(); mode = 'paused'; radio.hold(); dialog('Pauza', [el('p', taught ? "Ustoz qo'nishni ko'rsatyapti" : `${MISSIONS.find((c) => c.id === mission)!.name}, ${craft.plane.name}`), ...(desk ? [help(true)] : [])], true, taught ? OWN : way.active ? { text: "Darhol yo'lakka o'tish", go: () => start('takeoff', 1) } : undefined, taught ? "Boshidan ko'rsatish" : undefined); }
+function pause() { leaveAce(); mode = 'paused'; radio.hold(); dialog('Pauza', [el('p', taught ? "Ustoz qo'nishni ko'rsatyapti" : `${MISSIONS.find((c) => c.id === mission)!.name}, ${craft.plane.name}`), ...(desk ? [help(true, hands())] : [])], true, taught ? OWN : way.active ? { text: "Darhol yo'lakka o'tish", go: () => start('takeoff', 1) } : undefined, taught ? "Boshidan ko'rsatish" : undefined); }
 const OWN = { text: "O'zim qo'naman", go: () => start('landing') };
 function resume() { mode = 'flying'; radio.resume(); $('dialog').hidden = true; $('flight').hidden = false; }
 
@@ -941,7 +943,7 @@ function point(inside: boolean) {
 
 /** The lesson about signs and buttons. What it says is in ui/lesson.ts. */
 const lesson = createLesson({
-  desk: () => desk,
+  desk: () => desk, hands,
   place(at) {
     if (at) {
       // A light wind down the runway: every sign stands where the words say it does.
@@ -1366,7 +1368,7 @@ function frame(now: number) {
       ($('rocket') as HTMLButtonElement).disabled = !duel.missilesLeft; ($('decoy') as HTMLButtonElement).disabled = !duel.decoys.left;
     }
     if (clock < slipped) hud.glitch((slipped - clock) / 0.42);
-    const text = taught ? "Ustoz uchyapti, siz qarab turing" : pilot.out > 0 ? "Ko'z oldingiz qorong'ilashdi: qo'yib yuboring, o'tib ketadi" : pilot.tired > 0.6 && flight.load > 6 ? "Ko'zingiz qorong'ilashyapti: burilishni bo'shating" : (mission === 'strike' && !flight.stalling && !(flight.pullUp && strike.phase === 'run') && strike.hint(flight, desk, elapsed)) || (mission === 'duel' && !flight.stalling && !flight.pullUp && duel.hint(flight, desk)) || hint(flight, craft.plane, mission, elapsed, desk, way);
+    const text = worded(taught ? "Ustoz uchyapti, siz qarab turing" : pilot.out > 0 ? "Ko'z oldingiz qorong'ilashdi: qo'yib yuboring, o'tib ketadi" : pilot.tired > 0.6 && flight.load > 6 ? "Ko'zingiz qorong'ilashyapti: burilishni bo'shating" : (mission === 'strike' && !flight.stalling && !(flight.pullUp && strike.phase === 'run') && strike.hint(flight, desk, elapsed)) || (mission === 'duel' && !flight.stalling && !flight.pullUp && duel.hint(flight, desk)) || hint(flight, craft.plane, mission, elapsed, desk, way), hands());
     if ($('hint').textContent !== text) { $('hint').textContent = text; $('radio').style.top = `${$('top').offsetTop + Math.max(44, $('hint').offsetHeight) + 6}px`; }
     if (mission === 'learn') lesson.update(dt, flight, controls.look(), true);
     else radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike, duel, way, taught });

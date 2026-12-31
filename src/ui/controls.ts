@@ -7,7 +7,7 @@ const $ = (id: string) => document.getElementById(id)!;
 const GRIP = 42;
 
 /** Touch controls and keyboard. Writes straight into the flight's controls. */
-export function createControls(get: () => Controls, turned: () => boolean, active: () => boolean, onCamera: () => void, onPause: () => void, shooting: () => boolean, bank: () => number | null = () => null, wheels: () => number = () => Number(get().gearDown)) {
+export function createControls(get: () => Controls, turned: () => boolean, active: () => boolean, onCamera: () => void, onPause: () => void, shooting: () => boolean, bank: () => number | null = () => null, wheels: () => number = () => Number(get().gearDown), /** 1: down lifts the nose, -1: up does */ lift: () => number = () => 1) {
   const throttle = $('throttle'), lever = $('lever'), stick = $('stick'), knob = $('knob');
   const gear = $('gear'), flaps = $('flaps'), brake = $('brake');
   // When the game is drawn a quarter turn round, so are the finger's movements.
@@ -159,7 +159,7 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
       const kz = clamp(axis(['KeyX'], ['KeyZ']) + curve(foot, 1.3), -1, 1);
       soft.z += (kz - soft.z) * (1 - Math.exp(-dt * (kz ? 3.5 : 9)));
       c.yaw = Math.abs(soft.z) < 0.01 ? 0 : soft.z;
-      c.pitch = clamp(curve(hand.y) + soft.y, -1, 1);
+      c.pitch = clamp(curve(hand.y) + soft.y, -1, 1) * lift();
       // Left almost level, the jet finishes the job, as an autopilot holding the wings does: nobody drifts off by a few degrees.
       idle = drag || kx || ky ? 0 : idle + dt;
       const tilt = bank();
@@ -174,10 +174,10 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
       if (says.textContent !== power) { says.textContent = power; throttle.classList.toggle('burner', wet); }
       throttle.setAttribute('aria-valuenow', String(Math.round(c.throttle * 100)));
       const r = stick.clientWidth * 0.3;
-      knob.style.transform = `translate(${(other ? travelled(c.roll) : clamp(pad.x + soft.x, -1, 1)) * r}px,${(other ? travelled(c.pitch) : clamp(pad.y + soft.y, -1, 1)) * r}px)`;
+      knob.style.transform = `translate(${(other ? travelled(c.roll) : clamp(pad.x + soft.x, -1, 1)) * r}px,${(other ? travelled(c.pitch) * lift() : clamp(pad.y + soft.y, -1, 1)) * r}px)`;
       bar.style.transform = `translateX(${clamp(other ? c.yaw : push ? foot : soft.z, -1, 1) * Math.max(0, travel())}px)`;
       if (other !== grip.classList.contains('other')) { grip.classList.toggle('other', other); grip.style.left = grip.style.top = ''; grip.hidden = !other || !stage.classList.contains('desk'); }
-      if (other) dot.style.transform = `translate(${travelled(c.roll) * 60}px,${travelled(c.pitch) * 60}px)`;
+      if (other) dot.style.transform = `translate(${travelled(c.roll) * 60}px,${travelled(c.pitch) * lift() * 60}px)`;
       else if (!grip.hidden) dot.style.transform = `translate(${pad.x * reach * 0.62}px,${pad.y * reach * 0.62}px)`;
       const words = tip.textContent!;
       if (told !== words) { told = words; tip.classList.toggle('alarm', urgent(words)); }

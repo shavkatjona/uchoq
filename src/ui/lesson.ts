@@ -1,4 +1,5 @@
 import { clamp, type Flight } from '../sim/flight';
+import { worded, type Hands } from './hands';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const DEG = Math.PI / 180;
@@ -58,6 +59,7 @@ export const STEPS: Step[] = [
 
 interface Hooks {
   desk(): boolean;
+  hands(): Hands;
   /** Puts the jet where the step needs it, with the pilot's eye in the cockpit */
   place(at: Setting | null): void;
   /** Where a sign on the glass or a screen is now, in pixels; nothing if it is not in sight */
@@ -84,7 +86,7 @@ export function createLesson(hooks: Hooks) {
     root.querySelector('.part')!.textContent = `${parts.indexOf(s.part) + 1}-qism. ${s.part}`;
     root.querySelector('.count')!.textContent = `${i + 1} / ${STEPS.length}`;
     root.querySelector('h2')!.textContent = s.title;
-    root.querySelector('.say')!.textContent = desk && s.keys ? s.keys : s.text;
+    root.querySelector('.say')!.textContent = worded(desk && s.keys ? s.keys : s.text, hooks.hands());
     root.style.setProperty('--share', String((i + 1) / STEPS.length));
     root.classList.toggle('task', !!s.done); root.classList.remove('good');
     back.hidden = i === 0;
