@@ -197,17 +197,20 @@ function conifers(at: Float32Array, look: Float32Array, reach: number, centre: V
   return group;
 }
 
+/** 1, and more on a phone that cannot keep up: the ground then drops its fine layers that many times nearer */
+export const THRIFT = { value: 1 };
+
 function groundMaterial(a: Assets) {
   // Read up to six times for one spot, so each reading has to be cheap.
   WINTER.rock.anisotropy = 2;
   return new ShaderMaterial({
-    uniforms: { ...WEATHER, near: { value: a.near }, mid: { value: a.mid }, far: { value: a.far }, detail: { value: a.detail }, land: { value: a.land }, town: { value: a.town }, field: { value: a.field }, sheet: { value: a.materials }, cliff: { value: WINTER.rock }, shade: { value: cloudShade() }, thrown: { value: null }, cut: { value: new Vector4() }, snow: { value: 0 } },
+    uniforms: { ...WEATHER, thrift: THRIFT, near: { value: a.near }, mid: { value: a.mid }, far: { value: a.far }, detail: { value: a.detail }, land: { value: a.land }, town: { value: a.town }, field: { value: a.field }, sheet: { value: a.materials }, cliff: { value: WINTER.rock }, shade: { value: cloudShade() }, thrown: { value: null }, cut: { value: new Vector4() }, snow: { value: 0 } },
     // Under a finer piece of ground the coarse one sinks out of sight.
     vertexShader: `attribute vec4 lie; varying vec3 w, nrm; varying vec4 l; uniform vec4 cut;
       void main(){ w = position; nrm = normal; l = lie; if (all(greaterThan(w.xz, cut.xy)) && all(lessThan(w.xz, cut.zw))) w.y -= 1500.0; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
     fragmentShader: `precision highp sampler2DArray;
       varying vec3 w, nrm; varying vec4 l; uniform sampler2DArray sheet;
-      uniform float snow; uniform sampler2D near, mid, far, detail, land, town, field, cliff, shade, thrown;
+      uniform float snow, thrift; uniform sampler2D near, mid, far, detail, land, town, field, cliff, shade, thrown;
       ${AIR}
       /** Bushes strewn over a slope: x how much of this spot is leaf, y how much is their shadow. Too small to see, they melt into an even tone. */
       vec2 scrub(vec2 p, float size, float share, float pixel){
@@ -274,7 +277,7 @@ function groundMaterial(a: Assets) {
       void main(){
         vec2 p = w.xz;
         vec3 ray = w - cameraPosition;
-        float d = length(ray), m = max(abs(p.x), abs(p.y));
+        float d = length(ray) * thrift, m = max(abs(p.x), abs(p.y)); // a weak phone sees the fine things only from closer by
         vec3 c = vec3(0.0);
         if (snow < 0.5 || l.z < 1.0) {
         c = texture2D(far, p / ${FAR.toFixed(1)} + 0.5).rgb;
@@ -329,9 +332,9 @@ function groundMaterial(a: Assets) {
         float slope = 1.0 - normalize(nrm).y;
 
         // Flying low: the satellite's blur gives way to painted streets and roofs, or to crop rows and tracks.
-        float plain = (1.0 - lawn) * (1.0 - smoothstep(22000.0, 24000.0, m));
+        float plain = 1.0 - lawn, charted = 1.0 - smoothstep(22000.0, 24000.0, m); // the map of the towns ends there, the fields go on
         vec2 q2 = vec2(${COS.toFixed(6)} * p.x - ${SIN.toFixed(6)} * p.y, ${SIN.toFixed(6)} * p.x + ${COS.toFixed(6)} * p.y);
-        float lived = texture2D(land, p / ${MID.toFixed(1)} + 0.5).r, built = smoothstep(0.25, 0.42, lived * (1.0 + (2.2 * a3.g + 1.6 * a2.g) * smoothstep(700.0, 1800.0, d))) * plain;
+        float lived = texture2D(land, p / ${MID.toFixed(1)} + 0.5).r, built = smoothstep(0.25, 0.42, lived * (1.0 + (2.2 * a3.g + 1.6 * a2.g) * smoothstep(700.0, 1800.0, d))) * plain * charted;
         float close = 0.0, flat_ = 0.0;
         // What each of these branches adds fades to nothing at its border, so the coarse pixels there do not show.
         // Beyond 8 km none of this can be made out, and skipping it keeps phones cool.
@@ -350,6 +353,7 @@ function groundMaterial(a: Assets) {
         vec2 mid2 = (cell + vec2((strip + 0.5) / strips, 0.5)) * vec2(200.0, 320.0);
         vec2 at = vec2(${COS.toFixed(6)} * mid2.x + ${SIN.toFixed(6)} * mid2.y, -${SIN.toFixed(6)} * mid2.x + ${COS.toFixed(6)} * mid2.y);
         vec3 soft = mix(textureLod(near, at / ${NEAR.toFixed(1)} + 0.5, 2.5).rgb, textureLod(mid, at / ${MID.toFixed(1)} + 0.5, 1.5).rgb, step(9800.0, max(abs(at.x), abs(at.y))));
+        if (m > 22000.0) soft = mix(soft, textureLod(far, at / ${FAR.toFixed(1)} + 0.5, 0.5).rgb, smoothstep(22000.0, 23500.0, m));
         soft /= 1.0 + 2.2 * max(dot(soft, vec3(0.3, 0.6, 0.1)) - 0.12, 0.0);
         float sown = fract(pick * 31.0 + strip * 0.37);
         vec3 kind = sown < 0.3 ? vec3(0.085, 0.135, 0.035) : sown < 0.5 ? vec3(0.14, 0.17, 0.05) : sown < 0.72 ? vec3(0.20, 0.135, 0.08) : sown < 0.88 ? vec3(0.30, 0.24, 0.13) : vec3(0.045, 0.075, 0.025);
@@ -363,11 +367,11 @@ function groundMaterial(a: Assets) {
         vec3 farm = mix(c, mix(soft, c, 0.18), flat_) * (1.0 + rows * (0.4 + 0.6 * flat_));
         farm = mix(farm, vec3(0.30, 0.245, 0.165) * (0.8 + crop.g * 0.4), track * flat_ * 0.8 * min(1.0, 4.0 / pixel));
         farm = mix(farm, vec3(0.075, 0.095, 0.035) * (0.6 + crop.g), verge * flat_ * 0.7);
-        c = mix(c, farm, (1.0 - built) * plain * smoothstep(0.21, 0.56, exp(-d / 5200.0)));
+        c = mix(c, farm, (1.0 - built) * plain * mix(smoothstep(8000.0, 5200.0, d), smoothstep(0.21, 0.56, exp(-d / 5200.0)), charted));
         c = mix(c, street, built * smoothstep(0.12, 0.5, close));
         } else flat_ = plain * (1.0 - built) * (1.0 - smoothstep(0.004, 0.02, slope));
         // Orchards and gardens: thick round a village, so that it has no cut edge, and between its houses
-        float garden = smoothstep(0.02, 0.14, textureLod(land, p / ${MID.toFixed(1)} + 0.5, 2.5).r + 0.22 * a3.g + 0.12 * a2.g) * plain * smoothstep(9000.0, 6000.0, d);
+        float garden = smoothstep(0.02, 0.14, textureLod(land, p / ${MID.toFixed(1)} + 0.5, 2.5).r + 0.22 * a3.g + 0.12 * a2.g) * plain * charted * smoothstep(9000.0, 6000.0, d);
         if (garden > 0.01) {
           // Close by real trees stand there; from far off only the tone of many crowns is left.
           float dense = mix(0.75 + 1.2 * a3.r, 0.45, built), far_ = smoothstep(500.0, 1100.0, d);
@@ -400,13 +404,18 @@ function groundMaterial(a: Assets) {
           float fine = log2(max(pixel, 0.01) * ${DETAIL.toFixed(1)}), l1 = max(3.6, fine - 12.34), l2 = max(3.2, fine - 10.89), s1 = SPUR(g, u1, l1), s2 = SPUR(r, u2, l2);
           cut += (s1 - SPUR(g, u1 + to / 5200.0 * 110.0, l1)) * 1.3;
           cut += (s2 - SPUR(r, u2 + to.yx / 1900.0 * 45.0, l2)) * 1.0;
+          // Small ribs, where neither the picture nor the grass close by has anything to show
+          float ribbed = smoothstep(700.0, 1800.0, d) * smoothstep(13000.0, 8000.0, d) * smoothstep(0.02, 0.09, slope), s3 = 0.6;
+          if (ribbed > 0.01) { vec2 u3 = q3 / 640.0 + 0.7; float l3 = max(2.4, fine - 9.32); s3 = SPUR(b, u3, l3); cut += (s3 - SPUR(b, u3 + to / 640.0 * 16.0, l3)) * 0.8 * ribbed; }
           // Grass grows in the hollows, the backs are bleached; both paler than the satellite's stretched green
-          float back = 0.5 * s1 + 0.5 * s2, tone = dot(c, vec3(0.3, 0.6, 0.1));
-          c = mix(c, mix(vec3(0.72, 0.98, 0.50), vec3(1.22, 0.98, 0.62), smoothstep(0.45, 0.85, back)) * tone, 0.55 * hilly);
+          float back = 0.45 * s1 + 0.4 * s2 + 0.15 * s3, tone = dot(c, vec3(0.3, 0.6, 0.1));
+          // Stretched over a slope, the picture's dark spots are blots far larger than any bush: they are drawn together towards the middle tone.
+          float calm = 0.75 * hilly * smoothstep(26000.0, 11000.0, d); tone = mix(tone, 0.125 * pow(max(tone, 0.004) / 0.125, 0.5), calm);
+          c = mix(c, mix(vec3(0.80, 0.98, 0.50), vec3(1.22, 0.98, 0.62), smoothstep(0.45, 0.85, back)) * tone, mix(0.55 * hilly, 0.85, calm));
           c *= clamp(1.0 + 2.4 * cut * hilly, 0.42, 1.75);
         }
         // Out here one satellite pixel covers 50 m, and its colours turn into gaudy blots close by.
-        c = mix(c, dot(c, vec3(0.3, 0.6, 0.1)) * vec3(1.12, 1.0, 0.74), 0.55 * smoothstep(24000.0, 27000.0, m) * smoothstep(12000.0, 3000.0, d));
+        c = mix(c, dot(c, vec3(0.3, 0.6, 0.1)) * vec3(1.12, 1.0, 0.74), 0.55 * smoothstep(24000.0, 27000.0, m) * smoothstep(12000.0, 3000.0, d) * (1.0 - 0.7 * flat_));
         // Too steep for soil: bare rock in tilted layers, projected from the side so that it does not smear
         float rock = smoothstep(0.24, 0.44, slope + 0.25 * a3.g);
         if (rock > 0.01 && d < 14000.0) {
@@ -463,7 +472,9 @@ function bushes(a: Assets, townAt: (x: number, z: number) => number) {
 
 /** Trees in the yards and gardens of a village and in the orchards round it, never on a roof or in a street */
 function gardens(a: Assets, townAt: (x: number, z: number) => number) {
-  const side = 7, wide = side * BLOCK, list = town.trees, home: number[][] = [];
+  const side = 7, wide = side * BLOCK, list: number[] = [], home: number[][] = [];
+  // Only the bigger crowns get a tree.
+  for (let i = 0; i < town.crowns.length; i += 3) if (town.crowns[i + 2] > 1.7) list.push(town.crowns[i], town.crowns[i + 1]);
   // They stand on the crowns painted in town.webp, about two in five of them; a poplar where one is painted beside the main street.
   const spots = list.length / 2 * side * side;
   for (let n = 0; n < 5200; n++) {

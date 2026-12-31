@@ -148,18 +148,39 @@ function fenceMaterial() {
   });
 }
 
+/** So many houses stand at most, 14 triangles each. */
+const MOST = 8000;
+
 /** The houses painted in town.webp, standing on their painted roofs in the blocks round the viewer, each in its walled yard. */
 export function houses(townAt: TownAt) {
-  const homes = town.houses, yards = town.yards, reach = 2, blocks = (2 * reach + 2) ** 2;
+  const homes = town.houses, yards = town.yards, reach = 4;
   const make = (g: InstancedBufferGeometry, m: ShaderMaterial, most: number, roofs: boolean) => {
     const a = (name: string, n: number) => { const b = new InstancedBufferAttribute(new Float32Array(most * n), n); g.setAttribute(name, b); return b; };
     const at = a('at', 4), size = a('size', 4), roof = roofs ? a('roof', 3) : null, mesh = new Mesh(g, m);
     g.instanceCount = 0; mesh.frustumCulled = false;
     return { mesh, at, size, roof, g };
   };
-  const built = make(shape(), houseMaterial(), homes.length / 6 * blocks, true), walls = make(fence(), fenceMaterial(), yards.length / 5 * blocks, false);
+  const built = make(shape(), houseMaterial(), MOST, true), walls = make(fence(), fenceMaterial(), yards.length / 5 * 16, false);
   const c = new Color(), own = (x: number, z: number) => { const s = Math.sin(x * 12.99 + z * 78.23) * 43758.55; return s - Math.floor(s); };
-  let last = NaN;
+  // What stands in one block is worked out once; flying on, only the row of blocks that comes into reach is new.
+  interface Built { homes: number; at: number[]; size: number[]; roof: number[]; wallAt: number[]; wallSize: number[] }
+  let last = NaN, known = new Map<number, Built>();
+  const block = (i: number, j: number) => {
+    const b: Built = { homes: 0, at: [], size: [], roof: [], wallAt: [], wallSize: [] }, [mx, mz] = world((i + 0.5) * BLOCK, (j + 0.5) * BLOCK);
+    if (townAt(mx, mz) + townAt(mx + 90, mz) + townAt(mx - 90, mz) + townAt(mx, mz + 90) + townAt(mx, mz - 90) < 0.3) return b;
+    for (let k = 0; k < homes.length; k += 6) {
+      const [x, z] = world(i * BLOCK + homes[k], j * BLOCK + homes[k + 1]);
+      if (townAt(x, z) < 0.28) continue;
+      b.homes++; b.at.push(x, groundHeight(x, z) - 0.3, z, own(x, z)); b.size.push(homes[k + 2], homes[k + 4] + 0.3, homes[k + 3], homes[k + 1] % 65 < 32 ? -1 : 1);
+      c.setHex(homes[k + 5]); b.roof.push(c.r, c.g, c.b);
+    }
+    for (let k = 0; k < yards.length; k += 5) {
+      const [x, z] = world(i * BLOCK + yards[k] + yards[k + 2] / 2, j * BLOCK + yards[k + 1] + yards[k + 3] / 2);
+      if (townAt(x, z) < 0.28) continue;
+      b.wallAt.push(x, groundHeight(x, z), z, own(x, z)); b.wallSize.push(yards[k + 2], 1, yards[k + 3], yards[k + 4]);
+    }
+    return b;
+  };
   return {
     meshes: [built.mesh, walls.mesh],
     show(on: boolean) { built.mesh.visible = walls.mesh.visible = on; },
@@ -170,25 +191,18 @@ export function houses(townAt: TownAt) {
       const [u, v] = local(eye.x, eye.z), ci = Math.round(u / BLOCK), cj = Math.round(v / BLOCK);
       if (last === ci * 10_000 + cj) return;
       last = ci * 10_000 + cj;
-      let n = 0, f = 0;
-      for (let i = ci - reach - 1; i <= ci + reach; i++) for (let j = cj - reach - 1; j <= cj + reach; j++) {
-        const [mx, mz] = world((i + 0.5) * BLOCK, (j + 0.5) * BLOCK);
-        if (townAt(mx, mz) + townAt(mx + 90, mz) + townAt(mx - 90, mz) + townAt(mx, mz + 90) + townAt(mx, mz - 90) < 0.3) continue;
-        for (let k = 0; k < homes.length; k += 6) {
-          const [x, z] = world(i * BLOCK + homes[k], j * BLOCK + homes[k + 1]);
-          if (townAt(x, z) < 0.28) continue;
-          built.at.setXYZW(n, x, groundHeight(x, z) - 0.3, z, own(x, z));
-          built.size.setXYZW(n, homes[k + 2], homes[k + 4] + 0.3, homes[k + 3], homes[k + 1] % 65 < 32 ? -1 : 1);
-          c.setHex(homes[k + 5]); built.roof!.setXYZ(n++, c.r, c.g, c.b);
-        }
+      // The nearest blocks first, until the houses run out
+      const near: [number, number, number][] = [];
+      for (let i = ci - reach - 1; i <= ci + reach; i++) for (let j = cj - reach - 1; j <= cj + reach; j++) near.push([(i + 0.5 - ci) ** 2 + (j + 0.5 - cj) ** 2, i, j]);
+      near.sort((a, b) => a[0] - b[0]);
+      let n = 0, f = 0; const kept = new Map<number, Built>();
+      for (const [, i, j] of near) {
+        const id = i * 10_000 + j, b = known.get(id) ?? block(i, j); kept.set(id, b);
+        if (n + b.homes < MOST) { built.at.array.set(b.at, n * 4); built.size.array.set(b.size, n * 4); built.roof!.array.set(b.roof, n * 3); n += b.homes; }
         if (Math.abs(i + 0.5 - ci) > 2 || Math.abs(j + 0.5 - cj) > 2) continue;
-        for (let k = 0; k < yards.length; k += 5) {
-          const [x, z] = world(i * BLOCK + yards[k] + yards[k + 2] / 2, j * BLOCK + yards[k + 1] + yards[k + 3] / 2);
-          if (townAt(x, z) < 0.28) continue;
-          walls.at.setXYZW(f, x, groundHeight(x, z), z, own(x, z));
-          walls.size.setXYZW(f++, yards[k + 2], 1, yards[k + 3], yards[k + 4]);
-        }
+        walls.at.array.set(b.wallAt, f * 4); walls.size.array.set(b.wallSize, f * 4); f += b.wallAt.length / 4;
       }
+      known = kept;
       built.g.instanceCount = n; walls.g.instanceCount = f;
       for (const b of [built, walls]) for (const a of [b.at, b.size, b.roof]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(0, (b === built ? n : f) * a.itemSize); a.needsUpdate = true; }
     },

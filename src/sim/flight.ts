@@ -128,6 +128,8 @@ export class Flight {
   readonly breeze = new Vector3();
   /** Rain on the runway: the tyres hold less */
   wet = false;
+  /** How uneven the air of this weather is, 1 on a clear day; and how deep the jet is inside a cloud, 0 to 1 */
+  unrest = 1; cloud = 0;
   /** The tail drags along the runway */
   scraping = false;
   private overspeed = 0;
@@ -214,7 +216,7 @@ export class Flight {
 
   private reset(controls: Controls, fuel = this.spec.startFuel) {
     this.controls = controls;
-    this.rates = { pitch: 0, yaw: 0, roll: 0 }; this.rolled = this.dump = 0;
+    this.rates = { pitch: 0, yaw: 0, roll: 0 }; this.rolled = this.dump = this.pulled = this.eased = 0;
     this.gear = controls.gearDown ? 1 : 0;
     this.flaps = controls.flaps;
     this.airbrake = 0;
@@ -486,9 +488,12 @@ export class Flight {
   private patch = 1;
   /** Light, uneven air: strongest over warm ground and gone high up. Near the ground it is the wind that makes it: a still day is smooth, a windy one is work. */
   private bumps(clearance: number) {
+    // Fog and night air lie still, a rain cloud is rough up to its base and beyond, and inside any big cloud the air goes up and down.
+    // All of it stays within what forecasters call light, 1.5 to 6 m/s (Bureau of Meteorology); how much for each weather is a guess.
     const t = this.through, k = t * 0.06, p = 0.5 + 0.28 * Math.sin(k + 1) + 0.22 * Math.sin(k * 2.7 + 3);
     this.patch = 1 + (1.5 * p * p - 0.6) * clamp((clearance - 30) / 90, 0, 1); // the last metres before the runway stay as they were
-    const strength = 0.9 * this.patch * clamp(clearance / 120, 0, 1) * clamp(1.25 - clearance / 2600, 0.12, 1);
+    this.patch *= 1 + (this.unrest - 1) * clamp((clearance - 30) / 90, 0, 1);
+    const strength = 0.9 * this.patch * clamp(clearance / 120, 0, 1) * clamp(1.25 - clearance / (2600 * Math.max(1, this.unrest)), 0.12, 1) + 0.9 * this.cloud;
     this.gust.set(
       Math.sin(t * 0.83 + 1) + 0.5 * Math.sin(t * 2.17),
       Math.sin(t * 1.31) + 0.55 * Math.sin(t * 3.7 + 2) + 0.3 * Math.sin(t * 7.9),
@@ -542,25 +547,34 @@ export class Flight {
   private readonly jolt = { pitch: 0, roll: 0, yaw: 0 };
   /** Uneven air also turns the jet a little, quicker the faster it flies through it. Without this it runs as if on rails. */
   private jostle(clearance: number) {
-    const t = this.time * clamp(this.speed / 160, 0.6, 1.9), k = this.spec.ride!.chop * (this.patch * clamp(clearance / 60, 0, 1) * clamp(1.2 - clearance / 5500, 0.3, 1) + this.rough * 0.2 * clamp(clearance / 30, 0.1, 1));
+    const t = this.time * clamp(this.speed / 160, 0.6, 1.9), k = this.spec.ride!.chop * (this.patch * clamp(clearance / 60, 0, 1) * clamp(1.2 - clearance / 5500, 0.3, 1) + 0.6 * this.cloud + this.rough * 0.2 * clamp(clearance / 30, 0.1, 1));
     this.jolt.pitch = k * 0.011 * (Math.sin(t * 5.3 + 1) + 0.7 * Math.sin(t * 8.9) * Math.sin(t * 0.71) + 0.5 * Math.sin(t * 2.3 + 2));
     this.jolt.roll = k * 0.022 * (Math.sin(t * 3.1) + 0.8 * Math.sin(t * 6.7 + 1) * Math.sin(t * 0.47 + 1) + 0.5 * Math.sin(t * 1.3 + 4));
     this.jolt.yaw = k * 0.004 * (Math.sin(t * 2.7 + 3) + 0.6 * Math.sin(t * 6.1));
   }
 
+  /** The easy controls work the stick in this moment: they know themselves how to let go of a load */
+  guided = false;
+  /** The strongest pull of the last second, and whether the stick has just been let out of it, 0 to 1 */
+  private pulled = 0; private eased = 0;
   /**
    * The turning speed of the nose that brings the wing to the load the stick asks for: the bend of the path itself, and on top of it
    * what is still missing in angle to the air. Let go, and the nose gives that angle back instead of drifting on.
    */
-  private bend(stick: number, hold: number, V: number) {
+  private bend(dt: number, stick: number, hold: number, V: number) {
     const { maxLoad, minLoad, ride, maxAlpha } = this.spec, perG = G / Math.max(V, 60), lean = this.up.y, slope = Math.max(this.perAngle, 2);
+    // A firm push after a pull is an order to unload at once.
+    const was = this.pulled * (1 - dt / 0.9), sense = Math.sign(was);
+    this.pulled = stick * sense > Math.abs(was) || stick * sense < -0.15 || !was || this.guided ? stick : was; this.eased = clamp((Math.abs(this.pulled) - Math.abs(stick)) / 0.06, 0, 1); this.guided = false;
     const most = this.most, least = Math.max(minLoad, this.carried - (this.alpha + 0.2) * slope);
     const level = lean + hold / perG, load = clamp(level + stick * (stick > 0 ? Math.max(most - level, 0) : Math.max(level - least, 0)), minLoad, maxLoad);
     // Held right back while slow, the nose goes on up to the angle the computer allows: the jet brakes on its own wing.
     // Nozzles that steer push the nose much further than the tail alone can.
     const beyond = (maxAlpha > 1 ? 1.2 : 0.3) * clamp((stick - 0.85) / 0.15, 0, 1) * clamp((maxLoad - most) / 3, 0, 1), miss = clamp((load - this.carried) / slope, -0.3, 0.3);
-    // Easier out than in, so that the nose does not spring back.
-    return clamp((load - lean) * perG + miss / (miss * this.carried < 0 ? ride!.settle * 1.4 : ride!.settle) + beyond, -0.7, 0.7);
+    // Easier out than in, so that the nose does not spring back. Let go after a gentle pull it stays where it was put and the path comes up to it.
+    // Pilots call a nose that falls back by up to a quarter of a second's turning exact, and one that falls back further restless (Gibson's
+    // rule, as Gawtrey's Cranfield report 9701 gives it). After a hard pull the load goes first, as before.
+    return clamp((load - lean) * perG + miss / (miss * this.carried < 0 ? ride!.settle * (1.4 + ride!.hold * this.eased * clamp(1.8 - Math.abs(miss) / 0.1, 0, 1)) : ride!.settle) + beyond, -0.7, 0.7);
   }
 
   private rotate(dt: number, V: number, q: number) {
@@ -608,7 +622,7 @@ export class Flight {
       // With the wheels out the nose stays where it is put, which is what a landing needs.
       if (jet.ride) {
         const k = (1 - this.gear) * authority;
-        let free = this.bend(c.pitch, qc - asked, V);
+        let free = this.bend(dt, c.pitch, qc - asked, V);
         if (free > 0) free *= clamp((jet.maxAlpha - 0.02 - this.alpha) / 0.08, 0, 1);
         qc += (free - qc) * k;
       }

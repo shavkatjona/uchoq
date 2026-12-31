@@ -20,6 +20,7 @@ export class Assist {
    * `line`: the middle of a gorge. There the jet banks and pulls harder, and is held off the walls and the floor: inside the free space the hand alone decides.
    */
   fly(f: Flight, x: number, y: number, dt: number, save = true, line: ((z: number) => [x: number, y: number]) | null = null) {
+    f.guided = true;
     const c = f.controls, { bank } = f.attitude(), V = Math.max(f.speed, 30), now = Math.asin(clamp(f.vel.y / V, -1, 1)), quick = clamp((f.indicated - 60) / 90, 0, 1);
     if (line) {
       // Where the jet will be in a moment, against the way of the gorge there. It runs towards +z, so its left is on the +x side.

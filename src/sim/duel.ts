@@ -485,7 +485,8 @@ export class Duel extends Gun {
     e.vel.multiplyScalar(next / now); e.pos.addScaledVector(e.vel, dt); dir.copy(e.vel).normalize();
     this.pose(e, dir);
     const floor = this.ground(e.pos.x, e.pos.z) + 3;
-    if (e.pos.y < floor) { this.harm(e, 1, on, 'ground'); e.gone = true; on('wreck', e.pos); return false; }
+    // The partner may fly into the ground too: that is a loss, not one more enemy brought down.
+    if (e.pos.y < floor) { if (this.foes.includes(e)) this.harm(e, 1, on, 'ground'); else if (e.life > 0) { e.life = 0; this.role = 'out'; } e.gone = true; on('wreck', e.pos); return false; }
     return true;
   }
 

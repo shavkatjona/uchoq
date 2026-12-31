@@ -90,3 +90,10 @@ describe('flares', () => {
     expect(s.list.length).toBe(0);
   });
 });
+
+it('a partner who flies into the ground is lost, and is not counted as an enemy brought down', () => {
+  const f = new Flight(), d = new Duel(groundHeight, dice(1)); f.spec = PLANES.f35.flight; d.start(f, PLANES.f35.gun, 2);
+  d.mate.pos.y = groundHeight(d.mate.pos.x, d.mate.pos.z) - 300; d.mate.pos.x += 900; const before = d.downed;
+  for (let i = 0; i < 20; i++) { f.update(1 / 30); d.update(1 / 30, f, false, () => {}, () => {}); }
+  expect(d.mate.life).toBe(0); expect(d.downed).toBe(before); expect(d.feats).toHaveLength(0);
+});

@@ -2,7 +2,7 @@ import {
   Quaternion,
   AdditiveBlending, BufferGeometry, CircleGeometry, Color, CylinderGeometry, DoubleSide, FramebufferTexture, FrontSide, Group, InterleavedBuffer,
   InterleavedBufferAttribute, BufferAttribute, Mesh, MeshBasicMaterial, MeshStandardMaterial, OrthographicCamera, PlaneGeometry,
-  CanvasTexture, Scene, ShaderMaterial, Sprite, SpriteMaterial, Vector2, Vector3, WebGLRenderTarget, type Material, type Object3D, type WebGLRenderer,
+  CanvasTexture, Scene, ShaderMaterial, Sprite, SpriteMaterial, Vector2, Vector3, WebGLRenderTarget, type Material, type Object3D, type WebGLRenderer, Vector4,
 } from 'three';
 import type { JetFiles } from '../assets';
 import type { LookSpec, Plane } from '../planes';
@@ -198,7 +198,7 @@ function groundShadow(reach = 9) {
       quad.matrix.makeBasis(a, b, c.set(0, 1, 0)).setPosition(o);
       quad.matrixWorldNeedsUpdate = true;
       material.uniforms.uSoft.value = clamp(0.0025 + height * 0.0093 / (reach * 2) / SUN_DIR.y * 0.5, 0, 0.12);
-      material.uniforms.uDark.value = 0.62 * clamp(1.15 - height / 600, 0, 1) * (1 - 0.72 * Math.max(WEATHER.uRain.value, WEATHER.uFog.value)) * (1 - 0.85 * WEATHER.uNight.value);
+      material.uniforms.uDark.value = 0.62 * clamp(1.15 - height / 600, 0, 1) * (1 - Math.max(0.72 * WEATHER.uRain.value, 0.93 * WEATHER.uFog.value)) * (1 - 0.85 * WEATHER.uNight.value);
     },
   };
 }
@@ -226,11 +226,11 @@ function footing(spots: [number, number, number, number, number][]) {
  * Light from the sky on the skin. Where the jet itself hides the sky, the light that is left has bounced off
  * grey paint and tarmac and is no longer blue; and close to the ground the belly sees mostly its own shadow.
  */
-function shadeSkin(m: MeshStandardMaterial, low: { value: number }) {
+function shadeSkin(m: MeshStandardMaterial, low: { value: number }, glow: { value: Vector4 }) {
   m.onBeforeCompile = (s) => {
-    s.uniforms.uLow = low; s.uniforms.uFlood = FLOOD; s.fragmentShader = floodlit(s.fragmentShader, 0.3);
+    s.uniforms.uLow = low; s.uniforms.uGlow = glow; s.uniforms.uFlood = FLOOD; s.fragmentShader = floodlit(s.fragmentShader, 0.3);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float shade; varying float vShade;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = shade;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vShade; uniform float uLow;').replace('#include <aomap_fragment>', `
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vShade; uniform float uLow; uniform vec4 uGlow;').replace('#include <aomap_fragment>', `
       float open = texture2D(aoMap, vAoMapUv).r * vShade;
       open *= 1.0 - uLow * 0.35 * smoothstep(0.1, -0.9, inverseTransformDirection(geometryNormal, viewMatrix).y);
       // Sunlit fields and concrete throw light up at the belly.
@@ -239,7 +239,10 @@ function shadeSkin(m: MeshStandardMaterial, low: { value: number }) {
       vec3 tint = mix(vec3(1.0, 0.97, 0.92), vec3(1.0), open);
       reflectedLight.indirectDiffuse = mix(vec3(dot(reflectedLight.indirectDiffuse, LUMA)), reflectedLight.indirectDiffuse, 0.25 + 0.45 * open) * tint * lit * computeMultiBounceOcclusion(open, material.diffuseContribution);
       reflectedLight.indirectSpecular = mix(vec3(dot(reflectedLight.indirectSpecular, LUMA)), reflectedLight.indirectSpecular, 0.15 + 0.5 * open) * tint
-        * computeSpecularOcclusion(saturate(dot(geometryNormal, geometryViewDir)), open, material.roughness);`);
+        * computeSpecularOcclusion(saturate(dot(geometryNormal, geometryViewDir)), open, material.roughness);
+      // The burner's flame lights the tail from behind: hardly seen by day, all there is at night.
+      if (uGlow.w > 0.0) { vec3 way = (viewMatrix * vec4(uGlow.xyz, 1.0)).xyz + vViewPosition; float d2 = dot(way, way);
+        reflectedLight.directDiffuse += vec3(1.0, 0.47, 0.17) * uGlow.w * max(dot(geometryNormal, way) / sqrt(d2) * 0.8 + 0.2, 0.0) / (1.0 + d2) * material.diffuseContribution; }`);
   };
 }
 
@@ -358,7 +361,8 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
     roughnessMap: assets.orm, metalnessMap: assets.orm, aoMap: assets.orm, roughness: 1, metalness: 1, aoMapIntensity: 1,
   });
   const low = { value: 0 };
-  shadeSkin(skin, low);
+  const blaze = { value: new Vector4() };
+  shadeSkin(skin, low, blaze);
   const glass = new MeshStandardMaterial({ ...look.glass, roughness: 0.04, transparent: true, depthWrite: false });
   polish(glass);
   const parts = new Map<string, { mesh: Mesh; axis: Vector3; home: Vector3 }>();
@@ -438,6 +442,7 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
   const petals = mesh('nozzle').geometry.getAttribute('position') as InterleavedBufferAttribute, rest = petals.data.array.slice() as Float32Array;
   let before = 0;
   let burns = true, flash = 0;
+  const beam = new Vector3();
   let front = Infinity, back = -Infinity, set = 1;
   for (let i = 2; i < rest.length; i += STEP) { front = Math.min(front, rest[i]); back = Math.max(back, rest[i]); }
   const squeeze = (open: number) => {
@@ -531,9 +536,13 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
       const steer = clamp(s.elevator * 0.7, -0.35, 0.35), wide = 0.10 * Math.max(ready, clamp(1 - f.rpm * 2.2, 0, 1)) - 0.03;
       turn('vaneU', steer - wide); turn('vaneD', steer + wide);
       if (pipe.flat) for (const one of fires) one.rotation.x = steer;
-      const long = 3.2 + ab * 3.6 + flash * 1.1;
+      const long = (3.2 + ab * 3.6 + flash * 1.1) * (1 + 0.25 * WEATHER.uNight.value); // in the dark the thin end is seen as well
       fire.uniforms.uTime.value = time % 97; fire.uniforms.uLong.value = long / (pipe.radius * 1.18);
-      fire.uniforms.uPower.value = clamp(ab * 1.4 + flash * 0.75, 0, 1.25);
+      fire.uniforms.uPower.value = clamp(ab * 1.4 + flash * 0.75, 0, 1.25) * (1 + 0.7 * WEATHER.uNight.value);
+      // Its light on the tail: from a point in the flame a little behind the nozzle, trembling with it
+      const shine = (ab > 0.02 ? 0.25 + 0.75 * ab : 0) + flash * 0.4;
+      beam.set(0, pipe.y, pipe.flame - look.cg + 0.9).applyQuaternion(f.quat).add(f.pos);
+      blaze.value.set(beam.x, beam.y, beam.z, shine * (8 + 1.5 * Math.sin(time * 53) * Math.sin(time * 37)));
       for (const one of fires) { one.visible = ab > 0.03; one.scale.z = long; }
       if (hot) { hot.uniforms.uTime.value = time % 97; hot.uniforms.uPower.value = clamp((f.rpm - 0.15) * 1.3, 0, 1); hot.mesh.visible = f.rpm > 0.2; }
       heat.setRGB(0.02 + f.rpm ** 2 * 0.02 + ab * 0.95, 0.004 + f.rpm ** 3 * 0.005 + ab * 0.45, 0.002 + ab * 0.16);
