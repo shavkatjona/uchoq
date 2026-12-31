@@ -98,6 +98,10 @@ export function startTelegram() {
       if (side === 'top' && full && !safe.top && platform.startsWith('android') && innerWidth < innerHeight) n += 28;
       style.setProperty(`--safe-${side}`, `${n}px`);
     }
+    // In full screen Telegram's own buttons stand in the corners of a strip under the clock; its middle is free for the game's hints.
+    const strip = full ? content.top ?? 0 : 0;
+    style.setProperty('--strip', `${strip}px`);
+    document.getElementById('stage')!.classList.toggle('strip', strip >= 36);
   };
   const heard = (into: typeof safe) => (d: Data) => { for (const s of SIDES) into[s] = Number(d[s]) || 0; insets(); };
   on('safe_area_changed', heard(safe));

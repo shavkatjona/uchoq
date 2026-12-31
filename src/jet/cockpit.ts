@@ -38,6 +38,9 @@ export const CLASSIC: PanelSpec = {
   },
 };
 
+/** Where the dark hood over the F-35's wide screen begins, on the picture's grid */
+export const HOOD = 805;
+
 export interface View {
   scale: number;
   left: number;

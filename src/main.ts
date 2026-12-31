@@ -5,7 +5,7 @@ import {
 } from 'three';
 import { loadAssets, loadJet, loadWinter, sharpenAll, type Assets, type JetFiles } from './assets';
 import { Sound } from './audio';
-import { CLASSIC, createCockpit, type View } from './jet/cockpit';
+import { CLASSIC, HOOD, createCockpit, type View } from './jet/cockpit';
 import { classicPanel } from './jet/gauges';
 import { createInside } from './jet/inside';
 import { createJet } from './jet/model';
@@ -764,6 +764,16 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
   if (mode === 'over') aim();
   if (desk) (first && first.text !== NEARER ? $('extra') : canResume ? $('resume') : $('again')).focus({ preventScroll: true });
   hud.clear();
+}
+
+/** What is said on the radio stands like a film's subtitle: upright in the cockpit under the glass, where it hides neither speed nor height, else under the hint. */
+let hintHigh = 0, radioAt = -1;
+function placeRadio(inside: boolean) {
+  const under = stage.classList.contains('strip') && !wide ? 44 : Math.max(44, hintHigh);
+  // On the F-35 the hood carries the counters of a mission; then the words stand right above them.
+  const helmet = inside && !wide && view.symbols.helmet, above = helmet && !['takeoff', 'landing', 'free', 'learn'].includes(mission);
+  const y = Math.round(helmet ? view.top + HOOD * view.scale + (above ? 0 : 4) : inside && !wide ? view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale + 4 : $('top').offsetTop + under + 6) * (above ? -1 : 1);
+  if (y !== radioAt) { radioAt = y; $('radio').style.top = `${Math.abs(y)}px`; $('radio').style.translate = above ? '0 -100%' : ''; }
 }
 
 function pause() { leaveAce(); mode = 'paused'; radio.hold(); dialog('Pauza', [el('p', taught ? "Ustoz qo'nishni ko'rsatyapti" : `${MISSIONS.find((c) => c.id === mission)!.name}, ${craft.plane.name}`), ...(desk ? [help(true, hands())] : [])], true, taught ? OWN : way.active ? { text: "Darhol yo'lakka o'tish", go: () => start('takeoff', 1) } : undefined, taught ? "Boshidan ko'rsatish" : undefined); }
@@ -1584,7 +1594,7 @@ function frame(now: number) {
     if (inside) hud.draw(flight, eye, view, mission === 'duel' ? duel : mission === 'range' && craft.plane.id === 'f35' ? range : undefined);
     else hud.drawOutside(flight, $('top').offsetTop + (wide && !(desk && width < 1000) ? 0 : wide ? 54 : 84));
     if (mission === 'range') {
-      hud.drawRange(range, flight, eye, canvasHeight, $('top').offsetTop, craft.plane.id === 'f35', inside);
+      hud.drawRange(range, flight, eye, canvasHeight, $('top').offsetTop, craft.plane.id === 'f35', inside ? view : null);
       const rounds = range.loading ? `${Math.ceil(range.loading)} s` : String(range.rounds);
       if ($('fire-count').textContent !== rounds) $('fire-count').textContent = rounds;
       const left = String(range.rockets), count = $('rocket-count');
@@ -1598,7 +1608,7 @@ function frame(now: number) {
       if (count.textContent !== left) count.textContent = left;
       ($('rocket') as HTMLButtonElement).disabled = !strike.carried;
     }
-    if (mission === 'low') hud.drawLow(low, flight, $('top').offsetTop, inside);
+    if (mission === 'low') hud.drawLow(low, flight, $('top').offsetTop, inside ? view : null);
     if (inside && weather === 'fog' && craft.plane.id === 'f35') hud.drawRunway(flight, eye, canvasHeight, view);
     if (mission === 'race') hud.drawRace(race, flight, eye, canvasHeight, $('top').offsetTop, inside ? view : null);
     if (beside(mission)) hud.drawMeet(meet, flight, eye, canvasHeight, $('top').offsetTop, inside ? view : null);
@@ -1610,7 +1620,8 @@ function frame(now: number) {
     }
     if (clock < slipped) hud.glitch((slipped - clock) / 0.42);
     const text = worded(taught ? "Ustoz uchyapti, siz qarab turing" : pilot.out > 0 ? "Ko'z oldingiz qorong'ilashdi: qo'yib yuboring, o'tib ketadi" : pilot.tired > 0.6 && flight.load > 6 ? "Ko'zingiz qorong'ilashyapti: burilishni bo'shating" : (mission === 'strike' && !flight.stalling && !(flight.pullUp && strike.phase === 'run') && strike.hint(flight, desk, elapsed)) || (mission === 'race' && !flight.stalling && race.hint(desk)) || (trial === 'glide' && !flight.onGround && !flight.pullUp && (flight.stalling ? "Tezlik kam! Burunni pastga tushiring" : gliding(flight, (touch, keys) => (desk ? keys : touch), elapsed))) || (mission === 'low' && !flight.stalling && !flight.pullUp && low.hint(flight, desk)) || (beside(mission) && !flight.stalling && !flight.pullUp && meet.hint(desk)) || (mission === 'duel' && !flight.stalling && !flight.pullUp && duel.hint(flight, desk)) || hint(flight, craft.plane, mission, elapsed, desk, way), hands());
-    if ($('hint').textContent !== text) { $('hint').textContent = text; $('radio').style.top = `${$('top').offsetTop + Math.max(44, $('hint').offsetHeight) + 6}px`; }
+    if ($('hint').textContent !== text) { $('hint').textContent = text; hintHigh = $('hint').offsetHeight; }
+    placeRadio(inside);
     if (mission === 'learn') lesson.update(dt, flight, controls.look(), true);
     else radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike, duel, race, meet, way, low, trial, weather, taught });
     if (taught) point(inside);
