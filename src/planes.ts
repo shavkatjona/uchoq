@@ -119,6 +119,7 @@ export const PLANES: Record<PlaneId, Plane> = {
   },
   // Published: empty 29,300 lb, internal fuel 18,250 lb, wing 460 sq ft, span 35 ft, engine 25,000 / 40,000 lb, 9 g, Mach 1.6
   // (Lockheed Martin Fast Facts, 2020); 4.6 g sustained turn and 50,000 ft (DOT&E report, 2012). Drag is fitted to those.
+  // 0.8 to 1.2 Mach in 63.9 s at 30,000 ft, armed (Osley to the Australian parliament, 2013, read in a blog); the weight, 19.75 t, is that blog's guess.
   // About 152 kt at 13 degrees on approach (Air & Space Forces, on the 2020 Eglin accident); 50 degrees angle limit (Edwards AFB).
   f35: {
     // 3,300 a minute and 180 rounds (The War Zone, 2024)
@@ -126,7 +127,7 @@ export const PLANES: Record<PlaneId, Plane> = {
     id: 'f35', name: 'F-35A', approach: [141, 163], rotate: 150, sound: { whine: 0.72, tone: 0.75, roar: 1.45, idle: 0.14, fan: 0.6 },
     flight: {
       dryMass: 13_290, fuel: 8278, startFuel: 4200, wingArea: 42.7, wingSpan: 10.7, dryThrust: 105_000, burnerThrust: 168_000, burn: [0.15, 2.64, 7.05],
-      liftSlope: 2.9, vortexLift: 0.3, flapLift: 0.03, drag: 0.02, liftDrag: 0.215, waveDrag: 0.051, dragRise: 0.86, brakeDrag: 0.05, gearSpeed: 154, flapSpeed: [123, 190],
+      liftSlope: 2.9, vortexLift: 0.3, flapLift: 0.03, drag: 0.02, liftDrag: 0.215, waveDrag: 0.0595, waveFall: 1, dragRise: 0.86, brakeDrag: 0.05, gearSpeed: 154, flapSpeed: [123, 190],
       topSpeed: 360, soft: 0.8, hard: 6, tail: 0.3,
       feet: { main: 1.15, side: 2.04, nose: -4.7, tail: [6.8, 0.2] },
       maxAlpha: 0.87, maxLoad: 9, minLoad: -3, roll: [1.9, 0.8], answer: [0.18, 0.16],
