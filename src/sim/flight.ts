@@ -562,6 +562,11 @@ export class Flight {
     this.jolt.pitch = k * 0.011 * (Math.sin(t * 5.3 + 1) + 0.7 * Math.sin(t * 8.9) * Math.sin(t * 0.71) + 0.5 * Math.sin(t * 2.3 + 2));
     this.jolt.roll = k * 0.022 * (Math.sin(t * 3.1) + 0.8 * Math.sin(t * 6.7 + 1) * Math.sin(t * 0.47 + 1) + 0.5 * Math.sin(t * 1.3 + 4));
     this.jolt.yaw = k * 0.004 * (Math.sin(t * 2.7 + 3) + 0.6 * Math.sin(t * 6.1));
+    // Far beyond the angle where the wing gives up the air tears off it in big lumps, and the jet wallows on them (by judgement).
+    const s = this.time, w = clamp((this.alpha - 0.38) / 0.17, 0, 1) * clamp(this.speed / 80, 0, 1) * (1 - this.gear);
+    this.jolt.roll += w * 0.075 * (Math.sin(s * 2.6) + 0.7 * Math.sin(s * 4.3 + 2) * Math.sin(s * 0.6));
+    this.jolt.pitch += w * 0.024 * (Math.sin(s * 3.3 + 1) + 0.6 * Math.sin(s * 5.9));
+    this.jolt.yaw += w * 0.02 * Math.sin(s * 2.1 + 2);
   }
 
   /** The easy controls work the stick in this moment: they know themselves how to let go of a load */

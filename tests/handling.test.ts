@@ -154,5 +154,14 @@ describe('pedal turn', () => {
     }
   });
 
+  it('wallows a little while it falls with the nose held up, but does not tip over', () => {
+    const f = jet('f35', 5000, 120, 0); f.unrest = 0;
+    let bank = 0, t = 0;
+    run(f, 25, () => { f.controls.throttle = 0; f.controls.pitch = 1; if ((t += DT) > 8) bank = Math.max(bank, Math.abs(f.attitude().bank)); });
+    expect(f.alpha).toBeGreaterThan(0.7);
+    expect(bank).toBeGreaterThan(0.03);
+    expect(bank).toBeLessThan(0.2);
+  });
+
   it('is slow in the F/A-18E, which takes 25 s for half a circle', () => expect(turn('f18').turned).toBeLessThan(160));
 });
