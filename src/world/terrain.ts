@@ -464,7 +464,9 @@ function bushes(a: Assets, townAt: (x: number, z: number) => number) {
 
 /** Trees in the yards and gardens of a village and in the orchards round it, never on a roof or in a street */
 function gardens(a: Assets, townAt: (x: number, z: number) => number) {
-  const side = 7, wide = side * BLOCK, list = town.trees, home: number[][] = [];
+  const side = 7, wide = side * BLOCK, list: number[] = [], home: number[][] = [];
+  // Only the bigger crowns get a tree.
+  for (let i = 0; i < town.crowns.length; i += 3) if (town.crowns[i + 2] > 1.7) list.push(town.crowns[i], town.crowns[i + 1]);
   // They stand on the crowns painted in town.webp, about two in five of them; a poplar where one is painted beside the main street.
   const spots = list.length / 2 * side * side;
   for (let n = 0; n < 5200; n++) {

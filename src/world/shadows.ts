@@ -15,7 +15,7 @@ function hull(q: P[]) {
 
 /**
  * One block of a village from above. Red: the noon shadows that are painted into town.webp, so that they can be taken out again.
- * Green: the shadows that houses and walls throw under the present sun.
+ * Green: the shadows that houses, walls and trees throw under the present sun.
  */
 function draw() {
   const c = document.createElement('canvas'); c.width = c.height = N;
@@ -47,7 +47,16 @@ function draw() {
     wall([u, front], [u + w, front], 2.3); wall([u, v], [u, v + d], 1.75);
     if (face < 0) wall([u, back], [u + w, back], 1.75);
   }
+  const round = (u: number, v: number, r: number): P[] => Array.from({ length: 10 }, (_, i) => [u + r * Math.cos(i * Math.PI / 5), v + r * Math.sin(i * Math.PI / 5)]);
+  const crowns = town.crowns;
+  for (let i = 0; i < crowns.length; i += 3) {
+    const [u, v, r] = crowns.slice(i, i + 3);
+    fill(round(u + old[0] / 0.75 * 1.1 * r, v + old[1] / 0.75 * 1.1 * r, r), '#b00');
+    // A crown starts at a man's height and is a little taller than wide.
+    fill(hull([...round(u + far[0] * 1.2 * r, v + far[1] * 1.2 * r, r * 0.8), ...round(u + far[0] * 2.4 * r, v + far[1] * 2.4 * r, r * 0.6)]), '#0f0');
+  }
   g.globalCompositeOperation = 'source-over';
+  for (let i = 0; i < crowns.length; i += 3) fill(round(crowns[i], crowns[i + 1], crowns[i + 2] * 0.85), '#000');
   for (let i = 0; i < homes.length; i += 6) fill(box(homes[i], homes[i + 1], homes[i + 2], homes[i + 3], far, 0), '#000');
   return c;
 }
