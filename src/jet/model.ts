@@ -144,8 +144,8 @@ function shimmer(root: number, x: number, y: number) {
  * The jet's true outline seen from the sun, drawn small once a frame and laid on the ground.
  * The higher the jet, the softer the edge, as with a real sun half a degree wide.
  */
-function groundShadow() {
-  const size = 256, reach = 9;
+function groundShadow(reach = 9) {
+  const size = 256;
   const target = new WebGLRenderTarget(size, size, { depthBuffer: false });
   const camera = new OrthographicCamera(-reach, reach, reach, -reach, 1, 60);
   const scene = new Scene(), ink = new MeshBasicMaterial({ color: 0xffffff, side: DoubleSide });
@@ -391,7 +391,7 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
   const glow = new Group(); glow.name = 'glow'; group.add(glow); glow.add(underneath);
   // A part that one jet has and another lacks is simply not there.
   const turn = (name: string, angle: number) => { const p = parts.get(name); p?.mesh.quaternion.setFromAxisAngle(p.axis, angle); };
-  const pipe = look.nozzle, wheels = look.gear, twoFins = parts.has('rudderR');
+  const pipe = look.nozzle, wheels = look.gear, twoFins = parts.has('rudderR'), ailerons = parts.has('ailR');
   const mesh = (name: string) => parts.get(name)!.mesh;
 
   // Turbine face deep in the pipe
@@ -412,12 +412,13 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
   const fire = plume(pipe.radius * 1.18), apart = pipe.x ?? 0, fires = apart ? [fire.group, fire.group.clone()] : [fire.group];
   fires.forEach((one, i) => {
     const x = apart * (i ? -1 : 1), face = i ? core.clone() : core;
+    if (pipe.flat) { face.scale.y = 0.8; one.scale.set(pipe.flat[0] / pipe.radius, pipe.flat[1] / pipe.radius, 1); }
     face.position.set(x, pipe.y, pipe.core - look.cg); one.position.set(x, pipe.y, pipe.flame - look.cg);
     group.add(face); glow.add(one);
   });
 
   const hot = matchMedia('(hover: hover) and (pointer: fine)').matches ? shimmer(pipe.flame - look.cg + 0.1, 0, pipe.y) : null;
-  if (hot) { if (apart) hot.mesh.scale.x *= 1.7; glow.add(hot.mesh); }
+  if (hot) { if (apart) hot.mesh.scale.x *= 1.7; if (pipe.flat) hot.mesh.scale.y *= 0.7; glow.add(hot.mesh); }
 
   // Navigation lights: red on the left, green on the right, white on the tail
   const halo = haloTexture(), lamps = new Group(); glow.add(lamps);
@@ -438,7 +439,7 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
   let front = Infinity, back = -Infinity, set = 1;
   for (let i = 2; i < rest.length; i += STEP) { front = Math.min(front, rest[i]); back = Math.max(back, rest[i]); }
   const squeeze = (open: number) => {
-    if (Math.abs(open - set) < 0.002) return;
+    if (pipe.flat || Math.abs(open - set) < 0.002) return;
     set = open;
     for (let i = 0; i < rest.length; i += STEP) {
       const k = 1 + (open - 1) * clamp((rest[i + 2] - front) / (back - front) * 1.5 - 0.5, 0, 1);
@@ -450,7 +451,7 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
 
   /** Where one leg stands, 1 down and 0 folded, and when: the nose may go first and come last. */
   const down = (gear: number, from: number, length: number) => { const g = clamp((gear - from) / length, 0, 1); return g * g * (3 - 2 * g); };
-  const shadow = groundShadow();
+  const shadow = groundShadow(look.reach);
   const heat = core.material.uniforms.uHeat.value as Color;
   return {
     group, shadow,
@@ -484,7 +485,9 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
       for (const [side, sign] of [['R', 1], ['L', -1]] as const) {
         // Without a separate air brake the flaps rise and both rudders turn outwards.
         const splay = twoFins ? f.airbrake : 0;
-        turn(`flap${side}`, s.flap - sign * s.aileron - splay * 0.45);
+        // The F-22 has two on each wing: the outer pair rises and the inner one drops, which brakes without lifting the jet.
+        turn(`flap${side}`, s.flap - sign * s.aileron * (ailerons ? 0.7 : 1) + splay * (ailerons ? 0.5 : -0.45));
+        turn(`ail${side}`, s.flap * 0.6 - sign * s.aileron - splay * 0.6);
         turn(`slat${side}`, -Math.min(0.42, s.slat + splay * 0.2));
         turn(`stab${side}`, s.elevator - sign * s.aileron * 0.35);
         turn(`brakeU${side}`, -f.airbrake * 0.95);
@@ -493,7 +496,7 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
         // Legs fold after the doors have opened.
         const fold = 1 - (wheels.noseFirst ? down(f.gear, 0.14, 0.42) : down(f.gear, 0.12, 0.8));
         const leg = parts.get(`gear${side}`)!;
-        leg.mesh.rotation.x = fold * wheels.main;
+        if (wheels.aside) leg.mesh.rotation.z = sign * fold * wheels.main; else leg.mesh.rotation.x = fold * wheels.main;
         leg.mesh.position.copy(leg.home);
         leg.mesh.position.x -= sign * wheels.mainIn * fold;
         leg.mesh.position.y += wheels.mainUp * fold + strut;
@@ -517,6 +520,10 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
       // The nozzle narrows at cruise power and opens wide for the burner.
       const open = 1 + pipe.swing * (0.09 * Math.max(ab, clamp(1 - f.rpm * 2.2, 0, 1)) - 0.07);
       squeeze(open);
+      // A flat nozzle has two flaps that steer the exhaust up and down with the tailplane, up to 20 degrees, and part for the burner.
+      const steer = clamp(s.elevator * 0.7, -0.35, 0.35), wide = 0.10 * Math.max(ab, clamp(1 - f.rpm * 2.2, 0, 1)) - 0.03;
+      turn('vaneU', steer - wide); turn('vaneD', steer + wide);
+      if (pipe.flat) for (const one of fires) one.rotation.x = steer;
       const long = 3.2 + ab * 3.6;
       fire.uniforms.uTime.value = time % 97; fire.uniforms.uLong.value = long / (pipe.radius * 1.18);
       fire.uniforms.uPower.value = clamp(ab * 1.4, 0, 1);
