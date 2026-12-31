@@ -357,7 +357,7 @@ function turnHead(dt: number) {
   gaze.lean += ((want.x || key ? 0 : lean) - gaze.lean) * slow;
   head.x = Math.sign(gaze.aim) * Math.tan(left) * F + gaze.lean;
   head.y += (clamp(want.y, -reach.down, reach.up) * (1 - round_) - head.y) * k;
-  const above = chase ? Math.max(0, chaseUp - 0.3) * (1 - round_) + round_ * clamp(chaseUp, -0.6, 1.25) : free ? (1 - round_) * Math.max(0, want.y - reach.up) / F * 2 + round_ * clamp(want.y / F * 1.5, -0.6, 2) : 0;
+  const above = chase ? Math.max(0, chaseUp - 0.3) * (1 - round_) + round_ * clamp(chaseUp + Math.atan((0.4 * canvasHeight - view.boresight.y) / F), -0.6, 1.25) : free ? (1 - round_) * Math.max(0, want.y - reach.up) / F * 2 + round_ * clamp(want.y / F * 1.5, -0.6, 2) : 0;
   gaze.up += (Math.min(1.25, above) - gaze.up) * k; if (Math.abs(gaze.up) < 1e-4) gaze.up = 0;
   if (tall !== (gaze.side !== 0 || gaze.up !== 0)) stretch(!tall);
   // The head sinks under load, nods with the brakes, and the whole seat trembles.
@@ -843,6 +843,15 @@ function advice(t: Touchdown, s: LandingScore) {
     [s.tail, "Burunni juda baland ko'tardingiz. Yerga tegishdan oldin uni ozgina kam ko'taring."],
   ] as [number, string][]).reduce((a, b) => (b[0] > a[0] ? b : a));
   return lost > 2 ? [el('p', text, 'advice')] : [];
+}
+
+/** The enemy the head has turned to: a frame round it, because the symbols on the glass stay with the nose */
+function quarry(turned_: boolean) {
+  const at = turned_ && Math.abs(gaze.side) > 0.6 ? hunted() : null, box = $('prey');
+  box.hidden = !at; if (!at) return;
+  v.copy(at).applyMatrix4(eye.matrixWorldInverse); if (v.z > -1) { box.hidden = true; return; }
+  v.applyMatrix4(eye.projectionMatrix); box.style.transform = `translate(${((v.x + 1) / 2 * width).toFixed(1)}px,${((1 - v.y) / 2 * canvasHeight).toFixed(1)}px)`;
+  const far = `${(at.distanceTo(flight.pos) / 1000).toFixed(1)} km`; if (box.dataset.far !== far) box.dataset.far = far;
 }
 
 /** The gun of the mode that is flown, if it has one */
@@ -1481,6 +1490,7 @@ function frame(now: number) {
 
   renderer.clear();
   renderer.render(world, eye);
+  quarry(inside && tall);
   if (inside && tall) {
     drawOwn();
     turnedEye.copy(eye.quaternion); eye.quaternion.copy(straight); eye.updateMatrixWorld();

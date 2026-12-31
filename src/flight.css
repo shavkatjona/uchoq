@@ -81,6 +81,7 @@
 /* Looks after the enemy while it is held */
 #track{--lit:#a8ffd0;--cap:#2b6a4c;--deep:#0f2b1e;position:absolute;left:22px;bottom:calc(var(--console) + var(--b) + 106px);width:72px;height:72px;padding:0;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:600;font-size:14px;line-height:1.05;touch-action:none;text-shadow:0 1px 2px #0009;
   background:radial-gradient(closest-side,var(--cap),var(--deep) 77%,#08090a 79% 83%,#59646b 85%,#2b3238 93%,#171b1f);box-shadow:inset 0 1px 0 #ffffff40,0 0 0 1px #05070a,0 0 0 2px #ffffff33,0 4px 12px #0009}
+#prey{position:absolute;left:0;top:0;width:44px;height:44px;margin:-22px;pointer-events:none;border:2px solid #62ff9c;outline:1.5px dashed #62ff9c;outline-offset:9px;color:#62ff9c;font:700 14px Arial,sans-serif;white-space:nowrap;display:flex;justify-content:center;align-items:flex-end;text-shadow:0 0 4px #00240e}#prey::after{content:attr(data-far);translate:0 34px}
 #track svg{order:-1;width:22px;height:22px}#track[hidden]{display:none}#track:active{--deep:var(--cap);box-shadow:0 0 0 1px #05070a,0 0 0 3px var(--lit),0 0 18px var(--lit)}
 #rocket:disabled,#decoy:disabled{--cap:#2a3035;--deep:#1b2024;color:#8c979e}
 
@@ -118,7 +119,7 @@
 .desk #hint{max-width:min(36cqw,460px);font-size:17px;padding:8px 16px 8px 19px}
 .desk :is(#keys button,#top button,#fire,#rocket,#decoy):hover{filter:brightness(1.18)}
 .desk :is(#fire,#rocket,#decoy){left:auto;bottom:20px;width:112px;height:112px;right:24px;font-size:16px}
-.desk #rocket{right:150px}.desk #decoy{right:276px}.desk #track{left:auto;right:402px;bottom:20px;width:112px;height:112px;font-size:16px}
+.desk #rocket{right:150px}.desk #decoy{right:276px}.desk #track{left:auto;right:32px;bottom:148px;width:96px;height:96px;font-size:16px}
 .desk :is(#fire,#rocket,#decoy) b{font-size:22px}
 .desk :is(#fire,#rocket,#decoy,#track) kbd{margin-top:3px;padding:3px 7px;font-size:12px}
 #grip{position:absolute;width:160px;height:160px;margin:-80px;border-radius:50%;border:1.5px solid #ffffff80;box-shadow:0 0 0 1px #0006,inset 0 0 0 1px #0006;pointer-events:none}

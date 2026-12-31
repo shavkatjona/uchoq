@@ -195,7 +195,7 @@ dt{color:var(--dim)}
 .wide #jet-said{margin-top:10px;padding:0;text-align:left;max-width:25em;font-size:18px}
 .wide #figures{display:flex;gap:24px;margin-top:16px}
 .wide #space{grid-area:2/2;margin-right:calc(var(--r) + 20px)}
-.wide #modes{grid-area:3/1/4/3;display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:10px;padding:4px calc(var(--r) + 28px) 14px calc(var(--l) + 28px);overflow:visible}
+.wide #modes{grid-area:3/1/4/3;display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:10px;padding:4px calc(var(--r) + 28px) 14px calc(var(--l) + 28px);overflow:visible}
 .wide #modes button{height:clamp(120px,21cqh,190px)}
 .desk #modes button:hover{transform:translateY(-4px)}.wide #modes b{font-size:clamp(17px,1.55cqw,22px);left:11px;right:6px;bottom:12px}
 .wide #go{grid-area:4/1/5/3;padding:0 calc(var(--r) + 28px) 8px calc(var(--l) + 28px);grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:28px}
@@ -207,7 +207,7 @@ dt{color:var(--dim)}
 .wide:not(.desk) #menu header{padding:calc(var(--t) + 8px) calc(var(--r) + 14px) 0 calc(var(--l) + 16px)}
 .wide:not(.desk) #jet{padding:0 0 8px calc(var(--l) + 16px)}
 .wide:not(.desk) :is(#jet-said,#figures){display:none}
-.wide:not(.desk) #jet-name{font-size:40px;margin-top:8px}
+.wide:not(.desk) #jet-name{display:none}
 .wide:not(.desk) #modes{display:flex;overflow:auto hidden;gap:8px;padding:2px calc(var(--r) + 14px) 8px calc(var(--l) + 16px)}
 .wide:not(.desk) #modes button{flex:0 0 118px;height:clamp(74px,25cqh,120px);border-radius:14px}
 .wide:not(.desk) #modes b{font-size:17px;left:10px;right:6px;bottom:8px}.wide:not(.desk) #modes small{top:6px;left:7px;font-size:13px;padding:2px 7px}
@@ -256,3 +256,4 @@ dt{color:var(--dim)}
 #shot{position:absolute;inset:0;z-index:7;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:14px;padding:calc(var(--t) + 14px) 14px calc(var(--b) + 14px);background:#0b1015f2}
 #shot[hidden]{display:none}#shot canvas{position:static;width:auto;height:auto;user-select:auto;-webkit-user-select:auto;justify-self:center;align-self:center;max-width:100%;max-height:100%;border-radius:12px;box-shadow:0 0 0 1px #ffffff2e,0 14px 40px #000a}
 #shot .pair{width:min(100%,460px);justify-self:center}#shot .pair .plain{flex:1}
+.wide:not(.desk) #body .risen{padding:5px 11px;font-size:17px}

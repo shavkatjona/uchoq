@@ -221,7 +221,7 @@ export function createMenu(hooks: Hooks) {
     $('figures').replaceChildren(...figures(p).filter((_, i) => i !== 1 && i !== 4).map(([n, v]) => el('div', '', el('dt', '', n), el('dd', '', v))));
     const words = el('p', wrong ? 'wrong' : '', wrong || c.about);
     if (wrong) words.setAttribute('role', 'alert');
-    about.replaceChildren(words, el('dl', '', level(c.level), line('Vaqti', c.time)), ...(mission === 'takeoff' ? [from_()] : mission === 'landing' ? [by(), ...(shown() ? [] : [trials()])] : []), ...(SKIES.includes(mission) ? [sky()] : []));
+    about.replaceChildren(words, el('dl', '', level(c.level), line('Vaqti', c.time)), ...(mission === 'takeoff' ? [from_()] : mission === 'landing' ? [by()] : []), ...(SKIES.includes(mission) ? [sky()] : []));
     for (const b of [next, go]) { b.setAttribute('aria-busy', String(busy)); b.firstElementChild!.textContent = busy ? 'Yuklanmoqda' : wrong ? 'Qayta urinish' : 'Boshlash'; }
   }
 
@@ -230,9 +230,14 @@ export function createMenu(hooks: Hooks) {
   const from_ = () => either('Qayerdan boshlash', 'begin', [["To'xtash joyidan", 'parking', parked()], ["Yo'lakdan", 'runway', !parked()]]);
   /** Landing: with one's own hands, or looked at once while the instructor explains it */
   const shown = () => hooks.saved('landing-by') === 'teacher';
-  const by = () => either("Kim qo'nadi", 'landing-by', [["O'zim qo'naman", '', !shown()], ["Ustoz ko'rsatsin", 'teacher', shown()]]);
   const trial = (): Trial => { const t = hooks.saved('trial'); return isTrial(t) ? t : ''; };
-  const trials = () => either('Sinov', 'trial', TRIALS.map(([name, id]) => [name, id, trial() === id]));
+  /** One row: alone, one of the trials, or the instructor */
+  const by = () => {
+    const box = either("Qanday qo'nish", 'landing-how', [...TRIALS.map(([name, id]): [string, string, boolean] => [name, id, !shown() && trial() === id]), ['Ustoz', 'teacher', shown()]], () => {
+      const how = hooks.saved('landing-how') ?? '', t = how === 'teacher'; hooks.save('landing-by', t ? 'teacher' : ''); if (!t) hooks.save('trial', how); refresh();
+    });
+    return box;
+  };
   const sky = () => either('Havo', 'weather', SKY.filter(([, id]) => mission !== 'range' || (id !== 'night' && id !== 'fog')).map(([name, id]) => [name, id, hooks.weather(mission) === (id || 'clear')]));
   function either(label: string, key: string, ways: [string, string, boolean][], then = refresh) {
     const box = el('div'); box.className = 'from'; box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', label);

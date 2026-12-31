@@ -3,7 +3,7 @@ import { RUNWAY } from './terrain-height';
 
 /** Harder landings, chosen on the landing's card: a strong wind from the side, or an engine that has stopped */
 export type Trial = '' | 'cross' | 'glide';
-export const TRIALS: [string, Trial][] = [['Oddiy', ''], ['Yon shamol', 'cross'], ["Dvigatel o'chgan", 'glide']];
+export const TRIALS: [string, Trial][] = [["O'zim", ''], ['Yon shamol', 'cross'], ['Dvigatelsiz', 'glide']];
 export const isTrial = (s: string | null): s is Trial => s === 'cross' || s === 'glide';
 /** Metres a second, and how far round from the runway's own direction it blows. About 22 knots, what these jets are still allowed to land in. */
 export const CROSS = { speed: 11.5, from: 1.4 };
