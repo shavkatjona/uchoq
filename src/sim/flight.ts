@@ -166,6 +166,8 @@ export class Flight {
   get altitude() { const h = this.pos.y - GEAR_LENGTH; return this.onGround || Math.abs(h) < 0.5 ? 0 : h; }
   /** Sinking fast with the ground a few seconds away, or high ground ahead that only a pull right now still clears */
   get pullUp() { return !this.onGround && ((this.vel.y < -12 && this.heightAboveGround / -this.vel.y < (this.controls.gearDown ? 9 : 5)) || this.ahead); }
+  /** 0 to 1 while the burner's fuel is sprayed but does not burn yet: the nozzle opens before the flame comes */
+  get primed() { return this.afterburner > 0.02 ? 0 : Math.min(this.catching / 0.7, 1); }
   get afterburner() { return Math.max(0, (this.rpm - AB_GATE) / (1 - AB_GATE)); }
   /** Wheels out, or on their way out, faster than the legs and doors are built for */
   get gearTooFast() { return !this.onGround && !this.gearJammed && this.controls.gearDown && this.indicated > this.spec.gearSpeed; }
