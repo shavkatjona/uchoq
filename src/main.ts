@@ -30,6 +30,8 @@ import { createLesson, type Step } from './ui/lesson';
 import { SHOWN, Teacher } from './sim/teacher';
 import { MISSIONS, createMenu, help, line, meter } from './ui/menu';
 import { createMedals } from './ui/medals';
+import { createStory } from './ui/story';
+import { CHAPTERS, PATIENCE } from './story';
 import { createMap, createScreens } from './ui/mfd';
 import { plan } from './ui/plan';
 import { createTrackPage, wayOf } from './ui/track';
@@ -179,7 +181,9 @@ function bringLeader() {
 /** Weather is chosen for the flights over the valley; the fights and the lesson keep the clear noon they were drawn for. */
 let weather: Weather = 'clear';
 const AIRY: Mission[] = ['takeoff', 'landing', 'free', 'range'];
-const picked = (m: Mission): Weather => { const w = saved('weather'); return AIRY.includes(m) && WEATHERS.includes(w as Weather) && !(m === 'range' && (w === 'night' || w === 'fog')) ? w as Weather : 'clear'; };
+/** The chapter of the story that is flown, or -1. It brings its own weather and its own kind of landing. */
+let chapter = -1;
+const picked = (m: Mission): Weather => { if (chapter >= 0) return CHAPTERS[chapter].weather ?? 'clear'; const w = saved('weather'); return AIRY.includes(m) && WEATHERS.includes(w as Weather) && !(m === 'range' && (w === 'night' || w === 'fog')) ? w as Weather : 'clear'; };
 /** Strength of the sun, the sky's light from above and from below, its strength, and the ground that the metal mirrors */
 const LIGHT: Record<Weather, [number, number, number, number, number]> = {
   clear: [3.1, 0xa9c6ee, 0x68655c, 1, 0x9a947c], dawn: [2.3, 0x8f8fb4, 0x5c463c, 0.72, 0x55463c], rain: [0.25, 0x9aa6b2, 0x4c4f50, 0.85, 0x4a4b45],
@@ -272,7 +276,7 @@ function nextView() {
 const hands = (): Hands => (saved('stick') === 'up' ? 'up' : 'down');
 let sideways = saved('sideways') === '1';
 /** The harder landing that is chosen in the menu. Each one, night and fog have a record of their own. */
-const tried = (): Trial => { const t = saved('trial'); return isTrial(t) ? t : ''; };
+const tried = (): Trial => { if (chapter >= 0) return CHAPTERS[chapter].trial ?? ''; const t = saved('trial'); return isTrial(t) ? t : ''; };
 const bestKey = (id = craft.plane.id) => {
   const air = picked('landing'), more = tried() || (air === 'night' || air === 'fog' ? air : '');
   return `best-landing${id === 'f16' ? '' : `-${id}`}${more && `-${more}`}`;
@@ -674,22 +678,26 @@ let taught = false;
 let trial: Trial = '';
 /** Crashes one after another: after the second the easy controls are offered. And what the flight in hand has earned */
 let fell = 0, gain = 0;
+/** Failed tries of this chapter, and for how long its take-off has been good */
+let stumbled = 0, risen_ = 0;
 /** For the picture of the way: what the result was called, and its points */
 const outcome = { title: '', score: '' };
 /** The enemy that the head or the camera stays on */
 const hunted = () => { if (mission !== 'duel' || mode !== 'flying' || !controls.track()) return null; const e = duel.target ?? duel.alive[0]; return e ? e.pos : null; };
 
+/** A take-off that begins at the parking place. The story goes straight to the runway. */
+const cold = () => chapter < 0 && saved('begin') !== 'runway';
 function start(m: Mission, from = 0, show = false) {
   leaveAce(); entry.seen = from === 2; entry.over = false; slipped = 0; duel.feats.length = praised = 0;
   mission = m; midway = from; taught = show;
   trial = m === 'landing' && !show ? tried() : ''; gain = 0; outcome.title = outcome.score = ''; assist.reset(); low.feats.length = range.feats.length = 0;
   change(picked(m)); canopy.clear();
   changeWind(); flight.phase = Math.random() * 900;
-  const parked = m === 'takeoff' && !from && saved('begin') !== 'runway';
+  const parked = m === 'takeoff' && !from && cold();
   way.start(parked);
   if (parked) flight.startParked(); else if (m === 'takeoff') flight.startOnRunway(); else if (taught) teacher.begin(flight); else if (trial === 'glide') flight.startGliding(); else if (m === 'landing') flight.startOnFinal(from ? SHORT : undefined); else if (m !== 'learn') flight.startInAir(420, 235, 0.75); // low and fast, where speed is seen
   mode = 'flying'; replay = 0; record.clear();
-  elapsed = 0; shake = 0; snap = true; outside = false;
+  elapsed = risen_ = 0; shake = 0; snap = true; outside = false;
   wasOnGround = flight.onGround;
   vapour.clear(); target.group.visible = m === 'landing';
   balloons.clear(); smoke.clear(); decoys.clear(); balloons.group.visible = m === 'range';
@@ -715,7 +723,7 @@ function start(m: Mission, from = 0, show = false) {
 
 function menu() {
   leaveAce(); lesson.stop(); way.active = false;
-  mode = 'menu'; snap = true; outside = false; radio.silence();
+  mode = 'menu'; chapter = -1; stumbled = 0; snap = true; outside = false; radio.silence();
   balloons.group.visible = ground.group.visible = rivals.group.visible = course3.group.visible = big.group.visible = false; rivals.strip(); contacts.length = 0; land.gorge(false); sky.material.uniforms.winter.value = 0; smoke.clear();
   if (leader) leader.group.visible = false;
   flight.startOnRunway();
@@ -728,6 +736,15 @@ function menu() {
 /** `first`: a button before all the others, for a way on that only this result has */
 function dialog(title: string, body: Node[], canResume: boolean, first?: { text: string; go: () => void }, again = 'Boshidan boshlash') {
   $('title').textContent = title;
+  if (chapter >= 0 && mode === 'over' && !taught) {
+    const n = chapter;
+    if (gain) { story.pass(n); first = { text: 'Hikoyaning davomi', go: () => { menu(); story.after(n); } }; }
+    else if (++stumbled >= PATIENCE && n + 1 < CHAPTERS.length) {
+      const b = el('button', "Bu bobni o'tkazib yuborish", 'plain') as HTMLButtonElement; b.type = 'button';
+      b.addEventListener('click', () => { story.pass(n); menu(); story.open(n + 1); });
+      const box = el('div', '', 'offer'); box.append(el('p', "Bu bob qiyin chiqdimi? Hikoyani davom ettirib, unga keyin qaytsangiz ham bo'ladi."), b); body.push(box);
+    }
+  }
   // A flight that has ended counts for the pilot, also one that went wrong; a new rank is said first.
   if (mode === 'over' && !taught && mission !== 'learn') {
     const { row, risen } = medals.earn(Math.round((gain || TRIED) * (midway && gain ? 0.5 : 1)));
@@ -792,7 +809,7 @@ function watch(seconds: number, show: () => void) {
 /** The button that takes a failed flight up again near the place where it failed */
 function goOn() {
   const from = mission === 'strike' ? strike.mark : mission === 'duel' ? duel.mark : mission === 'learn' ? lesson.at : mission === 'landing' && trial !== 'glide' && flight.pos.z < RUNWAY.aimZ + SHORT + 300 ? 1 : 0;
-  if (mission === 'takeoff' && !midway && saved('begin') !== 'runway') return { text: "Yo'lakdan davom etish", go: () => start(mission, 1) };
+  if (mission === 'takeoff' && !midway && cold()) return { text: "Yo'lakdan davom etish", go: () => start(mission, 1) };
   return from ? { text: 'Shu joydan davom etish', go: () => start(mission, from) } : undefined;
 }
 
@@ -1063,6 +1080,12 @@ function skimmed() {
   watch(1.8, () => dialog('Vaqt tugadi', [score, graded('low', low.points, 2500, 'ball'), ...honours, ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta'));
 }
 
+/** The first chapter is over once the jet climbs away with its wheels in; outside the story a take-off has no end. */
+function departed() {
+  mode = 'over'; gain = EARNED.B;
+  watch(2.4, () => dialog('Havodasiz!', [el('p', "Birinchi yolg'iz uchishingiz muvaffaqiyatli bo'ldi.")], false));
+}
+
 function praise() {
   const best = Number(saved('best-strike')) || 0, left = Math.round(strike.left), record = !midway && left > best;
   if (record) save('best-strike', String(left));
@@ -1116,6 +1139,20 @@ const lesson = createLesson({
 
 const medals = createMedals(saved, save);
 
+/** The story, over the modes: a chapter brings its own jet. */
+const story = createStory({
+  saved, save, desk: () => desk,
+  async fly(n) {
+    const { mission: m, plane } = CHAPTERS[n];
+    if (!await choose(plane) || !await prepare(m) || mode !== 'menu') return false;
+    chapter = n; stumbled = 0; start(m);
+    return true;
+  },
+});
+/** Whatever a flight needs that is not here yet. The mountains wear winter pictures that nothing else needs.
+    Nobody flies without a panel. For the sharp ground a slow line gets a few seconds; then it comes during the flight. */
+async function prepare(m: Mission) { await Promise.all([craft.files.panel, soon(6000)]); if (canyon(m)) await loadWinter(); if (m === 'duel' && !rivals.ready) rivals.prepare(...await Promise.all([fetchJet('f16'), fetchJet('f35')]), reflections); return true; }
+
 /** The menu. What it says and how it is drawn is in ui/menu.ts. */
 const steps = createMenu({
   saved, save, choose, start: (m) => { const show = m === 'landing' && saved('landing-by') === 'teacher'; if (show) save('landing-by', ''); start(m, 0, show); },
@@ -1127,10 +1164,7 @@ const steps = createMenu({
   },
   // Not before the ground is sharp: on a slow line the two would hold each other up.
   fetchJets() { void sharp.then(() => { for (const id of Object.keys(PLANES) as PlaneId[]) if (!hangar.has(id)) void fetchJet(id).catch(() => { /* asked for again when it is chosen */ }); }); },
-  // The mountains wear winter pictures that nothing else needs.
-  // Nobody flies without a panel. For the sharp ground a slow line gets a few seconds; then it comes during the flight.
-  weather: picked,
-  prepare: async (m) => { await Promise.all([craft.files.panel, soon(6000)]); if (canyon(m)) await loadWinter(); if (m === 'duel' && !rivals.ready) rivals.prepare(...await Promise.all([fetchJet('f16'), fetchJet('f35')]), reflections); return true; },
+  weather: picked, prepare, tale: { card: () => story.card, open: () => story.open() },
   desk: () => desk,
   moved() { if (mode === 'menu') { change(picked((saved('mission') ?? 'learn') as Mission)); aim(); } },
 });
@@ -1564,6 +1598,7 @@ function frame(now: number) {
     else if (beside(mission) && (meet.phase === 'done' || meet.phase === 'lost')) met();
     else if (mission === 'strike' && (strike.phase === 'done' || strike.phase === 'lost')) struck();
     else if (stopped > 0.6 && mission !== 'learn') landed();
+    else if (chapter >= 0 && mission === 'takeoff' && (risen_ = flight.heightAboveGround > 450 && flight.gear < 0.02 ? risen_ + dt : 0) > 3 && !radio.text) departed();
   }
   else if (mission === 'learn') lesson.update(dt, flight, controls.look(), false);
   else if (taught) $('spot').hidden = true;

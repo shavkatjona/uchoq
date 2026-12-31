@@ -165,6 +165,8 @@ const ALL_KEYS: Way[] = [
 const ALL_TOUCH: Way[] = [
   STICK_T, POWER_T, [['pedal'], "Pedal: burunni chapga, o'ngga siljitadi. Yerda samolyotni buradi"], [['key'], "Shassi: g'ildiraklar. Zakrilka: sekin uchishga yordam. Tormoz"], [['fire'], "Otish, missiyada tuzoq"], [['rocket'], "Raketa, missiyada bomba"], [['glance'], "Osmonga barmoq qo'yib suring: atrofga qaraysiz"],
 ];
+/** The controls of one mode, for whoever flies it the first time */
+export const lead = (m: Mission, desk: boolean, hands: Hands) => { const c = MISSIONS.find((x) => x.id === m)!; return ways(desk ? c.keys : c.touch, desk, hands); };
 export const help = (desk: boolean, hands: Hands) => ways(desk ? ALL_KEYS : ALL_TOUCH, desk, hands);
 
 interface Hooks {
@@ -178,6 +180,8 @@ interface Hooks {
   fetchJets(): void;
   /** Whatever a flight needs that is not here yet */
   prepare(m: Mission): Promise<boolean>;
+  /** The story: its card, and its page */
+  tale: { card(): { label: string; picture: string }; open(): void };
   /** The weather that is chosen for flights over the valley */
   weather(m: Mission): string;
   start(m: Mission): void;
@@ -210,9 +214,13 @@ export function createMenu(hooks: Hooks) {
     b.style.backgroundImage = `url(${fileUrl(`mode-${id}.webp`)})`;
     return { id, b };
   });
-  jets.replaceChildren(...jetButtons.map((x) => x.b)); modes.replaceChildren(...modeButtons.map((x) => x.b));
+  jets.replaceChildren(...jetButtons.map((x) => x.b)); 
+  // The story comes first. It is no mode to choose: its card opens the next chapter at once.
+  const tale = el('button', 'tale', el('small'), el('b', '', 'Hikoya')) as HTMLButtonElement; tale.type = 'button'; tale.addEventListener('click', () => hooks.tale.open());
+  modes.replaceChildren(tale, ...modeButtons.map((x) => x.b));
 
   function draw() {
+    const { label, picture } = hooks.tale.card(); tale.firstElementChild!.textContent = label; tale.style.backgroundImage = `url(${fileUrl(picture)})`;
     const c = card(), p = PLANES[jet()], only = ONLY[mission];
     for (const { id, b } of jetButtons) { const on = id === jet(); b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; b.disabled = !!only && !on; }
     for (const { id, b } of modeButtons) { const on = id === mission; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; b.firstElementChild!.textContent = hooks.best(id, plane); }
@@ -368,7 +376,7 @@ export function createMenu(hooks: Hooks) {
     /** Before the flight the camera comes nearer. */
     get near() { return !brief.hidden; },
     open() {
-      root.hidden = false; brief.hidden = true; wrong = ''; draw(); show(false); void bring();
+      root.hidden = false; brief.hidden = true; wrong = ''; draw(); if (hooks.saved('mission')) show(false); else modes.scrollLeft = 0; void bring();
       // The other jets come quietly once the first picture stands.
       setTimeout(hooks.fetchJets, 1500);
     },

@@ -1,0 +1,30 @@
+/* The story: a picture that runs out into the panel, and under it what is said */
+#story{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;background:#121920;color:var(--paint);font-size:var(--text);line-height:1.34;--tar:#121920}
+#story-picture{flex:0 0 24%;background:#22303b center 62%/cover;-webkit-mask:linear-gradient(#000 45%,#0000);mask:linear-gradient(#000 45%,#0000)}
+#story .scroll{flex:1;min-height:0;padding:0 calc(var(--r) + 18px) 0 calc(var(--l) + 18px)}
+#story-small{color:#ffc561;font-weight:700}
+#story-body{margin-top:14px}
+#story .talk{display:grid;gap:12px}
+#story .talk p{animation:said .45s calc(var(--at)*.32s) both;text-wrap:pretty}
+#story .talk b{display:block;font-size:var(--small);line-height:1.2;color:#9fd0ff}
+#story .talk [data-who=Siz] b{color:#c9d3da}#story .talk [data-who=Burgut] b{color:#9be3b0}#story .talk [data-who="Quzg'un"] b{color:#ff9d85}
+#story .told{color:var(--dim)}
+@keyframes said{from{opacity:0;transform:translateY(8px)}}
+#story .task{margin-top:18px;padding:11px 14px;border-radius:14px;background:#ffffff14;font-weight:700}
+#story h3{margin-top:18px}
+#story .wrong{margin-top:12px;color:#ffb08a;font-weight:700}
+#story .pair{padding:12px calc(var(--r) + 18px) calc(var(--b) + 16px) calc(var(--l) + 18px)}
+#story-back:only-child,#story:has(#story-go[hidden]) #story-back{flex:1}
+#story button:focus-visible{outline:3px solid var(--paint);outline-offset:2px}
+#story .chapters{display:grid;gap:8px}
+#story .chapters button{min-height:52px;padding:6px 14px 6px 8px;display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left;border-radius:var(--radius);background:var(--tar-up)}
+#story .chapters i{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:700;background:#ffffff1f}
+#story .chapters .done i{background:#ffc561;color:#1b1406}
+#story .chapters small{color:var(--dim);font-size:var(--small)}
+#story .chapters :disabled{opacity:.5;cursor:default}
+.wide #story{display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr) clamp(320px,46cqw,560px)}
+.wide #story-picture{grid-area:1/1/3/2;-webkit-mask:linear-gradient(90deg,#000 65%,#0000);mask:linear-gradient(90deg,#000 65%,#0000);background-position:center}
+.wide #story .scroll{padding-top:calc(var(--t) + 28px);padding-left:18px}.wide #story .pair{padding-left:18px}
+.wide:not(.desk) #story{font-size:16px;line-height:1.26}.wide:not(.desk) #story .scroll{padding-top:calc(var(--t) + 12px)}.wide:not(.desk) #story h2{font-size:26px}.wide:not(.desk) #story .talk{gap:8px}.wide:not(.desk) #story .task{margin-top:10px;padding:8px 12px}
+@media(prefers-reduced-motion:reduce){#story *{animation:none!important}}
+@container(max-height:700px){#stage:not(.wide) #story-picture{flex-basis:15%}#stage:not(.wide) #story .talk{gap:9px}#stage:not(.wide) #story .task{margin-top:12px;padding:9px 12px}}
