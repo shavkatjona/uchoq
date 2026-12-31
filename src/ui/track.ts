@@ -79,7 +79,7 @@ export function drawTrack(canvas: HTMLCanvasElement, way: Way[], told: Told) {
   fill('#c9d3da'); font(34, 500); g.fillText(told.jet, 48, 148);
   if (told.score) { g.textAlign = 'right'; fill('#ffc561'); font(84); g.fillText(told.score, W - 48, 116); }
   const each = (W - 96) / Math.max(1, told.facts.length);
-  told.facts.forEach(([name, value], i) => { g.textAlign = 'left'; fill('#c9d3da'); font(28, 500); g.fillText(name, 48 + each * i, 1184); fill('#fff'); font(46); g.fillText(value, 48 + each * i, 1234); });
+  told.facts.forEach(([name, value], i) => { g.textAlign = 'left'; fill('#c9d3da'); font(28, 500); g.fillText(name, 48 + each * i, 1184); fill('#fff'); font(41); g.fillText(value, 48 + each * i, 1234); });
   fill('#ffffff24'); g.fillRect(48, 1268, W - 96, 2);
   g.textAlign = 'left'; fill('#ff9152'); font(38); g.fillText('lochinair.com', 48, 1322);
   g.textAlign = 'right'; fill('#c9d3da'); font(26, 500); g.fillText('Shahrisabz vodiysi', W - 48, 1320);
