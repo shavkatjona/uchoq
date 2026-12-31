@@ -37,6 +37,8 @@ export interface FlightSpec {
   /** How much the pedals do at high angles to the air, against low ones; 1.8 if not said */
   pedal?: number;
   brakeDrag: number;
+  /** Drag of the surfaces that turn against the wind by themselves once the wheels carry the jet, if it has that */
+  dump?: number;
   /** Fastest speed for the wheels, and where the flaps begin and finish folding by themselves; m/s as shown on the instruments */
   gearSpeed: number;
   flapSpeed: [number, number];
@@ -129,7 +131,7 @@ export const PLANES: Record<PlaneId, Plane> = {
     id: 'f35', name: 'F-35A', approach: [141, 163], rotate: 150, sound: { whine: 0.72, tone: 0.75, roar: 1.45, idle: 0.14, fan: 0.6 },
     flight: {
       dryMass: 13_290, fuel: 8278, startFuel: 4200, wingArea: 42.7, wingSpan: 10.7, dryThrust: 105_000, burnerThrust: 168_000, burn: [0.15, 2.64, 7.05],
-      liftSlope: 2.9, vortexLift: 0.3, flapLift: 0.03, drag: 0.02, liftDrag: 0.215, waveDrag: 0.0595, waveFall: 1, dragRise: 0.86, brakeDrag: 0.05, gearSpeed: 154, flapSpeed: [123, 190],
+      liftSlope: 2.9, vortexLift: 0.3, flapLift: 0.03, drag: 0.02, liftDrag: 0.215, waveDrag: 0.0595, waveFall: 1, dragRise: 0.86, dump: 0.06, brakeDrag: 0.05, gearSpeed: 154, flapSpeed: [123, 190],
       topSpeed: 360, soft: 0.8, hard: 6, tail: 0.3,
       feet: { main: 1.15, side: 2.04, nose: -4.7, tail: [6.8, 0.2] },
       pedal: 2.4, maxAlpha: 0.87, maxLoad: 9, minLoad: -3, roll: [1.9, 0.8], answer: [0.18, 0.16],
@@ -158,7 +160,7 @@ export const PLANES: Record<PlaneId, Plane> = {
     id: 'f18', name: 'F/A-18E', approach: [113, 127], rotate: 122, sound: { whine: 0.9, tone: 0.88, roar: 1.35, idle: 0.1, fan: 0.9 },
     flight: {
       engines: 2, dryMass: 14_552, fuel: 6668, startFuel: 4500, wingArea: 46.5, wingSpan: 13.6, dryThrust: 116_000, burnerThrust: 196_000, burn: [0.2, 2.45, 7.1],
-      liftSlope: 3.6, vortexLift: 0.9, flapLift: 0.75, drag: 0.0244, liftDrag: 0.155, waveDrag: 0.0502, waveFall: 2.08, ram: [0.334, 0.463], dragRise: 0.829, brakeDrag: 0.06, gearSpeed: 128.6, flapSpeed: [123, 190],
+      liftSlope: 3.6, vortexLift: 0.9, flapLift: 0.75, drag: 0.0244, liftDrag: 0.155, waveDrag: 0.0502, waveFall: 2.08, ram: [0.334, 0.463], dragRise: 0.829, dump: 0.2, brakeDrag: 0.06, gearSpeed: 128.6, flapSpeed: [123, 190],
       topSpeed: 401, soft: 3, hard: 7.5, tail: 0.27,
       feet: { main: 1.13, side: 1.56, nose: -4.54, tail: [6.3, 0.51] },
       pedal: 0.9, maxAlpha: 0.84, maxLoad: 7.5, minLoad: -3, roll: [2.2, 1.73], answer: [0.18, 0.2],
@@ -183,7 +185,7 @@ export const PLANES: Record<PlaneId, Plane> = {
     id: 'f22', name: 'F-22A', approach: [126, 146], rotate: 128, sound: { whine: 0.78, tone: 0.72, roar: 1.6, idle: 0.14, fan: 0.65 },
     flight: {
       engines: 2, dryMass: 19_660, fuel: 8165, startFuel: 5400, wingArea: 78, wingSpan: 13.56, dryThrust: 231_000, burnerThrust: 311_000, burn: [0.22, 4.6, 11.5],
-      liftSlope: 3.27, vortexLift: 0.4, flapLift: 0.03, drag: 0.0165, liftDrag: 0.16, waveDrag: 0.043, waveFall: 1.2, cruise: 0.9, dragRise: 0.88, brakeDrag: 0.055, gearSpeed: 154, flapSpeed: [123, 190],
+      liftSlope: 3.27, vortexLift: 0.4, flapLift: 0.03, drag: 0.0165, liftDrag: 0.16, waveDrag: 0.043, waveFall: 1.2, cruise: 0.9, dragRise: 0.88, dump: 0.07, brakeDrag: 0.055, gearSpeed: 154, flapSpeed: [123, 190],
       topSpeed: 411, soft: 0.8, hard: 6, tail: 0.29,
       feet: { main: 0.95, side: 1.62, nose: -5.12, tail: [5.8, 0.45] },
       pedal: 2.4, maxAlpha: 1.05, maxLoad: 9, minLoad: -3, roll: [2.1, 1.4], answer: [0.15, 0.15], ride: { settle: 0.4, chop: 0.8, buffet: [0.35, 1.2] }, approach: { speed: 70, pitch: 0.157, throttle: 0.4, fuel: 3000, angle: 0.209 },

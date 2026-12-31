@@ -61,6 +61,9 @@ export type CrashReason = 'terrain' | 'hard' | 'gear' | 'bank' | 'nose' | 'offRu
 /** So much of the jet's tilt the springs of the legs take up, the wheels staying on the ground */
 export const GIVE = (pitch: number, bank: number) => ({ pitch: clamp(pitch, -0.032, 0.007), bank: clamp(bank, -0.035, 0.035) });
 
+/** What ends a landing without breaking the jet to pieces: it slides on */
+const SLIDES: CrashReason[] = ['grass', 'offRunway', 'gear', 'bank', 'nose', 'hard'];
+
 /** The trial with a dead engine: how far out and how high it begins, in metres, and how fast */
 export const GLIDE = { far: 9500, height: 1450, speed: 130 };
 
@@ -196,7 +199,7 @@ export class Flight {
 
   private reset(controls: Controls, fuel = this.spec.startFuel) {
     this.controls = controls;
-    this.rates = { pitch: 0, yaw: 0, roll: 0 }; this.rolled = 0;
+    this.rates = { pitch: 0, yaw: 0, roll: 0 }; this.rolled = this.dump = 0;
     this.gear = controls.gearDown ? 1 : 0;
     this.flaps = controls.flaps;
     this.airbrake = 0;
@@ -276,6 +279,23 @@ export class Flight {
   }
 
   /**
+   * After a landing that went wrong on the airfield the jet does not stand still at once: it ploughs on through the grass or along the
+   * runway, dips its nose and swings a little to the side. Returns its speed; 0 when it stands, or when there is nothing left to slide.
+   */
+  skate(dt: number) {
+    if (!this.crash || !SLIDES.includes(this.crash) || this.vel.x ** 2 + this.vel.z ** 2 < 0.2) return 0;
+    const V = Math.hypot(this.vel.x, this.vel.z), slow = Math.max(0, V - (this.onPavement() ? 4.2 : 6.5) * Math.min(dt, 0.1)), soft = this.onPavement() ? 0 : 1;
+    this.vel.set(this.vel.x * slow / V, 0, this.vel.z * slow / V);
+    this.pos.addScaledVector(this.vel, dt); this.time += dt;
+    const low = this.crash === 'gear' ? 0.95 : GEAR_LENGTH - (this.crash === 'hard' ? 0.5 : 0.28 * soft), shake = Math.min(V / 40, 1);
+    const at = groundHeight(this.pos.x, this.pos.z) + low + 0.05 * shake * soft * Math.sin(this.time * 17), k = 1 - Math.exp(-dt * 6);
+    this.pos.y += (at - this.pos.y) * k;
+    const { pitch, bank } = this.attitude(), lean = this.crash === 'bank' ? Math.sign(bank) * 0.12 : 0.02 * soft * shake * Math.sin(this.time * 6);
+    this.quat.multiply(this.dq.set((-0.035 * soft + 0.012 * shake * Math.sin(this.time * 13) - pitch) * k / 2, 0.05 * shake * dt * Math.sin(this.phase + 1), -(lean - bank) * k / 2, 1)).normalize();
+    return slow;
+  }
+
+  /**
    * As the real ground warning does: follows the path a moment further as it bends now, then a firm pull with level wings,
    * and looks whether that path meets the ground. With the wheels out the jet is meant to come near it.
    */
@@ -311,6 +331,8 @@ export class Flight {
     const fold = clamp((jet.flapSpeed[1] - this.indicated) / (jet.flapSpeed[1] - jet.flapSpeed[0]), 0, 1);
     this.flaps = approach(this.flaps, c.flaps * fold, dt / 3);
     this.airbrake = approach(this.airbrake, c.brake && V > 15 ? 1 : 0, dt / 0.8);
+    // On the wheels with the engine idling the computer turns the surfaces against the wind by itself: drag, and weight on the tyres.
+    this.dump = approach(this.dump, jet.dump && this.onGround && this.touchdown && c.throttle < 0.15 && c.pitch < 0.2 && V > 10 ? 1 : 0, dt / 0.6);
     if (this.starting) {
       const twin = jet.engines === 2, s = this.spool, length = twin ? 9 : 13;
       s[0] = Math.min(1, s[0] + dt / length);
@@ -355,14 +377,14 @@ export class Flight {
     // Past about 26 degrees the flow lets go of the wing: no more lift, a great deal of drag.
     const past = Math.max(0, this.alpha - 0.45), bent = this.alpha - past;
     const strakes = jet.vortexLift * Math.max(0, bent - 0.14);
-    let cl = 0.12 + (jet.liftSlope * squeeze * (1 + 0.1 * (1 - cushion))) * bent + strakes + jet.flapLift * this.flaps + 0.10 * this.surfaces.slat / SLAT;
+    let cl = 0.12 + (jet.liftSlope * squeeze * (1 + 0.1 * (1 - cushion))) * bent + strakes + jet.flapLift * this.flaps * (2 - this.flaps) - 0.4 * this.dump + 0.10 * this.surfaces.slat / SLAT;
     const over = Math.max(0, Math.abs(this.alpha) - jet.maxAlpha);
     cl *= Math.max(0.3, 1 - over * 4) * (1 - 0.8 * past);
     cl = clamp(cl, -1.1, 1.9);
     const rise = clamp((this.mach - jet.dragRise) / 0.2, 0, 1);
     const waveDrag = jet.waveDrag * rise * rise * (3 - 2 * rise) / Math.max(1, 1 + (this.mach - 1.06) * (jet.waveFall ?? 0.6));
     const cd = jet.drag + 0.003 * this.stores + (this.gearJammed ? 0.01 : 0) + jet.liftDrag * cushion * cl * cl + 0.022 * this.gear + 0.035 * this.flaps
-      + jet.brakeDrag * this.airbrake + waveDrag + 1.6 * over + 2.2 * past;
+      + jet.brakeDrag * this.airbrake + (jet.dump ?? 0) * this.dump + waveDrag + 1.6 * over + 2.2 * past;
 
     this.carried = q * jet.wingArea * cl / (this.mass * G);
     this.perAngle = q * jet.wingArea * (jet.liftSlope * squeeze + (bent > 0.14 ? jet.vortexLift : 0)) / (this.mass * G);
@@ -477,6 +499,8 @@ export class Flight {
     r.db += ((over - r.bank) * 42 - r.db * 4.6) * dt; r.bank += r.db * dt;
   }
 
+  /** How far the surfaces stand against the wind after touchdown, 0 to 1 */
+  private dump = 0;
   /** What the ailerons ask for by now */
   private rolled = 0;
   private readonly jolt = { pitch: 0, roll: 0, yaw: 0 };
@@ -512,7 +536,7 @@ export class Flight {
 
     if (this.onGround) {
       // The nose comes up at the speed this wing needs, sooner in a wind from ahead.
-      qc = c.pitch * 0.16 * clamp((this.indicated - jet.approach.speed * 0.6) / 20, 0, 1);
+      qc = Math.sign(c.pitch) * Math.abs(c.pitch) ** 0.7 * 0.19 * clamp((this.indicated - jet.approach.speed * 0.6) / 20, 0, 1);
       this.sway(dt);
       const rock = this.rock, high = pitch - rock.pitch;
       if (c.pitch < 0.15) qc -= high * 1.2;

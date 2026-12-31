@@ -866,6 +866,9 @@ function watch(seconds: number, show: () => void) {
   $('flight').hidden = true; hud.clear(); sight.blink(1, 0.35); aim();
 }
 
+/** How fast the jet still slides after a landing that went wrong, and when it last threw up dust */
+let sliding = 0, dusty = 0;
+
 /** The button that takes a failed flight up again near the place where it failed */
 function goOn() {
   const from = mission === 'strike' ? strike.mark : mission === 'duel' ? duel.mark : mission === 'learn' ? lesson.at : mission === 'landing' && trial !== 'glide' && flight.pos.z < RUNWAY.aimZ + SHORT + 300 ? 1 : 0;
@@ -1612,6 +1615,9 @@ function frame(now: number) {
   if (replay > 0 && (replay -= dt) <= 0 && mode === 'over') praise();
   if (mode === 'menu') { watching = false; verdict = null; }
   if (verdict && clock > due) { verdict(); verdict = null; }
+  // A jet that came down wrong ploughs on for a moment before it stands.
+  sliding = mode === 'over' && watching && flight.crash ? flight.skate(dt) : 0;
+  if (sliding > 4 && (dusty += dt) > 0.05) { dusty = 0; const r = flight.onPavement() ? 0.35 : 1; smoke.puff(v.copy(flight.pos).setY(groundHeight(flight.pos.x, flight.pos.z) + 0.3), push.copy(flight.vel).multiplyScalar(0.25).setY(1.5), 1.6 + r, 2.2, 4 * r + 1.5, 0.42 * r); }
   const { jet, cockpit, screens } = craft;
   jet.group.position.copy(flight.pos);
   jet.group.quaternion.copy(flight.quat);
@@ -1651,7 +1657,7 @@ function frame(now: number) {
   if (big.group.visible && mode !== 'paused') big.update(dt, meet, flight);
   decoys.group.visible = ground.group.visible || rivals.group.visible;
   if (decoys.group.visible && mode !== 'paused') decoys.update(flow, mission === 'duel' ? duel.flares : [strike.flares], renderer.domElement.height / 2);
-  smoke.points.visible = balloons.group.visible || ground.group.visible || rivals.group.visible;
+  smoke.points.visible = (watching && !!flight.crash) || balloons.group.visible || ground.group.visible || rivals.group.visible;
   if (smoke.points.visible && mode !== 'paused') smoke.update(dt, renderer.domElement.height / 2);
   rush.group.visible = mode !== 'menu';
   rush.update(eye.position, watching || (outside && passing) ? STILL : flight.vel, width, canvasHeight, weather === 'rain' ? 1 : 0);

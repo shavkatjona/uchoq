@@ -61,7 +61,8 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
     const slope = Math.atan2(f.pos.y - GEAR_LENGTH, togo) * 180 / Math.PI;
     if (slope > 3.8) return 'Balandsiz: tortqini biroz kamaytiring';
     if (slope < 2.3) return "Pastsiz: tortqini biroz oshiring";
-    if (Math.abs(side) > 25 + togo * 0.03) return side > 0 ? "Yo'lak chapda: biroz chapga buriling" : "Yo'lak o'ngda: biroz o'ngga buriling";
+    // The runway is 23 m to each side: near its edge the way must be right long before the last moment.
+    if (Math.abs(side) > 9 + Math.max(0, togo - 300) * 0.02) return side > 0 ? "Yo'lak chapda: biroz chapga buriling" : "Yo'lak o'ngda: biroz o'ngga buriling";
     if (togo > 5200 && Math.abs(wind) > 1) return `Shamol ${wind > 0 ? 'chapdan' : "o'ngdan"}: burun biroz ${wind > 0 ? 'chapga' : "o'ngga"} qarab turadi, bu to'g'ri`;
     return "Yaxshi! Yo'lak boshiga qarab uching";
   }
@@ -88,6 +89,8 @@ function rolling(f: Flight, way: Route, by: (touch: string, keys: string) => str
   const bend = bendAhead(way.at), side = bend && bend.way > 0 ? "o'ngga" : 'chapga';
   if (V > 15) return by("Juda tez: tortqini tushiring, tormozni bosing", 'Juda tez: Q ni bosib turing, B bilan tormozlang');
   if (c.brake) return V > 1 && ((bend && bend.far < 60 && V > 8) || V > 13) ? 'Sekinlayapti. Tormozni ushlab turing' : by("Tormozni o'chiring: samolyot yuradi", "B ni bosing: tormoz o'chadi");
+  // Soft ground holds the wheels: idle power, or the little that the taxiway needs, does not move it.
+  if (!f.onPavement() && V < 4) return by("O'tda g'ildiraklar botadi: tortqini 60% gacha suring", "O'tda g'ildiraklar botadi: Shift bilan tortqini 60% ga oshiring");
   if (V < 2 && c.throttle < 0.17) return by('Tortqini 20% gacha suring', 'Shift ni bosing: tortqi 20% ga chiqsin');
   if (Math.abs(way.off) > 5) return `Yashil chiroqlar ${way.off > 0 ? 'chapda: chapga' : "o'ngda: o'ngga"} buriling`;
   if (bend && bend.far < 60 && V > 8.5) return `Oldinda burilish: tortqini tushirib, sekinlang`;
