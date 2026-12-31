@@ -193,7 +193,7 @@ export function createVapour(detail: Texture, clouds: Texture) {
       shock.uniforms.power.value = near * 0.82; cone.visible = cap.visible = near > 0.02;
       cone.position.set(0, 0.1, behind + 3.4 * clamp((M - 0.935) / 0.08, 0, 1));
       const [x, y, z] = look.lamps.red;
-      const thread = (f.onGround ? 0 : clamp(Math.max((f.load - 3 + 1.4 * full) / 2.5, full * (f.alpha - 0.10) / 0.08), 0, 1)) * clamp(damp + 0.25, 0, 1) * 0.8;
+      const thread = (f.onGround ? 0 : clamp(Math.max((f.load - 3 + 1.8 * full) / (2.5 - 0.9 * full), full * (f.alpha - 0.10) / 0.08), 0, 1)) * clamp(damp + 0.25, 0, 1) * 0.8;
       tips.forEach((r, i) => r.update(dt, p.set(i ? x : -x, y, z - look.cg + 0.9).applyQuaternion(f.quat).add(f.pos), thread, eye));
       if (f.wet) {
         const s = f.onGround ? clamp((f.speed - 20) / 45, 0, 1) * 0.42 : 0;
