@@ -34,6 +34,8 @@ export interface FlightSpec {
   cruise?: number;
   /** What speed gives back to the burner's thrust: near the ground, and more of it in thin air (0.17 and 1.1 if not said) */
   ram?: [low: number, high: number];
+  /** How much the pedals do at high angles to the air, against low ones; 1.8 if not said */
+  pedal?: number;
   brakeDrag: number;
   /** Fastest speed for the wheels, and where the flaps begin and finish folding by themselves; m/s as shown on the instruments */
   gearSpeed: number;
@@ -105,7 +107,7 @@ export const PLANES: Record<PlaneId, Plane> = {
       liftSlope: 3.7, vortexLift: 0.45, flapLift: 0.05, drag: 0.02, liftDrag: 0.125, waveDrag: 0.044, dragRise: 0.86, brakeDrag: 0.07, gearSpeed: 154, flapSpeed: [123, 190],
       topSpeed: 411, soft: 0.8, hard: 6, tail: 0.262,
       feet: { main: 1.6, side: 1.18, nose: -1.9, tail: [6.9, 0.53] },
-      maxAlpha: 0.42, maxLoad: 9, minLoad: -3, roll: [2.6, 1.6], answer: [0.14, 0.2],
+      pedal: 0.4, maxAlpha: 0.42, maxLoad: 9, minLoad: -3, roll: [2.6, 1.6], answer: [0.14, 0.2],
       // The lighter jet is thrown about more by uneven air, and "hardly shakes at all" when pulled hard (the same F-35 pilot, who flew it for 2,200 hours).
       ride: { settle: 0.48, chop: 1, buffet: [0.24, 0.6] }, approach: { speed: 85, pitch: 0.14, throttle: 0.4, fuel: 3000, angle: 0.196 },
     },
@@ -130,7 +132,7 @@ export const PLANES: Record<PlaneId, Plane> = {
       liftSlope: 2.9, vortexLift: 0.3, flapLift: 0.03, drag: 0.02, liftDrag: 0.215, waveDrag: 0.0595, waveFall: 1, dragRise: 0.86, brakeDrag: 0.05, gearSpeed: 154, flapSpeed: [123, 190],
       topSpeed: 360, soft: 0.8, hard: 6, tail: 0.3,
       feet: { main: 1.15, side: 2.04, nose: -4.7, tail: [6.8, 0.2] },
-      maxAlpha: 0.87, maxLoad: 9, minLoad: -3, roll: [1.9, 0.8], answer: [0.18, 0.16],
+      pedal: 2.4, maxAlpha: 0.87, maxLoad: 9, minLoad: -3, roll: [1.9, 0.8], answer: [0.18, 0.16],
       // It answers the stick at once, "not delayed like the F-16", and shakes "quite a bit" when pulled hard, from moderate angles on
       // (a Norwegian F-35 pilot, The Aviationist, 2016). He gives no numbers: these are chosen by feel.
       ride: { settle: 0.42, chop: 1, buffet: [0.15, 1.7] },
@@ -146,7 +148,8 @@ export const PLANES: Record<PlaneId, Plane> = {
   },
   // Published: empty 32,081 lb, internal fuel 14,700 lb, wing 500 sq ft, two engines of 13,000 / 22,000 lb, 7.5 g. Flown by a
   // journalist (Flight International): 8.1 degrees on approach at 121 to 132 kt, nose up at 120 kt, 225 degrees a second in roll,
-  // 150 with bombs, 380 to 605 kt low down in 29 s, 35 degrees to the air held with ease, 12,500 ft/min without the burner.
+  // 150 with bombs, 380 to 605 kt low down in 29 s, 35 degrees to the air held to within one at 105 kt, sinking 6,000 ft/min; stick held back it settles at 48 degrees and 70 kt;
+  // light shaking from 17 degrees; 180 degrees round on the pedals in 25 s; 12,500 ft/min without the burner.
   // Speed is fitted to the reports of the US Government Accountability Office (NSIAD-96-98, NSIAD-00-158), 60% fuel: 0.8 to 1.2 Mach in
   // 65 s at 35,000 ft and 50 s at 20,000, 0.8 to 1.08 in 53 s at 5,000, 0.8 to 1.6 in 184 s, 648 ft/s to spare at Mach 0.9 and 10,000 ft.
   f18: {
@@ -158,9 +161,9 @@ export const PLANES: Record<PlaneId, Plane> = {
       liftSlope: 3.6, vortexLift: 0.9, flapLift: 0.75, drag: 0.0244, liftDrag: 0.155, waveDrag: 0.0502, waveFall: 2.08, ram: [0.334, 0.463], dragRise: 0.829, brakeDrag: 0.06, gearSpeed: 128.6, flapSpeed: [123, 190],
       topSpeed: 401, soft: 3, hard: 7.5, tail: 0.27,
       feet: { main: 1.13, side: 1.56, nose: -4.54, tail: [6.3, 0.51] },
-      maxAlpha: 0.61, maxLoad: 7.5, minLoad: -3, roll: [2.2, 1.73], answer: [0.18, 0.2],
+      pedal: 0.9, maxAlpha: 0.84, maxLoad: 7.5, minLoad: -3, roll: [2.2, 1.73], answer: [0.18, 0.2],
       // Chosen by feel: a heavy jet, whose tail stands in the air that breaks from the wing's leading edge
-      ride: { settle: 0.48, chop: 0.95, buffet: [0.18, 1.3] }, approach: { speed: 62.5, pitch: 0.07, throttle: 0.4, fuel: 2200, angle: 0.141 },
+      ride: { settle: 0.48, chop: 0.95, buffet: [0.28, 1.1] }, approach: { speed: 62.5, pitch: 0.07, throttle: 0.4, fuel: 2200, angle: 0.141 },
     },
     look: {
       cg: 10.6, nozzle: { x: 0.575, y: -0.03, core: 15.62, flame: 17.27, radius: 0.44, swing: 1.6 },
@@ -183,7 +186,7 @@ export const PLANES: Record<PlaneId, Plane> = {
       liftSlope: 3.27, vortexLift: 0.4, flapLift: 0.03, drag: 0.0165, liftDrag: 0.16, waveDrag: 0.043, waveFall: 1.2, cruise: 0.9, dragRise: 0.88, brakeDrag: 0.055, gearSpeed: 154, flapSpeed: [123, 190],
       topSpeed: 411, soft: 0.8, hard: 6, tail: 0.29,
       feet: { main: 0.95, side: 1.62, nose: -5.12, tail: [5.8, 0.45] },
-      maxAlpha: 1.05, maxLoad: 9, minLoad: -3, roll: [2.1, 1.4], answer: [0.15, 0.15], ride: { settle: 0.4, chop: 0.8, buffet: [0.35, 1.2] }, approach: { speed: 70, pitch: 0.157, throttle: 0.4, fuel: 3000, angle: 0.209 },
+      pedal: 2.4, maxAlpha: 1.05, maxLoad: 9, minLoad: -3, roll: [2.1, 1.4], answer: [0.15, 0.15], ride: { settle: 0.4, chop: 0.8, buffet: [0.35, 1.2] }, approach: { speed: 70, pitch: 0.157, throttle: 0.4, fuel: 3000, angle: 0.209 },
     },
     look: {
       cg: 10.8, nozzle: { x: 0.675, y: -0.15, core: 15.1, flame: 16.62, radius: 0.47, swing: 0, flat: [0.49, 0.24] },
