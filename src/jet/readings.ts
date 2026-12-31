@@ -15,13 +15,16 @@ export class Readings {
   load = 1; alpha = 0; mach = 0; ground = 0; climb = 0; above = 0; speed = 0; height = 0;
   /** The most load since the start of the flight */
   peak = 1;
+  /** Seconds since the screens got current */
+  awake = 1e3;
   private left = 0;
 
   /** A new flight: everything stands at once where it belongs. */
-  reset(f: Flight) { this.peak = 1; this.settle(f); }
+  reset(f: Flight) { this.peak = 1; this.awake = f.power > 0 ? 1e3 : 0; this.settle(f); }
 
   update(dt: number, f: Flight) {
     if (dt <= 0) return;
+    this.awake = f.power > 0 ? this.awake + dt : 0;
     if (!f.onGround) this.peak = Math.max(this.peak, f.load);
     const now = { kt: f.indicated * KNOTS, ft: f.altitude * FEET, fpm: f.vel.y * FEET * 60, rpm: f.turns() };
     // The jet was put somewhere else.

@@ -30,3 +30,9 @@ test('a jet put elsewhere shows its new height at once', () => {
   const f = flying(), r = new Readings(); r.reset(f);
   f.pos.y += 3000; r.update(1 / 60, f); expect(r.ft).toBeCloseTo(f.altitude * FEET, 0);
 });
+
+test('the screens wake when the current comes, and are awake in a flight that starts in the air', () => {
+  const f = flying(), r = new Readings(); r.reset(f); expect(r.awake).toBeGreaterThan(100);
+  f.power = 0; r.reset(f); r.update(1, f); expect(r.awake).toBe(0);
+  f.power = 0.2; r.update(0.5, f); expect(r.awake).toBe(0.5);
+});
