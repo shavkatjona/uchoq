@@ -44,6 +44,8 @@ export const tg = {
   onChange(fn: () => void) { changed.add(fn); },
   /** The game was put away or came back */
   onAway(fn: () => void) { on('visibility_changed', (d) => { if (d.is_visible === false) fn(); }); },
+  /** Telegram's own page for choosing whom to send a link to. False where it cannot be opened from here. */
+  send(link: string, text: string) { if (!knows('6.1')) return false; post('web_app_open_tg_link', { path_full: `/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}` }); return true; },
   /** What stood after ?startapp= in the link */
   get asked() { return inTelegram ? given.get('tgWebAppStartParam') ?? '' : ''; },
 };

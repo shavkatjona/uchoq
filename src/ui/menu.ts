@@ -164,7 +164,7 @@ const ALL_KEYS: Way[] = [
   [['Probel', 'R'], "otish va raketa, tog' missiyasida tuzoq va bomba"], [['T'], 'havo jangida tuzoq'], [['K'], 'bosib tursangiz, jangda dushmanni kuzatadi'], [['C'], "ichkaridan yoki tashqaridan ko'rish"], [['J', 'L'], "boshni chapga, o'ngga va orqaga burish"], [["O'ng tugma"], 'sichqonchada bosib suring: atrofga, orqaga va tepaga qaraysiz'], [['V'], 'kabina ekranlariga qarash'], [['Esc'], 'pauza'],
 ];
 const ALL_TOUCH: Way[] = [
-  STICK_T, POWER_T, [['pedal'], "Pedal: burunni chapga, o'ngga siljitadi. Yerda samolyotni buradi"], [['key'], "Shassi: g'ildiraklar. Zakrilka: sekin uchishga yordam. Tormoz"], [['fire'], "Otish, missiyada tuzoq"], [['rocket'], "Raketa, missiyada bomba"], [['glance'], "Osmonga barmoq qo'yib suring: atrofga qaraysiz"],
+  STICK_T, POWER_T, [['pedal'], "Pedal: burunni chapga, o'ngga siljitadi. Yerda samolyotni buradi"], [['key'], "Shassi: g'ildiraklar. Zakrilka: sekin uchishga yordam. Tormoz"], [['fire'], "Otish, missiyada tuzoq"], [['rocket'], "Raketa, missiyada bomba"], [['glance'], "Osmonga barmoq qo'yib suring: atrofga qaraysiz. Tepaga sursangiz, bosh pastga, ekranlarga egiladi"],
 ];
 /** The controls of one mode, for whoever flies it the first time */
 export const lead = (m: Mission, desk: boolean, hands: Hands) => { const c = MISSIONS.find((x) => x.id === m)!; return ways(desk ? c.keys : c.touch, desk, hands); };

@@ -12,12 +12,16 @@ interface Hooks {
   /** Flies a chapter. False if something it needs could not be fetched. */
   fly(n: number): Promise<boolean>;
   desk(): boolean;
+  /** The medal of the story and what the pilot is by now, for the last page */
+  honour(): { disc: Node; facts: [string, string][] };
+  /** Sends the player's news to a friend: `asked` when the phone shows whom to send it to, `copied` when the link waits to be pasted */
+  share(): Promise<'asked' | 'copied' | 'no'>;
   /** The voices of the scenes. `ready` brings them; `say` is false where there is no sound. */
   voice: { on(): boolean; turn(): void; ready(): Promise<void>; say(from: number, length: number, clear: boolean): boolean; hush(): void };
 }
 
 /** The pages of the story: the scene before a flight, the one after it, and the list of chapters */
-export function createStory({ saved, save, fly, desk, voice }: Hooks) {
+export function createStory({ saved, save, fly, desk, voice, honour, share }: Hooks) {
   const $ = (id: string) => document.getElementById(id)!, page = $('story'), body = $('story-body'), list = $('story-list'), go = $('story-go') as HTMLButtonElement, back = $('story-back'), ear = $('story-sound');
   const done = () => finished(saved('story'));
   let next = () => {}, before = () => {}, busy = false;
@@ -47,9 +51,10 @@ export function createStory({ saved, save, fly, desk, voice }: Hooks) {
     step(0);
   }
 
-  function show(n: number, small: string, title: string, inside: Node[], lead: string, on: () => void, side: string, off: () => void, part?: 'b' | 'a') {
+  function show(n: number, small: string, title: string, inside: Node[], lead: string, on: () => void, side: string, off: () => void, part?: 'b' | 'a', later = part === 'a') {
     scene = part ? { n, part, lines: part === 'b' ? CHAPTERS[n].before : CHAPTERS[n].after } : null;
-    $('story-picture').style.backgroundImage = `url(${fileUrl(pictureOf(CHAPTERS[n]))})`;
+    page.classList.toggle('later', later);
+    $('story-picture').style.backgroundImage = `url(${fileUrl(pictureOf(CHAPTERS[n], later))})`;
     $('story-small').textContent = small; $('story-title').textContent = title;
     body.replaceChildren(...inside); go.hidden = !lead; go.firstElementChild!.textContent = lead; next = on; back.textContent = side; before = off;
     page.hidden = false; page.querySelector('.scroll')!.scrollTop = 0;
@@ -97,7 +102,16 @@ export function createStory({ saved, save, fly, desk, voice }: Hooks) {
   function after(n: number) {
     list.hidden = true;
     const last = n + 1 === CHAPTERS.length;
-    show(n, last ? 'Hikoya tugadi' : `${n + 1}-bob tugadi`, CHAPTERS[n].title, [talk(CHAPTERS[n].after)], last ? 'Tayyor' : 'Keyingi bob', () => (last ? close() : open(n + 1)), last ? 'Boblar' : 'Menyu', last ? chapters : close, 'a');
+    show(n, last ? 'Hikoya tugadi' : `${n + 1}-bob tugadi`, CHAPTERS[n].title, [talk(CHAPTERS[n].after)], last ? 'Davomi' : 'Keyingi bob', () => (last ? ending() : open(n + 1)), last ? 'Boblar' : 'Menyu', last ? chapters : close, 'a');
+  }
+  /** The last page: what the player has become, to be kept as a picture of the screen or sent to a friend */
+  function ending() {
+    list.hidden = false;
+    const { disc, facts } = honour(), dl = el('dl', '', ...facts.map(([name, value]) => el('div', '', el('dt', '', name), el('dd', '', value))));
+    show(CHAPTERS.length - 1, 'Hikoya tugadi', 'Siz Lochin birsiz', [el('div', 'crown', disc, el('p', '', "Uch yil egasini kutgan nom endi sizniki."), dl), el('p', 'told', "Tog' ortidan yangi signal keldi. Hikoya davom etadi.")], 'Ulashish', () => {
+      const word = go.firstElementChild!;
+      void share().then((how) => { if (how !== 'asked') word.textContent = how === 'copied' ? 'Havola nusxalandi' : "Yuborib bo'lmadi"; });
+    }, 'Menyu', close, undefined, true);
   }
   /** Finished ones can be flown again; what comes later keeps its name to itself. */
   function chapters() {
@@ -106,7 +120,7 @@ export function createStory({ saved, save, fly, desk, voice }: Hooks) {
       const b = el('button', i < at ? 'done' : '', el('i', '', String(i + 1)), el('b', '', i > at ? 'Hali yopiq' : c.title), el('small', '', i < at ? "O'tilgan" : i === at ? 'Navbatdagi' : '')) as HTMLButtonElement;
       b.type = 'button'; b.disabled = i > at; b.addEventListener('click', () => open(i)); return b;
     });
-    show(Math.min(at, CHAPTERS.length - 1), `${at}/${CHAPTERS.length} bob o'tilgan`, 'Boblar', [el('div', 'chapters', ...rows)], '', () => {}, 'Orqaga', () => open());
+    show(Math.min(at, CHAPTERS.length - 1), `${at}/${CHAPTERS.length} bob o'tilgan`, 'Boblar', [el('div', 'chapters', ...rows)], at === CHAPTERS.length ? 'Yakun' : '', ending, 'Orqaga', () => open());
   }
 
   ear.addEventListener('click', () => { voice.turn(); void read(); });

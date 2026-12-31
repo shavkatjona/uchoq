@@ -1,12 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { CHAPTERS, finished, pictureOf, voiceOf } from '../src/story';
+import { CHAPTERS, BOAST, LINKS, finished, pictureOf, voiceOf } from '../src/story';
 
 describe('the story', () => {
   it('has a scene before and after every flight, and a picture', () => {
     for (const c of CHAPTERS) {
       expect(c.before.length).toBeGreaterThan(1); expect(c.after.length).toBeGreaterThan(1);
-      expect(existsSync(`public/${pictureOf(c)}`)).toBe(true);
+      for (const after of [false, true]) expect(existsSync(`public/${pictureOf(c, after)}`)).toBe(true);
     }
     expect(new Set(CHAPTERS.map((c) => c.title)).size).toBe(CHAPTERS.length);
   });
@@ -28,5 +28,9 @@ describe('the story', () => {
       expect(!voiceOf(n, part, i), `${n + 1}${part}${i}`).toBe(own);
     }); });
     expect(written.sort()).toEqual(spoken.sort());
+  });
+  it('boasts with the right number of chapters, and sends friends to addresses that are ours', () => {
+    expect(BOAST).toContain(`${CHAPTERS.length} bob`); expect(BOAST).not.toMatch(/[\u2018\u2019\u02bb\u02bc]/);
+    expect(LINKS).toEqual({ telegram: 'https://t.me/lochinair_game?startapp=story', web: 'https://lochinair.com/' });
   });
 });
