@@ -12,6 +12,8 @@ const EVERY = 0.2, PER = 7;
 export interface Best { time: number; at: number[]; way: number[] }
 export interface Ring { at: Vector3; way: Vector3; /** 0 ahead, 1 flown through, 2 missed */ state: 0 | 1 | 2 }
 
+/** In the bends the rings lie where a jet at full speed really comes round, metres from the middle of the gorge */
+const BENDS: Partial<Record<number, number>> = { 2: -36, 4: 8, 6: -48, 8: -8 };
 const UP = new Vector3(0, 1, 0);
 
 /** Fifteen rings through the winter gorge, over the ridge and out over the far wall, against the clock and against one's own best flight. */
@@ -20,7 +22,7 @@ export class Race {
   readonly rings: Ring[] = Array.from({ length: RACE.rings }, (_, i) => {
     const z = RACE.from + (RACE.to - RACE.from) * i / (RACE.rings - 1), near = Math.min(...CROSSINGS.map((c) => Math.abs(c.z - z)));
     // To the left and to the right of the middle in turn, but straight on where a bridge is near and at the two ends
-    const aside = near < 700 || !i || i === RACE.rings - 1 || Math.abs(z - RUN.target) < 1200 ? 0 : (i % 2 ? 1 : -1) * 24;
+    const aside = near < 700 || !i || i === RACE.rings - 1 || Math.abs(z - RUN.target) < 1200 ? 0 : BENDS[i] ?? (i % 2 ? 1 : -1) * 24;
     const way = new Vector3(middle(z + 40) - middle(z - 40), pathHeight(z + 40) - pathHeight(z - 40), 80).normalize();
     return { at: new Vector3(middle(z) + aside, pathHeight(z), z), way, state: 0 as const };
   });
@@ -39,9 +41,10 @@ export class Race {
     this.phase = 'wait'; this.next = this.time = this.raw = this.missed = this.fast = 0; this.gap = null; this.since = 9; this.best = best;
     this.at.length = this.way.length = 0; this.ghost.on = false;
     for (const r of this.rings) r.state = 0;
-    const z = RUN.start, way = new Vector3(middle(z + 60) - middle(z - 60), 0, 120).normalize();
+    // The nose already points at the first ring, so that the race begins well even for somebody who is still looking for the stick.
+    const z = RUN.start, first = this.rings[0].at, x = middle(z), way = new Vector3(first.x - x, 0, first.z - z).normalize();
     f.startInAir(0, 235, 0.85);
-    f.pos.set(middle(z), Math.max(floor(z) + 150, pathHeight(z)), z); f.vel.copy(way).multiplyScalar(235); f.quat.setFromAxisAngle(UP, Math.atan2(-way.x, -way.z));
+    f.pos.set(x, Math.max(floor(z) + 120, first.y + 6), z); f.vel.copy(way).multiplyScalar(235); f.quat.setFromAxisAngle(UP, Math.atan2(-way.x, -way.z));
     this.was.copy(f.pos);
   }
 

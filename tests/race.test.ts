@@ -24,7 +24,7 @@ function race(dt: number, throttle: number, best: Best | null = null, skip = -1)
   const f = new Flight(), r = new Race(), said: string[] = []; f.spec = PLANES.f35.flight; r.start(f, best); let ghosts = 0;
   for (let t = 0; t < 160 && !f.crash && r.phase !== 'done'; t += dt) {
     // Eyes on the line from ring to ring, a little ahead
-    const z = f.pos.z + 520, u = clamp((z - RACE.from) / (RACE.to - RACE.from) * (RACE.rings - 1), 0, RACE.rings - 1.001), i = Math.floor(u), to = r.rings[i].at.clone().lerp(r.rings[i + 1].at, u - i).setZ(z);
+    const z = f.pos.z + 460, u = clamp((z - RACE.from) / (RACE.to - RACE.from) * (RACE.rings - 1), 0, RACE.rings - 1.001), i = Math.floor(u), to = r.rings[i].at.clone().lerp(r.rings[i + 1].at, u - i).setZ(z);
     if (r.next === skip) to.y += 110;
     f.controls.throttle = f.speed > throttle ? 0.3 : 1; steer(f, to); f.update(dt); r.update(dt, f, (w) => said.push(w)); if (r.ghost.on) ghosts += dt;
   }
@@ -38,9 +38,15 @@ describe('the race through the gorge', () => {
     for (const { f, r } of [a, b]) { expect(f.crash).toBeNull(); expect(r.phase).toBe('done'); expect(r.missed).toBe(0); expect(r.at.length).toBe(RACE.rings); }
     expect(Math.abs(a.r.time - b.r.time)).toBeLessThan(1);
   });
+  it('begins with the nose at the first ring: with the hands off the jet flies through it', () => {
+    const f = new Flight(), r = new Race(), said: string[] = []; f.spec = PLANES.f35.flight; r.start(f, null);
+    for (let t = 0; t < 4; t += 1 / 30) { f.update(1 / 30); r.update(1 / 30, f, (w) => said.push(w)); }
+    expect(said).toEqual(['through']); expect(f.crash).toBeNull();
+  });
   it('sets no ring near a bridge or in the rock', () => {
     const { r } = race(1 / 30, 250);
-    for (const g of r.rings) { expect(Math.min(...CROSSINGS.map((c) => Math.abs(c.z - g.at.z)))).toBeGreaterThan(150); expect(g.at.y - groundHeight(g.at.x, g.at.z)).toBeGreaterThan(RACE.radius + 8); }
+    for (const g of r.rings) { expect(Math.min(...CROSSINGS.map((c) => Math.abs(c.z - g.at.z)))).toBeGreaterThan(150); expect(g.at.y - groundHeight(g.at.x, g.at.z)).toBeGreaterThan(RACE.radius + 8);
+      for (const s of [-1, 1]) expect(g.at.y - groundHeight(g.at.x + s * RACE.radius, g.at.z)).toBeGreaterThan(5); }
   });
   it('costs three seconds to miss a ring, and shows the best flight with the difference to it', () => {
     const first = race(1 / 30, 250), kept = JSON.parse(JSON.stringify(first.r.kept)) as Best;
