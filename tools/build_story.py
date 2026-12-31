@@ -15,14 +15,14 @@ from build_radio import RATE, ROOT, beside, radio, read, save, trimmed
 
 SRC = Path(sys.argv[1])
 # Said over the radio though the speaker is otherwise in the same room: Quzg'un passing by, Burgut in the air, the last landing
-ON_AIR = {'6a2', '9a1', '10b1'}
+ON_AIR = {'6a2', '9a1', '10b1', '11a1', '11a3', '15a1', '16b1'}
 
 parts, lines, at = [], {}, 0
 silence = np.zeros(int(0.12 * RATE))
 for id, who, _ in (l.split('|') for l in (ROOT / 'tools/story.txt').read_text().splitlines() if l and l[0] != '#'):
     assert re.fullmatch(r'\d+[ab]\d', id), id
     piece = trimmed(read(SRC / f'{id}.mp3'))
-    clear = who in ('Burgut', "Quzg'un") and id not in ON_AIR
+    clear = who in ('Burgut', "Quzg'un", "Qaldirg'och") and id not in ON_AIR
     y = beside(piece) if clear else radio(piece, 'h' if who == 'Hisor' else 'b')
     lines[id] = [round(at / RATE, 3), round(len(y) / RATE, 3), int(clear)]
     parts += [y, silence]; at += len(y) + len(silence)
