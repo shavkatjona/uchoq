@@ -5,6 +5,8 @@ import town from './town.json';
 
 /** Streets and field tracks run along the real fields, which lie askew to the runway. */
 export const TURN = 0.42, BLOCK = 256, COS = Math.cos(TURN), SIN = Math.sin(TURN);
+/** Middle of the streets painted in town.webp, in metres across a block; the wide street runs the other way at its edge. */
+export const LANES = [0, 66, 130, 194];
 export const local = (x: number, z: number) => [COS * x - SIN * z, SIN * x + COS * z] as const;
 export const world = (u: number, v: number) => [COS * u + SIN * v, -SIN * u + COS * v] as const;
 

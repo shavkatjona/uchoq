@@ -22,6 +22,8 @@ export interface FlightSpec {
   liftSlope: number;
   vortexLift: number;
   flapLift: number;
+  /** How far the leading edge can go down, and how far the computer lowers the trailing edge by itself in a turn, in radians */
+  lead: number; trail: number;
   /** Drag at rest, drag due to lift, and the wall near the speed of sound */
   drag: number;
   liftDrag: number;
@@ -108,12 +110,12 @@ export const PLANES: Record<PlaneId, Plane> = {
     id: 'f16', name: 'F-16', approach: [148, 174], rotate: 135, sound: { whine: 1, tone: 1, roar: 1, idle: 0, fan: 1, horn: 'f16' },
     flight: {
       dryMass: 9200, fuel: 3000, startFuel: 3000, wingArea: 28, wingSpan: 9.6, dryThrust: 76_000, burnerThrust: 125_000, burn: [0.12, 1.71, 5.3],
-      liftSlope: 3.7, vortexLift: 0.45, flapLift: 0.05, drag: 0.02, liftDrag: 0.125, waveDrag: 0.044, dragRise: 0.86, brakeDrag: 0.07, gearSpeed: 154, flapSpeed: [123, 190],
+      liftSlope: 3.7, vortexLift: 0.45, lead: 0.436, trail: 0, flapLift: 0.05, drag: 0.02, liftDrag: 0.125, waveDrag: 0.044, dragRise: 0.86, brakeDrag: 0.07, gearSpeed: 154, flapSpeed: [123, 190],
       topSpeed: 411, soft: 0.8, hard: 6, tail: 0.262,
       feet: { main: 1.6, side: 1.18, nose: -1.9, tail: [6.9, 0.53] },
       pedal: 0.4, maxAlpha: 0.42, maxLoad: 9, minLoad: -3, roll: [2.6, 1.6], answer: [0.14, 0.2],
       // The lighter jet is thrown about more by uneven air, and "hardly shakes at all" when pulled hard (the same F-35 pilot, who flew it for 2,200 hours).
-      ride: { settle: 0.48, chop: 1, buffet: [0.24, 0.6] }, approach: { speed: 85, pitch: 0.14, throttle: 0.4, fuel: 3000, angle: 0.196 },
+      ride: { settle: 0.48, chop: 1, buffet: [0.24, 0.6] }, approach: { speed: 85, pitch: 0.14, throttle: 0.33, fuel: 3000, angle: 0.196 },
     },
     look: {
       cg: 8, nozzle: { y: -0.035, core: 13.45, flame: 14.88, radius: 0.47, swing: 1.5 },
@@ -133,7 +135,7 @@ export const PLANES: Record<PlaneId, Plane> = {
     id: 'f35', name: 'F-35A', approach: [141, 163], rotate: 150, sound: { whine: 0.72, tone: 0.75, roar: 1.45, idle: 0.14, fan: 0.6 },
     flight: {
       dryMass: 13_290, fuel: 8278, startFuel: 4200, wingArea: 42.7, wingSpan: 10.7, dryThrust: 105_000, burnerThrust: 168_000, burn: [0.15, 2.64, 7.05],
-      liftSlope: 2.9, vortexLift: 0.3, flapLift: 0.03, drag: 0.02, liftDrag: 0.215, waveDrag: 0.0595, waveFall: 1, dragRise: 0.86, dump: 0.06, brakeDrag: 0.05, gearSpeed: 154, flapSpeed: [123, 190],
+      liftSlope: 2.9, vortexLift: 0.3, lead: 0.52, trail: 0.17, flapLift: 0.03, drag: 0.02, liftDrag: 0.215, waveDrag: 0.0595, waveFall: 1, dragRise: 0.86, dump: 0.06, brakeDrag: 0.05, gearSpeed: 154, flapSpeed: [123, 190],
       topSpeed: 360, soft: 0.8, hard: 6, tail: 0.3,
       feet: { main: 1.15, side: 2.04, nose: -4.7, tail: [6.8, 0.2] },
       pedal: 2.4, maxAlpha: 0.87, maxLoad: 9, minLoad: -3, roll: [1.9, 0.8], answer: [0.18, 0.16],
@@ -162,12 +164,12 @@ export const PLANES: Record<PlaneId, Plane> = {
     id: 'f18', name: 'F/A-18E', approach: [113, 127], rotate: 122, sound: { whine: 0.9, tone: 0.88, roar: 1.35, idle: 0.1, fan: 0.9, horn: 'f18' },
     flight: {
       engines: 2, dryMass: 14_552, fuel: 6668, startFuel: 4500, wingArea: 46.5, wingSpan: 13.6, dryThrust: 116_000, burnerThrust: 196_000, burn: [0.2, 2.45, 7.1],
-      liftSlope: 3.6, vortexLift: 0.9, flapLift: 0.75, drag: 0.0244, liftDrag: 0.155, waveDrag: 0.0502, waveFall: 2.08, ram: [0.334, 0.463], dragRise: 0.829, dump: 0.2, brakeDrag: 0.06, gearSpeed: 128.6, flapSpeed: [123, 190],
+      liftSlope: 3.6, vortexLift: 0.9, lead: 0.593, trail: 0.2, flapLift: 0.75, drag: 0.0244, liftDrag: 0.155, waveDrag: 0.0502, waveFall: 2.08, ram: [0.334, 0.463], dragRise: 0.829, dump: 0.2, brakeDrag: 0.06, gearSpeed: 128.6, flapSpeed: [123, 190],
       topSpeed: 401, soft: 3, hard: 7.5, tail: 0.27,
       feet: { main: 1.13, side: 1.56, nose: -4.54, tail: [6.3, 0.51] },
       pedal: 0.9, maxAlpha: 0.84, maxLoad: 7.5, minLoad: -3, roll: [2.2, 1.73], answer: [0.18, 0.2],
       // Chosen by feel: a heavy jet, whose tail stands in the air that breaks from the wing's leading edge
-      ride: { settle: 0.48, chop: 0.95, buffet: [0.28, 1.1] }, approach: { speed: 62.5, pitch: 0.07, throttle: 0.4, fuel: 2200, angle: 0.141 },
+      ride: { settle: 0.48, chop: 0.95, buffet: [0.28, 1.1] }, approach: { speed: 62.5, pitch: 0.092, throttle: 0.44, fuel: 2200, angle: 0.141 },
     },
     look: {
       cg: 10.6, nozzle: { x: 0.575, y: -0.03, core: 15.62, flame: 17.27, radius: 0.44, swing: 1.6 },
@@ -187,10 +189,10 @@ export const PLANES: Record<PlaneId, Plane> = {
     id: 'f22', name: 'F-22A', approach: [126, 146], rotate: 128, sound: { whine: 0.78, tone: 0.72, roar: 1.6, idle: 0.14, fan: 0.65 },
     flight: {
       engines: 2, dryMass: 19_660, fuel: 8165, startFuel: 5400, wingArea: 78, wingSpan: 13.56, dryThrust: 231_000, burnerThrust: 311_000, burn: [0.22, 4.6, 11.5],
-      liftSlope: 3.27, vortexLift: 0.4, flapLift: 0.03, drag: 0.0165, liftDrag: 0.16, waveDrag: 0.043, waveFall: 1.2, cruise: 0.9, dragRise: 0.88, dump: 0.07, brakeDrag: 0.055, gearSpeed: 154, flapSpeed: [123, 190],
+      liftSlope: 3.27, vortexLift: 0.4, lead: 0.52, trail: 0.12, flapLift: 0.03, drag: 0.0165, liftDrag: 0.16, waveDrag: 0.043, waveFall: 1.2, cruise: 0.9, dragRise: 0.88, dump: 0.07, brakeDrag: 0.055, gearSpeed: 154, flapSpeed: [123, 190],
       topSpeed: 411, soft: 0.8, hard: 6, tail: 0.29,
       feet: { main: 0.95, side: 1.62, nose: -5.12, tail: [5.8, 0.45] },
-      pedal: 2.4, maxAlpha: 1.05, maxLoad: 9, minLoad: -3, roll: [2.1, 1.4], answer: [0.15, 0.15], ride: { settle: 0.4, chop: 0.8, buffet: [0.35, 1.2] }, approach: { speed: 70, pitch: 0.157, throttle: 0.4, fuel: 3000, angle: 0.209 },
+      pedal: 2.4, maxAlpha: 1.05, maxLoad: 9, minLoad: -3, roll: [2.1, 1.4], answer: [0.15, 0.15], ride: { settle: 0.4, chop: 0.8, buffet: [0.35, 1.2] }, approach: { speed: 70, pitch: 0.157, throttle: 0.28, fuel: 3000, angle: 0.209 },
     },
     look: {
       cg: 10.8, nozzle: { x: 0.675, y: -0.15, core: 15.1, flame: 16.62, radius: 0.47, swing: 0, flat: [0.49, 0.24] },

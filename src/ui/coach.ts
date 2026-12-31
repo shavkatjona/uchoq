@@ -57,6 +57,8 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
     if (!c.gearDown) return by("Shassini bosing: g'ildiraklar chiqadi", "G ni bosing: g'ildiraklar chiqadi");
     // The faster it sinks, the higher up: about three seconds are left to read this and act.
     if (ft < 45 || f.heightAboveGround < -f.vel.y * 3.2) return by("Burunni ohista ko'taring, tortqini tushiring", 'S ni ohista bosing, Q bilan tortqini tushiring');
+    // A gust near the ground can take the lift away: there is no time left to wait for the round-out.
+    if (f.heightAboveGround < 60 && f.vel.y < -5.6) return 'Sinking too fast: raise the nose a little [Tez pasayapsiz: burunni biroz ko\'taring]';
     if (c.flaps < 1) return by("Zakrilkani bosing: 100% bo'lsin", "F ni bosing: zakrilka 100% bo'lsin");
     // Four metres a second is usual here. Whatever else is wrong, this comes first.
     if (f.vel.y < -8.5) return "Juda tez pasayapsiz: burunni ko'taring, tortqini oshiring";

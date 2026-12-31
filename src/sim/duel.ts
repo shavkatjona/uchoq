@@ -100,6 +100,8 @@ export class Duel extends Gun {
   target: Foe | null = null; lock = 0;
   thrown = 0;
   private rest = 0; private news = 0;
+  /** Seconds of flying too fast to turn, with a jet far off the nose */
+  private wide = 0;
   /** Points of this fight, and what was there when each act began: whoever takes an act up again goes on from there */
   points = 0; private readonly bank = [0, 0, 0];
   /** Fresh deeds, which whoever shows them takes out */
@@ -117,7 +119,7 @@ export class Duel extends Gun {
     f.startInAir(2600, 245, 0.9);
     this.arm(gun);
     this.phase = 'fight'; this.mine = this.gunned = 0; this.mark = from; this.points = from ? this.bank[from] : 0; this.feats.length = 0; this.downed = FIGHTS.slice(0, from).reduce((n, l) => n + l.length, 0);
-    this.time = this.lock = this.rest = this.news = this.thrown = 0; this.health = 1; this.torn.fill(0); this.target = null;
+    this.wide = 0; this.time = this.lock = this.rest = this.news = this.thrown = 0; this.health = 1; this.torn.fill(0); this.target = null;
     this.left.radar = DUEL.radar; this.left.heat = DUEL.heat; this.bays.fill(0); this.chosen = 'radar'; this.decoys.reset(DUEL.flares);
     this.missiles.length = this.shells.length = this.chutes.length = 0;
     // The partner stays lost if he was lost before this act.
@@ -248,6 +250,9 @@ export class Duel extends Gun {
   update(dt: number, f: Flight, fire: boolean, onShot: () => void, on: (what: Event, at: Vector3) => void) {
     if (this.phase !== 'fight') return;
     this.time += dt; this.news = Math.max(0, this.news - dt);
+    // Above about 450 knots the circle only grows. Said after three seconds, and until the jet is slower than 390 or points at the other one.
+    const e = this.target, off = e ? this.to.copy(e.pos).sub(f.pos).angleTo(f.vel) : 0;
+    this.wide = !e || this.waiting || off < 0.35 || f.indicated < 200 ? 0 : f.indicated > 231 && off > 0.5 || this.wide >= 3 ? this.wide + dt : Math.max(0, this.wide - dt);
     this.shoot(dt, f, fire, onShot);
     this.thrown = this.decoys.update(dt, f);
     // Small steps, so that turns are the same at any frame rate
@@ -542,7 +547,8 @@ export class Duel extends Gun {
   hint(f: Flight, desk: boolean) {
     const threat = this.threat(f), e = this.target;
     if (threat) return threat.far > LURE ? 'Raketa uchdi! Yaqinlashsin, tayyor turing' : this.decoys.left ? (desk ? 'Hozir! T ni bosing: tuzoq' : 'Hozir! Tuzoqni bosing') : 'Raketa yaqin! Keskin buriling';
-    if (this.behind(f)) return "Orqangizda! Keskin buriling";
+    const slow = this.wide >= 3;
+    if (this.behind(f)) return slow ? 'Behind you! Reduce power and pull [Orqangizda! Tortqini kamaytirib, keskin buriling]' : "Orqangizda! Keskin buriling";
     if (this.news) return "Nuqta saqlandi: xato qilsangiz, shu yerdan davom etasiz";
     if (!e) return this.lastAct ? "G'alaba! Humo xavfsiz qo'nishga ketyapti" : 'Urildi! Hushyor turing, yana kelishi mumkin';
     const z = this.zone(f, e), far = z.far, whom = this.role === 'chased' && e.after === 'mate' ? 'Burgutning orqasidagini' : e.after === 'plane' ? (e.ace ? "Quzg'unni" : 'Begona samolyotni') : 'Raqibni';
@@ -553,6 +559,7 @@ export class Duel extends Gun {
     if (far < REACH && (!this.missilesLeft || far < z.least)) return 'Doirachani samolyot ustiga keltiring';
     if (this.lock >= 1) return far > z.most ? 'Ushlandi. Yaqinroq boring' : 'Ushlandi';
     if (this.lock > 0) return "Burunni unga qaratib turing: raketa nishonni ushlayapti";
+    if (slow) return 'Too fast to turn: reduce power and pull harder [Burilish uchun juda tez: tortqini kamaytirib, dastakni qattiqroq torting]';
     return `Strelka tomonga uching: ${whom} to'xtating`;
   }
 }

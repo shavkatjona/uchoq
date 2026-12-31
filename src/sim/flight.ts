@@ -13,6 +13,7 @@ import { RUNWAY, groundHeight } from './terrain-height';
  */
 const G = 9.81;
 const SLAT = 0.42;
+const smooth = (x: number) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
 const FIELD_ELEVATION = 669;
 export const AB_GATE = 0.92;
 export const GEAR_LENGTH = 2.0;
@@ -90,6 +91,8 @@ export class Flight {
   gearJammed = false;
   /** Where the control surfaces stand now, in radians. Positive turns a trailing edge down. */
   surfaces = { flap: 0, aileron: 0, elevator: 0, rudder: 0, slat: 0 };
+  /** What the bent leading edge gives in lift, 0 to SLAT */
+  private bow = 0;
   /** How far the wheels are pushed up into the legs, in metres. */
   strut = 0;
 
@@ -222,7 +225,7 @@ export class Flight {
     this.time = this.phase;
     this.stores = 0;
     this.strut = 0;
-    this.surfaces = { flap: controls.flaps * 0.35, aileron: 0, elevator: 0, rudder: 0, slat: 0 };
+    this.bow = 0; this.surfaces = { flap: controls.flaps * 0.35, aileron: 0, elevator: 0, rudder: 0, slat: 0 };
   }
 
   startOnRunway() {
@@ -384,7 +387,7 @@ export class Flight {
     // Past about 26 degrees the flow lets go of the wing: no more lift, a great deal of drag.
     const past = Math.max(0, this.alpha - 0.45), bent = this.alpha - past;
     const strakes = jet.vortexLift * Math.max(0, bent - 0.14);
-    let cl = 0.12 + (jet.liftSlope * squeeze * (1 + 0.1 * (1 - cushion))) * bent + strakes + jet.flapLift * this.flaps * (2 - this.flaps) - 0.4 * this.dump + 0.10 * this.surfaces.slat / SLAT;
+    let cl = 0.12 + (jet.liftSlope * squeeze * (1 + 0.1 * (1 - cushion))) * bent + strakes + jet.flapLift * this.flaps * (2 - this.flaps) - 0.4 * this.dump + 0.10 * this.bow / SLAT;
     const over = Math.max(0, Math.abs(this.alpha) - jet.maxAlpha);
     cl *= Math.max(0.3, 1 - over * 4) * (1 - 0.8 * past);
     cl = clamp(cl, -1.1, 1.9);
@@ -484,8 +487,14 @@ export class Flight {
   private steer(dt: number, want: { pitch: number; roll: number; yaw: number }, V: number, q: number) {
     const s = this.surfaces, gain = clamp(9000 / Math.max(q, 2500), 0.16, 1.6), step = 1.1 * dt;
     const slow = clamp(1 - q / 9000, 0, 1);
-    s.flap = approach(s.flap, this.flaps * 0.35, 0.35 * dt);
-    s.slat = approach(s.slat, clamp(Math.max(this.alpha - 0.05, 0) * 2.2 + (this.gear > 0.5 ? 0.18 * this.flaps : 0) - (this.onGround && V < 30 ? 0.03 : 0), -0.03, SLAT), 0.5 * dt);
+    // The leading edge goes down with the angle to the air and up again with speed: the F-16's own rule, 1.38 a - 9.05 q/p + 1.45
+    // degrees (Stevens and Lewis). The F/A-18's reaches 34 degrees at 26 (NASA), which is the same slope; for the other two it is a guess.
+    const { lead, trail } = this.spec, deg = this.alpha * 57.3, still = this.onGround && V < 30;
+    s.slat = approach(s.slat, still ? -0.03 : clamp((1.38 * deg - 6.3 * this.mach ** 2 + 1.45 + (this.gear > 0.5 ? 5 * this.flaps : 0)) / 57.3, -0.035, lead), 0.3 * dt);
+    // The trailing edge helps in the middle of the range and is flat again above 26 degrees (NASA); how much it helps is by judgement.
+    const help = this.onGround ? 0 : trail * smooth((deg - 3) / 7) * smooth((26 - deg) / 10) * clamp((0.9 - this.mach) / 0.2, 0, 1);
+    s.flap = approach(s.flap, Math.max(this.flaps * 0.35, help), 0.31 * dt);
+    this.bow = approach(this.bow, clamp(Math.max(this.alpha - 0.05, 0) * 2.2 + (this.gear > 0.5 ? 0.18 * this.flaps : 0) - (this.onGround && V < 30 ? 0.03 : 0), -0.03, SLAT), 0.5 * dt);
     s.aileron = approach(s.aileron, clamp((want.roll * 0.17 + (want.roll - this.rates.roll) * 0.25) * gain, -0.36, 0.36), step);
     // Right roll: the right trailing edge goes up.
     const trim = 0.02 - this.alpha * 0.25 * slow;
@@ -584,6 +593,10 @@ export class Flight {
         if (free > 0) free *= clamp((jet.maxAlpha - 0.02 - this.alpha) / 0.08, 0, 1);
         qc += (free - qc) * k;
       }
+      // The computer trims for a steady path only up to about twenty degrees: beyond that the nose stays up only while the stick is
+      // held back, and comes down by itself when it is let go. So letting go is the way out of a stall.
+      const kept = 0.36 + Math.max(jet.maxAlpha - 0.36, 0) * clamp(c.pitch / 0.5, 0, 1);
+      if (this.alpha > kept) qc = Math.min(qc, Math.max((kept - this.alpha) * 1.6, -0.35) * authority * (1 - this.gear));
       // Pedals: the nose goes aside until the air pushes it back. It takes a little roll with it.
       rc += c.yaw * 0.3 * clamp(9000 / Math.max(q, 1), 0.25, 1) * authority * (1 + ((jet.pedal ?? 1.8) - 1) * clamp((this.alpha - 0.24) / 0.14, 0, 1));
       pc += c.yaw * 0.07 * authority;
