@@ -19,7 +19,9 @@ import { Tape, createCameras, cut, find, hold, lengthOf, type Pose, type Shot } 
 import { hand, makeMovie } from './movie';
 import { Radio } from './radio';
 import { Route } from './sim/field';
+import { outdated } from './files';
 import { startTelegram, thump } from './telegram';
+import { trouble, watchLoading } from './trouble';
 import { hint, type Mission } from './ui/coach';
 import { createCanopy } from './ui/canopy';
 import { createControls } from './ui/controls';
@@ -29,6 +31,7 @@ import { createHud } from './ui/hud';
 import { createLesson, type Step } from './ui/lesson';
 import { SHOWN, Teacher } from './sim/teacher';
 import { MISSIONS, createMenu, help, line, meter } from './ui/menu';
+import { createDaily } from './ui/daily';
 import { createMedals } from './ui/medals';
 import { createMap, createScreens } from './ui/mfd';
 import { plan } from './ui/plan';
@@ -64,9 +67,15 @@ import { createTerrain } from './world/terrain';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 startTelegram();
+watchLoading();
 
 const stage = $('stage');
-const renderer = new WebGLRenderer({ canvas: $<HTMLCanvasElement>('view'), antialias: true, powerPreference: 'high-performance' });
+const renderer = (() => {
+  try { return new WebGLRenderer({ canvas: $<HTMLCanvasElement>('view'), antialias: true, powerPreference: 'high-performance' }); }
+  catch (e) { trouble('none'); throw e; }
+})();
+// Phones take the graphics away from a page when memory runs short. The mirrored skies are gone then too, so the page begins anew.
+renderer.domElement.addEventListener('webglcontextlost', () => { if (mode === 'flying') pause(); trouble('picture'); });
 renderer.toneMapping = ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.autoClear = false;
@@ -91,6 +100,7 @@ async function load(): Promise<[Assets, JetFiles]> {
       return await Promise.all([loadAssets((p) => { land = p; all(); }), loadJet(first).then((j) => { jet = 0.15; all(); return j; })]);
     } catch (e) {
       console.error(e);
+      if (outdated.yes) { trouble('old'); await new Promise(() => { /* only a new page helps */ }); }
       $('load-text').textContent = "Yuklab bo'lmadi. Internetni tekshirib, qayta urining";
       $('retry').hidden = false;
       await new Promise((done) => $('retry').addEventListener('click', done, { once: true }));
@@ -674,6 +684,8 @@ let taught = false;
 let trial: Trial = '';
 /** Crashes one after another: after the second the easy controls are offered. And what the flight in hand has earned */
 let fell = 0, gain = 0;
+/** The result of the flight in hand, for the task of the day */
+let result: { mode: Graded; points: number } | null = null;
 /** For the picture of the way: what the result was called, and its points */
 const outcome = { title: '', score: '' };
 /** The enemy that the head or the camera stays on */
@@ -682,7 +694,7 @@ const hunted = () => { if (mission !== 'duel' || mode !== 'flying' || !controls.
 function start(m: Mission, from = 0, show = false) {
   leaveAce(); entry.seen = from === 2; entry.over = false; slipped = 0; duel.feats.length = praised = 0;
   mission = m; midway = from; taught = show;
-  trial = m === 'landing' && !show ? tried() : ''; gain = 0; outcome.title = outcome.score = ''; assist.reset(); low.feats.length = range.feats.length = 0;
+  trial = m === 'landing' && !show ? tried() : ''; gain = 0; result = null; outcome.title = outcome.score = ''; assist.reset(); low.feats.length = range.feats.length = 0;
   change(picked(m)); canopy.clear();
   changeWind(); flight.phase = Math.random() * 900;
   const parked = m === 'takeoff' && !from && saved('begin') !== 'runway';
@@ -715,7 +727,7 @@ function start(m: Mission, from = 0, show = false) {
 
 function menu() {
   leaveAce(); lesson.stop(); way.active = false;
-  mode = 'menu'; snap = true; outside = false; radio.silence();
+  mode = 'menu'; snap = true; outside = false; radio.silence(); daily.draw();
   balloons.group.visible = ground.group.visible = rivals.group.visible = course3.group.visible = big.group.visible = false; rivals.strip(); contacts.length = 0; land.gorge(false); sky.material.uniforms.winter.value = 0; smoke.clear();
   if (leader) leader.group.visible = false;
   flight.startOnRunway();
@@ -730,7 +742,9 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
   $('title').textContent = title;
   // A flight that has ended counts for the pilot, also one that went wrong; a new rank is said first.
   if (mode === 'over' && !taught && mission !== 'learn') {
-    const { row, risen } = medals.earn(Math.round((gain || TRIED) * (midway && gain ? 0.5 : 1)));
+    const task = result && daily.settle({ ...result, weather, trial, whole: !midway }); result = null;
+    const { row, risen } = medals.earn(Math.round((gain || TRIED) * (midway && gain ? 0.5 : 1)) + (task ? task.xp : 0));
+    if (task) { body.unshift(task.row); sound.chime(true); }
     if (risen) { body.unshift(el('p', `Yangi unvon: ${risen}!`, 'risen')); radio.tell('h_rank'); sound.chime(true); }
     if (gain) { body.push(row); fell = 0; }
   }
@@ -774,7 +788,7 @@ const CRASH: Record<CrashReason, [string, string]> = {
 
 /** The letter for a flight, and how much is missing for the next one */
 function graded(mode: Graded, points: number, most: number, unit: string) {
-  const { letter, next, missing } = grade(mode, points); gain = EARNED[letter]; outcome.score = `${points} ${unit}`;
+  const { letter, next, missing } = grade(mode, points); gain = EARNED[letter]; result = { mode, points }; outcome.score = `${points} ${unit}`;
   const row = el('div', '', `grade ${letter}`), bar = el('i', '');
   bar.style.setProperty('--share', String(along(mode, points, most)));
   row.append(el('b', letter), el('span', next ? `${next} bahogacha ${missing} ${unit} qoldi` : 'Eng yuqori baho'), bar);
@@ -1114,7 +1128,7 @@ const lesson = createLesson({
   },
 });
 
-const medals = createMedals(saved, save);
+const medals = createMedals(saved, save), daily = createDaily(saved, save, (m, jet) => steps.take(m, jet));
 
 /** The menu. What it says and how it is drawn is in ui/menu.ts. */
 const steps = createMenu({

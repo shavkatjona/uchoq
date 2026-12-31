@@ -1,4 +1,5 @@
-import { fileUrl } from '../files';
+import { fileUrl, outdated } from '../files';
+import { trouble } from '../trouble';
 import { worded, type Hands } from './hands';
 import { PLANES, type Plane, type PlaneId } from '../planes';
 import type { Mission } from './coach';
@@ -267,7 +268,7 @@ export function createMenu(hooks: Hooks) {
     const late = setTimeout(refresh, 120); // no flicker when it is already here
     const ok = await work.catch((e) => { console.error(e); return false; });
     clearTimeout(late);
-    busy = false; if (!ok) wrong = "Yuklab bo'lmadi. Internetni tekshiring.";
+    busy = false; if (!ok && outdated.yes) trouble('old'); if (!ok) wrong = "Yuklab bo'lmadi. Internetni tekshiring.";
     refresh();
     return ok;
   }
@@ -373,5 +374,7 @@ export function createMenu(hooks: Hooks) {
       setTimeout(hooks.fetchJets, 1500);
     },
     refresh: draw,
+    /** The task of the day: its mode and jet are chosen, and the card says how it is flown. */
+    take(m: Mission, id: PlaneId) { mission = m; plane = id; wrong = ''; hooks.save('mission', m); hooks.save('plane', id); void bring(); show(); explain(); },
   };
 }
