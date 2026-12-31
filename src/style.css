@@ -47,4 +47,5 @@ kbd{display:none;font:600 13px/1 inherit;font-family:inherit;padding:4px 7px;bor
 @container(max-height:740px){#stage:not(.wide) #keys .uz{display:none}#stage:not(.wide) #radio{font-size:14px;line-height:1.2}#stage:not(.wide) :is(#radio,#hint) .uz{font-size:.76em}}
 #stage.wide:not(.desk) :is(#radio,#hint) .uz{font-size:.78em}
 
+:is(#lever,#bar,#stick span) .uz{display:block;font-size:10.5px;line-height:1;opacity:.8;font-weight:500}#lever:has(.uz) small{font-size:15px;line-height:1}#bar span{text-align:center;line-height:1}#stick span:has(.uz){bottom:13.5%;font-size:12.5px;line-height:1}#throttle.burner #lever:has(.uz) small{font-size:13px}
 #feat .uz{display:block;font-size:14px;line-height:1.15;font-weight:600;opacity:.8}#feat b .uz{font-size:.56em}#feat span .uz{display:inline}

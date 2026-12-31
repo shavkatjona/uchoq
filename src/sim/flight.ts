@@ -81,6 +81,8 @@ export class Flight {
   flaps = 0;
   airbrake = 0;
   rpm = 0;
+  /** Seconds that fuel has been sprayed into the burner */
+  private catching = 0;
   fuel = 3000;
   /** How far each engine has been started, 0 cold to 1 idling. With one engine both numbers are the same. */
   spool: [number, number] = [1, 1];
@@ -108,6 +110,8 @@ export class Flight {
   private ahead = false;
   /** Seconds since the last alarm of ground ahead: advice to go lower waits for a while after it */
   warned = 99;
+  /** Seconds since the last stall in which the jet still falls nose down: what comes after it is a dive that has to be ended */
+  fell = 99;
   private lookout = 0;
   airTime = 0;
   crash: CrashReason | null = null;
@@ -162,6 +166,8 @@ export class Flight {
   get altitude() { const h = this.pos.y - GEAR_LENGTH; return this.onGround || Math.abs(h) < 0.5 ? 0 : h; }
   /** Sinking fast with the ground a few seconds away, or high ground ahead that only a pull right now still clears */
   get pullUp() { return !this.onGround && ((this.vel.y < -12 && this.heightAboveGround / -this.vel.y < (this.controls.gearDown ? 9 : 5)) || this.ahead); }
+  /** 0 to 1 while the burner's fuel is sprayed but does not burn yet: the nozzle opens before the flame comes */
+  get primed() { return this.afterburner > 0.02 ? 0 : Math.min(this.catching / 0.7, 1); }
   get afterburner() { return Math.max(0, (this.rpm - AB_GATE) / (1 - AB_GATE)); }
   /** Wheels out, or on their way out, faster than the legs and doors are built for */
   get gearTooFast() { return !this.onGround && !this.gearJammed && this.controls.gearDown && this.indicated > this.spec.gearSpeed; }
@@ -212,17 +218,17 @@ export class Flight {
     this.gear = controls.gearDown ? 1 : 0;
     this.flaps = controls.flaps;
     this.airbrake = 0;
-    this.rpm = controls.throttle;
+    this.rpm = controls.throttle; this.catching = controls.throttle > AB_GATE ? 1 : 0;
     this.fuel = fuel;
     this.spool = [1, 1]; this.starting = false; this.power = 1;
     this.gearJammed = this.flameout = false;
     this.overspeed = 0;
     this.indicated = 0;
     this.crash = null;
-    this.ahead = false; this.lookout = 0; this.warned = 99;
+    this.ahead = false; this.lookout = 0; this.warned = this.fell = 99;
     this.touchdown = null;
     this.airTime = 0;
-    this.time = this.phase;
+    this.time = this.through = this.phase;
     this.stores = 0;
     this.strut = 0;
     this.bow = 0; this.surfaces = { flap: controls.flaps * 0.35, aileron: 0, elevator: 0, rudder: 0, slat: 0 };
@@ -286,6 +292,7 @@ export class Flight {
     for (let i = 0; i < n && !this.crash; i++) this.step(time / n);
     if ((this.lookout -= time) <= 0) { this.lookout = 0.1; this.ahead = this.blocked(); }
     this.warned = this.pullUp ? 0 : this.warned + time;
+    this.fell = this.stalling ? 0 : this.vel.y < -12 || this.fell < 6 ? this.fell + time : 99;
   }
 
   /**
@@ -350,7 +357,12 @@ export class Flight {
       if (this.running) this.starting = false;
     }
     this.power = approach(this.power, this.turning(0) > 0.55 ? 1 : 0, dt / 1.6);
-    this.rpm += ((this.fuel > 0 && this.running && !this.flameout ? c.throttle : 0) - this.rpm) * dt / 1.3;
+    // Near idle a turbine gathers speed slowly, and faster the faster it turns: about four seconds from idle to full dry power, as in the
+    // F-16's model by Stevens and Lewis. The burner's fuel then needs a moment to catch (NASA: 4.5 s from idle to a strong flame, high up).
+    const lever = this.fuel > 0 && this.running && !this.flameout ? c.throttle : 0;
+    this.rpm += (lever - this.rpm) * dt / (lever > this.rpm ? 1.15 + 5 * Math.max(0, 0.3 - this.rpm) : 1.3);
+    if (lever > AB_GATE && this.catching < 0.7) this.rpm = Math.min(this.rpm, AB_GATE + 0.001);
+    this.catching = lever > AB_GATE && this.rpm > AB_GATE - 0.03 ? this.catching + dt : this.rpm > AB_GATE + 0.004 ? 1 : 0;
 
     // Air data: standard atmosphere, with the airfield 669 m above the sea
     this.time += dt;
@@ -360,6 +372,7 @@ export class Flight {
     const rho = 1.225 * Math.pow(temperature / 288.15, 4.256) * Math.exp(-Math.max(0, altitude - 11_000) / 6342);
     this.density = rho;
     const clearance = this.heightAboveGround;
+    this.through += dt * clamp(V / 75, 1, 4);
     this.bumps(clearance);
     this.wind.copy(this.vel).sub(this.gust).addScaledVector(this.breeze, -this.windAt(clearance));
     const Va = this.wind.length();
@@ -467,9 +480,15 @@ export class Flight {
 
   /** How rough the wind runs over the ground: in the last few hundred metres it breaks up on trees and houses. Gone on the wheels. */
   private rough = 0;
+  /** Uneven air stands in the sky and the jet flies through it: this runs with the distance, and as fast as the time on final approach. */
+  private through = 0;
+  /** Rougher and calmer stretches, one to three kilometres long */
+  private patch = 1;
   /** Light, uneven air: strongest over warm ground and gone high up. Near the ground it is the wind that makes it: a still day is smooth, a windy one is work. */
   private bumps(clearance: number) {
-    const t = this.time, strength = 0.9 * clamp(clearance / 120, 0, 1) * clamp(1.25 - clearance / 2600, 0.12, 1);
+    const t = this.through, k = t * 0.06, p = 0.5 + 0.28 * Math.sin(k + 1) + 0.22 * Math.sin(k * 2.7 + 3);
+    this.patch = 1 + (1.5 * p * p - 0.6) * clamp((clearance - 30) / 90, 0, 1); // the last metres before the runway stay as they were
+    const strength = 0.9 * this.patch * clamp(clearance / 120, 0, 1) * clamp(1.25 - clearance / 2600, 0.12, 1);
     this.gust.set(
       Math.sin(t * 0.83 + 1) + 0.5 * Math.sin(t * 2.17),
       Math.sin(t * 1.31) + 0.55 * Math.sin(t * 3.7 + 2) + 0.3 * Math.sin(t * 7.9),
@@ -523,7 +542,7 @@ export class Flight {
   private readonly jolt = { pitch: 0, roll: 0, yaw: 0 };
   /** Uneven air also turns the jet a little, quicker the faster it flies through it. Without this it runs as if on rails. */
   private jostle(clearance: number) {
-    const t = this.time * clamp(this.speed / 160, 0.6, 1.9), k = this.spec.ride!.chop * (clamp(clearance / 60, 0, 1) * clamp(1.2 - clearance / 5500, 0.3, 1) + this.rough * 0.2 * clamp(clearance / 30, 0.1, 1));
+    const t = this.time * clamp(this.speed / 160, 0.6, 1.9), k = this.spec.ride!.chop * (this.patch * clamp(clearance / 60, 0, 1) * clamp(1.2 - clearance / 5500, 0.3, 1) + this.rough * 0.2 * clamp(clearance / 30, 0.1, 1));
     this.jolt.pitch = k * 0.011 * (Math.sin(t * 5.3 + 1) + 0.7 * Math.sin(t * 8.9) * Math.sin(t * 0.71) + 0.5 * Math.sin(t * 2.3 + 2));
     this.jolt.roll = k * 0.022 * (Math.sin(t * 3.1) + 0.8 * Math.sin(t * 6.7 + 1) * Math.sin(t * 0.47 + 1) + 0.5 * Math.sin(t * 1.3 + 4));
     this.jolt.yaw = k * 0.004 * (Math.sin(t * 2.7 + 3) + 0.6 * Math.sin(t * 6.1));

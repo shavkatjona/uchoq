@@ -453,6 +453,7 @@ function roughness() {
 }
 /** Some people feel sick from a shaking picture and have told their device so. */
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.3 : 1;
+pilot.nods = calm;
 
 /** Inside, only the part of the world above the instrument panel is drawn. */
 function aim() {
@@ -766,7 +767,7 @@ function start(m: Mission, from = 0, show = false) {
   $('fire').hidden = $('rocket').hidden = m !== 'range' && m !== 'strike' && m !== 'duel'; $('decoy').hidden = $('track').hidden = m !== 'duel'; ($('rocket') as HTMLButtonElement).disabled = false;
   $('menu').hidden = true; $('dialog').hidden = true; $('flight').hidden = false; $('flight').classList.toggle('taught', taught); $('controls').inert = taught; $('spot').hidden = true;
   sound.start(); void sound.tune(); radio.start(from > 0); said = ''; put($('hint'), '');
-  aim();
+  readings.reset(flight); aim();
   if (m === 'learn') { lessonAgain = partOf(from); lesson.start(from); } else lesson.stop();
 }
 
@@ -825,18 +826,20 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
 /** What is said on the radio stands like a film's subtitle: upright in the cockpit under the glass, where it hides neither speed nor height, else under the hint. */
 let hintHigh = 0, radioAt = -1, said = '', heardLast = '';
 function placeRadio(inside: boolean) {
-  const strip = stage.classList.contains('strip'), top = $('top').offsetTop, mission_ = !['takeoff', 'landing', 'free', 'learn'].includes(mission);
+  const strip = stage.classList.contains('strip'), top = $('top').offsetTop, mission_ = !['takeoff', 'landing', 'free', 'learn'].includes(mission), under = strip ? 44 : Math.max(44, hintHigh);
   let y: number, above = false;
   if (wide) y = strip && !desk ? top : top + Math.max(44, hintHigh) + 6;
   else if (!inside) {
     // Seen from outside, over the controls and the weapons: the sky with the figures and the jet stays free.
     above = true; y = controlsTop() - ($('fire').hidden ? 10 : 104);
   // The panel's edge carries the counters of a mission; then the words go up into the open sky, clear of the glass.
-  } else if (mission_) y = top + Math.max(44, hintHigh) + 6;
+  // On a short phone, or under Telegram's own buttons, there is no such sky: three lines would lie over speed and height. Then they cover the counters for a moment.
+  } else if (mission_ && top + under + 70 < ahead.top + view.symbols.top * view.scale + 10) y = top + under + 6;
   else if (view.symbols.helmet) y = view.top + HOOD * view.scale + 4;
   else y = view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale + 4;
   y = Math.round(y) * (above ? -1 : 1);
   const talk = $('radio');
+  talk.classList.toggle('solid', mission_ && !wide && inside && y > view.boresight.y);
   if (y !== radioAt) { radioAt = y; talk.style.top = `${Math.abs(y)}px`; talk.style.translate = above ? '0 -100%' : ''; }
 }
 /** Where the figures drawn on the glass may begin: under the buttons, or under a hint of three lines between them */
@@ -947,7 +950,7 @@ function landed() {
   const drawn = !taught && !t.south && mission === 'landing'; if (drawn) { tries.push({ x: t.x, z: t.z }); target.mark(t.x, t.z); if (tries.length > 6) tries.shift(); }
   const title = taught ? "That's how the instructor lands [Ustoz shunday qo'ndi]" : trial === 'glide' ? "Landed with no engine! [Dvigatelsiz qo'ndingiz!]" : s.total >= 85 ? "Perfect landing! [A'lo qo'nish!]" : s.total >= 60 ? "Good landing [Yaxshi qo'nish]" : "You're down [Qo'ndingiz]";
   const honours = taught ? [] : medals.award({ mode: 'landing', sink: Math.abs(t.sinkRate), aside: Math.abs(t.x), off: Math.abs((t.south ? -t.z : t.z) - RUNWAY.aimZ), total: s.total, weather, trial });
-  watch(1.6, () => dialog(title, [score, ...(taught ? [] : [graded('landing', s.total, 100, 'points [ball]')]), ...honours, ...(record ? [el('p', 'New personal best [Yangi rekord]', 'record')] : []), ...(drawn ? [plan(tries, RUNWAY.aimZ, RUNWAY.halfWidth)] : []), dl, ...(taught || trial === 'glide' ? [] : advice(t, s))], false, taught ? OWN : mission === 'landing' && trial !== 'glide' && s.total < 85 ? { text: NEARER, go: () => start('landing', 1) } : undefined, taught ? "Show me again [Yana ko'rsatish]" : 'Fly again [Yana bir marta]'));
+  watch(1.6, () => dialog(title, [score, ...(taught ? [] : [graded('landing', s.total, 100, 'points [ball]')]), ...honours, ...(record ? [el('p', 'New personal best [Yangi rekord]', 'record')] : []), ...(drawn ? [plan(tries, RUNWAY.aimZ, RUNWAY.halfWidth)] : []), dl, ...(taught || trial === 'glide' ? [] : advice(t, s))], false, taught ? OWN : mission === 'landing' && trial !== 'glide' && s.total < 60 ? { text: NEARER, go: () => start('landing', 1) } : undefined, taught ? "Show me again [Yana ko'rsatish]" : 'Fly again [Yana bir marta]'));
 }
 
 /** Where most of the points went, and what to do about it next time */
@@ -1023,7 +1026,7 @@ function cheer() {
   if (!next) return;
   // Upright in the cockpit it stands between the radio's words and the figures on the glass, sideways on the hood: never over speed and height.
   const talk = $('radio'), over = !wide && !outside; box.classList.toggle('over', wide || over);
-  box.style.top = over ? `${talk.offsetHeight ? talk.offsetTop + talk.offsetHeight + 4 : $('top').offsetTop + Math.max(44, hintHigh) + 6}px` : '';
+  box.style.top = over ? `${talk.offsetHeight && talk.offsetTop < view.boresight.y ? talk.offsetTop + talk.offsetHeight + 4 : $('top').offsetTop + Math.max(44, hintHigh) + 6}px` : '';
   praised = clock + 2; box.classList.toggle('plain', !next.points);
   put(box.firstElementChild!, next.text);
   put(box.lastElementChild!, [next.points ? `+${next.points}` : '', next.more].filter(Boolean).join(' · '));
@@ -1548,6 +1551,8 @@ function sense(dt: number) {
     const [from, hard] = flight.spec.ride?.buffet ?? [0.27, 1], deep = clamp((flight.alpha - from) / 0.2, 0, 1) * clamp(flight.indicated / 130, 0, 1);
     if (!flight.onGround && !taught && deep > 0.08 && clock - was.shaken > 0.3 - 0.19 * deep) { was.shaken = clock; thump(deep * hard > 0.9 ? 'medium' : 'light'); }
   }
+  // A bump that lifts out of the seat, while the hand is still
+  if (!fresh && !flight.onGround && !taught && Math.abs(pilot.bump) > 0.23 && Math.abs(c.pitch) < 0.25 && clock - was.shaken > 0.45) { was.shaken = clock; thump('light'); }
   Object.assign(was, { gearDown: c.gearDown, flaps: c.flaps, brake: c.brake, gear: flight.gear }); was.at.copy(flight.pos);
   readings.update(dt, flight);
   pilot.update(dt, flight, (force, nose) => { sound.joint(force, outside); if (nose) thump('medium'); });
@@ -1727,6 +1732,7 @@ function frame(now: number) {
     drawOwn();
     turnedEye.copy(eye.quaternion); eye.quaternion.copy(straight); eye.updateMatrixWorld();
   }
+  if (inside) readings.check(flight);
   if (inside && now > nextDials) {
     nextDials = now + 32;
     if (now > nextPanel) { nextPanel = now + 100; screens.draw(flight, cockpit.small); }

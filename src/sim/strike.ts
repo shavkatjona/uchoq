@@ -101,7 +101,7 @@ export class Strike {
     f.vel.copy(way).multiplyScalar(225);
     f.quat.setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(-way.x, -way.z));
     // Never with too little time to reach the target from here
-    if (from) this.left = Math.max(spare, (RUN.target - z) / 225 + 42); // enough to turn round and come back once
+    if (from) this.left = Math.max(spare, (RUN.target - z) / 225 + 54); // enough to turn round and come back once
     if (from >= ESCAPE) {
       // The bomb has hit, and the jet is on its way up the far wall.
       this.phase = 'home'; this.carried = 1; this.open = true; this.near = 0; this.left = spare;

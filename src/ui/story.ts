@@ -72,7 +72,7 @@ export function createStory({ saved, save, fly, desk, voice, honour, share }: Ho
   function open(n = Math.min(done(), CHAPTERS.length - 1)) {
     list.hidden = false;
     const c = CHAPTERS[n];
-    show(n, `Chapter ${n + 1} [${n + 1}-bob]`, c.title, [talk(c.before), el('p', 'task', c.task)], 'Fly [Uchish]', () => (!saved('stick') || !saved(`seen-${c.mission}`) ? hands(n) : void start(n)), 'Back [Orqaga]', close, 'b');
+    show(n, `Chapter ${n + 1} [${n + 1}-bob]`, c.title, [talk(c.before), el('p', 'task', c.task)], 'Fly [Boshlash]', () => (!saved('stick') || !saved(`seen-${c.mission}`) ? hands(n) : void start(n)), 'Back [Orqaga]', close, 'b');
   }
   /** The first time a mode is flown: its controls, and before the very first flight which way the stick lifts the nose */
   let asking = false;
@@ -88,7 +88,7 @@ export function createStory({ saved, save, fly, desk, voice, honour, share }: Ho
       }
       inside.push(el('h3', '', "To raise the nose, the stick goes [Burunni ko'tarish uchun dastakni]"), box);
     }
-    show(n, `Chapter ${n + 1} [${n + 1}-bob]`, 'Controls [Boshqaruv]', inside, 'Fly [Uchish]', () => { if (!saved('stick')) save('stick', 'down'); void start(n); }, 'Back [Orqaga]', () => open(n));
+    show(n, `Chapter ${n + 1} [${n + 1}-bob]`, 'Controls [Boshqaruv]', inside, 'Fly [Boshlash]', () => { if (!saved('stick')) save('stick', 'down'); void start(n); }, 'Back [Orqaga]', () => open(n));
   }
   async function start(n: number) {
     if (busy) return;
