@@ -14,7 +14,7 @@ import { RAPTOR, raptorPanel } from './jet/raptor';
 import { PANORAMA, panoramaPanel } from './jet/panorama';
 import { createVapour } from './jet/vapour';
 import { PLANES, type PlaneId } from './planes';
-import { Flight, KNOTS, clamp, scoreLanding, type CrashReason, type LandingScore, type Touchdown } from './sim/flight';
+import { FEET, Flight, KNOTS, clamp, scoreLanding, type CrashReason, type LandingScore, type Touchdown } from './sim/flight';
 import { RUNWAY, groundHeight, setRelief } from './sim/terrain-height';
 import { Tape, createCameras, cut, find, hold, lengthOf, type Pose, type Shot } from './film';
 import { hand, makeMovie } from './movie';
@@ -55,7 +55,7 @@ import { createBalloons } from './world/balloons';
 import { createBlast } from './world/blast';
 import { createGunfire, createSmoke } from './world/gunfire';
 import { createAirport } from './world/airport';
-import { SUN_COLOR, SUN_DIR, WEATHER, WEATHERS, setWeather, type Weather } from './world/air';
+import { BEARING, SUN_COLOR, SUN_DIR, WEATHER, WEATHERS, setWeather, type Weather } from './world/air';
 import { CLOUDS, createClouds, createSky, inCloud } from './world/sky';
 import { createMeetScene } from './world/meet';
 import { createRaceScene } from './world/race';
@@ -939,6 +939,17 @@ function quarry(turned_: boolean) {
   const far = `${(at.distanceTo(flight.pos) / 1000).toFixed(1)} km`; if (box.dataset.far !== far) box.dataset.far = far;
 }
 
+/** The F-35's figures are in the helmet: when the head leaves the nose, and its symbols with it, the ones that matter stay before the eyes. */
+const visor = $('visor'), figures = [...visor.children] as HTMLElement[];
+function glance(turned_: boolean) {
+  const k = turned_ && view.symbols.helmet && mode === 'flying' ? smooth((Math.max(Math.abs(gaze.side), gaze.up) - 0.3) / 0.2) : 0;
+  visor.hidden = k === 0; if (!k) return;
+  visor.style.opacity = k.toFixed(2);
+  const to = Math.round(((flight.attitude().heading + BEARING - gaze.side) * 180 / Math.PI + 720) % 360) || 360, climb = Math.round(flight.vel.y * FEET * 60 / 50) * 50;
+  [`${String(to).padStart(3, '0')}°`, String(Math.round(flight.indicated * KNOTS)), String(Math.round(flight.altitude * FEET / 10) * 10), `G ${flight.load.toFixed(1)}`, `${climb > 0 ? '+' : ''}${climb}`]
+    .forEach((s, i) => { if (figures[i].textContent !== s) figures[i].textContent = s; });
+}
+
 /** The gun of the mode that is flown, if it has one */
 const gunner = () => (mission === 'range' ? range : mission === 'duel' ? duel : null);
 
@@ -1649,7 +1660,7 @@ function frame(now: number) {
 
   renderer.clear();
   renderer.render(world, eye);
-  quarry(inside && tall);
+  quarry(inside && tall); glance(inside && tall);
   if (inside && tall) {
     drawOwn();
     turnedEye.copy(eye.quaternion); eye.quaternion.copy(straight); eye.updateMatrixWorld();
