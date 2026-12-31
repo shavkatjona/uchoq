@@ -59,21 +59,21 @@ h2{font-size:var(--title);line-height:1.15;text-wrap:balance}
 .field small{display:block;font-size:var(--small);color:var(--soft)}
 .field b{display:block;margin-top:2px;font-size:15px}
 button.field{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start}
-/* A printed corner beside the word: this box opens. */
-button.field b::after{content:"";display:inline-block;margin-left:.5em;vertical-align:.16em;border:.3em solid #0000;border-top-color:currentColor;border-bottom:0}
+/* A printed corner beside the label: this box opens. */
+button.field small::after{content:"";display:inline-block;margin-left:7px;vertical-align:2px;border:5px solid #0000;border-top-color:var(--ink);border-bottom:0}
 button.field:active{background:var(--paper-down)}.desk button.field:hover{background:#e6e9e6}
 #mission{width:100%;padding:13px calc(var(--r) + var(--side)) 13px calc(var(--l) + var(--side))}
 
-#mission b{font-size:24px;line-height:1.15}#mission span{display:block;margin-top:5px;font-size:14px;line-height:1.38;min-height:2.76em;color:#30383d;text-wrap:pretty}
-#mission.wrong span{font-weight:700;color:var(--ink)}
+#mission b{font-size:24px;line-height:1.15}#mission>span{display:block;margin-top:5px;font-size:14px;line-height:1.38;min-height:2.76em;color:#30383d;text-wrap:pretty}
+#mission.wrong>span{font-weight:700;color:var(--ink)}
 #fields{display:flex;border-block:1px solid var(--rule)}
 #fields .field{flex:1 1 auto}#fields .field+.field{border-left:1px solid var(--rule)}
 #fields .field:first-child{padding-left:calc(var(--l) + var(--side))}
 #signs{display:flex;padding:12px calc(var(--r) + var(--side)) 14px calc(var(--l) + var(--side));gap:14px}
 #guide{padding:0;font-size:14px;line-height:1.25;text-align:left;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
 #next{flex:1;min-height:62px;font-size:21px}
-@container(max-height:720px){#stage:not(.wide) #jet-said{display:none}#stage:not(.wide) #jets button{min-height:34px;font-size:23px}#stage:not(.wide) #mission{padding-block:10px}#stage:not(.wide) #next{min-height:54px}#stage:not(.wide) #signs{padding-block:10px}}
-@container(max-height:600px){#stage:not(.wide) #mission span{display:none}#stage:not(.wide) #jets{display:flex;gap:16px}#stage:not(.wide) #jets button{font-size:18px}}
+@container(max-height:720px){#stage:not(.wide) #jet-said{display:none}#stage:not(.wide) #jets button{min-height:34px;font-size:23px}#stage:not(.wide) #mission{padding-block:10px}#stage:not(.wide) #mission:not(.wrong)>span{display:none}#stage:not(.wide) #next{min-height:54px}#stage:not(.wide) #signs{padding-block:10px}}
+@container(max-height:600px){#stage:not(.wide) #jets{display:flex;gap:16px}#stage:not(.wide) #jets button{font-size:18px}}
 @container(max-width:370px){#stage:not(.wide){--side:14px}#menu header{gap:14px}#fields .field{padding-inline:9px}#guide{max-width:6em}}
 
 /* Wide: the strip lies across the whole lower edge, one box beside the other, and the tag hangs at its end. */
@@ -92,13 +92,13 @@ button.field:active{background:var(--paper-down)}.desk button.field:hover{backgr
 .desk #daily:hover{background:#2c3338}
 .wide #order{grid-area:4/1/5/3;display:grid;grid-template-columns:minmax(0,1fr) auto auto;min-height:136px}
 .wide #mission{padding:18px 48px 16px calc(var(--l) + var(--side))}
-.wide #mission b{font-size:28px}.wide #mission span{max-width:44em;min-height:0;font-size:15px}
+.wide #mission b{font-size:28px}.wide #mission>span{max-width:44em;min-height:0;font-size:15px}
 .wide #fields{border:0}.wide #fields .field{padding:19px 22px 16px;border-left:1px solid var(--rule)}.wide #fields .field:first-child{padding-left:22px}
 .wide #fields .field b{margin-top:6px;font-size:18px}
 .wide #signs{padding:0;gap:0}
 .wide #guide{padding:0 22px;max-width:9.5em;border-left:1px solid var(--rule);font-size:15px}.desk #guide:hover{background:#e6e9e6}
 .wide #next{min-width:250px;font-size:25px;padding-left:64px}.wide #next::before{left:26px}
-@container(max-width:1180px){.desk #mission span,.desk #figures{display:none}.desk #mission{padding-top:34px}.desk #next{min-width:200px;font-size:21px}.desk #fields .field{padding-inline:14px;padding-top:32px}.desk #fields .field:first-child{padding-left:14px}}
+@container(max-width:1180px){.desk #mission>span,.desk #figures{display:none}.desk #mission{padding-top:34px}.desk #next{min-width:200px;font-size:21px}.desk #fields .field{padding-inline:14px;padding-top:32px}.desk #fields .field:first-child{padding-left:14px}}
 @container(max-height:720px){.desk #figures{display:none}.desk #order{min-height:118px}.desk #jet-said{margin-top:10px}}
 
 /* A phone held sideways: the same strip, one line high. */
@@ -106,7 +106,7 @@ button.field:active{background:var(--paper-down)}.desk button.field:hover{backgr
 .wide:not(.desk) #menu header{padding-top:calc(var(--t) + 2px);gap:22px}
 .wide:not(.desk) #menu h1{font-size:16px}.wide:not(.desk) #menu header button{font-size:14px}
 .wide:not(.desk) #jets button{font-size:clamp(20px,7.6cqh,30px);padding:4px 0}
-.wide:not(.desk) :is(#jet-said,#figures,#mission span){display:none}
+.wide:not(.desk) :is(#jet-said,#figures,#mission>span){display:none}
 .wide:not(.desk) #daily{min-height:36px;padding-block:3px;font-size:13px}
 .wide:not(.desk) #order{min-height:70px;grid-template-columns:minmax(0,1fr) auto auto}
 .wide:not(.desk) #mission{padding:12px 30px 10px calc(var(--l) + var(--side))}.wide:not(.desk) #mission b{margin-top:3px;font-size:18px}
@@ -138,7 +138,7 @@ button.field:active{background:var(--paper-down)}.desk button.field:hover{backgr
 #pick.all .scroll{margin-inline:calc(var(--side)*-1);padding-inline:var(--side)}
 #pick.all button:not(#pick-close){width:100%;min-height:72px;padding:0;display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:0 14px;align-items:center;text-align:left;border-top:1px solid var(--rule);line-height:1.25}
 #pick.all .group{border-bottom:1px solid var(--rule)}#pick.all h3{padding-bottom:7px}
-#pick.all button i{align-self:stretch;background:#c4cbcc center 60%/cover}
+#pick.all button>i{align-self:stretch;background:#c4cbcc center 60%/cover}
 #pick.all button b{display:block;font-size:17px}#pick.all button small{display:block;margin-top:3px;font-size:var(--small);color:var(--soft)}
 #pick.all button em{padding-right:12px;font-style:normal;font-weight:700;font-size:14px;text-align:right}
 #pick.all [aria-checked=true]{background:var(--ink);color:#fff}#pick.all [aria-checked=true] small{color:#c6ced2}
@@ -163,9 +163,9 @@ button.field:active{background:var(--paper-down)}.desk button.field:hover{backgr
 :is(#settings,#medals) h2{margin-bottom:10px}
 .switch{width:100%;min-height:56px;padding:8px 0;display:flex;align-items:center;justify-content:space-between;gap:16px;text-align:left;border-top:1px solid var(--rule);line-height:1.3}
 .switch small{display:block;font-size:var(--small);color:var(--soft)}
-.switch i{flex:none;width:26px;height:26px;display:grid;place-items:center;border:1.5px solid var(--ink)}
-.switch[aria-checked=true] i{background:var(--ink)}
-.switch[aria-checked=true] i::before{content:"";width:7px;height:13px;margin-top:-3px;border:solid #fff;border-width:0 2.5px 2.5px 0;rotate:42deg}
+.switch>i{flex:none;width:26px;height:26px;display:grid;place-items:center;border:1.5px solid var(--ink)}
+.switch[aria-checked=true]>i{background:var(--ink)}
+.switch[aria-checked=true]>i::before{content:"";width:7px;height:13px;margin-top:-3px;border:solid #fff;border-width:0 2.5px 2.5px 0;rotate:42deg}
 .switch:active{background:var(--paper-down)}
 #pin{width:100%;margin-top:14px}#credit{font-size:var(--small);color:var(--soft)}
 
@@ -179,7 +179,7 @@ button.field:active{background:var(--paper-down)}.desk button.field:hover{backgr
 .fact dt{color:var(--soft)}.fact dd{font-weight:700;text-align:right}
 .meter{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:5px 10px;padding:8px 0 9px;border-top:1px solid var(--rule);line-height:1.25}
 .meter dd{color:var(--soft)}.meter .mark{grid-row:1;grid-column:3;color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums}
-.meter i,#body .grade>i,.rank .way{grid-column:1/-1;height:4px;background:linear-gradient(90deg,var(--ink) calc(var(--share)*100%),#d3d8d6 0)}
+.meter>i,#body .grade>i,.rank .way{grid-column:1/-1;height:4px;background:linear-gradient(90deg,var(--ink) calc(var(--share)*100%),#d3d8d6 0)}
 /* The grade is stamped; under it a scale of three parts, and how far it is to the next one */
 #body .grade{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 16px;align-items:center}
 #body .grade>b{grid-row:1/3;width:66px;height:66px;display:grid;place-items:center;font-size:40px;line-height:1;border:3px solid var(--ink)}
@@ -265,12 +265,11 @@ button.field:active{background:var(--paper-down)}.desk button.field:hover{backgr
 #broken .sign{margin-top:10px}
 @media(prefers-reduced-motion:reduce){:is(#menu,.paper,#loading) *{transition:none!important;animation:none!important}}
 
-/* English is the text itself; what it means in Uzbek stands under it in square brackets, small and quiet: two() in src/ui/words.ts. */
-.tr{display:block;margin-top:3px;font-size:var(--small);font-weight:400;line-height:1.25;letter-spacing:0;color:var(--soft);text-wrap:pretty}
-#menu>:not(#order) .tr,#loading header .tr{color:#dfe5e8}
-:is(.sign,.done,[aria-checked=true],.fresh em,.record,.risen)>.tr,.sign span .tr,#actions>button:nth-child(1 of :not([hidden])) .tr{color:#ffffffd9}
-#pick.all [aria-checked=true] .tr{color:#c6ced2}
-#menu header .tr{margin-top:1px;font-size:12px}
-:is(small,h3,#jet-said,#brief li,.ways dd,.switch) .tr{margin-top:1px}
-/* Where there is no room for a second line: after the word */
-.tr.on{display:inline;margin:0 0 0 .4em}
+/* English is the text itself; the Uzbek in its square brackets stands on a line of its own under it, small and quiet (src/words.ts). */
+:is(#menu,#loading,#broken,#film,#shot,.paper) .uz{display:block;margin-top:3px;font-style:normal;font-size:13px;font-weight:400;line-height:1.25;letter-spacing:0;color:var(--soft);text-wrap:pretty}
+:is(#menu header,#jet,#daily,#loading header,#broken,#film,#shot) .uz{color:#dfe5e8}
+#stage#stage :is(.sign,.done,[aria-checked=true]:not(.switch),.record,.risen,.fresh em) .uz,.paper #actions>button:nth-child(1 of :not([hidden])) .uz{color:#ffffffd9}
+#menu header .uz{margin-top:1px;font-size:12px}
+:is(small,h3,#jet-said,#brief li,.ways dd,.switch) .uz{margin-top:1px}
+/* Small print and labels keep to one line: the Uzbek after the English */
+:is(.field small,h3,dt,.score small,#story-small,.said) .uz{display:inline;margin:0 0 0 .2em;font-size:inherit}
