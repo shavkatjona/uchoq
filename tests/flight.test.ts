@@ -350,15 +350,16 @@ describe('F/A-18E', () => {
     expect(scoreLanding(f.touchdown!).total).toBeGreaterThan(60);
   });
 
-  it('gains speed low down and tops out high up as published', () => {
-    let f = level(150, 190), from = 0, to = 0, t = 0;
-    run(f, 60, () => {
-      t += DT; f.fuel = 3500; f.pos.x = f.pos.z = -2500; f.controls.pitch = clamp((150 - f.pos.y) * 0.004 - f.vel.y * 0.03, -0.5, 0.5);
-      const kt = f.indicated * KNOTS; if (!from && kt > 380) from = t; if (!to && kt > 605) to = t;
-    });
-    expect(to - from).toBeGreaterThan(15);
-    expect(to - from).toBeLessThan(34);
-    f = level(11_500, 250);
+  // US Government Accountability Office, NSIAD-96-98 (Navy estimates, 60% fuel) and NSIAD-00-158 (shown in flight). A journalist's
+  // 29 s from 380 to 605 kt low down does not go with the 648 ft/s of the same reports, so it is not asked for any more.
+  it.each([[35_000, 1.2, 65], [20_000, 1.2, 50.3], [5000, 1.08, 52.8], [35_000, 1.6, 184]])('gains speed as reported at %i ft, 0.8 to %f Mach in %f s', (ft, to, said) => {
+    const h = ft * 0.3048 - 600, f = level(h, 0.8 * Math.sqrt(1.4 * 287.05 * (288.15 - 0.0065 * ft * 0.3048))); let t = 0;
+    run(f, said * 1.3, () => { if (f.mach < to) t += DT; f.fuel = 4000; f.pos.x = f.pos.z = -2500; f.controls.pitch = clamp((h - f.pos.y) * 0.002 - f.vel.y * 0.02, -0.5, 0.5); });
+    expect(Math.abs(t / said - 1)).toBeLessThan(0.1);
+  });
+
+  it('tops out high up as published', () => {
+    const f = level(11_500, 250);
     run(f, 300, () => { f.fuel = 2500; f.pos.x = f.pos.z = 0; f.controls.pitch = clamp((11_500 - f.pos.y) * 0.0004 - f.vel.y * 0.006, -0.4, 0.4); });
     expect(f.mach).toBeGreaterThan(1.5);
     expect(f.mach).toBeLessThan(1.8);
