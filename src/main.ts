@@ -692,11 +692,12 @@ function placeCamera(dt: number) {
 
 // Screens around the flight
 
-/** Every flight has its own wind of 4 to 11 knots. As on a real airfield the runway in use faces it, more or less. */
+/** Every flight has its own wind of 4 to 11 knots, in fog 2 to 5. As on a real airfield the runway in use faces it, more or less. */
 function changeWind() {
-  flight.wet = weather === 'rain';
+  flight.wet = weather === 'rain'; flight.unrest = { clear: 1, dawn: 0.6, rain: 1.45, night: 0.6, fog: 0.35 }[weather];
   if (trial === 'cross') { flight.setWind(CROSS.speed, (Math.random() < 0.5 ? -1 : 1) * CROSS.from); airport.wind(flight.breeze); return; }
-  flight.setWind(2 + Math.random() * 3.5, (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 1.05));
+  flight.setWind(weather === 'fog' ? 1 + Math.random() * 1.5 : 2 + Math.random() * 3.5, // fog needs still air
+    (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 1.05));
   airport.wind(flight.breeze);
 }
 
@@ -1525,6 +1526,8 @@ function adapt(dt: number) {
   }
 }
 
+/** How hard it rains where the jet is: from the grey lid down, not above it */
+const falling = () => weather === 'rain' ? clamp((2600 - flight.pos.y) / 500, 0, 1) : 0;
 /** The landing light hangs on the nose leg: it shines as soon as the wheels are out, a little below the way the nose points. */
 function shine() {
   const { uBeam, uBeamDir } = WEATHER, on = flight.gear > 0.6 && flight.power > 0.5 ? 1 : 0;
@@ -1557,6 +1560,7 @@ function sense(dt: number) {
   if (!fresh && !flight.onGround && !taught && Math.abs(pilot.bump) > 0.23 && Math.abs(c.pitch) < 0.25 && clock - was.shaken > 0.45) { was.shaken = clock; thump('light'); }
   Object.assign(was, { gearDown: c.gearDown, flaps: c.flaps, brake: c.brake, gear: flight.gear }); was.at.copy(flight.pos);
   readings.update(dt, flight);
+  flight.cloud = inCloud(flight.pos);
   pilot.update(dt, flight, (force, nose) => { sound.joint(force, outside); if (nose) thump('medium'); });
 }
 
@@ -1722,7 +1726,7 @@ function frame(now: number) {
   // Rain falls from the grey lid down, not above it. A cloud is white from the inside, and darker on the panel.
   const flown = mode === 'flying' || mode === 'paused', look_ = inside ? view.boresight : MIDDLE;
   if (!inside) { MIDDLE.x = width / 2; MIDDLE.y = canvasHeight / 2; }
-  canopy.draw(mode === 'paused' ? 0 : dt, flown && !entry.on ? inCloud(eye.position) : 0, inside && flown && weather === 'rain' ? clamp((2600 - flight.pos.y) / 500, 0, 1) : 0, flight.speed, look_.x, look_.y, width, canvasHeight);
+  canopy.draw(mode === 'paused' ? 0 : dt, flown && !entry.on ? inCloud(eye.position) : 0, inside && flown ? falling() : 0, flight.speed, look_.x, look_.y, width, canvasHeight);
   glass.draw(eye, flight.quat, inside && flown && !entry.on ? 1 - canopy.white : 0, width, canvasHeight);
   cheer();
   if (entry.on) { if (mode === 'flying') radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike, duel, race, meet, way, low, trial, weather, taught, chapter }); }
@@ -1784,6 +1788,7 @@ function frame(now: number) {
   if (heardLast !== words) { heardLast = words; talk.firstElementChild!.textContent = radio.who; put(talk.lastElementChild!, words); talk.hidden = !words; talk.dataset.who = radio.who; }
   // Someone who stands still hears the jet come and go.
   if (mode === 'flying') heardAt.put(elapsed, flight.pos, flight.vel); else if (mode !== 'paused') heardAt.forget();
+  sound.rain = falling();
   sound.update(flight, craft.plane.sound, mode === 'flying', outside, pilot.strain, outside && passing ? heardAt.listen(eye.position) : undefined);
   sound.gun(mode === 'flying' && !!gunner()?.firing, craft.plane.gun.rate, outside);
 }
