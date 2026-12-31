@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { Vector3 } from 'three';
 import { PLANES, type PlaneId } from '../src/planes';
 import { Flight, clamp, scoreLanding, type Touchdown } from '../src/sim/flight';
 import { Pilot } from '../src/sim/pilot';
@@ -124,4 +125,34 @@ it('at its limit the F-16 hardly answers the pedals, the F-35 does', () => {
     return most;
   };
   expect(swing('f35')).toBeGreaterThan(swing('f16') * 3);
+});
+
+describe('pedal turn', () => {
+  const turn = (id: 'f35' | 'f22' | 'f18') => {
+    const f = new Flight(); f.spec = PLANES[id].flight; f.startInAir(4000, 110, 1); f.unrest = 0;
+    const nose = new Vector3(), last = new Vector3(0, 0, -1);
+    let turned = 0, slip = 0, out = 0;
+    for (let t = 0; t < 17; t += 1 / 60) {
+      const on = t > 4 && t < 14;
+      Object.assign(f.controls, { throttle: 1, pitch: t < 14 ? 1 : 0, yaw: on ? 1 : 0, roll: 0 });
+      f.update(1 / 60);
+      nose.set(0, 0, -1).applyQuaternion(f.quat);
+      if (on) { turned += last.angleTo(nose); slip = Math.max(slip, Math.abs(f.beta)); }
+      last.copy(nose);
+      out = f.alpha;
+    }
+    return { turned: turned * 57.3, slip: slip * 57.3, out: out * 57.3 };
+  };
+
+  it('swings the F-35 and the F-22 round about their path, and lets go at once', () => {
+    for (const id of ['f35', 'f22'] as const) {
+      const { turned, slip, out } = turn(id);
+      expect(turned, id).toBeGreaterThan(220);
+      expect(turned, id).toBeLessThan(420);
+      expect(slip, id).toBeLessThan(12);
+      expect(out, id).toBeLessThan(20);
+    }
+  });
+
+  it('is slow in the F/A-18E, which takes 25 s for half a circle', () => expect(turn('f18').turned).toBeLessThan(160));
 });

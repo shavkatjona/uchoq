@@ -38,6 +38,11 @@ export interface FlightSpec {
   ram?: [low: number, high: number];
   /** How much the pedals do at high angles to the air, against low ones; 1.8 if not said */
   pedal?: number;
+  /**
+   * Radians a second that the pedals swing the nose round while the jet falls with its nose held far up. The F-35 of the air shows makes 360 to
+   * 630 degrees between about 4,500 and 2,500 feet (its flight profile at the FAA), some 30 degrees a second; the F-22 is a guess.
+   */
+  cone?: number;
   brakeDrag: number;
   /** Drag of the surfaces that turn against the wind by themselves once the wheels carry the jet, if it has that */
   dump?: number;
@@ -140,7 +145,7 @@ export const PLANES: Record<PlaneId, Plane> = {
       liftSlope: 2.9, vortexLift: 0.3, lead: 0.52, trail: 0.17, flapLift: 0.03, drag: 0.02, liftDrag: 0.215, waveDrag: 0.0595, waveFall: 1, dragRise: 0.86, dump: 0.06, brakeDrag: 0.05, gearSpeed: 154, flapSpeed: [123, 190],
       topSpeed: 360, soft: 0.8, hard: 6, tail: 0.3,
       feet: { main: 1.15, side: 2.04, nose: -4.7, tail: [6.8, 0.2] },
-      pedal: 2.4, maxAlpha: 0.87, maxLoad: 9, minLoad: -3, roll: [1.9, 0.8], answer: [0.18, 0.16],
+      pedal: 2.4, cone: 0.52, maxAlpha: 0.87, maxLoad: 9, minLoad: -3, roll: [1.9, 0.8], answer: [0.18, 0.16],
       // It answers the stick at once, "not delayed like the F-16", and shakes "quite a bit" when pulled hard, from moderate angles on
       // (a Norwegian F-35 pilot, The Aviationist, 2016). He gives no numbers: these are chosen by feel.
       ride: { settle: 0.42, hold: 4.5, chop: 1, buffet: [0.15, 1.7] },
@@ -194,7 +199,7 @@ export const PLANES: Record<PlaneId, Plane> = {
       liftSlope: 3.27, vortexLift: 0.4, lead: 0.52, trail: 0.12, flapLift: 0.03, drag: 0.0165, liftDrag: 0.16, waveDrag: 0.043, waveFall: 1.2, cruise: 0.9, dragRise: 0.88, dump: 0.07, brakeDrag: 0.055, gearSpeed: 154, flapSpeed: [123, 190],
       topSpeed: 411, soft: 0.8, hard: 6, tail: 0.29,
       feet: { main: 0.95, side: 1.62, nose: -5.12, tail: [5.8, 0.45] },
-      pedal: 2.4, maxAlpha: 1.05, maxLoad: 9, minLoad: -3, roll: [2.1, 1.4], answer: [0.15, 0.15], ride: { settle: 0.4, hold: 2.6, chop: 0.8, buffet: [0.35, 1.2] }, approach: { speed: 70, pitch: 0.157, throttle: 0.28, fuel: 3000, angle: 0.209 },
+      pedal: 2.4, cone: 0.65, maxAlpha: 1.05, maxLoad: 9, minLoad: -3, roll: [2.1, 1.4], answer: [0.15, 0.15], ride: { settle: 0.4, hold: 2.6, chop: 0.8, buffet: [0.35, 1.2] }, approach: { speed: 70, pitch: 0.157, throttle: 0.28, fuel: 3000, angle: 0.209 },
     },
     look: {
       cg: 10.8, nozzle: { x: 0.675, y: -0.15, core: 15.1, flame: 16.62, radius: 0.47, swing: 0, flat: [0.49, 0.24] },
