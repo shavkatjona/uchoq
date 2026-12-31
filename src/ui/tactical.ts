@@ -3,8 +3,9 @@ import { KNOTS, type Flight } from '../sim/flight';
 import { RUNWAY } from '../sim/terrain-height';
 import { BEARING } from '../world/air';
 import { relief } from './mfd';
+import { touch } from '../jet/touch';
 
-const W = 712, H = 558, RANGE_KM = 15;
+const W = 712, H = 558;
 const CYAN = '#5fd4f5', BLUE = '#4aa3ff', WHITE = '#eef4f6', GREEN = '#59f08a', RED = '#ff5a45';
 
 /**
@@ -17,11 +18,14 @@ export const contacts: { at: Vector3; vel: Vector3; kind: 'jet' | 'chosen' | 'mi
 export function createTactical() {
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
-  const g = canvas.getContext('2d')!, land = relief();
+  const g = canvas.getContext('2d')!, near = relief();
+  // The wide ranges look beyond the near picture's edge. It is made when somebody asks for it.
+  let far: typeof near | undefined;
   return {
     canvas,
     draw(f: Flight, small = false) {
-      const { heading } = f.attitude(), cx = W / 2, cy = H * 0.555, rose = 238, k = rose / (RANGE_KM * 1000);
+      const land = touch.range > 15 ? far ??= relief(240, 210_000) : near;
+      const { heading } = f.attitude(), cx = W / 2, cy = H * 0.555, rose = 238, k = rose / (touch.range * 1000);
       const text = (s: string, x: number, y: number, size: number, color = WHITE, align: CanvasTextAlign = 'center') => {
         g.font = `600 ${size}px Arial, sans-serif`; g.fillStyle = color; g.textAlign = align; g.fillText(s, x, y);
       };
@@ -30,9 +34,9 @@ export function createTactical() {
       g.save();
       g.translate(cx, cy); g.rotate(-heading); g.scale(k, k); g.translate(-f.pos.x, -f.pos.z);
       g.globalAlpha = 0.5; g.drawImage(land.canvas, -land.span / 2, -land.span / 2, land.span, land.span); g.globalAlpha = 1;
-      g.strokeStyle = CYAN; g.lineWidth = 45; g.setLineDash([420, 300]);
+      g.strokeStyle = CYAN; g.lineWidth = Math.max(45, 1.6 / k); g.setLineDash([420, 300]);
       g.beginPath(); g.moveTo(0, RUNWAY.halfLength); g.lineTo(0, 13_000); g.stroke(); g.setLineDash([]);
-      g.strokeStyle = WHITE; g.lineWidth = 260;
+      g.strokeStyle = WHITE; g.lineWidth = Math.max(260, 5 / k);
       g.beginPath(); g.moveTo(0, RUNWAY.halfLength); g.lineTo(0, -RUNWAY.halfLength); g.stroke();
       g.restore();
 
@@ -53,8 +57,8 @@ export function createTactical() {
 
       // The jet, with a line as long as the way it covers in 15 seconds
       g.strokeStyle = g.fillStyle = BLUE; g.lineWidth = 4;
-      const drift = Math.atan2(f.vel.x, -f.vel.z) - heading, far = Math.hypot(f.vel.x, f.vel.z) * 15 * k;
-      if (far > 4) { g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.sin(drift) * far, cy - Math.cos(drift) * far); g.stroke(); }
+      const drift = Math.atan2(f.vel.x, -f.vel.z) - heading, ahead = Math.hypot(f.vel.x, f.vel.z) * 15 * k;
+      if (ahead > 4) { g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.sin(drift) * ahead, cy - Math.cos(drift) * ahead); g.stroke(); }
       g.beginPath();
       [[0, -21], [5, -6], [19, 7], [19, 12], [5, 9], [10, 20], [-10, 20], [-5, 9], [-19, 12], [-19, 7], [-5, -6]].forEach(([x, y], i) => { if (i) g.lineTo(cx + x, cy + y); else g.moveTo(cx + x, cy + y); });
       g.fill();
@@ -85,11 +89,11 @@ export function createTactical() {
       const bearing = ((Math.atan2(-f.pos.x, f.pos.z) + BEARING) * 180 / Math.PI + 720) % 360, course = `${String(Math.round(bearing) || 360).padStart(3, '0')}°`, home = Math.hypot(f.pos.x, f.pos.z) / 1000;
       if (small) {
         // A few large figures in the corners the rose leaves free
-        text(`${RANGE_KM} km`, 18, 46, 52, CYAN, 'left');
+        text(`${touch.range} km`, 18, 46, 52, CYAN, 'left');
         text(course, 18, H - 40, 62, CYAN, 'left'); text(`${home.toFixed(home < 10 ? 1 : 0)} km`, W - 18, H - 40, 62, WHITE, 'right');
         return;
       }
-      text('MAP', 24, 32, 32, CYAN, 'left'); text(`${RANGE_KM} km`, 24, 68, 32, WHITE, 'left');
+      text('MAP', 24, 32, 32, CYAN, 'left'); text(`${touch.range} km`, 24, 68, 32, WHITE, 'left');
 
       // Which way home, and how far
       text('RWY', 24, H - 66, 29, CYAN, 'left');

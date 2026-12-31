@@ -158,6 +158,12 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
 
     get small() { return small; },
 
+    /** Which place of the picture lies under a point of the page, however the head is turned */
+    under(x: number, y: number): [number, number] {
+      const r = canvas.getBoundingClientRect();
+      return [(x - r.left) / r.width * GRID.w, spec.dials.top + (y - r.top) / r.height * (spec.dials.bottom - spec.dials.top)];
+    },
+
     /** The pilot turns the head: the picture slides by as much as the world behind it. */
     slide(x: number, y: number, turn = '') { root.style.transform = `${turn}translate(${x.toFixed(1)}px,${(rest + y).toFixed(1)}px)`; },
     /** With the head turned far enough nothing of the picture is left to see. */
