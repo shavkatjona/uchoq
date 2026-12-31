@@ -40,7 +40,7 @@ import { createAirport } from './world/airport';
 import { SUN_COLOR, SUN_DIR } from './world/air';
 import { createClouds, createSky } from './world/sky';
 import { createStrikeScene } from './world/strike';
-import { Duel } from './sim/duel';
+import { Duel, type Foe } from './sim/duel';
 import { createDuelScene } from './world/duel';
 import { contacts, createTactical } from './ui/tactical';
 import { createFlareScene } from './world/flares';
@@ -592,7 +592,7 @@ const teacher = new Teacher();
 let taught = false;
 
 function start(m: Mission, from = 0, show = false) {
-  leaveAce(); entry.seen = from === 2; duel.feats.length = praised = 0;
+  leaveAce(); entry.seen = from === 2; entry.over = false; slipped = 0; duel.feats.length = praised = 0;
   mission = m; midway = from; taught = show;
   changeWind(); flight.phase = Math.random() * 900;
   const parked = m === 'takeoff' && !from && saved('begin') !== 'runway';
@@ -769,6 +769,7 @@ let praised = 0;
 function cheer() {
   const box = $('feat');
   if (mode !== 'flying' || mission !== 'duel') { box.hidden = true; duel.feats.length = praised = 0; return; }
+  if (entry.on) { box.hidden = true; return; }
   if (clock < praised) return;
   const next = duel.feats.shift();
   box.hidden = !next;
@@ -782,21 +783,46 @@ function cheer() {
 
 /** The ace's entrance: the fight stands still, and a camera flies along with him for a moment. A tap or a key goes on at once. */
 const ENTRY = 3.4;
-const entry = { on: false, t: 0, seen: false, side: 1, at: new Vector3(), quat: new Quaternion(), roll: new Quaternion(), back: { outside: false, passing: false } };
+/** Until when the symbols on the glass slip after a hit on the player's jet */
+let slipped = 0;
+const entry = { on: false, t: 0, /** The same way of filming, slowed down, for his end */ last: false, over: false, seen: false, side: 1, at: new Vector3(), quat: new Quaternion(), roll: new Quaternion(), back: { outside: false, passing: false } };
 function enterAce() {
   const e = duel.foes.find((x) => x.ace && x.life > 0);
   entry.seen = true;
   if (!e) return;
-  Object.assign(entry, { on: true, t: 0, back: { outside, passing } });
+  Object.assign(entry, { on: true, t: 0, last: false, back: { outside, passing } }); titled("Quzg'un", "Raqiblarning eng zo'ri");
   entry.at.copy(e.pos); entry.quat.copy(e.quat.setFromRotationMatrix(facing.lookAt(e.vel, STILL, UP).multiply(ABOUT)));
   // From the side on which the sun shines
   entry.side = v.set(1, 0, 0).applyQuaternion(e.quat).dot(SUN_DIR) > 0 ? 1 : -1;
   outside = snap = true; passing = false;
   $('flight').hidden = true; $('entry').hidden = false; hud.clear(); sight.blink(1, 0.3); aim(); sound.pass(); sound.seeker(null);
 }
+const titled = (name: string, more: string) => { const s = $('entry').firstElementChild!; s.firstElementChild!.textContent = name; s.lastChild!.textContent = more; };
+/** The shot that ends the ace, looked at from beside him, four times slower than it is */
+const SLOW = 0.26;
+function enterLast(e: Foe) {
+  entry.over = true;
+  Object.assign(entry, { on: true, t: 0, last: true, back: { outside, passing } }); titled("Quzg'un", 'Urib tushirildi');
+  entry.quat.setFromRotationMatrix(facing.lookAt(e.vel, STILL, UP).multiply(ABOUT));
+  entry.side = v.set(1, 0, 0).applyQuaternion(entry.quat).dot(SUN_DIR) > 0 ? 1 : -1;
+  outside = snap = true; passing = false;
+  $('flight').hidden = true; $('entry').hidden = false; hud.clear(); sight.blink(1, 0.2); aim(); sound.seeker(null);
+}
+function filmLast(dt: number, e: Foe) {
+  entry.t += dt;
+  const slow = dt * SLOW, k = clamp(entry.t / ENTRY, 0, 1), s = entry.side;
+  e.falling += slow; e.vel.y -= 9.81 * slow; e.pos.addScaledVector(e.vel, slow);
+  e.quat.multiply(entry.roll.setFromAxisAngle(v.set(0, 0, 1), e.roll * slow * 3.2));
+  // The camera falls behind while he drops out of the sky.
+  const a = 1.9 + 0.5 * k, far = (wide ? 30 : 48) + 16 * k;
+  eye.position.set(Math.sin(a) * far * s, 7 + 5 * k, -Math.cos(a) * far).applyQuaternion(entry.quat).add(e.pos);
+  eye.up.copy(UP); eye.lookAt(e.pos);
+  eye.clearViewOffset(); eye.fov = wide ? 42 : 52; eye.updateProjectionMatrix();
+  if (entry.t >= ENTRY) entry.t = Infinity;
+}
 function leaveAce() {
   if (!entry.on) return;
-  const e = duel.foes.find((x) => x.ace);
+  const e = entry.last ? undefined : duel.foes.find((x) => x.ace);
   if (e) { e.pos.copy(entry.at); e.quat.copy(entry.quat); }
   entry.on = false; ({ outside, passing } = entry.back); snap = true;
   $('entry').hidden = true;
@@ -805,6 +831,7 @@ function leaveAce() {
 /** He flies on, rolls towards the camera, and it slides from ahead of him to his side. */
 function filmAce(dt: number) {
   const e = duel.foes.find((x) => x.ace)!;
+  if (entry.last) { filmLast(dt, e); return; }
   entry.t += dt;
   const k = clamp(entry.t / ENTRY, 0, 1), ease = smooth(k), s = entry.side;
   e.pos.copy(entry.at).addScaledVector(e.vel, entry.t);
@@ -1185,10 +1212,12 @@ function frame(now: number) {
         else if (what === 'pass') { sound.pass(); thump('medium'); shake = Math.max(shake, 0.7); }
         else if (what === 'launch') { if (far < 5000) sound.whoosh(); }
         else if (what === 'hit') sound.pop();
-        else if (what === 'struck') { sound.clunk(); thump('medium'); shake = Math.max(shake, 0.8); }
+        else if (what === 'struck') { slipped = clock + 0.42; sound.clunk(); thump('medium'); shake = Math.max(shake, 0.8); }
         else if (what === 'air' && near > 0) { sound.blast(false); shake = Math.max(shake, near); }
       });
       if (duel.mark === 2 && !entry.seen && duel.phase === 'fight') enterAce();
+      const fallen = entry.over || duel.phase !== 'fight' ? undefined : duel.foes.find((e) => e.ace && e.life <= 0 && !e.gone);
+      if (fallen) enterLast(fallen);
       if (!held && duel.lock >= 1 && duel.chosen === 'radar') sound.held();
       for (let i = 0; i < duel.thrown; i++) sound.flare();
       sound.seeker(duel.phase === 'fight' && duel.target && duel.chosen === 'heat' && duel.left.heat ? duel.lock : null);
@@ -1240,8 +1269,9 @@ function frame(now: number) {
   eye.updateMatrixWorld();
   if (mode === 'flying') vapour.update(dt, flight, eye.position, clock);
   land.update(eye.position);
+  const flow = entry.on && entry.last ? dt * SLOW : dt;
   if (balloons.group.visible && mode !== 'paused') { balloons.update(dt, range, clock); if (mode !== 'flying') range.firing = false; }
-  if (rivals.group.visible && mode !== 'paused') { if (mode !== 'flying') { duel.firing = false; duel.shells.length = 0; } rivals.update(dt, duel, clock, renderer.domElement.height / 2); }
+  if (rivals.group.visible && mode !== 'paused') { if (mode !== 'flying') { duel.firing = false; duel.shells.length = 0; } rivals.update(flow, duel, clock, renderer.domElement.height / 2); }
   const gun = mode === 'menu' ? null : gunner();
   gunfire.group.visible = !!gun;
   if (gun && mode !== 'paused') gunfire.update(dt, gun, flight, eye.position, gun === duel ? duel.shells : undefined);
@@ -1254,7 +1284,7 @@ function frame(now: number) {
     }
   }
   decoys.group.visible = ground.group.visible || rivals.group.visible;
-  if (decoys.group.visible && mode !== 'paused') decoys.update(dt, mission === 'duel' ? duel.flares : [strike.flares], renderer.domElement.height / 2);
+  if (decoys.group.visible && mode !== 'paused') decoys.update(flow, mission === 'duel' ? duel.flares : [strike.flares], renderer.domElement.height / 2);
   smoke.points.visible = balloons.group.visible || ground.group.visible || rivals.group.visible;
   if (smoke.points.visible && mode !== 'paused') smoke.update(dt, renderer.domElement.height / 2);
   rush.group.visible = mode !== 'menu';
@@ -1306,6 +1336,7 @@ function frame(now: number) {
       set('fire-count', duel.loading ? `${Math.ceil(duel.loading)} s` : String(duel.rounds)); set('rocket-count', String(duel.missilesLeft)); set('decoy-count', String(duel.decoys.left));
       ($('rocket') as HTMLButtonElement).disabled = !duel.missilesLeft; ($('decoy') as HTMLButtonElement).disabled = !duel.decoys.left;
     }
+    if (clock < slipped) hud.glitch((slipped - clock) / 0.42);
     const text = taught ? "Ustoz uchyapti, siz qarab turing" : pilot.out > 0 ? "Ko'z oldingiz qorong'ilashdi: qo'yib yuboring, o'tib ketadi" : pilot.tired > 0.6 && flight.load > 6 ? "Ko'zingiz qorong'ilashyapti: burilishni bo'shating" : (mission === 'strike' && !flight.stalling && !(flight.pullUp && strike.phase === 'run') && strike.hint(flight, desk, elapsed)) || (mission === 'duel' && !flight.stalling && !flight.pullUp && duel.hint(flight, desk)) || hint(flight, craft.plane, mission, elapsed, desk, way);
     if ($('hint').textContent !== text) { $('hint').textContent = text; $('radio').style.top = `${$('top').offsetTop + Math.max(44, $('hint').offsetHeight) + 6}px`; }
     if (mission === 'learn') lesson.update(dt, flight, controls.look(), true);

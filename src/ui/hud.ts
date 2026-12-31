@@ -182,6 +182,18 @@ export function createHud(canvas: HTMLCanvasElement) {
 
     clear() { g.clearRect(0, 0, w, h); },
 
+    /** A round has struck the jet: for a moment the signs slip aside in strips. `k` from 1 to 0 */
+    glitch(k: number) {
+      const wide = canvas.width, high = canvas.height, strips = 9;
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.shadowBlur = 0; g.globalCompositeOperation = 'copy';
+      for (let i = 0; i < strips; i++) {
+        const y = Math.floor(i * high / strips), tall = Math.ceil(high / strips), off = Math.round((Math.random() - 0.5) * wide * 0.09 * k);
+        if (i % 3 === 2 && k > 0.5 && Math.random() < 0.4) { g.clearRect(0, y, wide, tall); continue; }
+        g.save(); g.beginPath(); g.rect(0, y, wide, tall); g.clip(); g.drawImage(canvas, 0, y, wide, tall, off, y, wide, tall); g.restore();
+      }
+      g.restore();
+    },
+
     /** Without current the glass is empty; when it comes the symbols flicker up. */
     wake(power: number) { const o = power >= 1 ? '' : String(power * (Math.random() < 0.3 ? 0.5 : 1)); if (canvas.style.opacity !== o) canvas.style.opacity = o; },
 
