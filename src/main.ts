@@ -26,7 +26,7 @@ import { createControls } from './ui/controls';
 import { createFilmBar } from './ui/film';
 import { worded, type Hands } from './ui/hands';
 import { createHud } from './ui/hud';
-import { createLesson, type Step } from './ui/lesson';
+import { PARTS, createLesson, partOf, type Step } from './ui/lesson';
 import { SHOWN, Teacher } from './sim/teacher';
 import { MISSIONS, createMenu, help, line, menuPictures, meter } from './ui/menu';
 import { createMedals } from './ui/medals';
@@ -680,6 +680,10 @@ const outcome = { title: '', score: '' };
 /** The enemy that the head or the camera stays on */
 const hunted = () => { if (mission !== 'duel' || mode !== 'flying' || !controls.track()) return null; const e = duel.target ?? duel.alive[0]; return e ? e.pos : null; };
 
+/** The part of the lesson that the button "again" begins */
+let lessonAgain = 0;
+const learn = (part: number) => start('learn', PARTS[part].from);
+
 function start(m: Mission, from = 0, show = false) {
   leaveAce(); entry.seen = from === 2; entry.over = false; slipped = 0; duel.feats.length = praised = 0;
   mission = m; midway = from; taught = show;
@@ -711,7 +715,7 @@ function start(m: Mission, from = 0, show = false) {
   $('menu').hidden = true; $('dialog').hidden = true; $('flight').hidden = false; $('flight').classList.toggle('taught', taught); $('controls').inert = taught; $('spot').hidden = true;
   sound.start(); void sound.tune(); radio.start(from > 0); $('hint').textContent = '';
   aim();
-  if (m === 'learn') lesson.start(from); else lesson.stop();
+  if (m === 'learn') { lessonAgain = partOf(from); lesson.start(from); } else lesson.stop();
 }
 
 function menu() {
@@ -1109,8 +1113,20 @@ const lesson = createLesson({
   find: findSpot,
   size: () => ({ w: width, h: height, wide, controls: controlsTop() }),
   praise() { sound.click(); thump('light'); },
-  finish() {
-    save('learnt', '1'); mode = 'over';
+  finish(part) {
+    mode = 'over';
+    const next = PARTS[part + 1], fly = { text: "Yo'lakdan uchish", go: () => start('takeoff', 1) };
+    save('lesson-part', String(next ? part + 1 : 0));
+    if (part === 0) {
+      lessonAgain = 1;
+      dialog('Barakalla, siz uchyapsiz!', [el('p', "Burish va tezlatishni o'rgandingiz. Endi yo'lakdan havoga o'zingiz ko'tariling.")], false, fly, "Belgilarni o'rganish");
+      return;
+    }
+    if (next) {
+      dialog(`${part + 1}-qism tugadi`, [el('p', `Keyingisi: ${next.name.toLowerCase()}. Xohlasangiz, avval uchib, keyin davom etasiz.`)], false, { text: 'Keyingi qism', go: () => learn(part + 1) }, 'Shu qismni takrorlash');
+      return;
+    }
+    save('learnt', '1'); lessonAgain = 0;
     dialog('Endi uchishga tayyorsiz', [el('p', "Belgilar va tugmalarni ko'rib chiqdingiz. Yo'lakdan o'zingiz uchib ko'ring.")], false, { text: 'Uchishni boshlash', go: () => start('takeoff', 1) }, "Boshidan o'rganish");
   },
 });
@@ -1119,11 +1135,11 @@ const medals = createMedals(saved, save);
 
 /** The menu. What it says and how it is drawn is in ui/menu.ts. */
 const steps = createMenu({
-  saved, save, choose, start: (m) => { const show = m === 'landing' && saved('landing-by') === 'teacher'; if (show) save('landing-by', ''); start(m, 0, show); },
+  saved, save, choose, start: (m) => { const show = m === 'landing' && saved('landing-by') === 'teacher'; if (show) save('landing-by', ''); start(m, m === 'learn' ? PARTS[Number(saved('lesson-part')) || 0]?.from ?? 0 : 0, show); },
   best(m, jet) {
     if (m === 'race') { const b = bestRace(); return b ? `Rekord ${b.time.toFixed(2).replace('.', ',')} s` : ''; }
     const points = m === 'landing' ? Number(saved(bestKey(jet))) || 0 : Number(saved(m === 'duel' ? 'best-duel-points' : `best-${m}`)) || 0;
-    if (m === 'learn') return saved('learnt') ? "O'tilgan" : '';
+    if (m === 'learn') { const part = Number(saved('lesson-part')) || 0; return saved('learnt') ? "O'tilgan" : part ? `${part} / ${PARTS.length} qism` : ''; }
     return points ? m === 'landing' ? `Rekord ${points} ball` : m === 'range' ? `Rekord ${points} ta` : m === 'duel' || m === 'low' || beside(m) ? `Rekord ${points} ball` : `${points} s ortgan` : '';
   },
   // Not before the ground is sharp: on a slow line the two would hold each other up.
@@ -1281,7 +1297,7 @@ $('path').addEventListener('click', () => {
 addEventListener('keydown', (e) => { if (e.code === 'KeyC' && !e.repeat && !e.ctrlKey && !e.metaKey && taught && mode === 'flying' && !film) nextView(); });
 
 $('resume').addEventListener('click', resume);
-$('again').addEventListener('click', () => start(mission, 0, taught));
+$('again').addEventListener('click', () => { if (mission === 'learn') learn(lessonAgain); else start(mission, 0, taught); });
 $('mentor').addEventListener('click', () => start('landing', 0, true));
 $('quit').addEventListener('click', menu);
 function ignite() { if (mode === 'flying' && flight.cold) { flight.ignite(); $('engine').hidden = true; sound.click(); thump('medium'); } }
