@@ -517,3 +517,9 @@ describe('target practice', () => {
     for (let i = 0; i < 120; i++) { f.update(1 / 60); expect(Math.abs(wheels())).toBeLessThan(0.02); }
   });
 });
+
+it('the F-35A, armed, passes the speed of sound as slowly as the Australian parliament was told', () => {
+  const h = 30_000 * 0.3048 - 600, f = new Flight(); f.spec = PLANES.f35.flight; f.startInAir(h, 0.8 * 303.2, 1); f.rpm = 1; let t = 0;
+  for (; t < 100 && f.mach < 1.2; t += DT) { f.controls.throttle = 1; f.fuel = 19_750 - f.spec.dryMass; f.controls.pitch = clamp((h - f.pos.y) * 0.002 - f.vel.y * 0.02, -0.5, 0.5); f.update(DT); }
+  expect(Math.abs(t - 63.9)).toBeLessThan(4);
+});

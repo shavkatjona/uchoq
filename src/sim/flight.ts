@@ -549,7 +549,7 @@ export class Flight {
         qc += (free - qc) * k;
       }
       // Pedals: the nose goes aside until the air pushes it back. It takes a little roll with it.
-      rc += c.yaw * 0.3 * clamp(9000 / Math.max(q, 1), 0.25, 1) * authority * (this.alpha > 0.35 ? 1.8 : 1);
+      rc += c.yaw * 0.3 * clamp(9000 / Math.max(q, 1), 0.25, 1) * authority * (1 + ((jet.pedal ?? 1.8) - 1) * clamp((this.alpha - 0.24) / 0.14, 0, 1));
       pc += c.yaw * 0.07 * authority;
       // At its limit the wing does not let go evenly: one side drops first.
       if (this.alpha > jet.maxAlpha - 0.02 && authority < 0.8) pc += Math.sin(this.time * 1.7 + this.phase) * 0.5;

@@ -90,7 +90,7 @@ export const MISSIONS: Card[] = [
 ];
 
 /** Top speed level and low (1000 m) with the burner lit, as the flight model really reaches it; checked in tests/menu.test.ts */
-export const TOP_SPEED: Record<PlaneId, number> = { f16: 1480, f35: 1250, f18: 1380, f22: 1515 };
+export const TOP_SPEED: Record<PlaneId, number> = { f16: 1480, f35: 1225, f18: 1380, f22: 1515 };
 const SAID: Record<PlaneId, string> = {
   f16: "Yengil va eng chaqqoni. Qo'nishda tezroq keladi, e'tibor so'raydi.",
   f35: "Yangi avlod. Ko'rsatkichlar katta ekranda va shlemning oynasida.",

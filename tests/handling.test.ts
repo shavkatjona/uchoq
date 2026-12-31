@@ -102,3 +102,18 @@ it.each(Object.keys(PLANES) as PlaneId[])('%s gathers way in a roll and stops wh
   for (let i = 0; i < 60; i++) { f.update(1 / 60); on += f.rates.roll / 60; }
   expect(on / full).toBeLessThan(0.12); expect(f.rates.roll).toBeGreaterThan(-0.05);
 });
+
+it('the F/A-18E held right back settles near 48 degrees to the air, as in the Flight International test', () => {
+  const f = new Flight(); f.spec = PLANES.f18.flight; f.startInAir(6000, 90, 0); f.fuel = 2500;
+  for (let i = 0; i < 1200; i++) { f.controls.throttle = 0; f.controls.pitch = 1; f.controls.roll = -f.attitude().bank; f.update(1 / 60); }
+  expect(f.crash).toBeNull(); expect(Math.abs(f.alpha * 57.3 - 48)).toBeLessThan(3);
+});
+
+it('at its limit the F-16 hardly answers the pedals, the F-35 does', () => {
+  const swing = (id: PlaneId) => {
+    const f = new Flight(); f.spec = PLANES[id].flight; f.startInAir(6000, 110, 1); let most = 0;
+    for (let i = 0; i < 600; i++) { f.controls.pitch = 1; f.controls.yaw = i > 300 ? 1 : 0; f.update(1 / 60); if (i > 300) most = Math.max(most, Math.abs(f.rates.yaw)); }
+    return most;
+  };
+  expect(swing('f35')).toBeGreaterThan(swing('f16') * 3);
+});
