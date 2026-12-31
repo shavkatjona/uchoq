@@ -28,13 +28,15 @@ export interface PanelSpec {
   sides?: string;
   /** How far down the struts sit that carry the picture's sides on to the edge of a wide screen. */
   rails: number;
+  /** What is left of the panel at night without the screens' light. Round gauges have lamps of their own, which here light the whole panel a little. */
+  flood?: string;
   /** The area where the green symbols may appear, and the box they are laid out in. */
   symbols: { outline: [number, number][]; left: number; right: number; top: number; helmet: boolean };
 }
 
 /** Head-up display on a glass plate, round gauges and two small screens. */
 export const CLASSIC: PanelSpec = {
-  boresight: { x: 557, y: 700 }, windowBottom: 1235, screensBottom: 1738, focal: 1.2375, wide: { top: 470, bottom: 1432 }, dials: { top: 1110, bottom: 1890 }, rails: 0,
+  boresight: { x: 557, y: 700 }, windowBottom: 1235, screensBottom: 1738, focal: 1.2375, wide: { top: 470, bottom: 1432 }, dials: { top: 1110, bottom: 1890 }, rails: 0, flood: '#34453d',
   parts: { map: [785, 1483, 226, 244], fuel: [921, 1296, 118, 118], state: [106, 1483, 226, 244] },
   symbols: {
     outline: [[452, 509], [668, 509], [774, 642], [750, 760], [735, 900], [722, 1044], [592, 1044], [586, 1010], [530, 1010], [524, 1044], [396, 1044], [382, 900], [364, 760], [342, 642]],
@@ -61,6 +63,28 @@ export interface View {
   reach: { x: number; up: number; down: number };
 }
 
+/**
+ * At night the screens are the lamps of the cockpit. Their own picture, shrunk until nothing but the light is left, falls on the
+ * panel round them: near a bright screen the bezel and switches can be seen, and a red warning reddens them.
+ * How far and how strongly is by judgement.
+ */
+function createSpill(out: HTMLCanvasElement, dials: { top: number; bottom: number }, flood = '#1f232b') {
+  const g = out.getContext('2d')!, steps = [[448, 288], [112, 72], [28, 18], [9, 6]].map(([w, h]) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return { c, w, h, g: c.getContext('2d')! }; });
+  const { width: w, height: h } = out, y = dials.top / GRID.h * h, tall = (dials.bottom - dials.top) / GRID.h * h;
+  return (screens: HTMLCanvasElement) => {
+    let from = screens;
+    for (const s of steps) { s.g.imageSmoothingQuality = 'high'; s.g.fillStyle = '#000'; s.g.fillRect(0, 0, s.w, s.h); s.g.drawImage(from, 0, 0, s.w, s.h); from = s.c; }
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.imageSmoothingQuality = 'high';
+    g.fillStyle = flood; g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = 'lighter';
+    // Close by and strong, then wide and weak. A picture drawn larger than its screens reaches past their edge.
+    for (const [i, alpha, times, over] of [[2, 1, 2, 1.06], [3, 1, 2, 1.45]]) {
+      g.globalAlpha = alpha;
+      for (let n = 0; n < times; n++) g.drawImage(steps[i].c, w / 2 * (1 - over), y + tall / 2 * (1 - over), w * over, tall * over);
+    }
+  };
+}
+
 /** Draws the live instruments; the context is already scaled to the picture's grid. */
 /** `small`: on a phone, where only a few large figures can be read. */
 export type DrawPanel = (g: CanvasRenderingContext2D, f: Flight, small: boolean) => void;
@@ -68,18 +92,18 @@ export type DrawPanel = (g: CanvasRenderingContext2D, f: Flight, small: boolean)
 export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel: DrawPanel) {
   const root = document.getElementById('cockpit')!;
   const image = document.getElementById('panel') as HTMLImageElement;
-  const shade = document.getElementById('shade')!, glow = document.getElementById('glow')!, sweep = document.getElementById('sweep')!;
+  const shade = document.getElementById('shade')!, glow = document.getElementById('glow')!, sweep = document.getElementById('sweep')!, spill = document.getElementById('spill') as HTMLCanvasElement, spread = createSpill(spill, spec.dials, spec.flood);
   const rails = document.getElementById('rails')!, bows = document.getElementById('bows')!, frame = document.getElementById('frame')!;
   const canvas = document.getElementById('dials') as HTMLCanvasElement;
   const g = canvas.getContext('2d')!;
   let k = 1, rest = 0, small = false;
   const inv = new Quaternion(), sun = new Vector3();
-  let lastShade = -1, url = '', shown = false;
+  let lastShade = -1, url = '', shown = false, spilt = 0;
   void panel.then((u) => { url = u; if (shown) wear(); });
   function wear() {
     if (image.src === url) return;
     image.src = url;
-    for (const e of [shade, bows, glow]) e.style.maskImage = e.style.webkitMaskImage = `url("${url}")`;
+    for (const e of [shade, spill, bows, glow]) e.style.maskImage = e.style.webkitMaskImage = `url("${url}")`;
   }
 
   return {
@@ -134,14 +158,16 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
       g.setTransform(k, 0, 0, k, 0, -spec.dials.top * k);
 
       drawPanel(g, f, small);
+      spill.hidden = !WEATHER.uNight.value;
+      if (!spill.hidden && performance.now() - spilt > 200) { spilt = performance.now(); spread(canvas); }
     },
 
     /** The sun stands still in the world, so its light moves over the panel as the jet turns. */
     light(quat: Quaternion) {
       sun.copy(SUN_DIR).applyQuaternion(inv.copy(quat).invert());
       const lit = clamp(sun.y * 0.9 + 0.15, 0, 1) * clamp(0.75 + sun.z * 0.45, 0.25, 1);
-      // At night only the screens glow, drawn over a panel that is nearly black. Lightning shows it for a moment.
-      const night = WEATHER.uNight.value, dull = Math.max(WEATHER.uRain.value, WEATHER.uFog.value), dark = Math.round((night ? 0.86 : (0.34 - 0.34 * lit) * (1 - 0.8 * Math.min(1, WEATHER.uFlash.value * 2))) * 100) / 100;
+      // At night the light comes from the screens, see createSpill. Lightning shows it for a moment.
+      const night = WEATHER.uNight.value, dull = Math.max(WEATHER.uRain.value, WEATHER.uFog.value), dark = Math.round((night ? 0 : (0.34 - 0.34 * lit) * (1 - 0.8 * Math.min(1, WEATHER.uFlash.value * 2))) * 100) / 100;
       if (dark !== lastShade) { shade.style.opacity = String(dark); lastShade = dark; }
       glow.style.opacity = (0.95 * lit * (1 - night)).toFixed(2);
       // The canopy's frame keeps the sun off a band of the panel. The band has a sharp edge, and it wanders as the jet turns.

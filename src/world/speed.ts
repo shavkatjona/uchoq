@@ -81,7 +81,8 @@ export function createSpeed(clouds: Texture) {
       mist.material.uniforms.uAt.value.set(wrap(eye.x, MIST.x), wrap(eye.y, MIST.y), wrap(eye.z, MIST.z));
       shared.uVel.value.copy(velocity).negate(); shared.uVel.value.y -= 9 * rain;
       shared.uSize.value.set(width, height);
-      shared.uShow.value = Math.max(0.34 * rain, 0.42 * clamp((velocity.length() - 45) / 170, 0, 1));
+      // Nothing lights the specks at night.
+      shared.uShow.value = Math.max(0.34 * rain, 0.42 * clamp((velocity.length() - 45) / 170, 0, 1)) * (WEATHER.uNight.value ? 0.12 : 1);
       dust.visible = shared.uShow.value > 0.01;
     },
   };
