@@ -538,15 +538,10 @@ export function createHud(canvas: HTMLCanvasElement) {
 
       const tl = { x: view.left + glass.left * view.scale, y: view.top + glass.top * view.scale };
       const br = { x: view.left + glass.right * view.scale };
-      const gw = br.x - tl.x, u = gw / (glass.helmet ? 220 : 182);
+      const gw = br.x - tl.x, plain = gw / (glass.helmet ? 220 : 182);
+      // On an upright phone the F-22's and F/A-18E's glass is a thumb wide: the figures stay large enough to read, and there are fewer of them.
+      const tight = !glass.helmet && plain < 0.78, u = tight ? 0.8 : plain;
       const cx = (tl.x + br.x) / 2;
-      // Against snow a pilot lowers the dark visor: a shade behind the signs, without an edge, so that green can be read on white.
-      if (snowy) {
-        const r = gw * 0.72, y = view.boresight.y + 14 * u, shade = g.createRadialGradient(cx, y, r * 0.35, cx, y, r);
-        shade.addColorStop(0, 'rgba(6,16,20,.42)'); shade.addColorStop(1, 'rgba(6,16,20,0)');
-        g.save(); g.translate(0, y * 0.35); g.scale(1, 0.65); g.fillStyle = shade; g.fillRect(cx - r, y - r, 2 * r, 2 * r); g.restore();
-      }
-
       g.strokeStyle = g.fillStyle = ink;
       g.lineWidth = Math.max(1.4, 1.7 * u);
       // Green on a white cloud needs a dark edge.
@@ -564,6 +559,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       const centre = Math.round(pitch / DEG / 5) * 5;
       font(11);
       const span = glass.helmet ? 10 : 15;
+      const beside = (y: number) => tight && y > nose.y - 24 * u && y < nose.y + 44 * u;
       for (let d = centre - span; d <= centre + span; d += 5) {
         if (Math.abs(d) > 85) continue;
         const inner = d === 0 ? 1.4 : glass.helmet ? 2 : 1.5, outer = d === 0 ? glass.helmet ? 15 : 9 : glass.helmet ? 5 : 3.4;
@@ -578,7 +574,7 @@ export function createHud(canvas: HTMLCanvasElement) {
           }
           g.stroke();
           // The figures lie along their line, so upside down they stand on their heads.
-          if (d) { g.save(); g.translate(b.x, b.y); g.rotate(Math.atan2((b.y - a.y) * s, (b.x - a.x) * s)); text(String(Math.abs(d)), s * 8 * u, 4 * u); g.restore(); }
+          if (d && !beside(b.y)) { g.save(); g.translate(b.x, b.y); g.rotate(Math.atan2((b.y - a.y) * s, (b.x - a.x) * s)); text(String(Math.abs(d)), s * 8 * u, 4 * u); g.restore(); }
         }
       }
       g.setLineDash([]);
@@ -648,7 +644,7 @@ export function createHud(canvas: HTMLCanvasElement) {
         g.strokeRect(x, boxY - 10 * u, bw, 20 * u);
         font(14, 700); text(value, x + bw / 2, boxY + 5 * u);
       };
-      const lx = tl.x + 5 * u, rx = br.x - 47 * u;
+      const lx = tl.x + (tight ? 0 : 5 * u), rx = br.x - (tight ? 43 : 47) * u;
       box(lx, String(Math.round(f.indicated * KNOTS)), 34 * u);
       box(rx + 2 * u, String(Math.round(f.altitude * FEET / 10) * 10), 42 * u);
       places.speed = [lx, boxY - 25 * u, 34 * u, 36 * u]; places.height = [rx + 2 * u, boxY - 25 * u, 42 * u, 36 * u];
@@ -658,8 +654,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       text('kt', lx + 17 * u, boxY - 14 * u);
       text('ft', rx + 23 * u, boxY - 14 * u);
       text(`G ${f.load.toFixed(1)}`, lx, boxY + 25 * u, 'left');
-      text(`α ${(f.alpha / DEG).toFixed(0)}°`, lx, boxY + 38 * u, 'left');
-      text(`M ${f.mach.toFixed(2)}`, lx, boxY + 51 * u, 'left');
+      if (!tight) { text(`α ${(f.alpha / DEG).toFixed(0)}°`, lx, boxY + 38 * u, 'left'); text(`M ${f.mach.toFixed(2)}`, lx, boxY + 51 * u, 'left'); }
       if (glass.helmet) {
         text(`GS ${Math.round(Math.hypot(f.vel.x, f.vel.z) * KNOTS)}`, lx, boxY + 64 * u, 'left');
         // Weapon, rounds, and whether it may fire
@@ -697,6 +692,17 @@ export function createHud(canvas: HTMLCanvasElement) {
       // Below the heading tape, even when the nose points at it
       const [alarm, size] = warning(f);
       if (alarm) { font(size, 700); text(alarm, cx, Math.max(nose.y - 34 * u, tl.y + 48 * u)); }
+      // Behind everything written so far, so that a cleared spot is shaded as well
+      g.globalCompositeOperation = 'destination-over'; g.shadowBlur = 0;
+      // The plate takes a little of the daylight, and the signs stand out by it.
+      if (tight) { g.fillStyle = 'rgba(6,20,20,.2)'; g.fillRect(tl.x - gw, tl.y - gw, gw * 3, gw * 5); }
+      // Against snow a pilot lowers the dark visor: a shade behind the signs, without an edge, so that green can be read on white.
+      if (snowy) {
+        const r = gw * 0.72, y = view.boresight.y + 32 * u, shade = g.createRadialGradient(cx, y, r * 0.35, cx, y, r);
+        shade.addColorStop(0, 'rgba(6,16,20,.42)'); shade.addColorStop(1, 'rgba(6,16,20,0)');
+        g.save(); g.translate(0, y * 0.2); g.scale(1, 0.8); g.fillStyle = shade; g.fillRect(cx - r, y - r, 2 * r, 2 * r); g.restore();
+      }
+
       g.restore();
     },
   };
