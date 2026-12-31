@@ -388,6 +388,13 @@ export class Sound {
     this.burst('lowpass', 420, hit ? 2.6 : 1.2, 3.2, 0.7); this.burst('lowpass', 1500, hit ? 1.1 : 0.4, 0.8);
   }
 
+  /** Thunder from so many metres away: it comes later, and the further the duller */
+  thunder(far: number) {
+    if (!this.ctx) return;
+    const late = Math.min(26, far / 340), near = Math.max(0.15, 1 - far / 14_000);
+    this.burst('lowpass', 90 + 260 * near, 0.5 + 1.1 * near, 4.5, 0.6, late); this.burst('lowpass', 130, 0.7 * near + 0.25, 6, 0.5, late + 1.1);
+  }
+
   /** Two quick notes: a missile is coming */
   lock() {
     const ctx = this.ctx;

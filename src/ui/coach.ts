@@ -3,7 +3,7 @@ import type { Plane } from '../planes';
 import { LINED, STOP, bendAhead, type Route } from '../sim/field';
 import { inbound } from '../sim/terrain-height';
 
-export type Mission = 'takeoff' | 'landing' | 'free' | 'range' | 'strike' | 'duel' | 'race' | 'escort' | 'refuel' | 'learn';
+export type Mission = 'takeoff' | 'landing' | 'free' | 'range' | 'strike' | 'duel' | 'race' | 'escort' | 'refuel' | 'low' | 'learn';
 
 /** One short instruction for the moment, for people who have never flown a simulator. */
 export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number, desk = false, way?: Route): string {

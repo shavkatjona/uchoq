@@ -1,4 +1,4 @@
-import { Color, Vector3, type Material, type WebGLProgramParametersWithUniforms } from 'three';
+import { Color, Vector3, Vector4, type Material, type WebGLProgramParametersWithUniforms } from 'three';
 
 /** The runway points to 120°, so "north" on the compass is this far to the left of -z. */
 export const BEARING = (120 * Math.PI) / 180;
@@ -10,24 +10,31 @@ const towards = (azimuth: number, height: number) => new Vector3(Math.sin(azimut
 export const SUN_DIR = towards(azimuth, height);
 export const SUN_COLOR = new Color(1, 0.9, 0.76);
 
-/** Clear is the noon that the satellite saw; dawn has the sun low beside the far end of the runway; rain hides it. */
-export type Weather = 'clear' | 'dawn' | 'rain';
+/**
+ * Clear is the noon that the satellite saw; dawn has the sun low beside the far end of the runway; rain hides it. At night a half
+ * moon stands where the noon sun did, so the painted shadows still agree. Fog lies over the valley up to FOG_TOP, with the sun above it.
+ */
+export type Weather = 'clear' | 'dawn' | 'rain' | 'night' | 'fog';
+export const WEATHERS: readonly Weather[] = ['clear', 'dawn', 'rain', 'night', 'fog'];
+/** Top of the fog in metres above the runway, and the distance in it after which a third of a thing's contrast is left */
+export const FOG_TOP = 230, FOG_THICK = 250;
 const NOON = SUN_DIR.clone();
 // In autumn it rises a little south of east here, 14 degrees to the left of the runway's own direction.
 const DAWN = towards((106 * Math.PI) / 180 - BEARING, (8.5 * Math.PI) / 180);
 /** Every material that uses AIR carries these, one set for all of them. */
-export const WEATHER = { uSun: { value: SUN_DIR }, uLit: { value: new Vector3(1, 1, 1) }, uDawn: { value: 0 }, uRain: { value: 0 } };
+export const WEATHER = { uSun: { value: SUN_DIR }, uLit: { value: new Vector3(1, 1, 1) }, uDawn: { value: 0 }, uRain: { value: 0 }, uNight: { value: 0 }, uFog: { value: 0 }, /** Lightning lights everything for a moment. */ uFlash: { value: 0 }, /** The landing light: where it is, how strong, and which way it shines */ uBeam: { value: new Vector4() }, uBeamDir: { value: new Vector3(0, 0, -1) } };
 /** Changes the sky's light everywhere at once. Shadows that are painted into the ground stay where the noon sun put them. */
 export function setWeather(w: Weather) {
   SUN_DIR.copy(w === 'dawn' ? DAWN : NOON);
-  SUN_COLOR.setRGB(...(w === 'dawn' ? [1, 0.55, 0.27] : w === 'rain' ? [0.8, 0.86, 0.95] : [1, 0.9, 0.76]) as [number, number, number]);
-  WEATHER.uDawn.value = Number(w === 'dawn'); WEATHER.uRain.value = Number(w === 'rain');
-  WEATHER.uLit.value.set(...(w === 'dawn' ? [0.60, 0.485, 0.44] : w === 'rain' ? [0.47, 0.51, 0.55] : [1, 1, 1]) as [number, number, number]);
+  SUN_COLOR.setRGB(...(w === 'dawn' ? [1, 0.55, 0.27] : w === 'rain' ? [0.8, 0.86, 0.95] : w === 'night' ? [0.55, 0.68, 1] : [1, 0.9, 0.76]) as [number, number, number]);
+  WEATHER.uDawn.value = Number(w === 'dawn'); WEATHER.uRain.value = Number(w === 'rain'); WEATHER.uNight.value = Number(w === 'night'); WEATHER.uFog.value = Number(w === 'fog'); WEATHER.uFlash.value = 0;
+  WEATHER.uLit.value.set(...(w === 'dawn' ? [0.60, 0.485, 0.44] : w === 'rain' ? [0.47, 0.51, 0.55] : w === 'night' ? [0.030, 0.040, 0.066] : w === 'fog' ? [0.80, 0.82, 0.84] : [1, 1, 1]) as [number, number, number]);
 }
 
 /** Sky colour in a direction, and what a kilometre of air does to a colour behind it. */
 export const AIR = `
-uniform vec3 uSun, uLit; uniform float uDawn, uRain;
+uniform vec3 uSun, uLit, uBeamDir; uniform vec4 uBeam; uniform float uDawn, uRain, uNight, uFog, uFlash;
+#define FOGGY vec3(0.60, 0.635, 0.67)
 #define SUN uSun
 vec3 skyColor(vec3 v){
   float up = max(v.y, 0.0), mu = max(dot(v, SUN), 0.0);
@@ -41,7 +48,19 @@ vec3 skyColor(vec3 v){
     c += vec3(1.0,0.55,0.24) * (0.30 * pow(mu, 9.0) + 0.75 * pow(mu, 110.0));
   }
   if (uRain > 0.0) c = mix(vec3(0.31,0.34,0.37), vec3(0.17,0.195,0.22), 1.0 - exp(-up * 2.4));
-  return c;
+  if (uNight > 0.0) {
+    c = mix(vec3(0.020,0.027,0.046), vec3(0.0035,0.0055,0.013), 1.0 - exp(-up * 3.2));
+    // The last red of the evening lies over the end of the runway.
+    c += vec3(0.085,0.030,0.012) * exp(-up * 15.0) * pow(max(0.0, 0.5 - 0.5 * normalize(v.xz + 1e-5).y), 4.0);
+    c += vec3(0.030,0.038,0.055) * (0.35 * pow(mu, 8.0) + 0.9 * pow(mu, 160.0));
+  }
+  return c + uFlash * vec3(0.42,0.46,0.60) * (0.35 + 0.65 * exp(-up * 2.0));
+}
+/** How much of the way there lies in the fog: its top is level, so only the heights at both ends matter. */
+float fogged(float a, float b, float d){
+  float lo = min(a, b), hi = max(a, b);
+  float part = clamp((%TOP% - lo) / max(hi - lo, 1.0), 0.0, 1.0);
+  return exp(-d * part / %THICK%);
 }
 /** Only the air: for things that three.js lights itself */
 vec3 veil(vec3 c, vec3 ray, float eyeY){
@@ -50,9 +69,30 @@ vec3 veil(vec3 c, vec3 ray, float eyeY){
   float k = exp(-max(eyeY + ray.y * 0.5, 0.0) / 2700.0);
   vec3 t = exp(-d * k * (vec3(0.85, 1.35, 2.2) + 9.0 * uRain) * 1e-5 - pow(d / 66000.0, 4.0));
   vec3 haze = skyColor(normalize(vec3(v.x, max(v.y, 0.0) * 0.5 + 0.035, v.z)));
-  return c * t + haze * (1.0 - t);
+  c = c * t + haze * (1.0 - t);
+  if (uFog > 0.0) {
+    vec3 mist = FOGGY * mix(1.22, 1.0, smoothstep(-40.0, 260.0, %TOP% - eyeY));
+    // From above its top is a sea with long low swells, so that speed can be seen over it.
+    if (eyeY > %TOP%) {
+      vec2 p = cameraPosition.xz + ray.xz * clamp((eyeY - %TOP%) / max(-ray.y, 0.01), 0.0, 1.0);
+      float far = exp(-d / 9000.0), wave = sin(p.x * 0.0031 + 1.7 * sin(p.y * 0.0017)) + sin(p.y * 0.0043 + 1.3 * sin(p.x * 0.0023 + 2.0)) + 0.6 * sin((p.x + p.y) * 0.0091 + 2.0 * sin(p.x * 0.004));
+      mist *= 1.0 + 0.050 * far * wave;
+    }
+    c = mix(mist, c, fogged(eyeY, eyeY + ray.y, d));
+  }
+  return c;
 }
-vec3 air(vec3 c, vec3 ray, float eyeY){ return veil(c * uLit, ray, eyeY); }`;
+vec3 air(vec3 c, vec3 ray, float eyeY){
+  vec3 light = uLit + uFlash * vec3(0.55, 0.60, 0.75);
+  if (uNight > 0.0) {
+    vec3 p = cameraPosition + ray, q = p - uBeam.xyz; float s = length(q);
+    light += vec3(1.0, 0.95, 0.86) * uBeam.w * smoothstep(0.90, 0.992, dot(q / max(s, 0.01), uBeamDir)) * 3600.0 / (s * s + 5200.0);
+    // Pools under the floodlights of the apron, one every 110 m
+    float x = p.x - 352.0, z = (fract(p.z / 110.0 + 0.5) - 0.5) * 110.0;
+    light += vec3(0.95, 0.74, 0.46) * 0.52 * exp(-(x * x + z * z) / 2100.0) * step(abs(p.z), 385.0) * smoothstep(40.0, 0.0, p.y);
+  }
+  return veil(c * light, ray, eyeY);
+}`.replaceAll('%TOP%', FOG_TOP.toFixed(1)).replaceAll('%THICK%', FOG_THICK.toFixed(1));
 
 /** Puts the same air in front of a built-in three.js material. */
 export function withAir<T extends Material>(m: T, more?: (s: WebGLProgramParametersWithUniforms) => void): T {

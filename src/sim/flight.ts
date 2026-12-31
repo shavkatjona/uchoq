@@ -58,6 +58,9 @@ export interface Touchdown {
 
 export type CrashReason = 'terrain' | 'hard' | 'gear' | 'bank' | 'nose' | 'offRunway' | 'grass' | 'bridge' | 'building';
 
+/** The trial with a dead engine: how far out and how high it begins, in metres, and how fast */
+export const GLIDE = { far: 9500, height: 1450, speed: 130 };
+
 export class Flight {
   spec: FlightSpec = PLANES.f16.flight;
   pos = new Vector3();
@@ -102,6 +105,8 @@ export class Flight {
   private time = 0;
   /** Where in the uneven air a flight begins, so that no two are alike */
   phase = 0;
+  /** The engine has failed for good: the jet only glides. Its generator is driven by the air, so the screens stay on. */
+  flameout = false;
   /** Bombs under the wings: their weight, their drag, and a slower roll */
   stores = 0;
   /** Steady wind 10 m above the runway, m/s: where the air moves to. */
@@ -192,7 +197,7 @@ export class Flight {
     this.rpm = controls.throttle;
     this.fuel = fuel;
     this.spool = [1, 1]; this.starting = false; this.power = 1;
-    this.gearJammed = false;
+    this.gearJammed = this.flameout = false;
     this.overspeed = 0;
     this.indicated = 0;
     this.crash = null;
@@ -230,6 +235,18 @@ export class Flight {
     this.pos.set(distance > 5000 ? 60 : 20, distance * slope + GEAR_LENGTH, RUNWAY.aimZ + distance);
     this.vel.set(0, -speed * slope, -speed);
     this.quat.setFromAxisAngle(new Vector3(1, 0, 0), pitch);
+    this.enterWind();
+    this.onGround = false;
+    this.airTime = 10;
+  }
+
+  /** The engine has just stopped, with enough height to reach the runway for whoever does not waste it */
+  startGliding() {
+    this.reset({ pitch: 0, roll: 0, yaw: 0, throttle: 0, gearDown: false, flaps: 0, brake: false }, this.spec.approach.fuel);
+    this.flameout = true; this.rpm = 0.5;
+    this.pos.set(180, GLIDE.height, RUNWAY.aimZ + GLIDE.far);
+    this.vel.set(0, -6, -GLIDE.speed);
+    this.quat.setFromAxisAngle(new Vector3(1, 0, 0), 0.04);
     this.enterWind();
     this.onGround = false;
     this.airTime = 10;
@@ -295,7 +312,7 @@ export class Flight {
       if (this.running) this.starting = false;
     }
     this.power = approach(this.power, this.turning(0) > 0.55 ? 1 : 0, dt / 1.6);
-    this.rpm += ((this.fuel > 0 && this.running ? c.throttle : 0) - this.rpm) * dt / 1.3;
+    this.rpm += ((this.fuel > 0 && this.running && !this.flameout ? c.throttle : 0) - this.rpm) * dt / 1.3;
 
     // Air data: standard atmosphere, with the airfield 669 m above the sea
     this.time += dt;

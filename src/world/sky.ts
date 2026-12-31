@@ -2,7 +2,7 @@ import {
   BackSide, BufferAttribute, CanvasTexture, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial,
   SphereGeometry, Vector3, type Texture,
 } from 'three';
-import { AIR, SUN_DIR, WEATHER } from './air';
+import { AIR, FOG_THICK, FOG_TOP, SUN_DIR, WEATHER } from './air';
 
 export function createSky(detail: Texture) {
   const material = new ShaderMaterial({
@@ -21,11 +21,19 @@ export function createSky(detail: Texture) {
         p = mat2(0.8, -0.6, 0.6, 0.8) * p;
         float n = texture2D(detail, p * vec2(0.05, 0.17)).g * 0.6 + texture2D(detail, p * vec2(0.19, 0.5) + 0.4).b * 0.4;
         float veil = smoothstep(0.5, 0.78, n) * smoothstep(0.03, 0.3, v.y);
-        c = mix(c, mix(vec3(0.80, 0.83, 0.88) + 0.5 * pow(mu, 6.0), mix(c * 1.25, vec3(1.0, 0.50, 0.32) * (0.45 + 0.8 * pow(mu, 3.0)), exp(-max(v.y, 0.0) * 2.5)), uDawn), veil * 0.5 * (1.0 - uRain));
+        c = mix(c, mix(vec3(0.80, 0.83, 0.88) + 0.5 * pow(mu, 6.0), mix(c * 1.25, vec3(1.0, 0.50, 0.32) * (0.45 + 0.8 * pow(mu, 3.0)), exp(-max(v.y, 0.0) * 2.5)), uDawn), veil * 0.5 * (1.0 - uRain) * (1.0 - uNight * 0.97));
         // Under rain the whole sky is one grey cloud with darker folds.
         c *= 1.0 - uRain * 0.55 * (n - 0.42) * smoothstep(0.0, 0.25, v.y);
-        c += vec3(1.0, 0.94, 0.84) * (smoothstep(0.99985, 0.99995, mu) * 30.0 + 1.2 * pow(mu, 900.0)) * mix(vec3(1.0), vec3(1.0, 0.62, 0.32), uDawn) * (1.0 - uRain);
+        c += vec3(1.0, 0.94, 0.84) * (smoothstep(0.99985, 0.99995, mu) * 30.0 + 1.2 * pow(mu, 900.0)) * mix(vec3(1.0), vec3(1.0, 0.62, 0.32), uDawn) * (1.0 - uRain) * (1.0 - uNight);
+        if (uNight > 0.0) {
+          // The half moon, and stars that thin out towards the horizon
+          vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), SUN)); float disc = smoothstep(0.99990, 0.99993, mu), half_ = dot(v - SUN, right) / 0.0135;
+          c = mix(c, vec3(0.95, 0.96, 0.90) * mix(0.035, 1.0, smoothstep(-0.15, 0.25, half_)), disc);
+          vec3 s = v * 150.0, cell = floor(s), at = fract(s) - 0.5; float h = fract(sin(dot(cell, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+          c += (1.0 - disc) * step(0.985, h) * smoothstep(0.22, 0.02, length(at)) * mix(vec3(0.6, 0.75, 1.0), vec3(1.0, 0.85, 0.65), fract(h * 977.0)) * (0.12 + 0.8 * pow(fract(h * 331.0), 6.0)) * smoothstep(0.02, 0.3, v.y) * (1.0 - veil * 0.8);
+        }
         c = mix(c, vec3(0.20, 0.19, 0.13) * uLit, smoothstep(0.0, -0.12, v.y));
+        if (uFog > 0.0) c = mix(FOGGY * mix(1.25, 1.0, smoothstep(-40.0, 260.0, ${FOG_TOP.toFixed(1)} - cameraPosition.y)), c, cameraPosition.y > ${FOG_TOP.toFixed(1)} ? smoothstep(-0.03, 0.02, v.y) : exp(-(${FOG_TOP.toFixed(1)} - cameraPosition.y) / max(v.y, 0.0005) / ${FOG_THICK.toFixed(1)}));
         // Over the snow of the mission the sky is paler and colder.
         c = mix(c, dot(c, vec3(0.25, 0.55, 0.20)) * vec3(0.84, 1.10, 1.17) + vec3(0.0, 0.012, 0.014), 0.62 * winter);
         gl_FragColor = vec4(c, 1.0);
@@ -131,6 +139,7 @@ export function createClouds(sheet: Texture) {
         float base = mix(0.62, 1.0, smoothstep(0.0, 0.34, low));
         vec3 c = vec3(1.0, 0.93, 0.84) * mix(vec3(1.0), vec3(1.0, 0.58, 0.36), uDawn) * t.r * 1.35 * base + vec3(0.30, 0.40, 0.56) * mix(vec3(1.0), vec3(0.80, 0.55, 0.55), uDawn) * t.g * 0.8;
         c = mix(c, vec3(0.30, 0.33, 0.36) * (0.45 + 0.75 * dot(c, vec3(0.33))), uRain);
+        c = c * mix(1.0, 0.030, uNight) * mix(vec3(1.0), vec3(0.75, 0.9, 1.25), uNight) + uFlash * 0.5 * t.r;
         c += vec3(1.0, 0.9, 0.74) * uLit * pow(mu, 8.0) * (1.0 - t.a) * 1.4 * (1.0 - uRain);
         gl_FragColor = vec4(veil(c, ray, cameraPosition.y), t.a * fade);
         #include <tonemapping_fragment>

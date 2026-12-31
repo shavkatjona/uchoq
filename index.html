@@ -40,6 +40,7 @@
     <button id="fire" hidden><span>Otish</span><svg class="gun" viewBox="0 0 24 24"><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="6.5"/></svg><svg class="flare" viewBox="0 0 24 24"><path d="M12 5v14M6 8.5l12 7M6 15.5l12-7M12 1.5v0M12 22.5v0M3 6.5v0M21 6.5v0M3 17.5v0M21 17.5v0"/></svg><b id="fire-count"></b><kbd>Probel</kbd></button>
     <button id="rocket" hidden><span>Raketa</span><svg class="missile" viewBox="0 0 24 24"><path d="M12 1.5c2 2 2.5 4 2.5 6V18h-5V7.5c0-2 .5-4 2.5-6zM9.5 13l-4 4v3l4-2M14.5 13l4 4v3l-4-2M12 20.5v2"/></svg><svg class="bomb" viewBox="0 0 24 24"><path d="M12 22c-3-2.5-4-5.5-4-8.5S9.5 8 10 6.5h4c.5 1.5 2 4 2 7s-1 6-4 8.5zM10 6.5L7.5 2h9L14 6.5M12 2v4.5"/></svg><b id="rocket-count"></b><kbd>R</kbd></button>
     <button id="decoy" hidden><span>Tuzoq</span><svg viewBox="0 0 24 24"><path d="M12 5v14M6 8.5l12 7M6 15.5l12-7M12 1.5v0M12 22.5v0M3 6.5v0M21 6.5v0M3 17.5v0M21 17.5v0"/></svg><b id="decoy-count"></b><kbd>T</kbd></button>
+    <button id="track" hidden><span>Kuzat</span><svg viewBox="0 0 24 24"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><kbd>K</kbd></button>
     <button id="engine" hidden><svg viewBox="0 0 24 24"><path d="M12 3v8M7 6.2a7.5 7.5 0 1 0 10 0"/></svg><span>Dvigatelni yoqish</span><kbd>Enter</kbd></button>
     <div id="controls">
       <div id="throttle" role="slider" tabindex="0" aria-label="Tortqi" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
@@ -58,6 +59,8 @@
   <p id="feat" role="status" hidden><b></b><span></span></p>
 
   <button type="button" id="entry" hidden><span><b>Quzg'un</b>Raqiblarning eng zo'ri</span><small>O'tkazib yuborish uchun bosing</small></button>
+
+  <p id="prey" hidden></p>
 
   <div id="grip" hidden><i></i></div>
 
@@ -136,10 +139,16 @@
       <button type="button" id="resume">Davom etish</button>
       <button type="button" id="again">Boshidan boshlash</button>
       <button type="button" id="mentor" hidden>Ustoz ko'rsatsin</button>
+      <button type="button" id="path" hidden>Yo'l rasmi</button>
       <button type="button" id="watch" hidden>Videoni ko'rish</button>
       <button type="button" id="tune" class="open-settings">Sozlamalar</button>
       <button type="button" id="quit">Bosh menyu</button>
     </div>
+  </section>
+
+  <section id="shot" role="dialog" aria-label="Uchgan yo'lingiz" hidden>
+    <canvas></canvas>
+    <div class="pair"><button type="button" id="shot-close" class="plain">Orqaga</button><button type="button" id="shot-save" class="sign"><span>Saqlash</span></button></div>
   </section>
 
   <section id="settings" role="dialog" aria-label="Sozlamalar" hidden>
@@ -149,6 +158,8 @@
       <button type="button" class="switch turn" role="switch"><span>Yonlama o'ynash</span><i></i></button>
       <button type="button" id="screen" class="switch" role="switch"><span>Butun ekran</span><i></i></button>
       <button type="button" id="hands" class="switch" role="switch"><span>Dastak tepaga surilsa, burun ko'tariladi</span><i></i></button>
+      <button type="button" id="easy" class="switch" role="switch"><span>Oson boshqaruv<small>Samolyot o'zi tekislanadi va yerdan qochadi</small></span><i></i></button>
+      <button type="button" id="flash" class="switch" role="switch"><span>Yomg'irda chaqmoq</span><i></i></button>
       <h3>Boshqaruv</h3>
       <div id="help"></div>
     </div>
@@ -157,7 +168,8 @@
 
   <section id="medals" role="dialog" aria-label="Medallar" hidden>
     <div class="scroll">
-      <h2>Medallar</h2>
+      <h2>Unvon va medallar</h2>
+      <div id="my-rank"></div>
       <ul id="medal-list" class="medals"></ul>
     </div>
     <button type="button" id="medals-close" class="sign"><span>Tayyor</span></button>

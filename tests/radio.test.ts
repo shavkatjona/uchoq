@@ -9,6 +9,8 @@ import { Duel } from '../src/sim/duel';
 import { RUN, floor, middle } from '../src/sim/gorge';
 import { Range } from '../src/sim/range';
 import { Strike } from '../src/sim/strike';
+import { Low } from '../src/sim/low';
+import { glidePilot } from '../src/sim/trial';
 import { RUNWAY, groundHeight, inbound, setGorge, setRelief } from '../src/sim/terrain-height';
 import { hint, type Mission } from '../src/ui/coach';
 
@@ -144,5 +146,25 @@ describe('radio', () => {
     radio.over('h_lost'); radio.over('h_lost');
     for (let i = 0; i < 600; i++) radio.update(1 / 30, null);
     expect(radio.log.map((l) => l.id)).toEqual(['h_lost']);
+  });
+});
+
+describe('radio in the new flights', () => {
+  const run = (begin: (f: Flight) => void, more: object, seconds: number, fly: (f: Flight) => void = () => {}, mission: Mission = 'landing', step: (f: Flight) => void = () => {}) => {
+    const f = new Flight(), r = new Range(groundHeight), s = new Strike(), radio = new Radio(); f.spec = PLANES.f35.flight; begin(f); radio.start();
+    for (let t = 0; t < seconds && !f.crash; t += 1 / 30) { fly(f); f.update(1 / 30); step(f); radio.update(1 / 30, { flight: f, plane: PLANES.f35, mission, elapsed: t, range: r, strike: s, ...more }); }
+    return { said: radio.log.map((l) => l.id), f };
+  };
+  it('says what is hard about the landing', () => {
+    for (const [more, want] of [[{ trial: 'cross' }, 'h_cross'], [{ weather: 'fog' }, 'h_fog'], [{ weather: 'night' }, 'h_night'], [{ trial: 'glide' }, 'h_dead']] as [object, Line][]) expect(run((f) => f.startOnFinal(), more, 12).said).toContain(want);
+  });
+  it('leaves a gliding jet alone, and is glad when it is down', () => {
+    const { said, f } = run((f) => f.startGliding(), { trial: 'glide' }, 220, (f) => glidePilot(f, 1 / 30));
+    expect(f.crash).toBeNull(); expect(said).toEqual(['h_dead', 'p_dead', 'h_deadok', 'p_home']);
+  });
+  it('opens and closes the low flight', () => {
+    const l = new Low();
+    const { said } = run((f) => l.start(f), { low: l }, 97, (f) => { f.controls.pitch = clamp((groundHeight(f.pos.x + f.vel.x * 5, f.pos.z + f.vel.z * 5) + 260 - f.pos.y - f.vel.y * 3) * 0.004, -0.4, 0.8); f.controls.roll = -f.attitude().bank; }, 'low', (f) => l.update(1 / 30, f, () => {}));
+    expect(said).toContain('h_lowfly'); expect(said).toContain('h_lowend');
   });
 });

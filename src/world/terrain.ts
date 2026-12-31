@@ -1,6 +1,6 @@
 import {
   BufferAttribute, BufferGeometry, Color, Group, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh,
-  DoubleSide, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshLambertMaterial, Quaternion, ShaderMaterial, Sphere, Vector3, Vector4,
+  DoubleSide, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshLambertMaterial, AdditiveBlending, Points, Quaternion, ShaderMaterial, Sphere, Vector3, Vector4,
 } from 'three';
 import { WINTER, loadWinter, type Assets } from '../assets';
 import { RUN, creek, floor, gorge, middle } from '../sim/gorge';
@@ -588,8 +588,8 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, 
         gl_Position = projectionMatrix * viewMatrix * vec4(q.x, at.y + 0.03 * at.w + 0.05, q.y, 1.0);
         if (away > ${far.toFixed(1)} || at.w < 0.1) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }`,
-    fragmentShader: `varying vec2 u; varying float fade; uniform sampler2D sheet; uniform float uRain;
-      void main(){ gl_FragColor = vec4(0.012, 0.018, 0.030, smoothstep(0.1, 0.7, texture2D(sheet, u).a) * 0.6 * fade * (1.0 - 0.85 * uRain)); }`,
+    fragmentShader: `varying vec2 u; varying float fade; uniform sampler2D sheet; uniform float uRain, uFog;
+      void main(){ gl_FragColor = vec4(0.012, 0.018, 0.030, smoothstep(0.1, 0.7, texture2D(sheet, u).a) * 0.6 * fade * (1.0 - 0.85 * uRain) * (1.0 - uFog)); }`,
   }));
   dark.frustumCulled = false; dark.renderOrder = 2;
   group.add(dark);
@@ -670,6 +670,33 @@ function townMap(a: Assets) {
   };
 }
 
+/** Every lamp of the towns as one point: rows along the streets, windows between them, and lone farms out in the fields */
+function streetLamps(townAt: (x: number, z: number) => number) {
+  const at: number[] = [], tint: number[] = [], rnd = random(11), half = MID / 2;
+  const put = (x: number, z: number, high: number, r: number, g: number, b: number) => { at.push(x, groundHeight(x, z) + high, z); tint.push(r, g, b); };
+  const STREET = 64;
+  for (let u = -half * 1.4; u < half * 1.4; u += STREET) for (let v = -half * 1.4; v < half * 1.4; v += STREET) {
+    const [x, z] = world(u, v), here = townAt(x, z);
+    if (here > 0.3) {
+      if (rnd() < 0.78) put(x, z, 7, 1, 0.62, 0.24);
+      if (rnd() < 0.3) { const a = x + (rnd() - 0.5) * 50, b = z + (rnd() - 0.5) * 50, white = rnd() < 0.35; put(a, b, 3, white ? 0.7 : 0.8, white ? 0.78 : 0.55, white ? 0.9 : 0.25); }
+    } else if (rnd() < 0.0035 && groundHeight(x, z) < 700 && !(Math.abs(x) < 800 && Math.abs(z) < 3500)) for (let i = 0; i < 4; i++) put(x + (rnd() - 0.5) * 220, z + (rnd() - 0.5) * 220, 4, 0.75, 0.5, 0.24);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3)); g.setAttribute('tint', new BufferAttribute(new Float32Array(tint), 3));
+  const p = new Points(g, new ShaderMaterial({
+    transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: { scale: { value: 1 } },
+    vertexShader: `attribute vec3 tint; varying vec3 c; uniform float scale;
+      void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); float d = length(mv.xyz);
+        // Beyond some kilometres a lamp is smaller than a pixel: it keeps its size and loses light. The warm air makes it twinkle.
+        gl_PointSize = clamp(6500.0 / d, 1.7, 12.0) * scale; c = tint * clamp(6500.0 / d, 0.34, 1.6) * exp(-d / 34000.0) * (0.85 + 0.15 * sin(position.x * 3.1 + cameraPosition.x * 0.05 + cameraPosition.z * 0.07));
+        gl_Position = projectionMatrix * mv; gl_Position.z -= 0.0004 * gl_Position.w; }`,
+    fragmentShader: 'varying vec3 c; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(c * (0.35 * smoothstep(1.0, 0.0, r) + smoothstep(0.45, 0.1, r)), 1.0); }',
+  }));
+  p.frustumCulled = false; p.renderOrder = 7;
+  return p;
+}
+
 type Trees = ReturnType<typeof setRelief>;
 
 export function createTerrain(a: Assets, lone: Trees) {
@@ -677,6 +704,7 @@ export function createTerrain(a: Assets, lone: Trees) {
   const material = groundMaterial(a);
   const townAt = townMap(a), close = bushes(a, townAt), homes = houses(townAt), low = scrub(a, townAt), masts = powerLines(townAt);
   group.add(ground(FAR, 512, 16, NEAR / 2, material), ground(NEAR, 256, 8, 0, material), trees(a, lone), homes.mesh, close.mesh, ...low.map((l) => l.mesh), masts.group);
+  let lamps: Points | null = null;
   const finer = material.clone(); let patch: Group | null = null, wood: ReturnType<typeof spruces> | null = null, winter = false;
   // The clone reads the same pictures, not copies of them.
   for (const k of Object.keys(material.uniforms)) if (k !== 'cut') finer.uniforms[k] = material.uniforms[k];
@@ -694,6 +722,9 @@ export function createTerrain(a: Assets, lone: Trees) {
       if (wood) wood.group.visible = on;
       if (p) material.uniforms.cut.value.set(p.x0 + 100, p.z0 + 100, p.x0 + (p.nx - 1) * p.step - 100, p.z0 + (p.nz - 1) * p.step - 100); else material.uniforms.cut.value.set(0, 0, 0, 0);
     },
-    update(eye: Vector3) { for (const l of [close, homes, masts, ...low]) l.update(eye); if (winter) wood?.update(eye); if (winter) for (const l of [close, ...low]) l.mesh.visible = false; },
+    /** Lamps in the streets and windows, made when the first night falls */
+    night(on: boolean) { if (on && !lamps) group.add(lamps = streetLamps(townAt)); if (lamps) lamps.visible = on; },
+    /** `scale`: pixels of the picture for a point of the screen */
+    update(eye: Vector3, scale = 1) { if (lamps) (lamps.material as ShaderMaterial).uniforms.scale.value = scale; for (const l of [close, homes, masts, ...low]) l.update(eye); if (winter) wood?.update(eye); if (winter) for (const l of [close, ...low]) l.mesh.visible = false; },
   };
 }
