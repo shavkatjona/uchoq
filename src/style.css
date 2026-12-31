@@ -55,8 +55,12 @@ h3{font-size:var(--small);font-weight:700;color:var(--dim)}
 
 /* The Uzbek beside an English text (src/words.ts): smaller and dimmer. Under a heading, a button or a longer text it takes its own line. */
 .uz{font-style:normal;font-weight:400;font-size:.82em;letter-spacing:0;opacity:.72;text-transform:none}
-:is(h2,p,li,dd,button,#jet-said,#hint,.sign span,.plain,.switch>span,.meters b,.told span,.talk span)>.uz{display:block;margin-top:.12em;line-height:1.2}
+:is(h2,p,li,dd,button,button>b,.medals small,.rank small,#brief li span,#story .face b,#jet-said,#hint,.sign span,.plain,.switch>span,.meters b,.told span,.talk span)>.uz{display:block;margin-top:.12em;line-height:1.2}
 :is(dt,h3,small,.score small,.grade span)>.uz{display:inline}
+/* The flight controls are small: three short lines on a switch, a tiny word in a round button. */
+#keys .uz{display:block;font-size:11px;line-height:1}#keys button:has(.uz){line-height:1;padding-block:2px}#keys button:has(.uz) small{font-size:13px;line-height:1}
+:is(#fire,#rocket,#decoy,#track) .uz{display:block;margin:0;font-size:11px;line-height:1.05;text-align:center}
+.desk #keys .uz{font-size:12px}
 
 /* Buttons */
 .sign,.plain,#actions button{min-height:54px;padding:8px 18px;border-radius:var(--radius);font-weight:700;font-size:20px;line-height:1.1}
