@@ -444,7 +444,7 @@ function aim() {
   faceFront();
   let h = height;
   if (inside) {
-    ahead = craft.cockpit.layout(width, height, controlsTop(), Math.min(devicePixelRatio || 1, 2.5), wide);
+    ahead = craft.cockpit.layout(width, height, controlsTop(), Math.min(devicePixelRatio || 1, 2.5), wide, $('fire').hidden ? undefined : $('top').offsetTop + 140);
     view = { ...ahead, boresight: { ...ahead.boresight } };
     h = Math.min(height, ahead.bottom + (wide ? 0 : ahead.reach.up));
   } else {
@@ -821,7 +821,6 @@ function placeRadio(inside: boolean) {
   y = Math.round(y) * (above ? -1 : 1);
   const talk = $('radio');
   if (y !== radioAt) { radioAt = y; talk.style.top = `${Math.abs(y)}px`; talk.style.translate = above ? '0 -100%' : ''; }
-  talk.classList.toggle('beside', !wide && !inside && !$('track').hidden);
 }
 /** Where the figures drawn on the glass may begin: under the buttons, or under a hint of three lines between them */
 const skyTop = () => $('top').offsetTop + (wide || stage.classList.contains('strip') ? 0 : Math.max(0, hintHigh - 44));
