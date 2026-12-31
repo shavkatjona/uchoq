@@ -1,3 +1,4 @@
+import type { Vector3 } from 'three';
 import { groundHeight, setGorge, type Patch } from './terrain-height';
 
 /**
@@ -24,6 +25,19 @@ export function blocked(kind: 'stone' | 'steel', x: number, y: number, room = 5)
   if (side < legs) return side > legs - room || y > STONE.spring + Math.sqrt((legs - room) ** 2 - side ** 2);
   const at = ((side - legs - STONE.pier) % STONE.pitch) - STONE.half, half = STONE.half - room;
   return side < legs + STONE.pier || Math.abs(at) > half || y > STONE.crown - STONE.half + Math.sqrt(half ** 2 - at ** 2);
+}
+
+/** Whether a jet that has flown from `was` to `now` has met a bridge on the way */
+export function met(was: Vector3, now: Vector3) {
+  for (const { z, kind } of CROSSINGS) {
+    // In the bridge's own axes: along the road, and across it. The road lies square to the bend of the gorge.
+    const way = Math.atan((middle(z + 30) - middle(z - 30)) / 60), c = Math.cos(way), n = Math.sin(way), m = middle(z);
+    const across = (p: Vector3) => (p.x - m) * n + (p.z - z) * c, a = across(was), b = across(now);
+    if (a * b > 0 || a === b) continue;
+    const k = a / (a - b), x = was.x + (now.x - was.x) * k - m, d = was.z + (now.z - was.z) * k - z;
+    if (blocked(kind, x * c - d * n, was.y + (now.y - was.y) * k - floor(z))) return true;
+  }
+  return false;
 }
 
 /** Launchers on the rims: where along the gorge, and on which side. The last four watch the way out. */

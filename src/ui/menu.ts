@@ -57,6 +57,24 @@ export const MISSIONS: Card[] = [
     keys: [NOSE, TURN, [['R'], 'raketa'], [['Probel'], "to'p"], [['T'], "issiq tuzoq: raketani chalg'itadi"]], touch: [STICK_T, [['rocket'], 'Raketa tugmasi: romb chiqqanda bosing'], [['fire'], "Otish tugmasi: yaqindan to'p"], [['key'], "Tuzoq tugmasi: raketani chalg'itadi"]],
   },
   {
+    id: 'race', name: 'Dara poygasi', about: "Qorli dara ichida halqalardan o'tib, vaqt bilan bellashasiz. Keyingi safar o'zingizning eng tez parvozingiz bilan yonma-yon uchasiz.", level: 3, time: '1 daqiqa atrofida',
+    goal: "Halqalardan o'tib, marraga iloji boricha tez yeting.",
+    tasks: ["To'q sariq halqa ichidan uching", "O'tkazib yuborilgan har halqa vaqtga 3 soniya qo'shadi", "Ko'priklar tagidan o'ting, qoyaga yaqinlashmang"],
+    keys: [NOSE, TURN, POWER], touch: [STICK_T, POWER_T],
+  },
+  {
+    id: 'escort', name: 'Sirli samolyot', about: "Bir yo'lovchi samolyoti radioga javob bermayapti. Uni topib, yoniga borasiz va aerodromga boshlab kelasiz. Otishma yo'q.", level: 2, time: '3 daqiqa atrofida',
+    goal: "Jim qolgan samolyotni topib, orqangizdan ergashtiring.",
+    tasks: ["Belgi bo'yicha uni toping", "Chap qanoti yonida 20 soniya turing", "Qanotingizni uch marta silkiting va yonida uching"],
+    keys: [NOSE, TURN, POWER], touch: [STICK_T, POWER_T],
+  },
+  {
+    id: 'refuel', name: "Havoda yoqilg'i", about: "Yoqilg'i tugayapti. Uchib ketayotgan tanker ostiga kirib, havoda bakni to'ldirasiz.", level: 3, time: '2 daqiqa atrofida',
+    goal: "Tankerga ulanib, bakni to'ldiring.",
+    tasks: ["Tankerga orqadan va pastdan yaqinlashing", "Oynadagi yo'l-yo'riqqa qarab, ohista to'g'rilang", "Ulangach, bak to'lguncha tinch turing"],
+    keys: [NOSE, TURN, POWER], touch: [STICK_T, POWER_T],
+  },
+  {
     id: 'free', name: 'Erkin parvoz', about: "Tog'lar orasida, havoda boshlaysiz. Baho ham, shoshilish ham yo'q.", level: 1, time: 'Cheklanmagan',
     goal: "Istagan tomoningizga uching.",
     tasks: ["Vodiy va tog'larni aylanib chiqing", "Tezlikni oshirib, past uchib ko'ring", "Xohlasangiz, aerodromga qaytib qo'ning"],
@@ -75,6 +93,9 @@ const SAID: Record<PlaneId, string> = {
 const ONLY: Partial<Record<Mission, [PlaneId, string]>> = {
   strike: ['f18', 'Bu missiya faqat F/A-18E bilan uchiladi: bombalar shunga osilgan.'],
   duel: ['f35', 'Havo jangi F-35A bilan uchiladi: nishon belgilari uning shlemida.'],
+  race: ['f35', 'Poyga F-35A bilan uchiladi: hamma natija bir xil samolyotda solishtiriladi.'],
+  escort: ['f35', 'Bu vazifa F-35A bilan uchiladi.'],
+  refuel: ['f35', 'Bu vazifa F-35A bilan uchiladi: yoqilg\'i og\'zi uning orqasida.'],
 };
 /** Modes whose weather can be chosen */
 const SKIES: Mission[] = ['takeoff', 'landing', 'free', 'range'];

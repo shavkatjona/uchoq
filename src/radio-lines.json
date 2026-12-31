@@ -152,5 +152,22 @@
   "p_ace": [null, 2.322, "Ko'rdim. Uni o'zim to'xtataman."],
   "p_radar": [null, 1.7, "Raketa ketdi!"],
   "p_heat": [null, 1.7, "Yaqindan otdim!"],
-  "p_hero": [null, 1.888, "Rahmat. Uyga qaytyapman."]
+  "p_hero": [null, 1.888, "Rahmat. Uyga qaytyapman."],
+  "h_race": [null, 4.22, "Lochin bir, dara bo'sh. Halqalardan o'tib, iloji boricha tez uching."],
+  "h_racebest": [null, 2.67, "Lochin bir, bu sizning eng tez parvozingiz!"],
+  "h_raceend": [null, 2.11, "Lochin bir, marra! Zo'r uchdingiz."],
+  "h_ghost": [null, 5.33, "Lochin bir, noma'lum yo'lovchi samolyoti javob bermayapti. Yaqinlashib, ko'rib bering."],
+  "p_ghost": [null, 2.05, "Tushundim, Hisor. Unga boryapman."],
+  "p_ghostnear": [null, 3.6, "Hisor, uni ko'rib turibman. Radiosi ishlamayapti shekilli."],
+  "h_ghosthold": [null, 3.04, "Uning chap yoniga o'ting, uchuvchi sizni ko'rsin."],
+  "h_ghostrock": [null, 3.6, "Endi qanotlaringizni silkiting. Bu orqamdan yuring degani."],
+  "p_ghostback": [null, 2.48, "U ham qanot silkitdi! Orqamdan kelyapti."],
+  "h_ghosthome": [null, 3.04, "Barakalla, Lochin bir. Endi uni biz kutib olamiz."],
+  "t_hi": [null, 3.91, "Lochin bir, men Buloq. Yoqilg'i tayyor, orqamdan ohista keling."],
+  "p_tank": [null, 2.85, "Buloq, sizni ko'rib turibman. Yaqinlashyapman."],
+  "t_slow": [null, 2.11, "Sekinroq, Lochin bir. Shoshilmang."],
+  "t_on": [null, 2.6, "Ulandi. Yoqilg'i ketyapti, shunday turing."],
+  "t_off": [null, 2.79, "Uzildi. Hechqisi yo'q, qaytadan yaqinlashing."],
+  "t_full": [null, 3.41, "Bak to'ldi, Lochin bir. Ohista orqaga chiqing. Oq yo'l!"],
+  "p_thanks": [null, 1.7, "Rahmat, Buloq!"]
 }

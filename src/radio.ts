@@ -5,6 +5,8 @@ import { STOP, bendAhead, type Route } from './sim/field';
 import { CROSSINGS, RUN } from './sim/gorge';
 import type { Duel } from './sim/duel';
 import type { Range } from './sim/range';
+import type { Meet } from './sim/meet';
+import type { Race } from './sim/race';
 import type { Strike } from './sim/strike';
 import { RUNWAY, inbound } from './sim/terrain-height';
 import { ROUND } from './sim/teacher';
@@ -12,7 +14,7 @@ import type { Mission } from './ui/coach';
 
 export type Line = keyof typeof lines;
 /** Call signs: the tower, the player, the partner, the captain of the passenger plane and the ace on the other side. The instructor sits in the same cockpit. */
-const NAMES: Record<string, string> = { h: 'Hisor', p: 'Siz', b: 'Burgut', u: 'Ustoz', c: 'Humo bir', q: "Quzg'un" };
+const NAMES: Record<string, string> = { h: 'Hisor', p: 'Siz', b: 'Burgut', u: 'Ustoz', c: 'Humo bir', q: "Quzg'un", t: 'Buloq' };
 /** What the instructor explains on the way in, in this order */
 const TAUGHT: Line[] = ['u_path', 'u_aim', 'u_centre', 'u_speed', 'u_slope', 'u_calm'];
 
@@ -25,7 +27,7 @@ const ANSWER = 0.3, REST = 1.1;
 /** When the jet warns of the ground by itself */
 const falling = (f: Flight) => f.pullUp;
 
-export interface Moment { flight: Flight; plane: Plane; mission: Mission; elapsed: number; range: Range; strike: Strike; duel?: Duel; way?: Route; /** The instructor flies and talks, and the tower keeps quiet */ taught?: boolean }
+export interface Moment { flight: Flight; plane: Plane; mission: Mission; elapsed: number; range: Range; strike: Strike; duel?: Duel; race?: Race; meet?: Meet; way?: Route; /** The instructor flies and talks, and the tower keeps quiet */ taught?: boolean }
 
 /**
  * The radio: a tower that follows the flight and the player who answers it. Only one voice at a time.
@@ -98,7 +100,7 @@ export class Radio {
       this.free = this.clock + (more ? ANSWER : this.queue.some((t) => t.rank === ALARM) ? 0.15 : REST);
       this.on = null; this.who = this.text = ''; this.quiet = this.clock;
     }
-    if (this.on || this.clock < this.free || (m && m.mission !== 'strike' && falling(m.flight))) return;
+    if (this.on || this.clock < this.free || (m && m.mission !== 'strike' && m.mission !== 'race' && falling(m.flight))) return;
     this.queue = this.queue.filter((t) => t.lines.length && this.clock <= t.until && t.still());
     const talk = this.queue.find((t) => t.rank === ALARM) ?? this.queue[0];
     if (!talk) return;
@@ -119,13 +121,15 @@ export class Radio {
     if (m.taught) { this.teach(m.flight, m.elapsed); return; }
     if (m.mission === 'strike') this.gorge(m);
     else if (m.mission === 'duel') this.fight(m);
+    else if (m.mission === 'race') this.rings(m);
+    else if (m.mission === 'escort' || m.mission === 'refuel') this.beside(m);
     else {
       if (m.mission === 'range') this.practice(m);
       this.tower(m);
     }
     const f = m.flight;
     // The jet's own alarm about the ground comes first. In the gorge everybody flies that low, and the calls matter.
-    if (m.mission !== 'strike' && this.on && falling(f)) this.silence();
+    if (m.mission !== 'strike' && m.mission !== 'race' && this.on && falling(f)) this.silence();
     this.again('stall', !falling(f) && this.held('stall', f.stalling && !f.onGround, 0.8), 14, ALARM, 1, () => ['h_stall']);
   }
 
@@ -278,6 +282,30 @@ export class Radio {
     const fired = d.missiles.find((m) => m.own && m.lit && m.age < 0.7);
     this.again('fired', !!fired, 9, CHAT, 1, () => [fired!.kind === 'radar' ? 'p_radar' : 'p_heat']);
     if (d.phase === 'lost') this.over(d.why === 'plane' ? 'c_lost' : 'h_lost');
+  }
+
+  private rings({ race: r, elapsed }: Moment) {
+    if (!r) return;
+    this.once('in', elapsed > 0.5, CALL, 4, ['h_race']);
+    this.once('end', r.phase === 'done', CALL, 6, [r.best && r.time < r.best.time ? 'h_racebest' : 'h_raceend']);
+  }
+
+  /** The airliner itself is silent: that is why somebody has to fly there. The tanker talks for itself. */
+  private beside({ meet: m, elapsed }: Moment) {
+    if (!m) return;
+    if (m.kind === 'escort') {
+      this.once('in', elapsed > 0.8, CALL, 5, ['h_ghost', 'p_ghost']);
+      this.once('near', m.phase === 'hold', CALL, 6, ['p_ghostnear', 'h_ghosthold'], () => m.phase === 'hold');
+      this.once('rock', m.phase === 'rock', CALL, 6, ['h_ghostrock'], () => m.phase === 'rock');
+      this.once('back', m.phase === 'follow', CALL, 6, ['p_ghostback']);
+      this.once('home', m.phase === 'done', CALL, 8, ['h_ghosthome']);
+      return;
+    }
+    this.once('in', elapsed > 0.8, CALL, 5, ['t_hi', 'p_tank']);
+    this.once('slow', m.phase !== 'done' && m.fast && m.far < 220, CALL, 2, ['t_slow'], () => m.fast);
+    this.once('on', m.good && m.phase === 'hold', CALL, 3, ['t_on'], () => m.good);
+    this.again('off', m.slips > this.chats, 8, CALL, 3, () => { this.chats = m.slips; return ['t_off']; }, () => !m.good && m.phase === 'hold');
+    this.once('full', m.phase === 'follow', CALL, 6, ['t_full', 'p_thanks']);
   }
 
   private gorge({ flight: f, strike: s, elapsed }: Moment) {

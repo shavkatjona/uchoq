@@ -1,5 +1,5 @@
 /** What it takes for a B and an A in each mode that ends with a result. Whoever gets that far has a C. Chosen for play. */
-export const GRADES = { landing: [60, 85], range: [8, 15], strike: [35, 50], duel: [850, 1150] } as const;
+export const GRADES = { landing: [60, 85], range: [8, 15], strike: [35, 50], duel: [850, 1150], race: [22, 38], escort: [55, 80], refuel: [55, 80] } as const;
 export type Graded = keyof typeof GRADES;
 export interface Grade { letter: 'A' | 'B' | 'C'; /** The next better one and how much is missing for it; none after A */ next: 'A' | 'B' | null; missing: number }
 

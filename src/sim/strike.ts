@@ -1,7 +1,7 @@
 import { Euler, Quaternion, Vector3 } from 'three';
 import { clamp, type Flight } from './flight';
 import { Flares, type Flare } from './flares';
-import { CROSSINGS, RUN, SITES, blocked, floor, gorge, middle } from './gorge';
+import { RUN, SITES, floor, gorge, met, middle } from './gorge';
 import { groundHeight, setGorge } from './terrain-height';
 
 export const STRIKE = { seconds: 110, bombs: 2, flares: 8, missiles: 5 };
@@ -33,6 +33,9 @@ const GAP = 270;
  */
 const D = 20, FIRST = -48_000, COUNT = 960, UP = 9e-4, OVER = 8e-4;
 let track: { y: Float64Array; rolls: number[] } | null = null;
+/** How high the leader's path runs at this place along the gorge */
+export function pathHeight(z: number) { const { y } = rail(), u = clamp((z - FIRST) / D, 0, COUNT - 1.001), i = Math.floor(u); return y[i] + (y[i + 1] - y[i]) * (u - i); }
+
 function rail() {
   if (track) return track;
   const y = new Float64Array(COUNT), at = (i: number) => FIRST + i * D, reach = 80;
@@ -130,7 +133,7 @@ export class Strike {
     }
   }
 
-  private rail(z: number) { const { y } = rail(), u = clamp((z - FIRST) / D, 0, COUNT - 1.001), i = Math.floor(u); return y[i] + (y[i + 1] - y[i]) * (u - i); }
+  private rail(z: number) { return pathHeight(z); }
   private slope(z: number) { return new Vector3(middle(z + 20) - middle(z - 20), this.rail(z + 20) - this.rail(z - 20), 40).normalize(); }
 
   flare(f: Flight) { return this.phase !== 'done' && this.phase !== 'lost' && this.decoys.throw(f); }
@@ -176,14 +179,7 @@ export class Strike {
 
   /** Flying through a bridge ends the flight. The crossing is found between two frames, so a slow screen cannot jump over it. */
   private cross(f: Flight) {
-    for (const { z, kind } of CROSSINGS) {
-      // In the bridge's own axes: along the road, and across it. The road lies square to the bend of the gorge.
-      const way = Math.atan((middle(z + 30) - middle(z - 30)) / 60), c = Math.cos(way), n = Math.sin(way), m = middle(z);
-      const across = (p: Vector3) => (p.x - m) * n + (p.z - z) * c, a = across(this.was), b = across(f.pos);
-      if (a * b > 0 || a === b) continue;
-      const k = a / (a - b), x = this.was.x + (f.pos.x - this.was.x) * k - m, d = this.was.z + (f.pos.z - this.was.z) * k - z;
-      if (blocked(kind, x * c - d * n, this.was.y + (f.pos.y - this.was.y) * k - floor(z))) f.crash = 'bridge';
-    }
+    if (met(this.was, f.pos)) f.crash = 'bridge';
     this.was.copy(f.pos);
   }
 

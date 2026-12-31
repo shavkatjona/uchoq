@@ -3,7 +3,7 @@ import type { Plane } from '../planes';
 import { LINED, STOP, bendAhead, type Route } from '../sim/field';
 import { inbound } from '../sim/terrain-height';
 
-export type Mission = 'takeoff' | 'landing' | 'free' | 'range' | 'strike' | 'duel' | 'learn';
+export type Mission = 'takeoff' | 'landing' | 'free' | 'range' | 'strike' | 'duel' | 'race' | 'escort' | 'refuel' | 'learn';
 
 /** One short instruction for the moment, for people who have never flown a simulator. */
 export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number, desk = false, way?: Route): string {
@@ -21,7 +21,7 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   if (mission === 'learn') return '';
   if (mission === 'range' && elapsed < 9) return by('Halqani shar ustiga keltirib, Otishni bosing', 'Halqani shar ustiga keltirib, Probelni bosing');
   if (mission === 'range' && elapsed < 18) return by("Raketani bosing: sharga o'zi boradi", "R ni bosing: raketa belgilangan sharga o'zi boradi");
-  if (mission !== 'strike' && Math.hypot(f.pos.x, f.pos.z) > 38_000) return 'Aerodrom uzoqda qoldi. Orqaga buriling';
+  if (mission !== 'strike' && mission !== 'race' && Math.hypot(f.pos.x, f.pos.z) > 38_000) return 'Aerodrom uzoqda qoldi. Orqaga buriling';
 
   if (f.fuel <= 0 && !f.onGround) return "Yoqilg'i tugadi: burunni pastroq tutib, tekis joyga sirpanib boring";
 
