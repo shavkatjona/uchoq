@@ -93,17 +93,17 @@ export function createVapour(detail: Texture, clouds: Texture) {
   // Tyre smoke: a few puffs that swell and drift where the wheels touched
   const puffs = Array.from({ length: 14 }, () => {
     const m = new Mesh(new PlaneGeometry(1, 1), new ShaderMaterial({
-      transparent: true, depthWrite: false, uniforms: { sheet: { value: clouds }, k: { value: 0 }, dark: { value: 0 } },
+      transparent: true, depthWrite: false, uniforms: { sheet: { value: clouds }, k: { value: 0 }, dark: { value: 0 }, tint: { value: 0.57 } },
       vertexShader: 'uniform float k; varying vec2 u; void main(){ u = vec2((mod(k, 4.0) + uv.x) * 0.25, (floor(k / 4.0) + 1.0 - uv.y) * 0.5); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform sampler2D sheet; uniform float dark; varying vec2 u; void main(){ float a = texture2D(sheet, u).a; gl_FragColor = vec4(vec3(0.56, 0.57, 0.60), a * dark);
+      fragmentShader: `uniform sampler2D sheet; uniform float dark, tint; varying vec2 u; void main(){ float a = texture2D(sheet, u).a; gl_FragColor = vec4(vec3(0.98, 1.0, 1.05) * tint, a * dark);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
     }));
     m.visible = false; m.renderOrder = 7; group.add(m);
-    return { m, age: 9, drift: new Vector3() };
+    return { m, age: 9, life: 2.6, drift: new Vector3() };
   });
-  let next = 0;
+  let next = 0, wait = 0;
   group.add(...tips.map((t) => t.mesh), trail.mesh);
   const p = new Vector3();
   let look!: LookSpec;
@@ -117,17 +117,29 @@ export function createVapour(detail: Texture, clouds: Texture) {
       this.clear();
     },
     clear() { for (const r of [...tips, trail]) r.clear(); for (const q of puffs) { q.age = 9; q.m.visible = false; } },
+    /** Rolling fast on a wet runway the wheels throw up a low white mist that hangs behind the jet. */
+    spray(dt: number, f: Flight) {
+      if (!f.wet || !f.onGround || f.speed < 22 || (wait -= dt) > 0) return;
+      wait = 0.09; const s = clamp((f.speed - 22) / 45, 0, 1);
+      for (const x of [-1.18, 1.18]) {
+        const q = puffs[next++ % puffs.length];
+        q.m.position.set(x, -1.5, 2.4).applyQuaternion(f.quat).add(f.pos);
+        q.m.material.uniforms.k.value = (next * 3) % 8; q.m.material.uniforms.tint.value = 0.8;
+        q.life = 0.62; q.age = 0; q.drift.copy(f.vel).multiplyScalar(0.35).setY(1 + 2 * s);
+      }
+    },
     touch(f: Flight, hard: number) {
+      if (f.wet) return;
       const s = Math.min(f.speed / 70, 1.3);
       for (const x of [-1.18, 1.18]) for (let i = 0; i < 4; i++) {
         const q = puffs[next++ % puffs.length];
         q.m.position.set(x, -1.6, 1.6 + i * 1.5).applyQuaternion(f.quat).add(f.pos);
         q.m.material.uniforms.k.value = (next * 3) % 8;
-        q.age = -i * 0.03; q.drift.copy(f.vel).multiplyScalar(0.10 * s).setY(0.9 + hard * 0.2);
+        q.life = 2.6; q.m.material.uniforms.tint.value = 0.57; q.age = -i * 0.03; q.drift.copy(f.vel).multiplyScalar(0.10 * s).setY(0.9 + hard * 0.2);
       }
     },
     update(dt: number, f: Flight, eye: Vector3, time: number) {
-      uniforms.time.value = time;
+      uniforms.time.value = time; this.spray(dt, f);
       // Low down the air is damp enough for mist; cold trails begin near 8 km.
       const damp = clamp(1.2 - f.altitude / 4500, 0, 1), pull = clamp((f.load - 4.2) / 3.2, 0, 1) * damp;
       wing.uniforms.power.value = pull * 0.75;
@@ -139,13 +151,13 @@ export function createVapour(detail: Texture, clouds: Texture) {
       tips.forEach((r, i) => r.update(dt, p.set(i ? x : -x, y, z - look.cg + 0.9).applyQuaternion(f.quat).add(f.pos), thread, eye));
       trail.update(dt, p.set(0, 0, 16 - look.cg + 14).applyQuaternion(f.quat).add(f.pos), clamp((f.altitude - 7600) / 900, 0, 1) * clamp(f.rpm * 2, 0, 1) * 0.75, eye);
       for (const q of puffs) {
-        if (q.age > 2.6) { q.m.visible = false; continue; }
+        if (q.age > q.life) { q.m.visible = false; continue; }
         q.age += dt; const t = Math.max(q.age, 0);
         q.m.visible = q.age > 0;
         q.m.position.addScaledVector(q.drift, dt * Math.exp(-t * 1.5));
         q.m.scale.setScalar(1.2 + 5.5 * (1 - Math.exp(-t * 1.6)));
         q.m.lookAt(eye);
-        q.m.material.uniforms.dark.value = 0.8 * clamp(t * 12, 0, 1) * clamp(1 - t / 2.6, 0, 1) ** 1.5;
+        q.m.material.uniforms.dark.value = 0.8 * clamp(t * 12, 0, 1) * clamp(1 - t / q.life, 0, 1) ** 1.5 * (q.life < 1 ? 0.55 : 1);
       }
     },
   };

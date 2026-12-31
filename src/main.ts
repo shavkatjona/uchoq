@@ -682,6 +682,7 @@ function placeCamera(dt: number) {
 
 /** Every flight has its own wind of 4 to 11 knots. As on a real airfield the runway in use faces it, more or less. */
 function changeWind() {
+  flight.wet = weather === 'rain';
   if (trial === 'cross') { flight.setWind(CROSS.speed, (Math.random() < 0.5 ? -1 : 1) * CROSS.from); airport.wind(flight.breeze); return; }
   flight.setWind(2 + Math.random() * 3.5, (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 1.05));
   airport.wind(flight.breeze);
