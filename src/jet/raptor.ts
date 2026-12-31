@@ -1,10 +1,11 @@
 import { FEET, KNOTS, clamp } from '../sim/flight';
+import { readings } from './readings';
 import type { DrawPanel, PanelSpec } from './cockpit';
 import { fuelFlow, horizon } from './panorama';
 
 /** The F-22: head-up display on one curved glass, keypad below it, two small screens, one large with a smaller one on each side and below. No canopy bow. */
 export const RAPTOR: PanelSpec = {
-  boresight: { x: 557, y: 625 }, windowBottom: 1150, screensBottom: 1700, focal: 1.2375, wide: { top: 425, bottom: 1425 }, dials: { top: 960, bottom: 1680 }, rails: 0, lit: 'f22-lit.webp', sides: '44%',
+  boresight: { x: 557, y: 625 }, windowBottom: 1150, screensBottom: 1700, focal: 1.2375, wide: { top: 425, bottom: 1425 }, dials: { top: 960, bottom: 1680 }, rails: 0, lit: 'f22-lit.webp', screens: [[556, 966, 100, 97], [304, 1064, 112, 88], [700, 1064, 112, 88], [447, 1184, 222, 223], [226, 1215, 173, 173], [717, 1215, 174, 173], [471, 1499, 174, 175]], sides: '44%',
   parts: { map: [447, 1185, 221, 221], fuel: [471, 1500, 173, 173], state: [718, 1215, 172, 172] },
   symbols: {
     outline: [[430, 490], [492, 466], [624, 466], [686, 490], [712, 535], [704, 900], [412, 900], [404, 535]],
@@ -39,9 +40,9 @@ export function raptorPanel(map: HTMLCanvasElement): DrawPanel {
 
     // Window of the keypad: load and speed against sound
     screen(556, 966, 100, 97, () => {
-      text('G', 564, 990, 19, DIM, 'left'); text(f.load.toFixed(1), 648, 990, 33, Math.abs(f.load) > 8 ? AMBER : GREEN, 'right');
+      text('G', 564, 990, 19, DIM, 'left'); text(readings.load.toFixed(1), 648, 990, 33, Math.abs(readings.load) > 8 ? AMBER : GREEN, 'right');
       g.fillStyle = LINE; g.fillRect(560, 1013, 92, 2);
-      text('M', 564, 1039, 19, DIM, 'left'); text(f.mach.toFixed(2), 648, 1039, 33, GREEN, 'right');
+      text('M', 564, 1039, 19, DIM, 'left'); text(readings.mach.toFixed(2), 648, 1039, 33, GREEN, 'right');
     });
 
     // Two small screens beside it: speed and height, or what is wrong

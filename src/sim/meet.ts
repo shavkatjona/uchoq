@@ -32,6 +32,8 @@ export class Meet {
   fast = false;
   /** What the closing speed asks for on the way in, and whether the air brake was left out after it had done its work */
   pace: 'more' | 'keep' | 'less' = 'keep'; private open = false; private gain = 0;
+  /** The lever as it stands, and where it holds the tanker's speed */
+  private set = 0; private even = 0.4;
   private heading = 0; private bank = 0; private side = 0; private swung = 0; private answer = 0; private fuel = [0, 0];
   private readonly rel = new Vector3(); private readonly back = new Quaternion(); private readonly v = new Vector3(); private readonly m = new Matrix4(); private readonly lean = new Quaternion();
 
@@ -117,7 +119,7 @@ export class Meet {
     this.place(f); this.fast = f.speed - s0 > 22;
     // Idle and the air brake take off about 5 m/s every second here; four seconds more for the hand.
     const gain = this.gain = f.speed - s0; this.pace = gain < 18 && this.far > 900 ? 'more' : gain > 12 && this.far > 260 && this.far - 150 < gain * gain / 10 + gain * 4 ? 'less' : 'keep';
-    this.open = f.controls.brake && gain < 10;
+    this.open = f.controls.brake && gain < 10; this.set = f.controls.throttle; this.even = f.spec.dryThrust > 200_000 ? 0.25 : 0.4;
     this.help(dt, f);
     const s = MEET[this.kind], { rel } = this, room = ROOM[this.kind];
     this.nearest = Math.min(this.nearest, this.far);
@@ -179,9 +181,11 @@ export class Meet {
     }
     if (this.phase === 'find') return 'Tanker oldinda. Uning orqasiga, pastroqdan yaqinlashing';
     if (this.phase === 'hold') {
-      const lever = this.rel.z > 2.5 ? (desk ? 'Q bilan tortqini sal pasaytiring' : 'Tortqini sal pasaytiring') : this.rel.z < -2.5 ? (desk ? 'Shift bilan tortqini sal oshiring' : 'Tortqini sal oshiring') : '';
+      // The lever is asked for one change at a time; once the jet drifts the right way, it goes back to what holds the place.
+      const { rel, gain, even, set } = this, right = Math.round(even * 100), back = rel.z > 2.5 && gain > -0.25, on = rel.z < -2.5 && gain < 0.25;
+      const lever = back ? (desk ? 'Q bilan tortqini sal pasaytiring' : 'Tortqini sal pasaytiring') : on ? (desk ? 'Shift bilan tortqini sal oshiring' : 'Tortqini sal oshiring') : Math.abs(set - even) > 0.07 ? `Tortqini ${right}% ga qaytaring` : '';
       if (this.good) return lever ? `Ulandi! ${lever}` : 'Ulandi! Dastakni tinch tuting';
-      return this.far < 60 ? "Tortqi 40% atrofida, dastakni qo'yib yuboring: samolyot ohista yaqinlashadi" : 'Belgiga ohista yaqinlashing, tortqi 40% atrofida';
+      return this.far < 60 ? `Tortqi ${right}% atrofida, dastakni qo'yib yuboring: samolyot ohista yaqinlashadi` : `Belgiga ohista yaqinlashing, tortqi ${right}% atrofida`;
     }
     return desk ? "Bak to'ldi! Q bilan sekinlab, orqaga chiqing" : "Bak to'ldi! Tortqini tushirib, orqaga chiqing";
   }

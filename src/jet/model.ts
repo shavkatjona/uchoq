@@ -491,7 +491,7 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
         // The F-22 has two on each wing: the outer pair rises and the inner one drops, which brakes without lifting the jet.
         turn(`flap${side}`, s.flap - sign * s.aileron * (ailerons ? 0.7 : 1) + splay * (ailerons ? 0.5 : -0.45));
         turn(`ail${side}`, s.flap * 0.6 - sign * s.aileron - splay * 0.6);
-        turn(`slat${side}`, -Math.min(0.42, s.slat + splay * 0.2));
+        turn(`slat${side}`, -Math.min(f.spec.lead, s.slat + splay * 0.2));
         turn(`stab${side}`, s.elevator - sign * s.aileron * 0.35);
         turn(`brakeU${side}`, -f.airbrake * 0.95);
         turn(`brakeD${side}`, f.airbrake * 0.95);
