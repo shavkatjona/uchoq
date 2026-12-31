@@ -74,6 +74,8 @@ export class Duel extends Gun {
   /** Which fight, from 0. Also the place from which it can be taken up again. */
   mark = 0;
   downed = 0; time = 0;
+  /** Shot down by the player, and of these with the gun */
+  mine = 0; gunned = 0;
   /** Missiles still aboard, and how far each of the two bays stands open, left then right */
   readonly left = { radar: 0, heat: 0 }; readonly bays = [0, 0];
   get missilesLeft() { return this.left.radar + this.left.heat; }
@@ -112,7 +114,7 @@ export class Duel extends Gun {
   start(f: Flight, gun: Plane['gun'], from = 0) {
     f.startInAir(2600, 245, 0.9);
     this.arm(gun);
-    this.phase = 'fight'; this.mark = from; this.points = from ? this.bank[from] : 0; this.feats.length = 0; this.downed = FIGHTS.slice(0, from).reduce((n, l) => n + l.length, 0);
+    this.phase = 'fight'; this.mine = this.gunned = 0; this.mark = from; this.points = from ? this.bank[from] : 0; this.feats.length = 0; this.downed = FIGHTS.slice(0, from).reduce((n, l) => n + l.length, 0);
     this.time = this.lock = this.rest = this.news = this.thrown = 0; this.health = 1; this.target = null;
     this.left.radar = DUEL.radar; this.left.heat = DUEL.heat; this.bays.fill(0); this.chosen = 'radar'; this.decoys.reset(DUEL.flares);
     this.missiles.length = this.shells.length = this.chutes.length = 0;
@@ -356,7 +358,7 @@ export class Duel extends Gun {
     if (e.ace && much >= 1 && e.life > 0.6) { much = 0.6; this.told.luck = true; e.after = 'you'; e.wait = 5; on('hit', e.pos); if (by === 'missile') this.feat("QUZG'UN YARALANDI", 'Yana bir zarba kerak', WORTH.luck); }
     e.life -= much;
     if (e.life > 0.001) return;
-    e.life = 0; e.firing = false; this.downed++; e.roll = this.random() < 0.5 ? -1 : 1; on('kill', e.pos); this.eject(e);
+    e.life = 0; e.firing = false; this.downed++; if (by !== 'mate') this.mine++; if (by === 'gun') this.gunned++; e.roll = this.random() < 0.5 ? -1 : 1; on('kill', e.pos); this.eject(e);
     if (this.target === e) { this.target = null; this.lock = 0; }
     const own = by !== 'mate', saves = own && e.after === 'mate' && this.role === 'chased';
     this.feat(!own ? 'BURGUT URIB TUSHIRDI' : by === 'ground' ? 'RAQIB YERGA URILDI' : e.ace ? "QUZG'UN URIB TUSHIRILDI" : 'URIB TUSHIRILDI',

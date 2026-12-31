@@ -29,11 +29,12 @@ import { createHud } from './ui/hud';
 import { createLesson, type Step } from './ui/lesson';
 import { SHOWN, Teacher } from './sim/teacher';
 import { MISSIONS, createMenu, help, line, meter } from './ui/menu';
+import { createMedals } from './ui/medals';
 import { createMap, createScreens } from './ui/mfd';
 import { plan } from './ui/plan';
 import { createSight } from './ui/sight';
 import { Pilot, wobble } from './sim/pilot';
-import { Range } from './sim/range';
+import { RANGE, Range } from './sim/range';
 import { along, grade, type Graded } from './sim/grade';
 import { Strike, type Lost } from './sim/strike';
 import { MEET, Meet } from './sim/meet';
@@ -771,7 +772,8 @@ function landed() {
   if (s.tail) dl.append(line('Dum yerga tegdi', `burun juda baland, −${s.tail} ball`));
   const drawn = !taught && !t.south && mission === 'landing'; if (drawn) { tries.push({ x: t.x, z: t.z }); target.mark(t.x, t.z); if (tries.length > 6) tries.shift(); }
   const title = taught ? "Ustoz shunday qo'ndi" : s.total >= 85 ? "A'lo qo'nish!" : s.total >= 60 ? "Yaxshi qo'nish" : "Qo'ndingiz";
-  watch(1.6, () => dialog(title, [score, ...(taught ? [] : [graded('landing', s.total, 100, 'ball')]), ...(record ? [el('p', 'Yangi rekord', 'record')] : []), ...(drawn ? [plan(tries, RUNWAY.aimZ, RUNWAY.halfWidth)] : []), dl, ...(taught ? [] : advice(t, s))], false, taught ? OWN : mission === 'landing' ? { text: NEARER, go: () => start('landing', 1) } : undefined, taught ? "Yana ko'rsatish" : 'Yana bir marta'));
+  const honours = taught ? [] : medals.award({ mode: 'landing', sink: Math.abs(t.sinkRate), aside: Math.abs(t.x), off: Math.abs((t.south ? -t.z : t.z) - RUNWAY.aimZ), total: s.total, weather });
+  watch(1.6, () => dialog(title, [score, ...(taught ? [] : [graded('landing', s.total, 100, 'ball')]), ...honours, ...(record ? [el('p', 'Yangi rekord', 'record')] : []), ...(drawn ? [plan(tries, RUNWAY.aimZ, RUNWAY.halfWidth)] : []), dl, ...(taught ? [] : advice(t, s))], false, taught ? OWN : mission === 'landing' ? { text: NEARER, go: () => start('landing', 1) } : undefined, taught ? "Yana ko'rsatish" : 'Yana bir marta'));
 }
 
 /** Where most of the points went, and what to do about it next time */
@@ -803,7 +805,7 @@ function practised() {
   score.append(el('small', ' ta shar'));
   const dl = document.createElement('dl');
   dl.append(line('Eng yaxshi natija', `${Math.max(best, range.burst)} ta`));
-  dialog('Vaqt tugadi', [score, graded('range', range.burst, 25, 'shar'), ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta');
+  dialog('Vaqt tugadi', [score, graded('range', range.burst, 25, 'shar'), ...medals.award({ mode: 'range', burst: range.burst, rockets: RANGE.rockets - range.rockets }), ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta');
 }
 
 const LOST: Record<Lost, [string, string]> = {
@@ -901,15 +903,16 @@ addEventListener('keydown', (e) => { if (entry.on && !e.repeat && ['Space', 'Ent
 function fought() {
   contacts.length = 0;
   sound.seeker(null);
+  const honours = medals.award({ mode: 'duel', won: duel.phase !== 'lost', health: duel.health, mate: duel.mate.life > 0, gunned: duel.gunned, downed: duel.mine });
   if (duel.phase === 'lost') {
     mode = 'over';
     if (duel.why === 'plane') {
       thump('heavy');
-      watch(5, () => dialog("Humo majburiy qo'nishga ketdi", [el('p', "Quzg'un uni qattiq shikastladi. Avval HUMO yonidagi raqibga uching: siz yaqinlashsangiz, u Humoni qo'yib, sizga buriladi.")], false, goOn()));
+      watch(5, () => dialog("Humo majburiy qo'nishga ketdi", [el('p', "Quzg'un uni qattiq shikastladi. Avval HUMO yonidagi raqibga uching: siz yaqinlashsangiz, u Humoni qo'yib, sizga buriladi."), ...honours], false, goOn()));
       return;
     }
     sound.crash(); thump('heavy'); rivals.show('kill', flight.pos);
-    watch(2.4, () => dialog(duel.why === 'hit' ? 'Raketa tegdi' : 'Samolyotingiz urib tushirildi', [el('p', duel.why === 'hit' ? "Raketa yaqinlashganda tuzoq tashlang va keskin buriling." : "Raqib orqangizga o'tib oldi. Uni ko'rsangiz, darhol keskin buriling: u nishonga ololmay qoladi.")], false, goOn()));
+    watch(2.4, () => dialog(duel.why === 'hit' ? 'Raketa tegdi' : 'Samolyotingiz urib tushirildi', [el('p', duel.why === 'hit' ? "Raketa yaqinlashganda tuzoq tashlang va keskin buriling." : "Raqib orqangizga o'tib oldi. Uni ko'rsangiz, darhol keskin buriling: u nishonga ololmay qoladi."), ...honours], false, goOn()));
     return;
   }
   mode = 'over';
@@ -921,7 +924,7 @@ function fought() {
   dl.append(line(`Vaqt ${words(time)}`, midway ? 'hisoblanmadi' : plus(b.time)));
   const score = el('p', String(total), 'score'); score.append(el('small', ' ball'));
   if (best && !record) dl.append(line('Eng yaxshi natija', `${best} ball`));
-  dialog('Humo omon qoldi!', [score, graded('duel', total, 1600, 'ball'), el('p', duel.mate.life > 0 ? "160 yo'lovchi va sherigingiz Burgut uyga qaytdi." : "160 yo'lovchi uyga qaytdi. Burgut parashyutda tushdi, uni qutqaruvchilar oldi."), ...(midway ? [el('p', 'Rekord faqat boshidan oxirigacha uchilganda yoziladi.')] : []), ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta');
+  dialog('Humo omon qoldi!', [score, graded('duel', total, 1600, 'ball'), ...honours, el('p', duel.mate.life > 0 ? "160 yo'lovchi va sherigingiz Burgut uyga qaytdi." : "160 yo'lovchi uyga qaytdi. Burgut parashyutda tushdi, uni qutqaruvchilar oldi."), ...(midway ? [el('p', 'Rekord faqat boshidan oxirigacha uchilganda yoziladi.')] : []), ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta');
 }
 
 /** When the mission ended, and how many seconds of the hit are still to be shown before the result */
@@ -941,11 +944,12 @@ function raced() {
   mode = 'over';
   const { time, missed, best } = race, record = !best || time < best.time, comma = (n: number) => n.toFixed(2).replace('.', ',');
   if (record) save('best-race', JSON.stringify(race.kept));
+  const honours = medals.award({ mode: 'race', missed, time, best: best?.time ?? null });
   const dl = document.createElement('dl');
   dl.append(line("O'tilgan halqalar", `${RACE.rings - missed}/${RACE.rings}`), ...(missed ? [line("O'tkazib yuborilgani uchun", `+${missed * RACE.fine} s`)] : []), line('Eng katta tezlik', `${Math.round(race.fast * 3.6)} km/soat`));
   if (best) dl.append(line(record ? 'Avvalgi eng yaxshi vaqt' : 'Eng yaxshi vaqt', `${comma(best.time)} s`));
   const score = el('p', comma(time), 'score'); score.append(el('small', ' soniya'));
-  watch(2.2, () => dialog('Marra!', [score, graded('race', Math.round(100 - time), 50, 'soniya'), ...(record ? [el('p', best ? 'Yangi rekord' : 'Birinchi natija yozildi', 'record')] : []), dl, el('p', record ? "Keyingi safar shu parvozingiz yoningizda shaffof samolyot bo'lib uchadi." : "Shaffof samolyot sizning eng tez parvozingiz. Uni yana quvib ko'ring.")], false, undefined, 'Yana poyga'));
+  watch(2.2, () => dialog('Marra!', [score, graded('race', Math.round(100 - time), 50, 'soniya'), ...honours, ...(record ? [el('p', best ? 'Yangi rekord' : 'Birinchi natija yozildi', 'record')] : []), dl, el('p', record ? "Keyingi safar shu parvozingiz yoningizda shaffof samolyot bo'lib uchadi." : "Shaffof samolyot sizning eng tez parvozingiz. Uni yana quvib ko'ring.")], false, undefined, 'Yana poyga'));
 }
 
 /** Beside the big aircraft: led home, filled up, or not */
@@ -963,9 +967,10 @@ function met() {
   if (record) save(key, String(s.total));
   const dl = document.createElement('dl');
   dl.append(line(refuel ? "Ulanib turish aniqligi" : 'Yonida turish aniqligi', `${s.steady}/50`), line(`Vaqt ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, `${s.time}/30`), line(refuel ? `Uzilishlar: ${m.slips}` : `Eng yaqin masofa ${Math.round(m.nearest)} m`, `${s.care}/20`));
+  const honours = medals.award({ mode: m.kind, slips: m.slips });
   if (best && !record) dl.append(line('Eng yaxshi natija', `${best} ball`));
   const score = el('p', String(s.total), 'score'); score.append(el('small', ' ball'));
-  watch(3, () => dialog(refuel ? "Bak to'ldi!" : 'Samolyot topildi!', [score, graded(m.kind, s.total, 100, 'ball'), el('p', refuel ? `${Math.round(flight.fuel - 900)} kg yoqilg'ini havoda, soatiga ${Math.round(MEET.refuel.speed * 3.6)} km tezlikda oldingiz.` : "Radiosi ishdan chiqqan ekan. Endi u sizning orqangizdan aerodromga qaytyapti."), ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta'));
+  watch(3, () => dialog(refuel ? "Bak to'ldi!" : 'Samolyot topildi!', [score, graded(m.kind, s.total, 100, 'ball'), ...honours, el('p', refuel ? `${Math.round(flight.fuel - 900)} kg yoqilg'ini havoda, soatiga ${Math.round(MEET.refuel.speed * 3.6)} km tezlikda oldingiz.` : "Radiosi ishdan chiqqan ekan. Endi u sizning orqangizdan aerodromga qaytyapti."), ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta'));
   // The big one stands behind the jet in this picture.
   ending = Math.atan2(flight.pos.x - m.big.pos.x, flight.pos.z - m.big.pos.z) + (refuel ? 0.5 : -0.35);
 }
@@ -977,7 +982,7 @@ function praise() {
   dl.append(line('Eng katta yuklama', `${strike.pull.toFixed(1).replace('.', ',')} G`), line('Eng yaxshi natija', `${Math.max(best, left)} s`));
   const score = el('p', String(left), 'score');
   score.append(el('small', ' soniya ortib qoldi'));
-  dialog('Missiya bajarildi!', [score, graded('strike', left, 65, 'soniya'), ...(midway ? [el('p', "Rekord faqat boshidan oxirigacha uchilganda yoziladi.")] : []), ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta');
+  dialog('Missiya bajarildi!', [score, graded('strike', left, 65, 'soniya'), ...medals.award({ mode: 'strike', seen: strike.most, pull: strike.pull }), ...(midway ? [el('p', "Rekord faqat boshidan oxirigacha uchilganda yoziladi.")] : []), ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta');
 }
 
 /** Where a sign on the glass, a screen or a button is now, in pixels */
@@ -1020,6 +1025,8 @@ const lesson = createLesson({
     dialog('Endi uchishga tayyorsiz', [el('p', "Belgilar va tugmalarni ko'rib chiqdingiz. Yo'lakdan o'zingiz uchib ko'ring.")], false, { text: 'Uchishni boshlash', go: () => start('takeoff', 1) }, "Boshidan o'rganish");
   },
 });
+
+const medals = createMedals(saved, save);
 
 /** The menu. What it says and how it is drawn is in ui/menu.ts. */
 const steps = createMenu({

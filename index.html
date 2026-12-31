@@ -75,6 +75,7 @@
   <main id="menu" hidden>
     <header>
       <h1>Jet simulyator</h1>
+      <button type="button" id="open-medals"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="15" r="5.5"/><path d="m9 10.3-3.5-7M15 10.3l3.5-7M9.5 3.3l2.5 5 2.5-5"/></svg><span>Medallar</span></button>
       <button type="button" class="open-settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg><span>Sozlamalar</span></button>
     </header>
     <div id="space"></div>
@@ -152,6 +153,14 @@
       <div id="help"></div>
     </div>
     <button type="button" id="settings-close" class="sign"><span>Tayyor</span></button>
+  </section>
+
+  <section id="medals" role="dialog" aria-label="Medallar" hidden>
+    <div class="scroll">
+      <h2>Medallar</h2>
+      <ul id="medal-list" class="medals"></ul>
+    </div>
+    <button type="button" id="medals-close" class="sign"><span>Tayyor</span></button>
   </section>
 </div>
 <script type="module" src="/src/main.ts"></script>

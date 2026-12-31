@@ -74,7 +74,7 @@ export class Strike {
   /** True once the leader's bomb has opened the roof */
   open = false;
   private launched = 0; private wait = 0; private readonly was = new Vector3();
-  left = 0; carried = 0; seen = 0; pull = 0; near = Infinity;
+  left = 0; carried = 0; seen = 0; /** The most the radar has had of the jet */ most = 0; pull = 0; near = Infinity;
   /** Metres from the target at which the last hit fell, and why the mission was lost */
   why: Lost = 'late';
   visible = false;
@@ -89,7 +89,7 @@ export class Strike {
     setGorge(gorge());
     this.target.set(middle(RUN.target), 0, RUN.target); this.target.y = groundHeight(this.target.x, this.target.z);
     this.phase = 'run'; this.left = STRIKE.seconds; this.carried = STRIKE.bombs; this.bombs.length = 0;
-    this.seen = this.pull = 0; this.near = Infinity; this.visible = this.open = false;
+    this.seen = this.most = this.pull = 0; this.near = Infinity; this.visible = this.open = false;
     this.missiles.length = this.launched = 0; this.wait = 1.2; this.decoys.reset(STRIKE.flares);
     SITES.forEach(([z, side], i) => { const x = middle(z) + side * 680; this.sites[i].set(x, groundHeight(x, z), z); });
     f.startInAir(0, 225, 0.72);
@@ -218,7 +218,7 @@ export class Strike {
     const reached = this.phase === 'home' ? ESCAPE : this.phase === 'run' && z > (MARKS[this.mark + 1] ?? Infinity) && !f.crash ? this.mark + 1 : this.mark;
     if (reached > this.mark) { this.mark = reached; this.news = 3; }
     this.visible = this.phase === 'run' && z < RUN.ridge - 500 && (f.pos.y > floor(z) + CEILING || Math.abs(f.pos.x - middle(z)) > 1100);
-    this.seen = Math.min(1, Math.max(0, this.seen + (this.visible ? dt : -dt * 0.5) / SEEN));
+    this.seen = Math.min(1, Math.max(0, this.seen + (this.visible ? dt : -dt * 0.5) / SEEN)); this.most = Math.max(this.most, this.seen);
     if (this.phase === 'run' && z > RUN.ridge - 300) this.phase = 'attack';
 
     for (let i = this.bombs.length - 1; i >= 0; i--) {
