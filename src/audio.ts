@@ -452,6 +452,17 @@ export class Sound {
     this.burst('bandpass', 1900, 1.9, 0.75, 0.5); this.burst('lowpass', 500, 2.4, 1.0);
   }
 
+  /** A ring flown through or a place reached: two rising notes. Missed: one that falls */
+  chime(good: boolean) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    for (const [i, hz] of (good ? [880, 1320] : [330, 247]).entries()) {
+      const t = ctx.currentTime + i * 0.09, o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'triangle'; o.frequency.value = hz; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.16, t + 0.008); g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      o.connect(g).connect(this.out); o.start(t); o.stop(t + 0.3);
+    }
+  }
+
   /** The bay doors and the hooks that let a bomb go */
   clunk() {
     if (!this.ctx) return;

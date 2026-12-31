@@ -1,0 +1,42 @@
+import { MEDALS, counts, earned, type Deeds, type Medal, type MedalId, type Place } from '../sim/medals';
+
+const SIGNS: Record<Place, string> = {
+  landing: '<path d="m9.5 7.5-3 9.5M14.5 7.5l3 9.5M12 8v2M12 12.5v3"/>',
+  range: '<circle cx="12" cy="10.5" r="3.6"/><path d="m12 14.2-1 3.3h2z"/>',
+  strike: '<path d="m5.5 16.5 4.5-8 2.6 4.5 1.7-2.5 4.2 6z"/>',
+  duel: '<circle cx="12" cy="12" r="3.7"/><path d="M12 6v3.5M12 14.5V18M6 12h3.5M14.5 12H18"/>',
+  race: '<circle cx="12" cy="12" r="4.7"/><path d="M4.5 12h9m-3-2.5 3 2.5-3 2.5"/>',
+  escort: '<path d="m12 6 2 6.5 4.5 3h-4.5L12 18l-2-2.5H5.5l4.5-3z"/>',
+  refuel: '<path d="M12 6.5c2.5 3.5 4 5.2 4 7.2a4 4 0 0 1-8 0c0-2 1.5-3.7 4-7.2z"/>',
+};
+const el = (tag: string, cls = '', ...inside: (Node | string)[]) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...inside); return e; };
+function disc(m: Medal) { const e = el('i', `disc ${m.mode}`); e.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${SIGNS[m.mode]}</svg>`; return e; }
+const row = (m: Medal, note: string, cls = '') => el('li', cls, disc(m), el('div', '', el('b', '', m.name), el('small', '', m.about)), ...(note ? [el('em', '', note)] : []));
+
+/** Medals: those of a flight for its result, and all of them on a page of their own, opened from the menu */
+export function createMedals(saved: (key: string) => string | null, save: (key: string, value: string) => void) {
+  const $ = (id: string) => document.getElementById(id)!, page = $('medals'), opener = $('open-medals');
+  const have = () => counts(saved('medals'));
+  const told = () => { const n = Object.keys(have()).length; opener.lastElementChild!.replaceChildren(el('i', '', 'Medallar '), n ? `${n}/${MEDALS.length}` : ''); opener.classList.toggle('some', n > 0); };
+  function open() {
+    const c = have();
+    $('medal-list').replaceChildren(...[...MEDALS].sort((a, b) => Number(!!c[b.id]) - Number(!!c[a.id])).map((m) => row(m, c[m.id]! > 1 ? `×${c[m.id]}` : '', c[m.id] ? '' : 'missing')));
+    page.hidden = false; $('medals-close').focus({ preventScroll: true }); page.querySelector('.scroll')!.scrollTop = 0;
+  }
+  function close() { page.hidden = true; opener.focus({ preventScroll: true }); }
+  opener.addEventListener('click', open); $('medals-close').addEventListener('click', close);
+  addEventListener('keydown', (e) => { if (page.hidden) return; e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); } }, true);
+  told();
+  return {
+    /** Writes down what the flight has earned and gives the lines for its result, new ones first, three at most */
+    award(d: Deeds): Node[] {
+      const c = have(), got: MedalId[] = earned(d);
+      if (!got.length) return [];
+      const fresh = new Set(got.filter((id) => !c[id]));
+      for (const id of got) c[id] = (c[id] ?? 0) + 1;
+      save('medals', JSON.stringify(c)); told();
+      const list = MEDALS.filter((m) => got.includes(m.id)).sort((a, b) => Number(fresh.has(b.id)) - Number(fresh.has(a.id))).slice(0, 3);
+      return [el('ul', 'medals', ...list.map((m) => row(m, fresh.has(m.id) ? 'Yangi' : `×${c[m.id]}`, fresh.has(m.id) ? 'fresh' : '')))];
+    },
+  };
+}

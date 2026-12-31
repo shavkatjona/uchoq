@@ -6,12 +6,16 @@ import type { Gun } from '../sim/gun';
 import { RANGE, type Range } from '../sim/range';
 import { floor, middle, RUN } from '../sim/gorge';
 import type { Strike } from '../sim/strike';
+import type { Meet } from '../sim/meet';
+import { RACE, type Race } from '../sim/race';
 import type { View } from '../jet/cockpit';
 import { BEARING } from '../world/air';
 
 const DEG = Math.PI / 180;
 /** The green of the symbols and its dark edge: deeper over snow, where the pale one would be lost */
 const GREEN = { usual: ['#62ff9c', '#00240e', 4], snow: ['#12d866', '#002a10', 3] } as const;
+/** All symbols turn to this while a missile comes. */
+const DANGER = ['#ff8168', '#3a0600', 5] as const;
 
 /** Read-outs beside the green symbols: white words on dark glass, so that snow does not swallow them */
 const WORDS = '"Barlow Semi Condensed","Roboto Condensed","Arial Narrow",Arial,sans-serif';
@@ -39,7 +43,7 @@ function warning(f: Flight): [string, number] {
 export function createHud(canvas: HTMLCanvasElement) {
   const g = canvas.getContext('2d')!;
   const v = new Vector3(), dir = new Vector3(), q = new Quaternion(), back = new Quaternion();
-  let w = 0, h = 0, ink: string = GREEN.usual[0], edge: string = GREEN.usual[1], blur: number = GREEN.usual[2];
+  let w = 0, h = 0, ink: string = GREEN.usual[0], edge: string = GREEN.usual[1], blur: number = GREEN.usual[2], snowy = false;
 
   const text = (s: string, x: number, y: number, align: CanvasTextAlign = 'center') => {
     g.textAlign = align;
@@ -134,17 +138,34 @@ export function createHud(canvas: HTMLCanvasElement) {
     g.font = '700 15px Arial, sans-serif'; text(`${Math.round(off)}°`, c.x + sx * (tip + 28), c.y + sy * (tip + 28) + 5);
   };
 
-  /** A missile that comes: itself in a red diamond, or an arrow towards it, and in a plate how far it still is. Gives back how high that plate is. */
-  const incoming = (at: Vector3, far: number, f: Flight, eye: PerspectiveCamera, place: Place, high: number, top: number, low: number, x: number, under: number, across: number) => {
-    const m = 40, p = place(at), cx = w / 2, cy = Math.min(high, h) * 0.45;
+  /**
+   * The side a missile comes from: a red arc round the middle of the view, wider and thicker the nearer it is.
+   * One from straight behind has no side, so the arc lies below.
+   */
+  const danger = (at: Vector3, far: number, f: Flight, eye: PerspectiveCamera, top: number, low: number) => {
+    dir.copy(at).sub(f.pos).applyQuaternion(back.copy(eye.quaternion).invert()).normalize();
+    const near = clamp(1 - far / 4500, 0, 1), rx = Math.min(w / 2 - 22, 330), ry = Math.min((low - top) / 2 - 14, 250), cy = (top + low) / 2 + 6;
+    const a = Math.atan2(-dir.y + Math.max(0, dir.z) * 0.6, dir.x), t = Math.atan2(Math.sin(a) / ry, Math.cos(a) / rx), half = 0.24 + 0.42 * near;
+    g.save(); g.strokeStyle = RED; g.lineCap = 'butt'; g.shadowColor = 'rgba(60,0,0,.8)'; g.shadowBlur = 8;
+    g.globalAlpha = 0.62 + 0.24 * Math.sin(performance.now() / 170);
+    g.lineWidth = 9 + 17 * near; g.beginPath(); g.ellipse(w / 2, cy, rx, ry, 0, t - half, t + half); g.stroke();
+    // A thin line on its inner side keeps the shape clear over bright clouds.
+    g.globalAlpha = 1; g.lineWidth = 2; const k = 12 + 9 * near; g.beginPath(); g.ellipse(w / 2, cy, rx - k, ry - k, 0, t - half, t + half); g.stroke();
+    // An upright phone has no room for a plate that would not cover the symbols: there the distance stands inside the arc.
+    if (h >= w) { g.fillStyle = '#fff'; g.font = `700 20px ${WORDS}`; text(`${(far / 1000).toFixed(1)} km`, w / 2 + Math.cos(t) * (rx - k - 34), cy + Math.sin(t) * (ry - k - 16) + 6); }
+    g.restore();
+  };
+
+  /** A missile that comes: itself in a red diamond, the arc towards it, and in a plate how far it still is. Gives back how high that plate is. */
+  const incoming = (at: Vector3, far: number, f: Flight, eye: PerspectiveCamera, place: Place, top: number, low: number, inside: boolean, x: number, under: number, across: number) => {
+    const m = 40, p = place(at);
     g.strokeStyle = g.fillStyle = RED; g.lineWidth = 2.4; g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 5;
     if (!p.behind && p.x > m && p.x < w - m && p.y > top && p.y < low) {
       g.beginPath(); g.moveTo(p.x, p.y - 15); g.lineTo(p.x + 15, p.y); g.lineTo(p.x, p.y + 15); g.lineTo(p.x - 15, p.y); g.closePath(); g.stroke();
-    } else {
-      dir.copy(at).sub(f.pos).applyQuaternion(back.copy(eye.quaternion).invert());
-      const a = Math.atan2(-dir.y, dir.x), r = Math.min(w, high) * 0.3;
-      g.save(); g.translate(cx + Math.cos(a) * r, cy + Math.sin(a) * r); g.rotate(a); g.beginPath(); g.moveTo(18, 0); g.lineTo(-9, -12); g.lineTo(-9, 12); g.closePath(); g.fill(); g.restore();
     }
+    // Outside there is no panel, so the arc keeps above the buttons.
+    danger(at, far, f, eye, top, inside ? low : h * (h >= w ? 0.6 : h < 500 ? 0.5 : 0.8));
+    if (h >= w) return 0;
     if (Math.floor(performance.now() / 160) % 4) cells([{ name: 'RAKETA', value: (far / 1000).toFixed(1), unit: 'km', color: RED }], x, under, across);
     return 46;
   };
@@ -157,9 +178,23 @@ export function createHud(canvas: HTMLCanvasElement) {
       g.setTransform(ratio, 0, 0, ratio, 0, 0);
     },
 
-    snow(on: boolean) { [ink, edge, blur] = GREEN[on ? 'snow' : 'usual']; },
+    snow(on: boolean) { snowy = on; [ink, edge, blur] = GREEN[on ? 'snow' : 'usual']; },
+    /** Red symbols while a missile comes */
+    alarm(on: boolean) { [ink, edge, blur] = on ? DANGER : GREEN[snowy ? 'snow' : 'usual']; },
 
     clear() { g.clearRect(0, 0, w, h); },
+
+    /** A round has struck the jet: for a moment the signs slip aside in strips. `k` from 1 to 0 */
+    glitch(k: number) {
+      const wide = canvas.width, high = canvas.height, strips = 9;
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.shadowBlur = 0; g.globalCompositeOperation = 'copy';
+      for (let i = 0; i < strips; i++) {
+        const y = Math.floor(i * high / strips), tall = Math.ceil(high / strips), off = Math.round((Math.random() - 0.5) * wide * 0.09 * k);
+        if (i % 3 === 2 && k > 0.5 && Math.random() < 0.4) { g.clearRect(0, y, wide, tall); continue; }
+        g.save(); g.beginPath(); g.rect(0, y, wide, tall); g.clip(); g.drawImage(canvas, 0, y, wide, tall, off, y, wide, tall); g.restore();
+      }
+      g.restore();
+    },
 
     /** Without current the glass is empty; when it comes the symbols flicker up. */
     wake(power: number) { const o = power >= 1 ? '' : String(power * (Math.random() < 0.3 ? 0.5 : 1)); if (canvas.style.opacity !== o) canvas.style.opacity = o; },
@@ -242,12 +277,83 @@ export function createHud(canvas: HTMLCanvasElement) {
       let under = 6 + (s.phase === 'home' ? cells([{ name: 'NISHON', value: 'Urildi', color: OK }], x, y, across)
         : cells([{ name: 'NISHON', value: togo.toFixed(1), unit: 'km' }, { name: 'VAQT', value: minutes(clock), color: clock <= 20 ? AMBER : INK }], x, y, across / 2));
       const threat = s.threat(f);
-      if (threat) under += incoming(threat.missile.at, threat.far, f, eye, place, high, top, low, x, under, across);
+      if (threat) under += incoming(threat.missile.at, threat.far, f, eye, place, top, low, !!view, x, under, across);
       if (s.seen > 0.02 && s.phase !== 'home') {
         const color = s.visible ? RED : AMBER, long = across - 78;
         plate(x, under, across, 26);
         g.fillStyle = color; g.font = `700 13px ${WORDS}`; text('RADAR', x + 10, under + 18, 'left');
         g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(x + 66, under + 9, long, 8); g.fillStyle = color; g.fillRect(x + 66, under + 9, long * s.seen, 8);
+      }
+      g.restore();
+    },
+
+    /** The race: a mark on the next ring, the clock, and after every ring how far the best flight is ahead or behind */
+    drawRace(r: Race, f: Flight, eye: PerspectiveCamera, high: number, top: number, view: View | null) {
+      const place = placing(eye, high), signed = (n: number) => `${n > 0 ? '+' : '-'}${Math.abs(n).toFixed(2).replace('.', ',')}`;
+      g.save();
+      g.beginPath(); g.rect(0, 0, w, view ? view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale - 42 : high); g.clip();
+      g.strokeStyle = g.fillStyle = '#ffa03a'; g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 5; g.lineJoin = 'round';
+      const p = place(r.ring.at), far = r.ring.at.distanceTo(f.pos), m = 30, low = Math.min(high, h) - 40;
+      if (r.phase !== 'done') {
+        if (p.behind || p.x < m || p.x > w - m || p.y < top + 20 || p.y > low) { const c = place(dir.copy(f.vel).multiplyScalar(20).add(f.pos)); pointer(r.ring.at, f, { x: clamp(c.x, 130, w - 130), y: clamp(c.y, top + 170, low - 120) }); }
+        else if (far > 260) {
+          g.globalAlpha = Math.min(1, (far - 260) / 200); g.lineWidth = 2;
+          const s = Math.max(13, RACE.radius / far * high / 2 * eye.projectionMatrix.elements[5] + 9);
+          g.beginPath(); for (const a of [-1, 1]) { g.moveTo(p.x + a * s, p.y - 7); g.lineTo(p.x + a * (s + 9), p.y); g.lineTo(p.x + a * s, p.y + 7); } g.stroke();
+          g.font = '700 14px Arial, sans-serif'; text(metres(far), p.x, p.y - s - 8); g.globalAlpha = 1;
+        }
+      }
+      const across = 246, [x, y] = corner(across, top, !!view);
+      cells([{ name: 'VAQT', value: r.time.toFixed(1).replace('.', ',') }, { name: 'HALQA', value: `${Math.min(r.next + (r.phase === 'done' ? 0 : 1), RACE.rings)}/${RACE.rings}` }, { name: 'FARQ', value: r.gap === null ? '-' : signed(r.gap), color: r.gap === null ? DIM : r.gap <= 0 ? OK : AMBER }], x, y, across / 3);
+      const last = r.rings[r.next - 1];
+      if (last && r.since < 1.7) {
+        const missed = last.state === 2, words = missed ? `+${RACE.fine} soniya` : r.gap === null ? r.time.toFixed(1).replace('.', ',') : signed(r.gap);
+        g.globalAlpha = Math.min(1, (1.7 - r.since) * 3); g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 8;
+        g.fillStyle = missed ? RED : r.gap === null ? INK : r.gap <= 0 ? OK : AMBER; g.font = `800 ${r.since < 0.14 ? 40 : 34}px ${WORDS}`;
+        text(words, w / 2, high * 0.3);
+      }
+      g.restore();
+    },
+
+    /** Beside a big aircraft: where it is, how far, and near the place to be held three scales with a word for the hand */
+    drawMeet(m: Meet, f: Flight, eye: PerspectiveCamera, high: number, top: number, view: View | null) {
+      const place = placing(eye, high), escort = m.kind === 'escort', bottom = view ? view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale - 42 : high;
+      g.save();
+      g.beginPath(); g.rect(0, 0, w, bottom); g.clip();
+      g.strokeStyle = g.fillStyle = ink; g.shadowColor = edge; g.shadowBlur = blur; g.lineJoin = 'round';
+      const edgeX = 34, low = Math.min(bottom, high, h) - 44, seen = (p: { x: number; y: number; behind: boolean }) => !p.behind && p.x > edgeX && p.x < w - edgeX && p.y > top + 20 && p.y < low;
+      const zoom = high / 2 * eye.projectionMatrix.elements[5], near = m.phase === 'hold' || m.phase === 'rock';
+      const big = place(m.big.pos);
+      if (m.phase !== 'follow' || escort) {
+        if (!seen(big)) { if (m.far > 90) { const c = place(dir.copy(f.vel).multiplyScalar(20).add(f.pos)); pointer(m.big.pos, f, { x: clamp(c.x, 130, w - 130), y: clamp(c.y, top + 170, Math.max(top + 171, low - 120)) }); } }
+        else if (m.far > 250) {
+          const s = Math.max(14, 21 / m.far * zoom); g.lineWidth = 2;
+          g.beginPath(); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { g.moveTo(big.x + a * s, big.y + b * s * 0.5); g.lineTo(big.x + a * s, big.y + b * s); g.lineTo(big.x + a * s * 0.5, big.y + b * s); } g.stroke();
+          g.font = '700 14px Arial, sans-serif'; text(`${escort ? "NOMA'LUM" : 'BULOQ'}  ${metres(m.far)}`, big.x, big.y - s - 8);
+        }
+      }
+      // The place beside the airliner, as a ring in the air
+      if (escort && m.phase === 'hold' && !m.good) {
+        const p = place(m.spot(dir)), far = dir.distanceTo(f.pos);
+        if (seen(p) && far > 25) { g.strokeStyle = g.fillStyle = '#ffa03a'; g.lineWidth = 2.6; g.beginPath(); g.arc(p.x, p.y, clamp(16 / far * zoom, 10, 90), 0, 7); g.stroke(); g.font = '700 13px Arial, sans-serif'; text('SHU YERGA', p.x, p.y + clamp(16 / far * zoom, 10, 90) + 17); }
+      }
+      const across = 186, [x, y] = corner(across, top, !!view), hold = escort ? 20 : 20;
+      const third = escort ? m.phase === 'follow' ? { name: 'ERGASHDI', value: `${Math.round(m.along)}`, unit: 's' } : m.phase === 'rock' ? { name: 'SILKITISH', value: `${m.swings}/3` } : { name: 'YONIDA', value: `${Math.floor(m.held)}/${hold}`, unit: 's' } : { name: 'BAK', value: `${Math.round(Math.min(1, m.held / hold) * 100)}`, unit: '%' };
+      const under = cells([{ name: 'MASOFA', value: m.far > 950 ? (m.far / 1000).toFixed(1).replace('.', ',') : String(Math.round(m.far)), unit: m.far > 950 ? 'km' : 'm' }, { ...third, color: m.good ? OK : INK }], x, y, across / 2);
+      if (near && m.phase === 'hold' && m.missing.length() < (escort ? 300 : 90)) {
+        // Three scales: the dot has to come to the middle. Right and left, up and down, forward and back
+        const word = m.sign(), wide = 210, cx = w / 2, cy = w > h ? Math.max(top + 118, high * 0.26) : view ? bottom - 58 : under + 6;
+        plate(cx - wide / 2, cy, wide, 46);
+        g.fillStyle = m.good ? OK : AMBER; g.font = `800 17px ${WORDS}`; text(word, cx, cy + 20);
+        const reach = escort ? [120, 80, 140] : [24, 20, 45], room = escort ? [44, 30, 46] : [3.6, 3, 5], v3 = [m.missing.x, -m.missing.y, m.missing.z];
+        for (let i = 0; i < 3; i++) {
+          const mid = cx + (i - 1) * 66, half = 27, y0 = cy + 34;
+          g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(mid - half, y0 - 1, half * 2, 2);
+          // Far away the scale is coarse, near the middle it is fine.
+          const squeeze = (n: number) => Math.sign(n) * Math.min(1, Math.sqrt(Math.abs(n) / reach[i])) * half, k = squeeze(room[i]);
+          g.fillStyle = 'rgba(255,255,255,.4)'; g.fillRect(mid - k, y0 - 5, 1.5, 10); g.fillRect(mid + k, y0 - 5, 1.5, 10);
+          const at = squeeze(v3[i]); g.fillStyle = Math.abs(at) <= k ? OK : AMBER; g.beginPath(); g.arc(mid + at, y0, 4.5, 0, 7); g.fill();
+        }
       }
       g.restore();
     },
@@ -352,13 +458,13 @@ export function createHud(canvas: HTMLCanvasElement) {
           if (say && (blink || (say === 'RAKETA' && far > z.sure))) { g.font = `700 ${far > z.sure && !good ? 16 : 21}px Arial, sans-serif`; text(say, p.x, p.y - s * 2.1 - 12); }
         } else pointer(e.pos, f, c);
       }
-      const across = 184, [x, y] = corner(across, top, !!view), hurt = Math.round(d.health * 100), plane = Math.round(d.plane.health * 100);
+      const across = 222, [x, y] = corner(across, top, !!view), hurt = Math.round(d.health * 100), plane = Math.round(d.plane.health * 100);
       const friendly = d.role === 'chased' ? { name: 'BURGUT', value: `${d.mateLeft} s`, color: d.mateLeft < 20 ? RED : AMBER }
         : plane < 100 || d.plane.shotAt ? { name: 'HUMO', value: `${plane}%`, color: d.plane.shotAt || plane < 45 ? RED : AMBER } : { name: 'VAQT', value: minutes(Math.floor(d.time)) };
-      let under = 6 + cells([{ name: 'URILDI', value: `${d.downed} / ${FOES}` }, friendly], x, y, across / 2);
+      let under = 6 + cells([{ name: 'URILDI', value: `${d.downed} / ${FOES}` }, { name: 'BALL', value: String(d.points) }, friendly], x, y, across / 3);
       if (hurt < 100) under = 6 + cells([{ name: 'SAMOLYOTINGIZ', value: `${hurt}%`, color: hurt <= 40 ? RED : AMBER }], x, under, across);
       const threat = d.threat(f);
-      if (threat) under += incoming(threat.missile.at, threat.far, f, eye, place, high, top, low, x, under, across);
+      if (threat) under += incoming(threat.missile.at, threat.far, f, eye, place, top, low, !!view, x, under, across);
       else if (d.behind(f) && blink) cells([{ name: 'RAQIB', value: 'Orqangizda', color: RED }], x, under, across);
       else if (d.spiked && blink) cells([{ name: 'DIQQAT', value: 'Nishonga olyapti', color: AMBER }], x, under, across);
       g.restore();

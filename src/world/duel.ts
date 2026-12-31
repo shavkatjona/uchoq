@@ -1,10 +1,12 @@
-import { ConeGeometry, CylinderGeometry, DoubleSide, Group, Mesh, MeshStandardMaterial, SphereGeometry, Vector3, type Color, type Texture } from 'three';
+import {
+  AdditiveBlending, BoxGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SphereGeometry, Sprite, SpriteMaterial, Vector3, type Color, type Texture,
+} from 'three';
 import type { JetFiles } from '../assets';
 import { createArm, createArms } from '../jet/arms';
 import { createJet } from '../jet/model';
 import { PLANES } from '../planes';
 import type { Duel, Event, Foe } from '../sim/duel';
-import { Flight } from '../sim/flight';
+import { Flight, clamp } from '../sim/flight';
 import { createBlast } from './blast';
 import { createLiner } from './liner';
 import type { createFlareScene } from './flares';
@@ -26,8 +28,12 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>) {
   const friend = new Flight(); friend.startInAir(3000, 240, 1); friend.gear = 0; friend.rpm = 0.85;
   const wing = new Vector3(), smoke = {};
   let jets: ReturnType<typeof createJet>[] = [];
+  const skins: MeshStandardMaterial[][] = [], coats: string[] = [];
   const pose = new Flight(); pose.startInAir(3000, 240, 1); pose.gear = 0; pose.rpm = 0.95;
   const forward = new Vector3(0, 0, 1);
+  // Fire where the rounds struck: a small one beside the wing's root, which every hit makes larger, and a flash with each hit
+  const fires = Array.from({ length: JETS }, () => ({ parts: Array.from({ length: 3 }, (_, i) => { const s = new Sprite(new SpriteMaterial({ map: halo, color: i ? '#ff8a35' : '#ffd08a', blending: AdditiveBlending, depthWrite: false, transparent: true })); s.visible = false; group.add(s); return s; }), life: 1, flash: 0, side: 1, tips: [{}, {}], foe: null as Foe | null }));
+  const scraps = createScraps(); group.add(scraps.mesh);
   return {
     group,
     get ready() { return jets.length > 0; },
@@ -38,15 +44,16 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>) {
       mate.group.traverse((o) => { const m = (o as Mesh).material as MeshStandardMaterial | undefined; if (m?.isMeshStandardMaterial) { m.envMap = sky; m.envMapIntensity = 0.8; } });
       jets = Array.from({ length: JETS }, () => createJet(files, PLANES.f16.look));
       for (const [i, j] of jets.entries()) {
+        skins[i] = [];
         j.group.traverse((o) => {
           const m = (o as Mesh).material as MeshStandardMaterial | undefined;
           if (!m?.isMeshStandardMaterial) return;
-          m.envMap = sky; m.envMapIntensity = 0.7; if (m.map) (m.color as Color).set(i ? '#4a3f3a' : '#6f7f93');
+          m.envMap = sky; m.envMapIntensity = 0.7; if (m.map && !skins[i].includes(m)) skins[i].push(m);
         });
         j.group.visible = false; group.add(j.group);
       }
     },
-    clear() { blast.clear(); },
+    clear() { blast.clear(); scraps.clear(); for (const k of fires) k.foe = null; },
     /** Puts bays and rails on the player's jet, the first time it goes into this fight. Elsewhere they are out of sight. */
     fit(jet: Group, sky: Texture) { arms ??= createArms(jet, halo, sky); arms.group.visible = true; },
     strip() { if (arms) arms.group.visible = false; },
@@ -59,13 +66,34 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>) {
         j.group.visible = !!e && !e.gone;
         if (!e || e.gone) return;
         j.group.position.copy(e.pos); j.group.quaternion.copy(e.quat);
+        // The ace wears black; the others of his squadron are brown and blue-grey.
+        const coat = e.ace ? '#23211f' : i ? '#4a3f3a' : '#6f7f93';
+        if (coats[i] !== coat) { coats[i] = coat; for (const m of skins[i]) (m.color as Color).set(coat); }
         // The burner while it pulls hard, and wing flaps that follow the pull
         pose.rpm = e.life > 0 && e.load > 2.5 ? 1 : 0.7; pose.surfaces.elevator = -0.05 * Math.min(e.load, 6);
         j.update(pose, clock);
-        // Hit, it leaves a thin white line of fuel; falling, a thick black one.
-        if (e.life > 0 && e.life < 0.6) ribbons.ribbon(e, e.pos, dt, 3, 1.6);
+        const k = fires[i], hurt = 1 - e.life;
+        if (k.foe !== e) { Object.assign(k, { foe: e, life: e.life, flash: 0, side: Math.random() < 0.5 ? -1 : 1 }); for (const t of k.tips) ribbons.cut(t); }
+        if (e.life < k.life) { k.flash = 1; if (e.life <= 0) scraps.scatter(e.pos, e.vel, 16); else scraps.scatter(e.pos, e.vel, 2); }
+        k.life = e.life; k.flash = Math.max(0, k.flash - dt * 4);
+        // Torn back along the jet, and longer the more it has taken
+        k.parts.forEach((s, n) => {
+          s.visible = (hurt > 0.01 || k.flash > 0) && e.falling < 14;
+          if (!s.visible) return;
+          const size = (0.9 + 2.6 * hurt) * (1 - n * 0.16) * (0.8 + 0.4 * Math.random()) + (n ? 0 : 7 * k.flash);
+          s.scale.setScalar(size * 2.1); s.material.opacity = clamp(0.45 + hurt, 0, 1) * (1 - n * 0.2);
+          s.position.set(k.side * 1.5, 0.35, 1.6 + n * (0.8 + 2.6 * hurt)).applyQuaternion(e.quat).add(e.pos);
+        });
+        // Damp air turns white at the wing's tips while it pulls hard: a thread that shows which way it went.
+        for (const [n, side] of [-1, 1].entries()) {
+          if (e.life > 0 && e.load > 4.6) ribbons.ribbon(k.tips[n], wing.set(side * 4.7, 0, 2).applyQuaternion(e.quat).add(e.pos), dt, 3.5, 4.6, false, true); else ribbons.cut(k.tips[n]);
+        }
+        // Hit, it leaves a line of fuel, dark once it burns well; falling, a thick black one.
+        if (e.life > 0 && e.life < 0.9) ribbons.ribbon(e, e.pos, dt, 3, e.life < 0.6 ? 2.6 : 1.4, e.life < 0.6);
         if (e.life <= 0) ribbons.ribbon(e.quat, e.pos, dt, 1.8, 7, true);
       });
+      fires.forEach((k, i) => { if (!jets[i]?.group.visible) for (const s of k.parts) s.visible = false; });
+      scraps.update(dt);
       if (mate) {
         const m = d.mate; mate.group.visible = !m.gone;
         if (!m.gone) {
@@ -100,6 +128,33 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>) {
       }
       arms?.update(d.bays, d.left, d.missiles.find((m) => m.own && m.kind === 'radar' && m.age < 0)?.side ?? 0);
       blast.update(dt, high);
+    },
+  };
+}
+
+/** What a jet breaks up into: bent plates of its skin, thrown along with it, that turn over as they fall */
+function createScraps() {
+  const COUNT = 48, mesh = new InstancedMesh(new BoxGeometry(1, 0.06, 1), new MeshStandardMaterial({ color: '#2b2c2d', roughness: 0.7, metalness: 0.4 }), COUNT);
+  mesh.frustumCulled = false; mesh.count = 0;
+  const all: { at: Vector3; way: Vector3; spin: Vector3; size: Vector3; age: number }[] = [], m = new Matrix4(), q = new Quaternion(), e = new Euler(), R = () => Math.random() - 0.5;
+  return {
+    mesh,
+    clear() { all.length = 0; mesh.count = 0; },
+    scatter(at: Vector3, way: Vector3, count: number) {
+      for (let i = 0; i < count; i++) {
+        if (all.length >= COUNT) all.shift();
+        const big = 0.35 + Math.random() ** 2 * 2.1;
+        all.push({ at: at.clone().add(new Vector3(R() * 5, R() * 2, R() * 8)), way: way.clone().multiplyScalar(0.72 + Math.random() * 0.25).add(new Vector3(R() * 60, R() * 46 + 10, R() * 60)), spin: new Vector3(R() * 26, R() * 12, R() * 26), size: new Vector3(big, 1 + Math.random(), big * (0.4 + Math.random())), age: 0 });
+      }
+    },
+    update(dt: number) {
+      for (let i = all.length - 1; i >= 0; i--) if ((all[i].age += dt) > 9) all.splice(i, 1);
+      all.forEach((p, i) => {
+        // The air stops a light plate much sooner than the jet.
+        p.way.multiplyScalar(Math.exp(-dt * 0.55)); p.way.y -= 9.81 * dt; p.at.addScaledVector(p.way, dt);
+        mesh.setMatrixAt(i, m.compose(p.at, q.setFromEuler(e.set(p.spin.x * p.age, p.spin.y * p.age, p.spin.z * p.age)), p.size));
+      });
+      mesh.count = all.length; mesh.instanceMatrix.needsUpdate = true;
     },
   };
 }

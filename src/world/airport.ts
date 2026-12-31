@@ -7,7 +7,7 @@ import { columns, corners, summed } from '../pack';
 import type { PlaneId } from '../planes';
 import { EXITS, LINED, PAVED, SHELTERS, STANDS, TAXI, along, type Route, type Strip } from '../sim/field';
 import { RUNWAY } from '../sim/terrain-height';
-import { AIR, SUN_DIR } from './air';
+import { AIR, SUN_DIR, WEATHER } from './air';
 import { grit } from './grit';
 import { Builder, M, TALL, solidMaterial, type Skin } from './solid';
 
@@ -43,7 +43,7 @@ function paving(a: Assets) {
   g.setAttribute('position', f(p)); g.setAttribute('side', f(side)); g.setAttribute('size', f(size)); g.setIndex(index);
   const m = new ShaderMaterial({
     transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -80,
-    uniforms: { sheet: { value: a.materials }, grain: { value: a.detail }, stones: { value: grit() }, jet: { value: new Vector4() }, wheel: { value: new Vector3() } },
+    uniforms: { ...WEATHER, sheet: { value: a.materials }, grain: { value: a.detail }, stones: { value: grit() }, jet: { value: new Vector4() }, wheel: { value: new Vector3() } },
     vertexShader: `attribute vec3 side, size; varying vec3 w, vSide, vSize;
       void main(){ w = position; vSide = side; vSize = size; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `precision highp sampler2DArray;
@@ -109,7 +109,8 @@ function paving(a: Assets) {
         }
         c *= clamp(1.0 + g2.g * 0.16 * exp(-d / 300.0) + g3.b * 0.26 + g4.r * 0.24, 0.45, 1.6);
         // The sky mirrored in worn stone, seen only at a flat angle
-        if (kind < 3.5) c += skyColor(normalize(vec3(ray.x, 0.25 * d, ray.z))) * 0.055 * pow(1.0 - min(abs(ray.y) / d, 1.0), 6.0);
+        if (kind < 3.5) c += skyColor(normalize(vec3(ray.x, 0.25 * d, ray.z))) * mix(0.055, 0.5, uRain) * pow(1.0 - min(abs(ray.y) / d, 1.0), 6.0 - 2.5 * uRain); // wet, it mirrors much more
+        c *= 1.0 - 0.3 * uRain;
         // Under the jet little of the sky is seen: a soft shade below the body and wings, a dark one where each tyre stands
         if (jet.w > 0.0) {
           vec2 off = p - jet.xy, q = vec2(dot(off, vec2(cos(jet.z), -sin(jet.z))), dot(off, vec2(sin(jet.z), cos(jet.z))));
@@ -198,7 +199,7 @@ function markings(a: Assets) {
   g.setAttribute('position', f(p)); g.setAttribute('tint', f(tint)); g.setIndex(index);
   const m = new ShaderMaterial({
     transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -160,
-    uniforms: { grain: { value: a.detail } },
+    uniforms: { ...WEATHER, grain: { value: a.detail } },
     vertexShader: 'attribute vec3 tint; varying vec3 w, c0; void main(){ w = position; c0 = tint; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
     fragmentShader: `varying vec3 w, c0; uniform sampler2D grain;
       ${AIR}
@@ -437,7 +438,8 @@ function shadows(renderer: WebGLRenderer, solid: BufferGeometry) {
   const scene = new Scene(); scene.background = new Color(0); scene.add(flat);
   const eye = new OrthographicCamera(-box.w / 2, box.w / 2, box.l / 2, -box.l / 2, 1, 400);
   eye.position.set(box.x, 200, box.z); eye.up.set(0, 0, -1); eye.lookAt(box.x, 0, box.z); eye.updateMatrixWorld();
-  renderer.setRenderTarget(target); renderer.render(scene, eye); renderer.setRenderTarget(null);
+  const draw = () => { renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, eye); renderer.setRenderTarget(null); };
+  draw();
   const quad = new Mesh(new PlaneGeometry(box.w, box.l, 1, 8).rotateX(-Math.PI / 2), new ShaderMaterial({
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -200,
     uniforms: { map: { value: target.texture } },
@@ -451,7 +453,7 @@ function shadows(renderer: WebGLRenderer, solid: BufferGeometry) {
   }));
   quad.position.set(box.x, 0.04, box.z);
   quad.renderOrder = 4;
-  return { quad, map: target.texture, box: new Vector4(box.x, box.z, box.w, box.l) };
+  return { quad, draw, map: target.texture, box: new Vector4(box.x, box.z, box.w, box.l) };
 }
 
 /** A striped sleeve that swings in a light wind. */
@@ -466,7 +468,7 @@ function sock() {
   g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('tint', new BufferAttribute(new Float32Array(c), 3)); g.setIndex(index);
   const time = { value: 0 }, sag = { value: 1.5 };
   const m = new ShaderMaterial({
-    side: DoubleSide, uniforms: { time, sag },
+    side: DoubleSide, uniforms: { ...WEATHER, time, sag },
     vertexShader: `attribute vec3 tint; varying vec3 c, w; uniform float time, sag;
       void main(){ vec3 p = position; float k = p.z / 4.0; p.y -= k * k * (sag + 0.3 * sin(time * 1.7)) - 0.08 * k * sin(time * 6.0 - k * 6.0); p.x += k * k * (0.7 * sin(time * 0.6) + 0.15 * sin(time * 4.0 - k * 5.0)); c = tint; vec4 q = modelMatrix * vec4(p, 1.0); w = q.xyz; gl_Position = projectionMatrix * viewMatrix * q; }`,
     fragmentShader: `varying vec3 c, w;
@@ -505,7 +507,7 @@ function boards() {
   q.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); q.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)); q.setIndex(index);
   // The figures light up a little by themselves, as the real boards do.
   return new Mesh(q, new ShaderMaterial({
-    uniforms: { map: { value: map } },
+    uniforms: { ...WEATHER, map: { value: map } },
     vertexShader: 'varying vec2 u; varying vec3 w; void main(){ u = uv; w = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }',
     fragmentShader: `varying vec2 u; varying vec3 w; uniform sampler2D map; ${AIR}
       void main(){ gl_FragColor = vec4(air(texture2D(map, u).rgb * 0.95, w - cameraPosition, cameraPosition.y), 1.0);
@@ -575,6 +577,8 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
   return {
     group,
     wind: wind.set,
+    /** The sun stands elsewhere now, or not at all */
+    sun() { shade.quad.visible = !WEATHER.uRain.value; if (shade.quad.visible) shade.draw(); },
     update(eye: Vector3, pixelRatio: number, time: number, jet: { pos: Vector3; quat: Quaternion; heightAboveGround: number }, plane: PlaneId, way: Route) {
       wind.time.value = time;
       const { x, y, z, w } = jet.quat;

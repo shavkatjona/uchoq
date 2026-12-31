@@ -1,7 +1,7 @@
 import './style.css';
 import {
   ACESFilmicToneMapping, CircleGeometry, DirectionalLight, HemisphereLight, Mesh, MeshBasicMaterial, PCFShadowMap, PMREMGenerator, PerspectiveCamera, Quaternion,
-  Scene, Vector3, WebGLRenderer, type MeshStandardMaterial,
+  Matrix4, Scene, Vector3, WebGLRenderer, type MeshStandardMaterial,
 } from 'three';
 import { loadAssets, loadJet, loadWinter, sharpenAll, type Assets, type JetFiles } from './assets';
 import { Sound } from './audio';
@@ -21,29 +21,39 @@ import { Radio } from './radio';
 import { Route } from './sim/field';
 import { startTelegram, thump } from './telegram';
 import { hint, type Mission } from './ui/coach';
+import { createCanopy } from './ui/canopy';
 import { createControls } from './ui/controls';
 import { createFilmBar } from './ui/film';
+import { worded, type Hands } from './ui/hands';
 import { createHud } from './ui/hud';
 import { createLesson, type Step } from './ui/lesson';
 import { SHOWN, Teacher } from './sim/teacher';
 import { MISSIONS, createMenu, help, line, meter } from './ui/menu';
+import { createMedals } from './ui/medals';
 import { createMap, createScreens } from './ui/mfd';
+import { plan } from './ui/plan';
 import { createSight } from './ui/sight';
 import { Pilot, wobble } from './sim/pilot';
-import { Range } from './sim/range';
+import { RANGE, Range } from './sim/range';
+import { along, grade, type Graded } from './sim/grade';
 import { Strike, type Lost } from './sim/strike';
+import { MEET, Meet } from './sim/meet';
+import { RACE, Race, type Best } from './sim/race';
 import { createBalloons } from './world/balloons';
 import { createBlast } from './world/blast';
 import { createGunfire, createSmoke } from './world/gunfire';
 import { createAirport } from './world/airport';
-import { SUN_COLOR, SUN_DIR } from './world/air';
-import { createClouds, createSky } from './world/sky';
+import { SUN_COLOR, SUN_DIR, setWeather, type Weather } from './world/air';
+import { CLOUDS, createClouds, createSky, inCloud } from './world/sky';
+import { createMeetScene } from './world/meet';
+import { createRaceScene } from './world/race';
 import { createStrikeScene } from './world/strike';
-import { Duel } from './sim/duel';
+import { Duel, type Foe } from './sim/duel';
 import { createDuelScene } from './world/duel';
 import { contacts, createTactical } from './ui/tactical';
 import { createFlareScene } from './world/flares';
 import { createSpeed } from './world/speed';
+import { createTarget } from './world/target';
 import { createTerrain } from './world/terrain';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -94,27 +104,36 @@ sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 10, far: 70 });
 sun.shadow.normalBias = 0.04;
-world.add(sun, sun.target, new HemisphereLight(0xa9c6ee, 0x68655c, 1.0));
+const dome = new HemisphereLight(0xa9c6ee, 0x68655c, 1.0);
+world.add(sun, sun.target, dome);
 const sky = createSky(assets.detail), clouds = createClouds(assets.clouds), rush = createSpeed(assets.clouds), land = createTerrain(assets, lone), airport = createAirport(assets, renderer);
-const vapour = createVapour(assets.detail, assets.clouds);
+const vapour = createVapour(assets.detail, assets.clouds), target = createTarget();
+world.add(target.group);
 world.add(sky, land.group, airport.group, clouds.mesh, rush.group, vapour.group);
 const range = new Range(groundHeight), smoke = createSmoke(), gunfire = createGunfire(smoke), balloons = createBalloons(smoke);
 world.add(smoke.points, gunfire.group);
 const strike = new Strike(), ground = createStrikeScene(smoke), decoys = createFlareScene(), duel = new Duel(groundHeight), rivals = createDuelScene(decoys);
-world.add(balloons.group, ground.group, decoys.group, rivals.group);
+const race = new Race(), course3 = createRaceScene(), meet = new Meet(), big = createMeetScene();
+/** Modes in the winter gorge, and modes beside a big aircraft */
+const canyon = (m: Mission) => m === 'strike' || m === 'race', beside = (m: Mission): m is 'escort' | 'refuel' => m === 'escort' || m === 'refuel';
+const bestRace = (): Best | null => { try { const b = JSON.parse(saved('best-race') ?? 'null') as Best | null; return b && b.at?.length === RACE.rings && b.way?.length ? b : null; } catch { return null; } };
+world.add(course3.group, big.group, balloons.group, ground.group, decoys.group, rivals.group);
 
 // The jet's metal mirrors the same sky.
 const mirror = new PMREMGenerator(renderer), skyOnly = new Scene();
 const floor = new Mesh(new CircleGeometry(4000, 32).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x9a947c }));
 floor.position.y = -60;
 skyOnly.add(createSky(assets.detail), floor);
-const reflections = mirror.fromScene(skyOnly, 0, 0.1, 5000).texture;
+let reflections = mirror.fromScene(skyOnly, 0, 0.1, 5000).texture;
+/** One mirrored sky for each kind of weather, made when it is first needed */
+const mirrored = new Map<Weather, typeof reflections>([['clear', reflections]]);
 const eye = new PerspectiveCamera(60, 1, 3, 130_000);
 const hud = createHud($<HTMLCanvasElement>('hud'));
 const sound = new Sound();
 /** What the jet did in this flight, for the film */
 const record = new Tape();
 const radio = new Radio((from, length, clear) => { sound.speak(from, length, clear); if (mode === 'flying') record.notes.push({ t: elapsed, kind: 'speak', from, length, clear }); }, () => sound.hush());
+const canopy = createCanopy($('cockpit'));
 const flight = new Flight(), pilot = new Pilot(), sight = createSight($('hud'));
 
 /** Outside shape, cockpit and screens of one aircraft. */
@@ -146,6 +165,24 @@ function bringLeader() {
     world.add(leader.group);
   }
   leader.group.visible = true;
+}
+
+/** Weather is chosen for the flights over the valley; the fights and the lesson keep the clear noon they were drawn for. */
+let weather: Weather = 'clear';
+const AIRY: Mission[] = ['takeoff', 'landing', 'free', 'range'];
+const picked = (m: Mission): Weather => { const w = saved('weather'); return AIRY.includes(m) && (w === 'dawn' || w === 'rain') ? w : 'clear'; };
+function change(w: Weather) {
+  if (w === weather) return;
+  weather = w; setWeather(w);
+  sun.color.copy(SUN_COLOR); sun.intensity = w === 'dawn' ? 2.3 : w === 'rain' ? 0.25 : 3.1; sun.castShadow = w !== 'rain';
+  dome.color.set(w === 'dawn' ? 0x8f8fb4 : w === 'rain' ? 0x9aa6b2 : 0xa9c6ee); dome.groundColor.set(w === 'dawn' ? 0x5c463c : w === 'rain' ? 0x4c4f50 : 0x68655c); dome.intensity = w === 'dawn' ? 0.72 : w === 'rain' ? 0.85 : 1;
+  floor.material.color.set(w === 'dawn' ? 0x55463c : w === 'rain' ? 0x4a4b45 : 0x9a947c);
+  airport.sun();
+  let next = mirrored.get(w);
+  if (!next) { next = mirror.fromScene(skyOnly, 0, 0.1, 5000).texture; mirrored.set(w, next); }
+  const old = reflections; reflections = next;
+  const swap = (o: object) => { const m = (o as Mesh).material as MeshStandardMaterial | undefined; if (m?.isMeshStandardMaterial && m.envMap === old) m.envMap = reflections; };
+  world.traverse(swap); for (const h of hangar.values()) h.jet.group.traverse(swap);
 }
 
 type Hangar = ReturnType<typeof assemble>;
@@ -209,7 +246,7 @@ let wasOnGround = true;
 const controls = createControls(() => flight.controls, () => turned, () => mode === 'flying' && !taught && !(mission === 'learn' && lesson.still), nextView, () => {
   if (film) return; // Escape closes the film, and the game behind it stays as it was
   if (mode === 'flying') pause(); else if (mode === 'paused') resume();
-}, () => mission === 'range' || mission === 'strike' || mission === 'duel', () => (flight.onGround ? null : flight.attitude().bank), () => flight.gear);
+}, () => mission === 'range' || mission === 'strike' || mission === 'duel', () => (flight.onGround ? null : flight.attitude().bank), () => flight.gear, () => (hands() === 'up' ? -1 : 1));
 
 /** Cockpit, behind the jet, beside its way, and the cockpit again */
 function nextView() {
@@ -217,6 +254,7 @@ function nextView() {
   snap = true; sight.blink(0.7, 0.22); aim();
 }
 
+const hands = (): Hands => (saved('stick') === 'up' ? 'up' : 'down');
 let sideways = saved('sideways') === '1';
 const bestKey = (id = craft.plane.id) => (id === 'f16' ? 'best-landing' : `best-landing-${id}`);
 const store = {
@@ -286,7 +324,9 @@ function turnHead(dt: number) {
   // Small movements slide the picture; the further the finger goes, the more a pixel turns, up to a look over the shoulder.
   const F = ahead.lens, free = want.y > -9000, key = controls.turn(), far = Math.abs(want.x) / (0.42 * Math.min(width, 900));
   gaze.key = key ? clamp(gaze.key + key * dt * (Math.abs(gaze.key) < 1.5 ? 4 : 1.1), -OVER, OVER) : 0;
-  const goal = key ? gaze.key : Math.sign(want.x) * Math.min(OVER, Math.abs(want.x) / F + 2.2 * Math.max(0, far - 0.2) ** 1.4);
+  // Beside the airliner the head turns to it by itself, unless the finger says otherwise.
+  const across = beside(mission) && mode === 'flying' && !want.x && !want.y && meet.looking ? v.copy(meet.big.pos).sub(flight.pos).applyQuaternion(headTilt.copy(flight.quat).invert()) : null;
+  const goal = key ? gaze.key : across ? clamp((wide ? 0.42 : 0.2) - Math.atan2(across.x, -across.z), -1.1, 0) : Math.sign(want.x) * Math.min(OVER, Math.abs(want.x) / F + 2.2 * Math.max(0, far - 0.2) ** 1.4);
   gaze.aim += clamp((goal - gaze.aim) * k, -6 * dt - (snap ? 9 : 0), 6 * dt + (snap ? 9 : 0));
   if (Math.abs(gaze.aim) < 1e-4) gaze.aim = 0;
   const edge = Math.atan(reach.x / F) * 0.85, past = Math.max(0, Math.abs(gaze.aim) - edge), left = Math.min(Math.abs(gaze.aim), edge) * (1 - smooth(past / 0.9));
@@ -340,7 +380,7 @@ function drawOwn() {
 function roughness() {
   const air = flight.onGround ? 0 : 1, buffet = clamp((flight.alpha - 0.2) / 0.12, 0, 1) * clamp((flight.speed / 120) ** 2, 0.3, 1);
   return calm * (shake + (1 - air) * Math.min(flight.speed / 90, 1) * (flight.onPavement() ? 0.22 : 1.2) + flight.afterburner * 0.15
-    + air * (buffet * 0.9 + (flight.stalling ? 0.4 : 0) + (flight.tooFast ? 1.1 : 0) + Math.max(0, flight.load - 5) * 0.1 + haste() ** 2 * (0.25 + 0.5 * clamp(1 - flight.heightAboveGround / 500, 0, 1))));
+    + canopy.white * 0.45 + air * (buffet * 0.9 + (flight.stalling ? 0.4 : 0) + (flight.tooFast ? 1.1 : 0) + Math.max(0, flight.load - 5) * 0.1 + haste() ** 2 * (0.25 + 0.5 * clamp(1 - flight.heightAboveGround / 500, 0, 1))));
 }
 /** Some people feel sick from a shaking picture and have told their device so. */
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.3 : 1;
@@ -514,6 +554,7 @@ function placeCamera(dt: number) {
     return;
   }
   if (watching) { watchEnd(); return; }
+  if (entry.on) { filmAce(mode === 'flying' ? dt : 0); return; }
   if (outside && passing) { watchPass(dt); return; }
   if (outside) {
     // The camera follows level behind the jet, however steeply it climbs or dives. Which way is behind comes from
@@ -585,12 +626,17 @@ const way = new Route();
 /** From here a landing can be tried again, in metres before the runway */
 const SHORT = 3000;
 
+/** Where the wheels came down in the landings of this visit */
+const tries: { x: number; z: number }[] = [];
+
 /** The instructor lands, and the player looks on */
 const teacher = new Teacher();
 let taught = false;
 
 function start(m: Mission, from = 0, show = false) {
+  leaveAce(); entry.seen = from === 2; entry.over = false; slipped = 0; duel.feats.length = praised = 0;
   mission = m; midway = from; taught = show;
+  change(picked(m)); canopy.clear();
   changeWind(); flight.phase = Math.random() * 900;
   const parked = m === 'takeoff' && !from && saved('begin') !== 'runway';
   way.start(parked);
@@ -598,10 +644,15 @@ function start(m: Mission, from = 0, show = false) {
   mode = 'flying'; replay = 0; record.clear();
   elapsed = 0; shake = 0; snap = true; outside = false;
   wasOnGround = flight.onGround;
-  vapour.clear();
+  vapour.clear(); target.group.visible = m === 'landing';
   balloons.clear(); smoke.clear(); decoys.clear(); balloons.group.visible = m === 'range';
-  land.gorge(m === 'strike'); hud.snow(m === 'strike'); sky.material.uniforms.winter.value = m === 'strike' ? 1 : 0; ground.group.visible = m === 'strike';
-  if (m === 'strike') { strike.start(flight, from); ground.clear(strike); bringLeader(); } else if (leader) leader.group.visible = false;
+  land.gorge(canyon(m)); hud.snow(canyon(m)); sky.material.uniforms.winter.value = canyon(m) ? 1 : 0; ground.group.visible = canyon(m);
+  // The race runs through the same gorge, with the same bridges in it.
+  if (canyon(m)) { strike.start(flight, m === 'strike' ? from : 0); ground.clear(strike); }
+  if (m === 'strike') bringLeader(); else if (leader) leader.group.visible = false;
+  course3.group.visible = m === 'race'; big.group.visible = beside(m);
+  if (m === 'race') { race.start(flight, bestRace()); if (race.best) course3.fit(craft.files, craft.plane, reflections); }
+  if (beside(m)) { meet.start(flight, m); big.show(m, reflections); }
   $('fire').firstElementChild!.textContent = m === 'strike' ? 'Tuzoq' : 'Otish';
   $('rocket').firstElementChild!.textContent = m === 'strike' ? 'Tashlash' : 'Raketa';
   if (m === 'range') { flight.startInAir(750, 200, 0.88); range.start(flight, craft.plane.gun); }
@@ -615,12 +666,12 @@ function start(m: Mission, from = 0, show = false) {
 }
 
 function menu() {
-  lesson.stop(); way.active = false;
+  leaveAce(); lesson.stop(); way.active = false;
   mode = 'menu'; snap = true; outside = false; radio.silence();
-  balloons.group.visible = ground.group.visible = rivals.group.visible = false; rivals.strip(); contacts.length = 0; land.gorge(false); sky.material.uniforms.winter.value = 0; smoke.clear();
+  balloons.group.visible = ground.group.visible = rivals.group.visible = course3.group.visible = big.group.visible = false; rivals.strip(); contacts.length = 0; land.gorge(false); sky.material.uniforms.winter.value = 0; smoke.clear();
   if (leader) leader.group.visible = false;
   flight.startOnRunway();
-  $('dialog').hidden = true; $('flight').hidden = true;
+  $('dialog').hidden = true; $('flight').hidden = true; target.group.visible = false;
   steps.open();
   hud.clear();
   aim();
@@ -639,11 +690,12 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
   $('dialog').hidden = false;
   $('flight').hidden = true;
   if (mode === 'over') aim();
-  if (desk) (first ? $('extra') : canResume ? $('resume') : $('again')).focus({ preventScroll: true });
+  if (desk) (first && first.text !== NEARER ? $('extra') : canResume ? $('resume') : $('again')).focus({ preventScroll: true });
   hud.clear();
 }
 
-function pause() { mode = 'paused'; radio.hold(); dialog('Pauza', [el('p', taught ? "Ustoz qo'nishni ko'rsatyapti" : `${MISSIONS.find((c) => c.id === mission)!.name}, ${craft.plane.name}`), ...(desk ? [help(true)] : [])], true, taught ? OWN : way.active ? { text: "Darhol yo'lakka o'tish", go: () => start('takeoff', 1) } : undefined, taught ? "Boshidan ko'rsatish" : undefined); }
+function pause() { leaveAce(); mode = 'paused'; radio.hold(); dialog('Pauza', [el('p', taught ? "Ustoz qo'nishni ko'rsatyapti" : `${MISSIONS.find((c) => c.id === mission)!.name}, ${craft.plane.name}`), ...(desk ? [help(true, hands())] : [])], true, taught ? OWN : way.active ? { text: "Darhol yo'lakka o'tish", go: () => start('takeoff', 1) } : undefined, taught ? "Boshidan ko'rsatish" : undefined); }
+const NEARER = 'Yaqinroqdan mashq qilish';
 const OWN = { text: "O'zim qo'naman", go: () => start('landing') };
 function resume() { mode = 'flying'; radio.resume(); $('dialog').hidden = true; $('flight').hidden = false; }
 
@@ -666,6 +718,14 @@ const CRASH: Record<CrashReason, [string, string]> = {
   offRunway: ["Yo'lakdan chiqib ketdingiz", "Yerda ohista buriling va yo'lakning o'rtasidan chiqmang."],
 };
 
+/** The letter for a flight, and how much is missing for the next one */
+function graded(mode: Graded, points: number, most: number, unit: string) {
+  const { letter, next, missing } = grade(mode, points), row = el('div', '', `grade ${letter}`), bar = el('i', '');
+  bar.style.setProperty('--share', String(along(mode, points, most)));
+  row.append(el('b', letter), el('span', next ? `${next} bahogacha ${missing} ${unit} qoldi` : 'Eng yuqori baho'), bar);
+  return row;
+}
+
 /** The end of the flight is seen from outside for a moment before the words cover it. */
 let watching = false, ending = 0, verdict: (() => void) | null = null, due = 0;
 let wreck: ReturnType<typeof createBlast> | null = null, smoulder = 0;
@@ -684,11 +744,11 @@ function goOn() {
 function crashed(reason: CrashReason) {
   mode = 'over';
   // Against a cliff the pilot's eye would end up inside the rock.
-  if (mission === 'strike') { outside = snap = true; aim(); }
+  if (canyon(mission)) { outside = snap = true; aim(); }
   sound.crash(); radio.over('h_lost');
   thump('heavy');
   const words = () => dialog(CRASH[reason][0], [el('p', CRASH[reason][1])], false, goOn());
-  if (mission === 'strike') { words(); return; }
+  if (canyon(mission)) { words(); return; }
   if (reason === 'terrain') {
     if (!wreck) { wreck = createBlast(); world.add(wreck.group); }
     wreck.group.visible = true; wreck.clear(); wreck.burst(v.copy(flight.pos).setY(groundHeight(flight.pos.x, flight.pos.z) + 1), 'wreck');
@@ -710,8 +770,10 @@ function landed() {
     meter("Mo'ljal", `${Math.round(Math.abs(t.z - 1100))} m narida`, s.zone / 25, `${s.zone} / 25`));
   if (s.fast) dl.append(line('Tezlik katta edi', `${Math.round(t.speed * KNOTS)} kt, −${s.fast} ball`));
   if (s.tail) dl.append(line('Dum yerga tegdi', `burun juda baland, −${s.tail} ball`));
+  const drawn = !taught && !t.south && mission === 'landing'; if (drawn) { tries.push({ x: t.x, z: t.z }); target.mark(t.x, t.z); if (tries.length > 6) tries.shift(); }
   const title = taught ? "Ustoz shunday qo'ndi" : s.total >= 85 ? "A'lo qo'nish!" : s.total >= 60 ? "Yaxshi qo'nish" : "Qo'ndingiz";
-  watch(1.6, () => dialog(title, [score, ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl, ...(taught ? [] : advice(t, s))], false, taught ? OWN : undefined, taught ? "Yana ko'rsatish" : 'Yana bir marta'));
+  const honours = taught ? [] : medals.award({ mode: 'landing', sink: Math.abs(t.sinkRate), aside: Math.abs(t.x), off: Math.abs((t.south ? -t.z : t.z) - RUNWAY.aimZ), total: s.total, weather });
+  watch(1.6, () => dialog(title, [score, ...(taught ? [] : [graded('landing', s.total, 100, 'ball')]), ...honours, ...(record ? [el('p', 'Yangi rekord', 'record')] : []), ...(drawn ? [plan(tries, RUNWAY.aimZ, RUNWAY.halfWidth)] : []), dl, ...(taught ? [] : advice(t, s))], false, taught ? OWN : mission === 'landing' ? { text: NEARER, go: () => start('landing', 1) } : undefined, taught ? "Yana ko'rsatish" : 'Yana bir marta'));
 }
 
 /** Where most of the points went, and what to do about it next time */
@@ -743,7 +805,7 @@ function practised() {
   score.append(el('small', ' ta shar'));
   const dl = document.createElement('dl');
   dl.append(line('Eng yaxshi natija', `${Math.max(best, range.burst)} ta`));
-  dialog('Vaqt tugadi', [score, ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta');
+  dialog('Vaqt tugadi', [score, graded('range', range.burst, 25, 'shar'), ...medals.award({ mode: 'range', burst: range.burst, rockets: RANGE.rockets - range.rockets }), ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta');
 }
 
 const LOST: Record<Lost, [string, string]> = {
@@ -753,28 +815,116 @@ const LOST: Record<Lost, [string, string]> = {
   missed: ['Bomba nishonga tegmadi', "Do'nglikdan oshgach, burunni biroz tushiring. Doiracha nishon ustiga kelib, TASHLA yozuvi chiqqanda bombani tashlang."],
 };
 
+/** What has just been done in the fight, large, for two seconds; one after another */
+let praised = 0;
+function cheer() {
+  const box = $('feat');
+  if (mode !== 'flying' || mission !== 'duel') { box.hidden = true; duel.feats.length = praised = 0; return; }
+  if (entry.on) { box.hidden = true; return; }
+  if (clock < praised) return;
+  const next = duel.feats.shift();
+  box.hidden = !next;
+  if (!next) return;
+  praised = clock + 2; box.classList.toggle('plain', !next.points);
+  box.firstElementChild!.textContent = next.text;
+  box.lastElementChild!.textContent = [next.points ? `+${next.points} ball` : '', next.more].filter(Boolean).join(' · ');
+  // The same box begins its movement anew.
+  box.style.animation = 'none'; void box.offsetWidth; box.style.animation = '';
+}
+
+/** The ace's entrance: the fight stands still, and a camera flies along with him for a moment. A tap or a key goes on at once. */
+const ENTRY = 3.4;
+/** Until when the symbols on the glass slip after a hit on the player's jet */
+let slipped = 0;
+const entry = { on: false, t: 0, /** The same way of filming, slowed down, for his end */ last: false, over: false, seen: false, side: 1, at: new Vector3(), quat: new Quaternion(), roll: new Quaternion(), back: { outside: false, passing: false } };
+function enterAce() {
+  const e = duel.foes.find((x) => x.ace && x.life > 0);
+  entry.seen = true;
+  if (!e) return;
+  Object.assign(entry, { on: true, t: 0, last: false, back: { outside, passing } }); titled("Quzg'un", "Raqiblarning eng zo'ri");
+  entry.at.copy(e.pos); entry.quat.copy(e.quat.setFromRotationMatrix(facing.lookAt(e.vel, STILL, UP).multiply(ABOUT)));
+  // From the side on which the sun shines
+  entry.side = v.set(1, 0, 0).applyQuaternion(e.quat).dot(SUN_DIR) > 0 ? 1 : -1;
+  outside = snap = true; passing = false;
+  $('flight').hidden = true; $('entry').hidden = false; hud.clear(); sight.blink(1, 0.3); aim(); sound.pass(); sound.seeker(null);
+}
+const titled = (name: string, more: string) => { const s = $('entry').firstElementChild!; s.firstElementChild!.textContent = name; s.lastChild!.textContent = more; };
+/** The shot that ends the ace, looked at from beside him, four times slower than it is */
+const SLOW = 0.26;
+function enterLast(e: Foe) {
+  entry.over = true;
+  Object.assign(entry, { on: true, t: 0, last: true, back: { outside, passing } }); titled("Quzg'un", 'Urib tushirildi');
+  entry.quat.setFromRotationMatrix(facing.lookAt(e.vel, STILL, UP).multiply(ABOUT));
+  entry.side = v.set(1, 0, 0).applyQuaternion(entry.quat).dot(SUN_DIR) > 0 ? 1 : -1;
+  outside = snap = true; passing = false;
+  $('flight').hidden = true; $('entry').hidden = false; hud.clear(); sight.blink(1, 0.2); aim(); sound.seeker(null);
+}
+function filmLast(dt: number, e: Foe) {
+  entry.t += dt;
+  const slow = dt * SLOW, k = clamp(entry.t / ENTRY, 0, 1), s = entry.side;
+  e.falling += slow; e.vel.y -= 9.81 * slow; e.pos.addScaledVector(e.vel, slow);
+  e.quat.multiply(entry.roll.setFromAxisAngle(v.set(0, 0, 1), e.roll * slow * 3.2));
+  // The camera falls behind while he drops out of the sky.
+  const a = 1.9 + 0.5 * k, far = (wide ? 30 : 48) + 16 * k;
+  eye.position.set(Math.sin(a) * far * s, 7 + 5 * k, -Math.cos(a) * far).applyQuaternion(entry.quat).add(e.pos);
+  eye.up.copy(UP); eye.lookAt(e.pos);
+  eye.clearViewOffset(); eye.fov = wide ? 42 : 52; eye.updateProjectionMatrix();
+  if (entry.t >= ENTRY) entry.t = Infinity;
+}
+function leaveAce() {
+  if (!entry.on) return;
+  const e = entry.last ? undefined : duel.foes.find((x) => x.ace);
+  if (e) { e.pos.copy(entry.at); e.quat.copy(entry.quat); }
+  entry.on = false; ({ outside, passing } = entry.back); snap = true;
+  $('entry').hidden = true;
+  if (mode === 'flying') { $('flight').hidden = false; sight.blink(1, 0.3); aim(); }
+}
+/** He flies on, rolls towards the camera, and it slides from ahead of him to his side. */
+function filmAce(dt: number) {
+  const e = duel.foes.find((x) => x.ace)!;
+  if (entry.last) { filmLast(dt, e); return; }
+  entry.t += dt;
+  const k = clamp(entry.t / ENTRY, 0, 1), ease = smooth(k), s = entry.side;
+  e.pos.copy(entry.at).addScaledVector(e.vel, entry.t);
+  e.quat.copy(entry.quat).multiply(entry.roll.setFromAxisAngle(v.set(0, 0, 1), s * (0.25 - 0.95 * smooth((k - 0.25) / 0.6))));
+  const a = 0.42 + 0.75 * ease, far = (wide ? 25 : 45) - 3 * ease;
+  eye.position.set(Math.sin(a) * far * s, 1.6 - 3.2 * ease, -Math.cos(a) * far).applyQuaternion(entry.quat).add(e.pos);
+  eye.up.copy(UP); eye.lookAt(v.set(0, 0.4, -0.6).applyQuaternion(entry.quat).add(e.pos));
+  eye.clearViewOffset(); eye.fov = wide ? 38 : 46; eye.updateProjectionMatrix();
+  if (entry.t >= ENTRY) entry.on && (entry.t = Infinity);
+}
+const facing = new Matrix4(), ABOUT = new Matrix4().makeRotationY(Math.PI), UP = new Vector3(0, 1, 0);
+// Not in the first moments: a finger that was firing just then does not mean this.
+const skip = () => { if (entry.on && entry.t > 0.5) entry.t = Infinity; };
+$('entry').addEventListener('click', skip);
+addEventListener('keydown', (e) => { if (entry.on && !e.repeat && ['Space', 'Enter', 'Escape'].includes(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); skip(); } }, true);
+
 /** The fight is over, one way or the other */
 function fought() {
   contacts.length = 0;
   sound.seeker(null);
+  const honours = medals.award({ mode: 'duel', won: duel.phase !== 'lost', health: duel.health, mate: duel.mate.life > 0, gunned: duel.gunned, downed: duel.mine });
   if (duel.phase === 'lost') {
     mode = 'over';
     if (duel.why === 'plane') {
       thump('heavy');
-      watch(5, () => dialog("Humo majburiy qo'nishga ketdi", [el('p', "Quzg'un uni qattiq shikastladi. Avval HUMO yonidagi raqibga uching: siz yaqinlashsangiz, u Humoni qo'yib, sizga buriladi.")], false, goOn()));
+      watch(5, () => dialog("Humo majburiy qo'nishga ketdi", [el('p', "Quzg'un uni qattiq shikastladi. Avval HUMO yonidagi raqibga uching: siz yaqinlashsangiz, u Humoni qo'yib, sizga buriladi."), ...honours], false, goOn()));
       return;
     }
     sound.crash(); thump('heavy'); rivals.show('kill', flight.pos);
-    watch(2.4, () => dialog(duel.why === 'hit' ? 'Raketa tegdi' : 'Samolyotingiz urib tushirildi', [el('p', duel.why === 'hit' ? "Raketa yaqinlashganda tuzoq tashlang va keskin buriling." : "Raqib orqangizga o'tib oldi. Uni ko'rsangiz, darhol keskin buriling: u nishonga ololmay qoladi.")], false, goOn()));
+    watch(2.4, () => dialog(duel.why === 'hit' ? 'Raketa tegdi' : 'Samolyotingiz urib tushirildi', [el('p', duel.why === 'hit' ? "Raketa yaqinlashganda tuzoq tashlang va keskin buriling." : "Raqib orqangizga o'tib oldi. Uni ko'rsangiz, darhol keskin buriling: u nishonga ololmay qoladi."), ...honours], false, goOn()));
     return;
   }
   mode = 'over';
-  const best = Number(saved('best-duel')) || 0, time = Math.round(duel.time), record = !midway && (!best || time < best), words = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-  if (record) save('best-duel', String(time));
+  const time = Math.round(duel.time), words = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   const dl = document.createElement('dl');
-  dl.append(line('Humo holati', `${Math.round(duel.plane.health * 100)}%`), line('Qolgan raketa', `${duel.missilesLeft} ta`), line('Samolyotingiz holati', `${Math.round(duel.health * 100)}%`));
-  if (record || best) dl.append(line('Eng yaxshi vaqt', words(record ? time : best)));
-  dialog('Humo omon qoldi!', [el('p', words(time), 'score'), el('p', duel.mate.life > 0 ? "160 yo'lovchi va sherigingiz Burgut uyga qaytdi." : "160 yo'lovchi uyga qaytdi. Burgut parashyutda tushdi, uni qutqaruvchilar oldi."), ...(midway ? [el('p', 'Rekord faqat boshidan oxirigacha uchilganda yoziladi.')] : []), ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta');
+  const b = duel.bonus(!midway), total = duel.points + b.plane + b.own + b.mate + b.time, plus = (n: number) => `+${n}`, best = Number(saved('best-duel-points')) || 0, record = !midway && total > best;
+  if (record) save('best-duel-points', String(total));
+  dl.append(line('Jangda olingan ball', String(duel.points)), line(`Humo holati ${Math.round(duel.plane.health * 100)}%`, plus(b.plane)), line(`Samolyotingiz holati ${Math.round(duel.health * 100)}%`, plus(b.own)), line('Burgut omon qoldi', b.mate ? plus(b.mate) : "yo'q"));
+  dl.append(line(`Vaqt ${words(time)}`, midway ? 'hisoblanmadi' : plus(b.time)));
+  const score = el('p', String(total), 'score'); score.append(el('small', ' ball'));
+  if (best && !record) dl.append(line('Eng yaxshi natija', `${best} ball`));
+  dialog('Humo omon qoldi!', [score, graded('duel', total, 1600, 'ball'), ...honours, el('p', duel.mate.life > 0 ? "160 yo'lovchi va sherigingiz Burgut uyga qaytdi." : "160 yo'lovchi uyga qaytdi. Burgut parashyutda tushdi, uni qutqaruvchilar oldi."), ...(midway ? [el('p', 'Rekord faqat boshidan oxirigacha uchilganda yoziladi.')] : []), ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta');
 }
 
 /** When the mission ended, and how many seconds of the hit are still to be shown before the result */
@@ -789,6 +939,42 @@ function struck() {
   $('flight').hidden = true; hud.clear(); replay = 7.5;
 }
 
+/** Over the last ring */
+function raced() {
+  mode = 'over';
+  const { time, missed, best } = race, record = !best || time < best.time, comma = (n: number) => n.toFixed(2).replace('.', ',');
+  if (record) save('best-race', JSON.stringify(race.kept));
+  const honours = medals.award({ mode: 'race', missed, time, best: best?.time ?? null });
+  const dl = document.createElement('dl');
+  dl.append(line("O'tilgan halqalar", `${RACE.rings - missed}/${RACE.rings}`), ...(missed ? [line("O'tkazib yuborilgani uchun", `+${missed * RACE.fine} s`)] : []), line('Eng katta tezlik', `${Math.round(race.fast * 3.6)} km/soat`));
+  if (best) dl.append(line(record ? 'Avvalgi eng yaxshi vaqt' : 'Eng yaxshi vaqt', `${comma(best.time)} s`));
+  const score = el('p', comma(time), 'score'); score.append(el('small', ' soniya'));
+  watch(2.2, () => dialog('Marra!', [score, graded('race', Math.round(100 - time), 50, 'soniya'), ...honours, ...(record ? [el('p', best ? 'Yangi rekord' : 'Birinchi natija yozildi', 'record')] : []), dl, el('p', record ? "Keyingi safar shu parvozingiz yoningizda shaffof samolyot bo'lib uchadi." : "Shaffof samolyot sizning eng tez parvozingiz. Uni yana quvib ko'ring.")], false, undefined, 'Yana poyga'));
+}
+
+/** Beside the big aircraft: led home, filled up, or not */
+function met() {
+  mode = 'over';
+  const m = meet, refuel = m.kind === 'refuel';
+  if (m.phase === 'lost') {
+    if (m.why === 'touch') { sound.crash(); thump('heavy'); radio.over('h_lost'); }
+    const words: [string, string] = m.why === 'touch' ? [refuel ? 'Tankerga urildingiz' : "Yo'lovchi samolyotiga urildingiz", refuel ? "Ohista va pastdan yaqinlashing. Yaqin qolganda dastakni qo'yib yuborsangiz, samolyot o'zi to'g'rilanadi." : "Yoniga ohista keling: orada kamida 40 metr bo'lsin."]
+      : [refuel ? "Yoqilg'i tugadi" : 'Vaqt tugadi', refuel ? "Avval tezlikni tankernikiga tenglang, keyin belgiga ohista yaqinlashing." : "Belgi yo'nalishida to'g'ri uching va 1 km qolganda sekinlang."];
+    watch(2.4, () => dialog(words[0], [el('p', words[1])], false));
+    return;
+  }
+  const s = m.score(), key = `best-${m.kind}`, best = Number(saved(key)) || 0, record = s.total > best, secs = Math.round(m.time);
+  if (record) save(key, String(s.total));
+  const dl = document.createElement('dl');
+  dl.append(line(refuel ? "Ulanib turish aniqligi" : 'Yonida turish aniqligi', `${s.steady}/50`), line(`Vaqt ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, `${s.time}/30`), line(refuel ? `Uzilishlar: ${m.slips}` : `Eng yaqin masofa ${Math.round(m.nearest)} m`, `${s.care}/20`));
+  const honours = medals.award({ mode: m.kind, slips: m.slips });
+  if (best && !record) dl.append(line('Eng yaxshi natija', `${best} ball`));
+  const score = el('p', String(s.total), 'score'); score.append(el('small', ' ball'));
+  watch(3, () => dialog(refuel ? "Bak to'ldi!" : 'Samolyot topildi!', [score, graded(m.kind, s.total, 100, 'ball'), ...honours, el('p', refuel ? `${Math.round(flight.fuel - 900)} kg yoqilg'ini havoda, soatiga ${Math.round(MEET.refuel.speed * 3.6)} km tezlikda oldingiz.` : "Radiosi ishdan chiqqan ekan. Endi u sizning orqangizdan aerodromga qaytyapti."), ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta'));
+  // The big one stands behind the jet in this picture.
+  ending = Math.atan2(flight.pos.x - m.big.pos.x, flight.pos.z - m.big.pos.z) + (refuel ? 0.5 : -0.35);
+}
+
 function praise() {
   const best = Number(saved('best-strike')) || 0, left = Math.round(strike.left), record = !midway && left > best;
   if (record) save('best-strike', String(left));
@@ -796,7 +982,7 @@ function praise() {
   dl.append(line('Eng katta yuklama', `${strike.pull.toFixed(1).replace('.', ',')} G`), line('Eng yaxshi natija', `${Math.max(best, left)} s`));
   const score = el('p', String(left), 'score');
   score.append(el('small', ' soniya ortib qoldi'));
-  dialog('Missiya bajarildi!', [score, ...(midway ? [el('p', "Rekord faqat boshidan oxirigacha uchilganda yoziladi.")] : []), ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta');
+  dialog('Missiya bajarildi!', [score, graded('strike', left, 65, 'soniya'), ...medals.award({ mode: 'strike', seen: strike.most, pull: strike.pull }), ...(midway ? [el('p', "Rekord faqat boshidan oxirigacha uchilganda yoziladi.")] : []), ...(record ? [el('p', 'Yangi rekord', 'record')] : []), dl], false, undefined, 'Yana bir marta');
 }
 
 /** Where a sign on the glass, a screen or a button is now, in pixels */
@@ -819,7 +1005,7 @@ function point(inside: boolean) {
 
 /** The lesson about signs and buttons. What it says is in ui/lesson.ts. */
 const lesson = createLesson({
-  desk: () => desk,
+  desk: () => desk, hands,
   place(at) {
     if (at) {
       // A light wind down the runway: every sign stands where the words say it does.
@@ -840,21 +1026,25 @@ const lesson = createLesson({
   },
 });
 
+const medals = createMedals(saved, save);
+
 /** The menu. What it says and how it is drawn is in ui/menu.ts. */
 const steps = createMenu({
   saved, save, choose, start: (m) => { const show = m === 'landing' && saved('landing-by') === 'teacher'; if (show) save('landing-by', ''); start(m, 0, show); },
   best(m, jet) {
-    const points = m === 'landing' ? Number(saved(bestKey(jet))) || 0 : Number(saved(`best-${m}`)) || 0;
+    if (m === 'race') { const b = bestRace(); return b ? `Rekord ${b.time.toFixed(2).replace('.', ',')} s` : ''; }
+    const points = m === 'landing' ? Number(saved(bestKey(jet))) || 0 : Number(saved(m === 'duel' ? 'best-duel-points' : `best-${m}`)) || 0;
     if (m === 'learn') return saved('learnt') ? "O'tilgan" : '';
-    return points ? m === 'landing' ? `Rekord ${points} ball` : m === 'range' ? `Rekord ${points} ta` : m === 'duel' ? `Rekord ${Math.floor(points / 60)}:${String(points % 60).padStart(2, '0')}` : `${points} s ortgan` : '';
+    return points ? m === 'landing' ? `Rekord ${points} ball` : m === 'range' ? `Rekord ${points} ta` : m === 'duel' || beside(m) ? `Rekord ${points} ball` : `${points} s ortgan` : '';
   },
   // Not before the ground is sharp: on a slow line the two would hold each other up.
   fetchJets() { void sharp.then(() => { for (const id of Object.keys(PLANES) as PlaneId[]) if (!hangar.has(id)) void fetchJet(id).catch(() => { /* asked for again when it is chosen */ }); }); },
   // The mountains wear winter pictures that nothing else needs.
   // Nobody flies without a panel. For the sharp ground a slow line gets a few seconds; then it comes during the flight.
-  prepare: async (m) => { await Promise.all([craft.files.panel, soon(6000)]); if (m === 'strike') await loadWinter(); if (m === 'duel' && !rivals.ready) rivals.prepare(...await Promise.all([fetchJet('f16'), fetchJet('f35')]), reflections); return true; },
+  weather: () => picked('free'),
+  prepare: async (m) => { await Promise.all([craft.files.panel, soon(6000)]); if (canyon(m)) await loadWinter(); if (m === 'duel' && !rivals.ready) rivals.prepare(...await Promise.all([fetchJet('f16'), fetchJet('f35')]), reflections); return true; },
   desk: () => desk,
-  moved() { if (mode === 'menu') aim(); },
+  moved() { if (mode === 'menu') { change(picked((saved('mission') ?? 'learn') as Mission)); aim(); } },
 });
 // ---------------------------------------------------------------- the film of the flight
 
@@ -1042,7 +1232,7 @@ function adapt(dt: number) {
   }
 }
 
-const STILL = new Vector3();
+const STILL = new Vector3(), MIDDLE = { x: 0, y: 0 };
 let last = performance.now(), nextPanel = 0, nextDials = 0, stopped = 0;
 
 /** What the hands and the seat notice: levers, locks, wheels, the burner. */
@@ -1073,7 +1263,8 @@ function frame(now: number) {
   if (film) { if (!bar.busy) showFilm(dt); return; }
   clock += dt;
 
-  if (mode === 'flying' && !(mission === 'learn' && lesson.still)) {
+  if (entry.on && entry.t > ENTRY) leaveAce();
+  if (mode === 'flying' && !entry.on && !(mission === 'learn' && lesson.still)) {
     elapsed += dt;
     if (!taught) controls.update(dt);
     if (pilot.out > 0) Object.assign(flight.controls, { pitch: 0, roll: 0, yaw: 0 });
@@ -1099,6 +1290,8 @@ function frame(now: number) {
       const threat = strike.threat(flight);
       if (threat && clock > beep) { sound.lock(); beep = clock + clamp(threat.far / 4000, 0.12, 0.6); }
     }
+    if (mission === 'race') race.update(dt, flight, (what) => { if (what === 'through') { sound.chime(true); thump('light'); } else { sound.chime(false); thump('medium'); } });
+    if (beside(mission)) meet.update(dt, flight, (what) => { if (what === 'hold' && mission === 'refuel') { sound.clunk(); thump('medium'); } else if (what === 'slip') { if (mission === 'refuel') sound.clunk(); } else { sound.chime(true); thump('light'); } });
     if (mission === 'range') range.update(dt, flight, controls.fire(), rattle, (at, colour) => { balloons.burst(at, colour); sound.pop(); thump('light'); });
     if (mission === 'duel') {
       if (controls.decoy() && duel.flare(flight)) { sound.flare(); thump('light'); }
@@ -1113,9 +1306,12 @@ function frame(now: number) {
         else if (what === 'pass') { sound.pass(); thump('medium'); shake = Math.max(shake, 0.7); }
         else if (what === 'launch') { if (far < 5000) sound.whoosh(); }
         else if (what === 'hit') sound.pop();
-        else if (what === 'struck') { sound.clunk(); thump('medium'); shake = Math.max(shake, 0.8); }
+        else if (what === 'struck') { slipped = clock + 0.42; sound.clunk(); thump('medium'); shake = Math.max(shake, 0.8); }
         else if (what === 'air' && near > 0) { sound.blast(false); shake = Math.max(shake, near); }
       });
+      if (duel.mark === 2 && !entry.seen && duel.phase === 'fight') enterAce();
+      const fallen = entry.over || duel.phase !== 'fight' ? undefined : duel.foes.find((e) => e.ace && e.life <= 0 && !e.gone);
+      if (fallen) enterLast(fallen);
       if (!held && duel.lock >= 1 && duel.chosen === 'radar') sound.held();
       for (let i = 0; i < duel.thrown; i++) sound.flare();
       sound.seeker(duel.phase === 'fight' && duel.target && duel.chosen === 'heat' && duel.left.heat ? duel.lock : null);
@@ -1167,8 +1363,9 @@ function frame(now: number) {
   eye.updateMatrixWorld();
   if (mode === 'flying') vapour.update(dt, flight, eye.position, clock);
   land.update(eye.position);
+  const flow = entry.on && entry.last ? dt * SLOW : dt;
   if (balloons.group.visible && mode !== 'paused') { balloons.update(dt, range, clock); if (mode !== 'flying') range.firing = false; }
-  if (rivals.group.visible && mode !== 'paused') { if (mode !== 'flying') { duel.firing = false; duel.shells.length = 0; } rivals.update(dt, duel, clock, renderer.domElement.height / 2); }
+  if (rivals.group.visible && mode !== 'paused') { if (mode !== 'flying') { duel.firing = false; duel.shells.length = 0; } rivals.update(flow, duel, clock, renderer.domElement.height / 2); }
   const gun = mode === 'menu' ? null : gunner();
   gunfire.group.visible = !!gun;
   if (gun && mode !== 'paused') gunfire.update(dt, gun, flight, eye.position, gun === duel ? duel.shells : undefined);
@@ -1180,12 +1377,14 @@ function frame(now: number) {
       leader.update(leading, clock); leader.bombs(strike.lead.dropped ? 1 : 2);
     }
   }
+  if (course3.group.visible && mode !== 'paused') course3.update(dt, race, eye.position, clock);
+  if (big.group.visible && mode !== 'paused') big.update(dt, meet, flight);
   decoys.group.visible = ground.group.visible || rivals.group.visible;
-  if (decoys.group.visible && mode !== 'paused') decoys.update(dt, mission === 'duel' ? duel.flares : [strike.flares], renderer.domElement.height / 2);
+  if (decoys.group.visible && mode !== 'paused') decoys.update(flow, mission === 'duel' ? duel.flares : [strike.flares], renderer.domElement.height / 2);
   smoke.points.visible = balloons.group.visible || ground.group.visible || rivals.group.visible;
   if (smoke.points.visible && mode !== 'paused') smoke.update(dt, renderer.domElement.height / 2);
   rush.group.visible = mode !== 'menu';
-  rush.update(eye.position, watching || (outside && passing) ? STILL : flight.vel, width, canvasHeight);
+  rush.update(eye.position, watching || (outside && passing) ? STILL : flight.vel, width, canvasHeight, weather === 'rain' ? 1 : 0);
   sun.position.copy(SUN_DIR).multiplyScalar(40).add(flight.pos);
   sun.target.position.copy(flight.pos);
   clouds.sort(eye.position, now);
@@ -1204,8 +1403,15 @@ function frame(now: number) {
     cockpit.light(flight.quat);
   }
 
-  if (mode === 'flying') {
+  // Rain falls from the grey lid down, not above it. A cloud is white from the inside, and darker on the panel.
+  const flown = mode === 'flying' || mode === 'paused', look_ = inside ? view.boresight : MIDDLE;
+  if (!inside) { MIDDLE.x = width / 2; MIDDLE.y = canvasHeight / 2; }
+  canopy.draw(mode === 'paused' ? 0 : dt, flown && !entry.on ? inCloud(eye.position) : 0, inside && flown && weather === 'rain' ? clamp((2600 - flight.pos.y) / 500, 0, 1) : 0, flight.speed, look_.x, look_.y, width, canvasHeight);
+  cheer();
+  if (entry.on) { if (mode === 'flying') radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike, duel, race, meet, way, taught }); }
+  else if (mode === 'flying') {
     controls.show(taught);
+    hud.alarm((mission === 'duel' && !!duel.threat(flight)) || (mission === 'strike' && !!strike.threat(flight)));
     hud.wake(inside ? flight.power : 1);
     if (inside) hud.draw(flight, eye, view, mission === 'duel' ? duel : mission === 'range' && craft.plane.id === 'f35' ? range : undefined);
     else hud.drawOutside(flight, $('top').offsetTop + (wide && !(desk && width < 1000) ? 0 : wide ? 54 : 84));
@@ -1224,21 +1430,26 @@ function frame(now: number) {
       if (count.textContent !== left) count.textContent = left;
       ($('rocket') as HTMLButtonElement).disabled = !strike.carried;
     }
+    if (mission === 'race') hud.drawRace(race, flight, eye, canvasHeight, $('top').offsetTop, inside ? view : null);
+    if (beside(mission)) hud.drawMeet(meet, flight, eye, canvasHeight, $('top').offsetTop, inside ? view : null);
     if (mission === 'duel') {
       hud.drawDuel(duel, flight, eye, canvasHeight, $('top').offsetTop, inside ? view : null);
       const set = (id: string, text: string) => { if ($(id).textContent !== text) $(id).textContent = text; };
       set('fire-count', duel.loading ? `${Math.ceil(duel.loading)} s` : String(duel.rounds)); set('rocket-count', String(duel.missilesLeft)); set('decoy-count', String(duel.decoys.left));
       ($('rocket') as HTMLButtonElement).disabled = !duel.missilesLeft; ($('decoy') as HTMLButtonElement).disabled = !duel.decoys.left;
     }
-    const text = taught ? "Ustoz uchyapti, siz qarab turing" : pilot.out > 0 ? "Ko'z oldingiz qorong'ilashdi: qo'yib yuboring, o'tib ketadi" : pilot.tired > 0.6 && flight.load > 6 ? "Ko'zingiz qorong'ilashyapti: burilishni bo'shating" : (mission === 'strike' && !flight.stalling && !(flight.pullUp && strike.phase === 'run') && strike.hint(flight, desk, elapsed)) || (mission === 'duel' && !flight.stalling && !flight.pullUp && duel.hint(flight, desk)) || hint(flight, craft.plane, mission, elapsed, desk, way);
+    if (clock < slipped) hud.glitch((slipped - clock) / 0.42);
+    const text = worded(taught ? "Ustoz uchyapti, siz qarab turing" : pilot.out > 0 ? "Ko'z oldingiz qorong'ilashdi: qo'yib yuboring, o'tib ketadi" : pilot.tired > 0.6 && flight.load > 6 ? "Ko'zingiz qorong'ilashyapti: burilishni bo'shating" : (mission === 'strike' && !flight.stalling && !(flight.pullUp && strike.phase === 'run') && strike.hint(flight, desk, elapsed)) || (mission === 'race' && !flight.stalling && race.hint(desk)) || (beside(mission) && !flight.stalling && !flight.pullUp && meet.hint(desk)) || (mission === 'duel' && !flight.stalling && !flight.pullUp && duel.hint(flight, desk)) || hint(flight, craft.plane, mission, elapsed, desk, way), hands());
     if ($('hint').textContent !== text) { $('hint').textContent = text; $('radio').style.top = `${$('top').offsetTop + Math.max(44, $('hint').offsetHeight) + 6}px`; }
     if (mission === 'learn') lesson.update(dt, flight, controls.look(), true);
-    else radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike, duel, way, taught });
+    else radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike, duel, race, meet, way, taught });
     if (taught) point(inside);
     $('engine').hidden = !flight.cold;
     if (flight.crash) crashed(flight.crash);
     else if (mission === 'range' && range.left === 0) practised();
     else if (mission === 'duel' && duel.phase !== 'fight') fought();
+    else if (mission === 'race' && race.phase === 'done') raced();
+    else if (beside(mission) && (meet.phase === 'done' || meet.phase === 'lost')) met();
     else if (mission === 'strike' && (strike.phase === 'done' || strike.phase === 'lost')) struck();
     else if (stopped > 0.6 && mission !== 'learn') landed();
   }
@@ -1266,4 +1477,4 @@ requestAnimationFrame(frame);
 // The voices come last. If a flight has begun meanwhile, the line on the air is heard from where it is.
 void sharp.then(() => sound.tune()).then(() => { if (mode === 'flying') radio.resume(); });
 
-if (import.meta.env.DEV) Object.assign(window, { sim: { get jet() { return craft.jet; }, flight, way, start, clamp, radio, sound, renderer, world, eye, range, strike, duel, pilot, nextView, record, openFilm, writeFilm, filmSound, teacher, land: () => { stopped = 1; }, get film() { return film; } } });
+if (import.meta.env.DEV) Object.assign(window, { sim: { get jet() { return craft.jet; }, flight, way, start, clamp, radio, sound, renderer, world, eye, range, strike, duel, race, meet, pilot, entry, clouds: CLOUDS[0], craft: () => craft, dialog, fought, nextView, record, openFilm, writeFilm, filmSound, teacher, land: () => { stopped = 1; }, get film() { return film; } } });

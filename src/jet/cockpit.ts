@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { clamp, type Flight } from '../sim/flight';
-import { SUN_DIR } from '../world/air';
+import { SUN_DIR, WEATHER } from '../world/air';
 
 /** Every cockpit picture is measured on a 1116 x 2000 grid; all positions below are on it. */
 const GRID = { w: 1116, h: 2000 };
@@ -62,7 +62,7 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
   const root = document.getElementById('cockpit')!;
   const image = document.getElementById('panel') as HTMLImageElement;
   const shade = document.getElementById('shade')!, glow = document.getElementById('glow')!, sweep = document.getElementById('sweep')!;
-  const rails = document.getElementById('rails')!;
+  const rails = document.getElementById('rails')!, bows = document.getElementById('bows')!, frame = document.getElementById('frame')!;
   const canvas = document.getElementById('dials') as HTMLCanvasElement;
   const g = canvas.getContext('2d')!;
   let k = 1, rest = 0, small = false;
@@ -72,7 +72,7 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
   function wear() {
     if (image.src === url) return;
     image.src = url;
-    for (const e of [shade, glow]) e.style.maskImage = e.style.webkitMaskImage = `url("${url}")`;
+    for (const e of [shade, bows, glow]) e.style.maskImage = e.style.webkitMaskImage = `url("${url}")`;
   }
 
   return {
@@ -135,7 +135,11 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
       const lit = clamp(sun.y * 0.9 + 0.15, 0, 1) * clamp(0.75 + sun.z * 0.45, 0.25, 1);
       const dark = Math.round((0.34 - 0.34 * lit) * 100) / 100;
       if (dark !== lastShade) { shade.style.opacity = String(dark); lastShade = dark; }
-      glow.style.opacity = (0.75 * lit).toFixed(2);
+      glow.style.opacity = (0.95 * lit).toFixed(2);
+      // The canopy's frame keeps the sun off a band of the panel. The band has a sharp edge, and it wanders as the jet turns.
+      const seen = WEATHER.uRain.value ? 0 : clamp(sun.y * 2.2, 0, 1) * clamp(1.15 + sun.z * 0.5, 0, 1);
+      frame.style.opacity = (0.72 * seen).toFixed(2);
+      if (seen) frame.style.transform = `translate(${(-sun.x / Math.max(sun.y, 0.35) * 32).toFixed(1)}%,${(-sun.z / Math.max(sun.y, 0.35) * 24).toFixed(1)}%)`;
       sweep.style.transform = `translate(${(-sun.x * 45).toFixed(1)}%,${(-sun.z * 12).toFixed(1)}%)`;
     },
   };

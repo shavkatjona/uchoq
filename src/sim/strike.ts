@@ -1,7 +1,7 @@
 import { Euler, Quaternion, Vector3 } from 'three';
 import { clamp, type Flight } from './flight';
 import { Flares, type Flare } from './flares';
-import { CROSSINGS, RUN, SITES, blocked, floor, gorge, middle } from './gorge';
+import { RUN, SITES, floor, gorge, met, middle } from './gorge';
 import { groundHeight, setGorge } from './terrain-height';
 
 export const STRIKE = { seconds: 110, bombs: 2, flares: 8, missiles: 5 };
@@ -33,6 +33,9 @@ const GAP = 270;
  */
 const D = 20, FIRST = -48_000, COUNT = 960, UP = 9e-4, OVER = 8e-4;
 let track: { y: Float64Array; rolls: number[] } | null = null;
+/** How high the leader's path runs at this place along the gorge */
+export function pathHeight(z: number) { const { y } = rail(), u = clamp((z - FIRST) / D, 0, COUNT - 1.001), i = Math.floor(u); return y[i] + (y[i + 1] - y[i]) * (u - i); }
+
 function rail() {
   if (track) return track;
   const y = new Float64Array(COUNT), at = (i: number) => FIRST + i * D, reach = 80;
@@ -71,7 +74,7 @@ export class Strike {
   /** True once the leader's bomb has opened the roof */
   open = false;
   private launched = 0; private wait = 0; private readonly was = new Vector3();
-  left = 0; carried = 0; seen = 0; pull = 0; near = Infinity;
+  left = 0; carried = 0; seen = 0; /** The most the radar has had of the jet */ most = 0; pull = 0; near = Infinity;
   /** Metres from the target at which the last hit fell, and why the mission was lost */
   why: Lost = 'late';
   visible = false;
@@ -86,7 +89,7 @@ export class Strike {
     setGorge(gorge());
     this.target.set(middle(RUN.target), 0, RUN.target); this.target.y = groundHeight(this.target.x, this.target.z);
     this.phase = 'run'; this.left = STRIKE.seconds; this.carried = STRIKE.bombs; this.bombs.length = 0;
-    this.seen = this.pull = 0; this.near = Infinity; this.visible = this.open = false;
+    this.seen = this.most = this.pull = 0; this.near = Infinity; this.visible = this.open = false;
     this.missiles.length = this.launched = 0; this.wait = 1.2; this.decoys.reset(STRIKE.flares);
     SITES.forEach(([z, side], i) => { const x = middle(z) + side * 680; this.sites[i].set(x, groundHeight(x, z), z); });
     f.startInAir(0, 225, 0.72);
@@ -130,7 +133,7 @@ export class Strike {
     }
   }
 
-  private rail(z: number) { const { y } = rail(), u = clamp((z - FIRST) / D, 0, COUNT - 1.001), i = Math.floor(u); return y[i] + (y[i + 1] - y[i]) * (u - i); }
+  private rail(z: number) { return pathHeight(z); }
   private slope(z: number) { return new Vector3(middle(z + 20) - middle(z - 20), this.rail(z + 20) - this.rail(z - 20), 40).normalize(); }
 
   flare(f: Flight) { return this.phase !== 'done' && this.phase !== 'lost' && this.decoys.throw(f); }
@@ -176,14 +179,7 @@ export class Strike {
 
   /** Flying through a bridge ends the flight. The crossing is found between two frames, so a slow screen cannot jump over it. */
   private cross(f: Flight) {
-    for (const { z, kind } of CROSSINGS) {
-      // In the bridge's own axes: along the road, and across it. The road lies square to the bend of the gorge.
-      const way = Math.atan((middle(z + 30) - middle(z - 30)) / 60), c = Math.cos(way), n = Math.sin(way), m = middle(z);
-      const across = (p: Vector3) => (p.x - m) * n + (p.z - z) * c, a = across(this.was), b = across(f.pos);
-      if (a * b > 0 || a === b) continue;
-      const k = a / (a - b), x = this.was.x + (f.pos.x - this.was.x) * k - m, d = this.was.z + (f.pos.z - this.was.z) * k - z;
-      if (blocked(kind, x * c - d * n, this.was.y + (f.pos.y - this.was.y) * k - floor(z))) f.crash = 'bridge';
-    }
+    if (met(this.was, f.pos)) f.crash = 'bridge';
     this.was.copy(f.pos);
   }
 
@@ -222,7 +218,7 @@ export class Strike {
     const reached = this.phase === 'home' ? ESCAPE : this.phase === 'run' && z > (MARKS[this.mark + 1] ?? Infinity) && !f.crash ? this.mark + 1 : this.mark;
     if (reached > this.mark) { this.mark = reached; this.news = 3; }
     this.visible = this.phase === 'run' && z < RUN.ridge - 500 && (f.pos.y > floor(z) + CEILING || Math.abs(f.pos.x - middle(z)) > 1100);
-    this.seen = Math.min(1, Math.max(0, this.seen + (this.visible ? dt : -dt * 0.5) / SEEN));
+    this.seen = Math.min(1, Math.max(0, this.seen + (this.visible ? dt : -dt * 0.5) / SEEN)); this.most = Math.max(this.most, this.seen);
     if (this.phase === 'run' && z > RUN.ridge - 300) this.phase = 'attack';
 
     for (let i = this.bombs.length - 1; i >= 0; i--) {

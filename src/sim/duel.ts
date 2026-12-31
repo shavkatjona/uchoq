@@ -36,6 +36,12 @@ const HOT = 4, LURE = 2000;
 /** Seconds one of their rounds is followed */
 const SHELL = 1.9;
 
+/** Points: for a jet, for the ace, for hitting the ace the first time, more for the gun, for the partner saved from the one on his tail */
+export const WORTH = { jet: 100, ace: 300, luck: 100, gun: 50, saved: 100 } as const;
+/** What has just been done, in words for the middle of the screen */
+export type Feat = { text: string; more: string; points: number };
+type By = 'missile' | 'gun' | 'mate' | 'ground';
+
 export type Shot = { at: Vector3; way: Vector3; speed: number; age: number; after: Flare | null; /** The jet it was fired at; none: the player */ foe: Foe | null; tried: boolean; /** Whether it follows flares, decided when it sees the first */ easy: boolean | null; kind: Arm; /** Let go by the player */ own: boolean; /** Its motor burns or has burnt; before that it falls */ lit: boolean; side: number; fall: Vector3; /** Let go from where it could not miss */ sure: boolean };
 export interface Foe {
   pos: Vector3; vel: Vector3; quat: Quaternion; up: Vector3; load: number;
@@ -68,6 +74,8 @@ export class Duel extends Gun {
   /** Which fight, from 0. Also the place from which it can be taken up again. */
   mark = 0;
   downed = 0; time = 0;
+  /** Shot down by the player, and of these with the gun */
+  mine = 0; gunned = 0;
   /** Missiles still aboard, and how far each of the two bays stands open, left then right */
   readonly left = { radar: 0, heat: 0 }; readonly bays = [0, 0];
   get missilesLeft() { return this.left.radar + this.left.heat; }
@@ -90,6 +98,10 @@ export class Duel extends Gun {
   target: Foe | null = null; lock = 0;
   thrown = 0;
   private rest = 0; private news = 0;
+  /** Points of this fight, and what was there when each act began: whoever takes an act up again goes on from there */
+  points = 0; private readonly bank = [0, 0, 0];
+  /** Fresh deeds, which whoever shows them takes out */
+  readonly feats: Feat[] = [];
 
   constructor(ground: (x: number, z: number) => number, random: () => number = Math.random) { super(ground, random); }
 
@@ -102,7 +114,7 @@ export class Duel extends Gun {
   start(f: Flight, gun: Plane['gun'], from = 0) {
     f.startInAir(2600, 245, 0.9);
     this.arm(gun);
-    this.phase = 'fight'; this.mark = from; this.downed = FIGHTS.slice(0, from).reduce((n, l) => n + l.length, 0);
+    this.phase = 'fight'; this.mine = this.gunned = 0; this.mark = from; this.points = from ? this.bank[from] : 0; this.feats.length = 0; this.downed = FIGHTS.slice(0, from).reduce((n, l) => n + l.length, 0);
     this.time = this.lock = this.rest = this.news = this.thrown = 0; this.health = 1; this.target = null;
     this.left.radar = DUEL.radar; this.left.heat = DUEL.heat; this.bays.fill(0); this.chosen = 'radar'; this.decoys.reset(DUEL.flares);
     this.missiles.length = this.shells.length = this.chutes.length = 0;
@@ -253,7 +265,7 @@ export class Duel extends Gun {
       // Both move within a frame: the round is seen from the jet.
       this.ahead.copy(b.from).addScaledVector(e.vel, dt);
       if (this.near(this.ahead, b.at, e.pos) > HIT) continue;
-      this.balls.splice(i, 1); this.harm(e, 0.25, on); on('hit', e.pos);
+      this.balls.splice(i, 1); this.harm(e, 0.25, on, 'gun'); on('hit', e.pos);
     }
     this.spend();
     for (let i = this.shells.length - 1; i >= 0; i--) {
@@ -271,11 +283,18 @@ export class Duel extends Gun {
     if (this.role !== 'out') { this.role = 'wing'; this.peril = 0; }
     if ((this.rest += dt) < (this.lastAct ? 16 : 6)) return;
     if (this.lastAct) { this.phase = 'done'; return; }
-    this.mark++; this.news = 4; this.rest = 0; this.alone = this.role === 'out';
+    this.mark++; this.bank[this.mark] = this.points; this.news = 4; this.rest = 0; this.alone = this.role === 'out';
     this.decoys.left = Math.min(DUEL.flares, this.decoys.left + DUEL.more.flares);
     for (const k of ['radar', 'heat'] as const) this.left[k] = Math.min(DUEL[k], this.left[k] + DUEL.more[k]);
     this.health = Math.min(1, this.health + 0.35);
     this.enter(f);
+  }
+
+  private feat(text: string, more: string, points: number) { this.points += points; this.feats.push({ text, more, points }); }
+
+  /** What is added when the fight is won. A flight taken up midway has no time of its own. */
+  bonus(whole: boolean) {
+    return { plane: Math.round(this.plane.health * 20) * 10, own: Math.round(this.health * 20) * 10, mate: this.mate.life > 0 ? 100 : 0, time: whole ? Math.round(clamp((330 - this.time) / 180, 0, 1) * 20) * 10 : 0 };
   }
 
   private lose(why: 'shot' | 'hit' | 'plane') { this.phase = 'lost'; this.why = why; }
@@ -333,14 +352,17 @@ export class Duel extends Gun {
 
   private eject(e: Foe) { this.chutes.push({ at: e.pos.clone(), move: e.vel.clone().multiplyScalar(0.55).addScaledVector(UP, 25), age: 0 }); }
 
-  private harm(e: Foe, much: number, on: (what: Event, at: Vector3) => void) {
+  private harm(e: Foe, much: number, on: (what: Event, at: Vector3) => void, by: By) {
     if (e.life <= 0) return;
     // The ace gets away from the first missile with a smoking jet, and turns on the player.
-    if (e.ace && much >= 1 && e.life > 0.6) { much = 0.6; this.told.luck = true; e.after = 'you'; e.wait = 5; on('hit', e.pos); }
+    if (e.ace && much >= 1 && e.life > 0.6) { much = 0.6; this.told.luck = true; e.after = 'you'; e.wait = 5; on('hit', e.pos); if (by === 'missile') this.feat("QUZG'UN YARALANDI", 'Yana bir zarba kerak', WORTH.luck); }
     e.life -= much;
     if (e.life > 0.001) return;
-    e.life = 0; e.firing = false; this.downed++; e.roll = this.random() < 0.5 ? -1 : 1; on('kill', e.pos); this.eject(e);
+    e.life = 0; e.firing = false; this.downed++; if (by !== 'mate') this.mine++; if (by === 'gun') this.gunned++; e.roll = this.random() < 0.5 ? -1 : 1; on('kill', e.pos); this.eject(e);
     if (this.target === e) { this.target = null; this.lock = 0; }
+    const own = by !== 'mate', saves = own && e.after === 'mate' && this.role === 'chased';
+    this.feat(!own ? 'BURGUT URIB TUSHIRDI' : by === 'ground' ? 'RAQIB YERGA URILDI' : e.ace ? "QUZG'UN URIB TUSHIRILDI" : 'URIB TUSHIRILDI',
+      saves ? 'Burgutni qutqardingiz' : by === 'gun' ? "To'p bilan" : '', own ? (e.ace ? WORTH.ace : WORTH.jet) + (by === 'gun' ? WORTH.gun : 0) + (saves ? WORTH.saved : 0) : 0);
   }
 
   /** The nearest jet in sight of the seeker, and how firmly it is held */
@@ -449,7 +471,7 @@ export class Duel extends Gun {
     e.vel.multiplyScalar(next / now); e.pos.addScaledVector(e.vel, dt); dir.copy(e.vel).normalize();
     this.pose(e, dir);
     const floor = this.ground(e.pos.x, e.pos.z) + 3;
-    if (e.pos.y < floor) { this.harm(e, 1, on); e.gone = true; on('wreck', e.pos); return false; }
+    if (e.pos.y < floor) { this.harm(e, 1, on, 'ground'); e.gone = true; on('wreck', e.pos); return false; }
     return true;
   }
 
@@ -501,7 +523,7 @@ export class Duel extends Gun {
         if (d < kind.fuse + m.speed * h * 0.5) {
           gone = true;
           if (m.after) break;
-          if (m.foe) this.harm(m.foe, 1, on); else { on('air', m.at); this.missiles.splice(i, 1); this.lose('hit'); return; }
+          if (m.foe) this.harm(m.foe, 1, on, m.own ? 'missile' : 'mate'); else { on('air', m.at); this.missiles.splice(i, 1); this.lose('hit'); return; }
         } else if (m.age > 0.6 && m.at.y < this.ground(m.at.x, m.at.z)) gone = true;
       }
       if (gone) { on('air', m.at); this.missiles.splice(i, 1); }

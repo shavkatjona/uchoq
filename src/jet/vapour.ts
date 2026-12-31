@@ -3,7 +3,7 @@ import {
 } from 'three';
 import type { LookSpec } from '../planes';
 import { clamp, type Flight } from '../sim/flight';
-import { AIR } from '../world/air';
+import { AIR, WEATHER } from '../world/air';
 
 const POINTS = 56;
 
@@ -22,7 +22,7 @@ class Ribbon {
     for (let i = 0; i + 1 < POINTS; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3);
     g.setIndex(index);
     this.mesh = new Mesh(g, new ShaderMaterial({
-      transparent: true, depthWrite: false, side: DoubleSide,
+      transparent: true, depthWrite: false, side: DoubleSide, uniforms: { ...WEATHER },
       vertexShader: 'attribute vec2 mist; varying vec2 m; varying vec3 w; void main(){ m = mist; w = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
       fragmentShader: `varying vec2 m; varying vec3 w;
         ${AIR}
@@ -70,7 +70,7 @@ export function createVapour(detail: Texture, clouds: Texture) {
   const group = new Group(), onJet = new Group();
   onJet.name = 'mist';
   const tips = [new Ribbon(0.9, 5, 0.05, 0.12), new Ribbon(0.9, 5, 0.05, 0.12)], trail = new Ribbon(24, 90, 1.2, 0.8);
-  const uniforms = { grain: { value: detail }, power: { value: 0 }, time: { value: 0 } };
+  const uniforms = { ...WEATHER, grain: { value: detail }, power: { value: 0 }, time: { value: 0 } };
   const sheet = (kind: number) => new ShaderMaterial({
     transparent: true, depthWrite: false, side: DoubleSide, uniforms: { ...uniforms, power: { value: 0 }, kind: { value: kind } },
     vertexShader: 'varying vec2 u; varying vec3 n, v; void main(){ u = uv; vec4 p = modelViewMatrix * vec4(position, 1.0); v = -p.xyz; n = normalMatrix * normal; gl_Position = projectionMatrix * p; }',

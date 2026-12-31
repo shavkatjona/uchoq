@@ -3,7 +3,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { groundHeight } from '../sim/terrain-height';
-import { AIR, withAir } from './air';
+import { AIR, withAir, WEATHER } from './air';
 import { concreteSkin, shaded } from './bridges';
 
 const bare = (g: BufferGeometry) => { const f = g.index ? g.toNonIndexed() : g; f.deleteAttribute('uv'); return f; };
@@ -66,7 +66,7 @@ export function createBunker() {
   group.add(whole, crater);
 
   // Marks on the snow: the line of a buried trench, the ring that runs outwards, and the soot that stays
-  const uniforms = { age: { value: -1 }, still: { value: 0 } };
+  const uniforms = { ...WEATHER, age: { value: -1 }, still: { value: 0 } };
   const marks = new Mesh(new BufferGeometry(), new ShaderMaterial({
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -400, uniforms,
     vertexShader: 'varying vec2 q; varying vec3 w; uniform vec3 none; void main(){ q = position.xz; vec4 p = modelMatrix * vec4(position, 1.0); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',

@@ -5,7 +5,7 @@ import {
 import { WINTER, loadWinter, type Assets } from '../assets';
 import { RUN, creek, floor, gorge, middle } from '../sim/gorge';
 import { groundHeight, inGorge, setGorge, type setRelief } from '../sim/terrain-height';
-import { AIR, SUN_DIR, withAir } from './air';
+import { AIR, SUN_DIR, withAir, WEATHER } from './air';
 import { paved } from '../sim/field';
 import { cloudShade } from './sky';
 import { Builder, M } from './solid';
@@ -143,7 +143,7 @@ function conifers(at: Float32Array, look: Float32Array, reach: number, centre: V
   g.setIndex([0, 1, 2, 2, 1, 3]);
   g.setAttribute('at', new InstancedBufferAttribute(at, 4)); g.setAttribute('look', new InstancedBufferAttribute(look, 4));
   g.instanceCount = at.length / 4;
-  const uniforms = { sheet: { value: WINTER.spruces } }, group = new Group(), sun = Math.hypot(SUN_DIR.x, SUN_DIR.z);
+  const uniforms = { ...WEATHER, sheet: { value: WINTER.spruces } }, group = new Group(), sun = Math.hypot(SUN_DIR.x, SUN_DIR.z);
   const cell = `vec2 cell(float kind, float x, float y){ return vec2((mod(kind, 8.0) + x * 0.97 + 0.5) / 8.0, (floor(kind / 8.0) + 0.998 - y * 0.99) * 0.5); }`;
   const mesh = new Mesh(g, new ShaderMaterial({
     uniforms,
@@ -196,7 +196,7 @@ function groundMaterial(a: Assets) {
   // Read up to six times for one spot, so each reading has to be cheap.
   WINTER.rock.anisotropy = 2;
   return new ShaderMaterial({
-    uniforms: { near: { value: a.near }, mid: { value: a.mid }, far: { value: a.far }, detail: { value: a.detail }, land: { value: a.land }, town: { value: a.town }, field: { value: a.field }, sheet: { value: a.materials }, cliff: { value: WINTER.rock }, shade: { value: cloudShade() }, cut: { value: new Vector4() }, snow: { value: 0 } },
+    uniforms: { ...WEATHER, near: { value: a.near }, mid: { value: a.mid }, far: { value: a.far }, detail: { value: a.detail }, land: { value: a.land }, town: { value: a.town }, field: { value: a.field }, sheet: { value: a.materials }, cliff: { value: WINTER.rock }, shade: { value: cloudShade() }, cut: { value: new Vector4() }, snow: { value: 0 } },
     // Under a finer piece of ground the coarse one sinks out of sight.
     vertexShader: `attribute vec4 lie; varying vec3 w, nrm; varying vec4 l; uniform vec4 cut;
       void main(){ w = position; nrm = normal; l = lie; if (all(greaterThan(w.xz, cut.xy)) && all(lessThan(w.xz, cut.zw))) w.y -= 1500.0; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
@@ -387,9 +387,9 @@ function groundMaterial(a: Assets) {
         c = mix(c, c * vec3(0.93, 1.05, 0.86), clamp(a2.b * 2.0 * f2, -0.5, 0.5));
 
         // Most of the shading is in the picture already, so the sun only adds a little shape.
-        float sunny = clamp(dot(normalize(nrm), SUN), 0.0, 1.0);
+        float sunny = mix(clamp(dot(normalize(nrm), SUN), 0.0, 1.0), 0.5, max(uRain, 0.55 * uDawn));
         c *= vec3(1.0,0.93,0.82) * 0.98 * mix(0.6, 1.34, sunny * 1.05) + vec3(0.060,0.084,0.092);
-        c *= mix(vec3(1.0), vec3(0.50, 0.56, 0.66), texture2D(shade, p / 76000.0 + 0.5).r);
+        c *= mix(vec3(1.0), vec3(0.50, 0.56, 0.66), texture2D(shade, p / 76000.0 + 0.5).r * (1.0 - uRain) * (1.0 - 0.6 * uDawn));
         gl_FragColor = vec4(air(c, ray, cameraPosition.y), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -477,7 +477,7 @@ function powerLines(townAt: (x: number, z: number) => number) {
   wg.setAttribute('position', wa);
   const wires = new LineSegments(wg, withAir(new LineBasicMaterial({ color: 0x24282b, transparent: true, opacity: 0.8 }), (s) => {
     // Two fingers thick: from far off a wire covers only a little of a pixel, and dozens in a row must not add up to a black band.
-    s.fragmentShader = s.fragmentShader.replace('gl_FragColor.rgb = air(', 'gl_FragColor.a *= clamp(60.0 / length(vAir), 0.0, 1.0);\n        gl_FragColor.rgb = air(');
+    s.fragmentShader = s.fragmentShader.replace('gl_FragColor.rgb = veil(', 'gl_FragColor.a *= clamp(60.0 / length(vAir), 0.0, 1.0);\n        gl_FragColor.rgb = veil(');
   }));
   wires.frustumCulled = false;
   const group = new Group(); group.add(mesh, wires);
@@ -541,7 +541,7 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, 
   g.setAttribute('look', new InstancedBufferAttribute(look, 4));
   g.instanceCount = count;
   const m = new ShaderMaterial({
-    uniforms: { sheet: { value: a.trees }, reach: { value: reach } },
+    uniforms: { ...WEATHER, sheet: { value: a.trees }, reach: { value: reach } },
     vertexShader: `attribute vec4 at, look; uniform float reach; varying vec2 u; varying vec3 tint, w;
       void main(){
         vec2 to = normalize(cameraPosition.xz - at.xz);
@@ -577,7 +577,7 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, 
   const lean = Math.hypot(SUN_DIR.x, SUN_DIR.z), far = Math.min(reach, 1800);
   const dark = new Mesh(g, new ShaderMaterial({
     transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -300,
-    uniforms: { sheet: { value: a.trees } },
+    uniforms: { ...WEATHER, sheet: { value: a.trees } },
     vertexShader: `attribute vec4 at, look; varying vec2 u; varying float fade;
       void main(){
         float kind = mod(look.w, 10.0), x = look.w >= 10.0 ? -position.x : position.x, away = distance(cameraPosition, at.xyz);
@@ -588,8 +588,8 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, 
         gl_Position = projectionMatrix * viewMatrix * vec4(q.x, at.y + 0.03 * at.w + 0.05, q.y, 1.0);
         if (away > ${far.toFixed(1)} || at.w < 0.1) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }`,
-    fragmentShader: `varying vec2 u; varying float fade; uniform sampler2D sheet;
-      void main(){ gl_FragColor = vec4(0.012, 0.018, 0.030, smoothstep(0.1, 0.7, texture2D(sheet, u).a) * 0.6 * fade); }`,
+    fragmentShader: `varying vec2 u; varying float fade; uniform sampler2D sheet; uniform float uRain;
+      void main(){ gl_FragColor = vec4(0.012, 0.018, 0.030, smoothstep(0.1, 0.7, texture2D(sheet, u).a) * 0.6 * fade * (1.0 - 0.85 * uRain)); }`,
   }));
   dark.frustumCulled = false; dark.renderOrder = 2;
   group.add(dark);

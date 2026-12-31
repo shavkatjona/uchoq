@@ -15,6 +15,7 @@
     <img id="panel" alt="">
     <div id="shade"></div>
     <div id="glow"><i id="sweep"></i></div>
+    <div id="bows"><i id="frame"></i></div>
     <canvas id="dials"></canvas>
     <svg id="rails" viewBox="0 0 1116 2000">
       <defs><linearGradient id="rail" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b1d20"/><stop offset=".16" stop-color="#08090b"/><stop offset=".5" stop-color="#0b0d10"/><stop offset="1" stop-color="#1d2329"/></linearGradient><linearGradient id="blend"><stop offset="0" stop-color="#0b0d10"/><stop offset=".25" stop-color="#0b0d10" stop-opacity=".8"/><stop offset="1" stop-color="#0b0d10" stop-opacity="0"/></linearGradient></defs>
@@ -54,6 +55,10 @@
     </div>
   </div>
 
+  <p id="feat" role="status" hidden><b></b><span></span></p>
+
+  <button type="button" id="entry" hidden><span><b>Quzg'un</b>Raqiblarning eng zo'ri</span><small>O'tkazib yuborish uchun bosing</small></button>
+
   <div id="grip" hidden><i></i></div>
 
   <div id="spot" hidden></div>
@@ -70,6 +75,7 @@
   <main id="menu" hidden>
     <header>
       <h1>Jet simulyator</h1>
+      <button type="button" id="open-medals"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="15" r="5.5"/><path d="m9 10.3-3.5-7M15 10.3l3.5-7M9.5 3.3l2.5 5 2.5-5"/></svg><span>Medallar</span></button>
       <button type="button" class="open-settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg><span>Sozlamalar</span></button>
     </header>
     <div id="space"></div>
@@ -142,10 +148,19 @@
       <button type="button" id="sound" class="switch" role="switch"><span>Ovoz</span><i></i></button>
       <button type="button" class="switch turn" role="switch"><span>Yonlama o'ynash</span><i></i></button>
       <button type="button" id="screen" class="switch" role="switch"><span>Butun ekran</span><i></i></button>
+      <button type="button" id="hands" class="switch" role="switch"><span>Dastak tepaga surilsa, burun ko'tariladi</span><i></i></button>
       <h3>Boshqaruv</h3>
       <div id="help"></div>
     </div>
     <button type="button" id="settings-close" class="sign"><span>Tayyor</span></button>
+  </section>
+
+  <section id="medals" role="dialog" aria-label="Medallar" hidden>
+    <div class="scroll">
+      <h2>Medallar</h2>
+      <ul id="medal-list" class="medals"></ul>
+    </div>
+    <button type="button" id="medals-close" class="sign"><span>Tayyor</span></button>
   </section>
 </div>
 <script type="module" src="/src/main.ts"></script>

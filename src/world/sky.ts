@@ -2,12 +2,12 @@ import {
   BackSide, BufferAttribute, CanvasTexture, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial,
   SphereGeometry, Vector3, type Texture,
 } from 'three';
-import { AIR, SUN_DIR } from './air';
+import { AIR, SUN_DIR, WEATHER } from './air';
 
 export function createSky(detail: Texture) {
   const material = new ShaderMaterial({
     side: BackSide, depthWrite: false, depthTest: false,
-    uniforms: { detail: { value: detail }, winter: { value: 0 } },
+    uniforms: { ...WEATHER, detail: { value: detail }, winter: { value: 0 } },
     vertexShader: `varying vec3 d;
       void main(){ d = position; gl_Position = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.0); }`,
     fragmentShader: `varying vec3 d; uniform sampler2D detail; uniform float winter;
@@ -21,9 +21,11 @@ export function createSky(detail: Texture) {
         p = mat2(0.8, -0.6, 0.6, 0.8) * p;
         float n = texture2D(detail, p * vec2(0.05, 0.17)).g * 0.6 + texture2D(detail, p * vec2(0.19, 0.5) + 0.4).b * 0.4;
         float veil = smoothstep(0.5, 0.78, n) * smoothstep(0.03, 0.3, v.y);
-        c = mix(c, vec3(0.80, 0.83, 0.88) + 0.5 * pow(mu, 6.0), veil * 0.5);
-        c += vec3(1.0, 0.94, 0.84) * (smoothstep(0.99985, 0.99995, mu) * 30.0 + 1.2 * pow(mu, 900.0));
-        c = mix(c, vec3(0.20, 0.19, 0.13), smoothstep(0.0, -0.12, v.y));
+        c = mix(c, mix(vec3(0.80, 0.83, 0.88) + 0.5 * pow(mu, 6.0), mix(c * 1.25, vec3(1.0, 0.50, 0.32) * (0.45 + 0.8 * pow(mu, 3.0)), exp(-max(v.y, 0.0) * 2.5)), uDawn), veil * 0.5 * (1.0 - uRain));
+        // Under rain the whole sky is one grey cloud with darker folds.
+        c *= 1.0 - uRain * 0.55 * (n - 0.42) * smoothstep(0.0, 0.25, v.y);
+        c += vec3(1.0, 0.94, 0.84) * (smoothstep(0.99985, 0.99995, mu) * 30.0 + 1.2 * pow(mu, 900.0)) * mix(vec3(1.0), vec3(1.0, 0.62, 0.32), uDawn) * (1.0 - uRain);
+        c = mix(c, vec3(0.20, 0.19, 0.13) * uLit, smoothstep(0.0, -0.12, v.y));
         // Over the snow of the mission the sky is paler and colder.
         c = mix(c, dot(c, vec3(0.25, 0.55, 0.20)) * vec3(0.84, 1.10, 1.17) + vec3(0.0, 0.012, 0.014), 0.62 * winter);
         gl_FragColor = vec4(c, 1.0);
@@ -39,7 +41,7 @@ export function createSky(detail: Texture) {
 
 const SPREAD = 76_000, BASE = 2050;
 /** Where the clouds stand */
-const CLOUDS = (() => {
+export const CLOUDS = (() => {
   let seed = 41;
   const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
   const list: { p: Vector3; size: number; kind: number }[] = [];
@@ -57,6 +59,17 @@ const CLOUDS = (() => {
   }
   return list;
 })();
+
+/** How deep inside a cloud this place is, 0 to 1. Close by the pictures fade, and whoever draws the pilot's view fills in the white. */
+export function inCloud(p: Vector3) {
+  let most = 0;
+  for (const c of CLOUDS) {
+    const x = p.x - c.p.x, z = p.z - c.p.z, y = (p.y - c.p.y - c.size * 0.19) * 2;
+    if (Math.abs(y) > c.size * 0.5) continue;
+    most = Math.max(most, Math.min(1, Math.max(0, (0.46 - Math.sqrt(x * x + y * y + z * z) / c.size) / 0.16)));
+  }
+  return most;
+}
 
 /** The clouds' shadows, slid down the sun's rays to the ground: red is how much of the sun is hidden. */
 export function cloudShade() {
@@ -95,7 +108,7 @@ export function createClouds(sheet: Texture) {
 
   const material = new ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { sheet: { value: sheet } },
+    uniforms: { ...WEATHER, sheet: { value: sheet } },
     vertexShader: `attribute vec4 at; attribute float kind; varying vec2 u; varying vec3 w; varying float fade, low;
       void main(){
         vec3 to = normalize(cameraPosition - at.xyz);
@@ -116,9 +129,10 @@ export function createClouds(sheet: Texture) {
         float mu = max(dot(normalize(ray), SUN), 0.0);
         // Thick clouds are grey underneath, where the sun reaches last.
         float base = mix(0.62, 1.0, smoothstep(0.0, 0.34, low));
-        vec3 c = vec3(1.0, 0.93, 0.84) * t.r * 1.35 * base + vec3(0.30, 0.40, 0.56) * t.g * 0.8;
-        c += vec3(1.0, 0.9, 0.74) * pow(mu, 8.0) * (1.0 - t.a) * 1.4;
-        gl_FragColor = vec4(air(c, ray, cameraPosition.y), t.a * fade);
+        vec3 c = vec3(1.0, 0.93, 0.84) * mix(vec3(1.0), vec3(1.0, 0.58, 0.36), uDawn) * t.r * 1.35 * base + vec3(0.30, 0.40, 0.56) * mix(vec3(1.0), vec3(0.80, 0.55, 0.55), uDawn) * t.g * 0.8;
+        c = mix(c, vec3(0.30, 0.33, 0.36) * (0.45 + 0.75 * dot(c, vec3(0.33))), uRain);
+        c += vec3(1.0, 0.9, 0.74) * uLit * pow(mu, 8.0) * (1.0 - t.a) * 1.4 * (1.0 - uRain);
+        gl_FragColor = vec4(veil(c, ray, cameraPosition.y), t.a * fade);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

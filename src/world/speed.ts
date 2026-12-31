@@ -2,7 +2,7 @@ import {
   BufferAttribute, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, Vector2, Vector3, type Texture,
 } from 'three';
 import { clamp } from '../sim/flight';
-import { AIR } from './air';
+import { AIR, WEATHER } from './air';
 
 const DUST = 110, MIST = new Vector3(3200, 700, 3200);
 
@@ -46,7 +46,7 @@ export function createSpeed(clouds: Texture) {
   }));
   const mist = new Mesh(sheet(90, [-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 4), new ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { sheet: { value: clouds }, uAt: { value: new Vector3() } },
+    uniforms: { ...WEATHER, sheet: { value: clouds }, uAt: { value: new Vector3() } },
     vertexShader: `attribute vec4 seed; uniform vec3 uAt; varying vec2 u; varying vec3 ray; varying float a;
       const vec3 B = vec3(${MIST.x.toFixed(1)}, ${MIST.y.toFixed(1)}, ${MIST.z.toFixed(1)});
       void main(){
@@ -75,13 +75,13 @@ export function createSpeed(clouds: Texture) {
   const wrap = (x: number, n: number) => ((x % n) + n) % n;
   return {
     group,
-    update(eye: Vector3, velocity: Vector3, width: number, height: number) {
+    update(eye: Vector3, velocity: Vector3, width: number, height: number, rain = 0) {
       // Small numbers for the graphics chip: only the place within one box matters.
       dust.material.uniforms.uAt.value.set(wrap(eye.x, DUST), wrap(eye.y, DUST), wrap(eye.z, DUST));
       mist.material.uniforms.uAt.value.set(wrap(eye.x, MIST.x), wrap(eye.y, MIST.y), wrap(eye.z, MIST.z));
-      shared.uVel.value.copy(velocity).negate();
+      shared.uVel.value.copy(velocity).negate(); shared.uVel.value.y -= 9 * rain;
       shared.uSize.value.set(width, height);
-      shared.uShow.value = 0.42 * clamp((velocity.length() - 45) / 170, 0, 1);
+      shared.uShow.value = Math.max(0.34 * rain, 0.42 * clamp((velocity.length() - 45) / 170, 0, 1));
       dust.visible = shared.uShow.value > 0.01;
     },
   };

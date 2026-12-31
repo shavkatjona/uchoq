@@ -1,9 +1,9 @@
 import { BoxGeometry, BufferGeometry, CanvasTexture, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, Vector2, type Texture } from 'three';
 
-/** An airliner of the common twin-engined kind, about 37 m long and 34 m wide, in colours of no real airline. Nose towards -z. */
-export function createLiner(sky: Texture) {
+/** An airliner of the common twin-engined kind, about 37 m long and 34 m wide, in colours of no real airline. Nose towards -z. `plain`: no name on it; `tanker`: grey all over. */
+export function createLiner(sky: Texture, look: 'humo' | 'plain' | 'tanker' = 'humo') {
   const g = new Group(), m = (color: number, rough = 0.35, metal = 0.1) => new MeshStandardMaterial({ color, roughness: rough, metalness: metal, envMap: sky, envMapIntensity: 0.7, side: DoubleSide });
-  const white = m(0xf1f3f4), blue = m(0x0f5fa8), grey = m(0xb4bbc1, 0.4, 0.3), dark = m(0x14181d, 0.3, 0.4), steel = m(0x8d949b, 0.3, 0.7);
+  const white = m(look === 'tanker' ? 0x8f989f : 0xf1f3f4), blue = m(look === 'humo' ? 0x0f5fa8 : look === 'plain' ? 0xd7dadc : 0x7d868d), grey = m(0xb4bbc1, 0.4, 0.3), dark = m(0x14181d, 0.3, 0.4), steel = m(0x8d949b, 0.3, 0.7);
   const add = (s: BufferGeometry, k: MeshStandardMaterial | MeshBasicMaterial) => { const o = new Mesh(s, k); o.castShadow = true; g.add(o); return o; };
   // Body: radius along the length, from the nose back; the tail sweeps up.
   const line = [[0, 0], [0.55, 0.35], [1.05, 1.1], [1.55, 2.4], [1.86, 4.2], [1.98, 6.5], [1.98, 24], [1.8, 28], [1.35, 32], [0.75, 35.4], [0.22, 37.4], [0, 37.5]].map(([r, z]) => new Vector2(r, z));
@@ -30,8 +30,8 @@ export function createLiner(sky: Texture) {
   const fin = add(wing(5.6, 2.1, 6.3, 4.6, 0.24), blue); fin.rotation.z = Math.PI / 2; fin.position.set(0, 2.7, 11.6);
   // Windows, name and stripe, on a strip bent round each side
   const c = document.createElement('canvas'); c.width = 2048; c.height = 256; const x = c.getContext('2d')!;
-  x.fillStyle = '#0f5fa8'; x.fillRect(0, 196, 2048, 14); x.fillStyle = '#28313b'; for (let i = 0; i < 46; i++) { x.beginPath(); x.roundRect(150 + i * 38, 118, 15, 24, 7); x.fill(); }
-  x.fillStyle = '#0f5fa8'; x.font = '700 78px Arial, sans-serif'; x.fillText('HUMO', 330, 84);
+  x.fillStyle = look === 'humo' ? '#0f5fa8' : '#5d666d'; if (look !== 'plain') x.fillRect(0, 196, 2048, 14); x.fillStyle = '#28313b'; for (let i = 0; i < (look === 'tanker' ? 0 : 46); i++) { x.beginPath(); x.roundRect(150 + i * 38, 118, 15, 24, 7); x.fill(); }
+  x.fillStyle = '#0f5fa8'; x.font = '700 78px Arial, sans-serif'; if (look === 'humo') x.fillText('HUMO', 330, 84);
   const picture = new CanvasTexture(c); picture.colorSpace = SRGBColorSpace; picture.anisotropy = 4;
   for (const side of [1, -1]) {
     const s = new PlaneGeometry(26, 3.25, 1, 10), q = s.getAttribute('position');

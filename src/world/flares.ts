@@ -1,6 +1,6 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Group, Points, ShaderMaterial, Vector3 } from 'three';
 import { BURN, LIT, type Flare } from '../sim/flares';
-import { AIR } from './air';
+import { AIR, WEATHER } from './air';
 
 /** Wisps of smoke, burning bodies at once, and points that make up the fire of one: a head and the flame behind it */
 const WISPS = 9000, BODIES = 40, FIRE = 6;
@@ -13,24 +13,24 @@ const GAP = 2, LAST = 6.5;
  * moment each wisp was born, so a sky full of it costs the game nothing.
  */
 export function createFlareScene() {
-  const group = new Group(), uniforms = { high: { value: 800 }, now: { value: 0 } };
+  const group = new Group(), uniforms = { ...WEATHER, high: { value: 800 }, now: { value: 0 } };
   const at = new Float32Array(WISPS * 3), born = new Float32Array(WISPS * 4).fill(-1e3), drift = new Float32Array(WISPS * 3), g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(at, 3)); g.setAttribute('born', new BufferAttribute(born, 4)); g.setAttribute('drift', new BufferAttribute(drift, 3));
   const smoke = new Points(g, new ShaderMaterial({
     transparent: true, depthWrite: false, uniforms,
-    // born: moment, lifetime, a number of its own, and 1 for a spark, -1 for the black smoke of a burning jet
+    // born: moment, lifetime, a number of its own, and 1 for a spark, -1 for the black smoke of a burning jet, 0.3 for the thread of damp air behind a wing's tip
     vertexShader: `attribute vec4 born; attribute vec3 drift; uniform float high, now; varying vec4 l; varying vec3 ray, sun; varying float hot;
       ${AIR}
       void main(){ float t = now - born.x, k = t / born.y; vec3 p = position;
         float slow = 1.0 - exp(-t * 2.2);
-        p += drift * slow / 2.2; float spark = max(born.w, 0.0), soot = max(-born.w, 0.0); p.y -= spark * 4.9 * t * t;
+        p += drift * slow / 2.2; float spark = step(0.5, born.w), thin = step(0.2, born.w) - spark, soot = max(-born.w, 0.0); p.y -= spark * 4.9 * t * t;
         p += vec3(sin(position.y * 0.31 + t * 0.7), sin(position.x * 0.23 + t * 0.6), cos(position.z * 0.27 + t * 0.8)) * t * (0.22 + 0.5 * soot) * (1.0 - spark);
         ray = p - cameraPosition; vec4 q = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * q; sun = (viewMatrix * vec4(SUN, 0.0)).xyz;
-        float size = born.w > 0.5 ? 0.22 : 1.2 + 2.3 * sqrt(max(t, 0.0)) * (0.75 + 0.5 * born.z) * (1.0 + 3.4 * soot);
+        float size = born.w > 0.5 ? 0.22 : (1.2 + 2.3 * sqrt(max(t, 0.0)) * (0.75 + 0.5 * born.z) * (1.0 + 3.4 * soot)) * (1.0 - 0.55 * thin);
         float px = size * projectionMatrix[1][1] * high / max(-q.z, 0.1);
         gl_PointSize = clamp(px, 1.5, 300.0);
         float away = smoothstep(1.5, 7.0, -q.z) * min(1.0, px / 1.5);
-        l = vec4(k, born.z, born.w, away * (1.0 - smoothstep(0.35, 1.0, k)) * min(1.0, t * 14.0)); hot = exp(-t * mix(9.0, 14.0, soot)) * (1.0 + 1.4 * soot);
+        l = vec4(k, born.z, born.w, away * (1.0 - smoothstep(0.35, 1.0, k)) * min(1.0, t * 14.0)); hot = exp(-t * mix(9.0, 14.0, soot)) * (1.0 + 1.4 * soot) * (1.0 - thin);
         if (k < 0.0 || k > 1.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`,
     fragmentShader: `varying vec4 l; varying vec3 ray, sun; varying float hot;
       ${AIR}
@@ -85,15 +85,17 @@ export function createFlareScene() {
     group,
     clear() { born.fill(-1e3); g.getAttribute('born').needsUpdate = true; fg.setDrawRange(0, 0); },
     /** The ribbon behind something that flies, `what`, now at `now`: white from a missile's motor, black from a jet that burns. Every `step` metres one wisp that lasts `life` seconds. */
-    ribbon(what: object, now: Vector3, dt: number, step: number, life: number, black = false) {
+    ribbon(what: object, now: Vector3, dt: number, step: number, life: number, black = false, thin = false) {
       const start = tails.get(what); if (!start) { tails.set(what, now.clone()); return; }
       const gap = start.distanceTo(now), count = Math.min(150, Math.floor(gap / step));
       for (let i = 1; i <= count; i++) {
         const k = i * step / gap;
-        wisp(p.lerpVectors(start, now, k), way.set(R() - 0.5, R() - 0.4, R() - 0.5).multiplyScalar(black ? 7 : 2.4), (1 - k) * dt, life * (0.65 + 0.5 * R()), black ? -1 : 0);
+        wisp(p.lerpVectors(start, now, k), way.set(R() - 0.5, R() - 0.4, R() - 0.5).multiplyScalar(black ? 7 : thin ? 0.7 : 2.4), (1 - k) * dt, life * (0.65 + 0.5 * R()), black ? -1 : thin ? 0.3 : 0);
       }
       if (count) { start.lerp(now, count * step / gap); fresh = true; }
     },
+    /** Whatever is drawn next behind `what` begins anew, not where its last ribbon ended */
+    cut(what: object) { tails.delete(what); },
     /** `lists`: the flares of every jet that throws them. `high`: the picture's height in pixels, halved */
     update(dt: number, lists: Flare[][], high: number) {
       clock += dt; uniforms.now.value = clock; uniforms.high.value = high;
