@@ -403,7 +403,9 @@ function groundMaterial(a: Assets) {
           cut += (s2 - SPUR(r, u2 + to.yx / 1900.0 * 45.0, l2)) * 1.0;
           // Grass grows in the hollows, the backs are bleached; both paler than the satellite's stretched green
           float back = 0.5 * s1 + 0.5 * s2, tone = dot(c, vec3(0.3, 0.6, 0.1));
-          c = mix(c, mix(vec3(0.72, 0.98, 0.50), vec3(1.22, 0.98, 0.62), smoothstep(0.45, 0.85, back)) * tone, 0.55 * hilly);
+          // Stretched over a slope, the picture's dark spots are blots far larger than any bush: they are drawn together towards the middle tone.
+          float calm = 0.75 * hilly * smoothstep(16000.0, 7000.0, d); tone = mix(tone, 0.125 * pow(max(tone, 0.004) / 0.125, 0.5), calm);
+          c = mix(c, mix(vec3(0.80, 0.98, 0.50), vec3(1.22, 0.98, 0.62), smoothstep(0.45, 0.85, back)) * tone, mix(0.55 * hilly, 0.85, calm));
           c *= clamp(1.0 + 2.4 * cut * hilly, 0.42, 1.75);
         }
         // Out here one satellite pixel covers 50 m, and its colours turn into gaudy blots close by.
