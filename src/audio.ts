@@ -47,6 +47,20 @@ export function shocks(d: Float32Array, hz: number, chance = Math.random) {
   const k = 0.3 / Math.sqrt(power / d.length); for (let i = 0; i < d.length; i++) d[i] *= k;
 }
 
+/**
+ * The tone that tells the angle of attack by ear: beeps a second, 0 for silence, Infinity for a steady tone.
+ * F-16: a tone from 15 degrees on with the wheels down. F/A-18: beeps that quicken from 15 to 35 degrees with the flaps half down and
+ * from 12 to 32 with them all down, and from 40 to 60 degrees a second of yaw, steady beyond (its handbook, as pilots quote it on
+ * the DCS forum; that is the older Hornet, the E is taken to sound alike). How quick the beeps grow is a guess.
+ */
+export function angleTone(f: Flight, horn: Plane['sound']['horn']) {
+  if (!horn || f.onGround || f.speed < 20) return 0;
+  const deg = f.alpha * 57.3;
+  if (horn === 'f16') return f.gear > 0.5 && deg >= 15 ? Infinity : 0;
+  const from = f.flaps > 0.75 ? 12 : 15, high = f.flaps > 0.25 ? (deg - from) / 20 : -1, slew = (Math.abs(f.rates.yaw) * 57.3 - 40) / 20, k = Math.max(high, slew);
+  return k < 0 ? 0 : k >= 1 ? Infinity : 1 + 7 * k;
+}
+
 export class Sound {
   muted = false;
   private ctx?: AudioContext;
@@ -65,6 +79,10 @@ export class Sound {
   private shocks!: AudioBuffer;
   private wind!: GainNode;
   private windTone!: BiquadFilterNode;
+  /** What the frame and the helmet let through of the air, and the uneven part of it */
+  private hood!: BiquadFilterNode;
+  private torn!: GainNode;
+  private tornTone!: BiquadFilterNode;
   private motor!: GainNode;
   private whines: { osc: OscillatorNode; gain: GainNode; pitch: number; level: number }[] = [];
   private warn!: GainNode;
@@ -87,6 +105,7 @@ export class Sound {
   private lit = false;
   private words: Partial<Record<Word, AudioBuffer>> = {};
   private quiet = 0;
+  private beep = 0;
   private bingo = false;
   private gear = 0;
   private flaps = 0;
@@ -188,14 +207,20 @@ export class Sound {
     [this.roar, this.roarTone] = this.hiss('bandpass', 700, 0.6, this.canopy);
     this.shocks = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate); shocks(this.shocks.getChannelData(0), ctx.sampleRate);
     [this.crackle] = this.hiss('highpass', 180, 0.5, this.canopy, this.shocks);
-    [this.cabin] = this.hiss('bandpass', 3000, 0.5);
+    this.hood = ctx.createBiquadFilter(); this.hood.type = 'lowpass'; this.hood.Q.value = 0.5; this.hood.connect(this.flight);
+    [this.cabin] = this.hiss('bandpass', 1500, 0.5, this.hood);
     [this.tyres] = this.hiss('bandpass', 420, 0.8);
     // Air that breaks away from the wing beats on the tail about eleven times a second.
     const beat = ctx.createGain(), shake = ctx.createOscillator(), depth = ctx.createGain();
     shake.type = 'triangle'; shake.frequency.value = 11; depth.gain.value = 0.9;
     shake.connect(depth).connect(beat.gain); beat.connect(this.flight); shake.start();
     [this.buffet] = this.hiss('bandpass', 480, 1.2, beat);
-    [this.wind, this.windTone] = this.hiss('bandpass', 1600, 0.4);
+    [this.wind, this.windTone] = this.hiss('bandpass', 1600, 0.4, this.hood);
+    // Air that no longer lies smoothly along the jet comes in gusts, a dozen or so a second and no two alike.
+    const gusts = ctx.createGain(), sway = ctx.createBufferSource(), slow = ctx.createBiquadFilter(), deep = ctx.createGain();
+    sway.buffer = this.noise; sway.loop = true; slow.type = 'lowpass'; slow.frequency.value = 13; slow.Q.value = 0.7; deep.gain.value = 26;
+    sway.connect(slow).connect(deep).connect(gusts.gain); gusts.connect(this.hood); sway.start(0, Math.random() * 5);
+    [this.torn, this.tornTone] = this.hiss('bandpass', 520, 0.7, gusts);
     [this.motor] = this.hiss('bandpass', 900, 9);
     [this.suit, this.suitTone] = this.hiss('bandpass', 3600, 0.8);
     [this.breath, this.valve] = this.hiss('bandpass', 1500, 1.1);
@@ -274,8 +299,14 @@ export class Sound {
     }
 
     const air = Math.min(thin / 0.93 * (f.speed / 260) ** 1.6, 1.5);
-    set(this.wind.gain, (pass ? 0.8 * near : 1) * (0.55 * air + (f.airbrake * 0.18 + f.gear * 0.12) * Math.min(f.speed / 90, 1) * (f.onGround ? 0.4 : 1)));
-    set(this.windTone.frequency, (900 + 1500 * air) * doppler);
+    set(this.wind.gain, (pass ? 0.8 * near : outside ? 1 : 1.4) * (0.55 * air + (f.airbrake * 0.18 + f.gear * 0.12) * Math.min(f.speed / 90, 1) * (f.onGround ? 0.4 : 1)));
+    set(this.windTone.frequency, (outside ? 900 + 1500 * air : 700 + 700 * air) * doppler);
+    // In a jet cockpit most of the noise lies between 300 and 2,400 Hz (US Army measurements of 1970, AD0705964). A passenger in an F-15D
+    // heard the wind turn into a turbulent sound at high G; wheels and brake in the airflow are heard as well. How much is a guess.
+    set(this.hood.frequency, outside ? 18_000 : 2000);
+    const pull = f.onGround ? 0 : Math.min(1, Math.max(0, Math.abs(f.load) - 2.5) / 5), out = Math.min(1, f.speed / 95) ** 2;
+    set(this.torn.gain, (pass ? 0.4 * near : outside ? 0.6 : 1) * (1.1 * pull * Math.min(air, 1) + (0.4 * f.gear + 0.55 * f.airbrake) * out * (f.onGround ? 0.4 : 1)), 0.12);
+    set(this.tornTone.frequency, 480 + 260 * Math.max(pull, f.airbrake));
 
     // Hydraulics while the gear or the flaps travel
     const travel = Math.abs(f.gear - this.gear) + Math.abs(f.flaps - this.flaps) > 1e-5;
@@ -292,8 +323,10 @@ export class Sound {
     if (f.pullUp && !pass) this.say('pullup', 0.25);
     if (!f.lowFuel) this.bingo = false;
     else if (!this.bingo && !f.onGround && !pass && this.say('bingo', 0.5)) this.bingo = true;
-    this.warnTone.frequency.setValueAtTime(f.stalling ? 880 : (f.wheelsForgotten || f.tooFast) && !f.pullUp ? 620 : Math.floor(t * 4) % 2 ? 1150 : 760, t);
-    set(this.warn.gain, pass ? 0 : f.stalling ? (Math.floor(t * 8) % 2 ? 0.1 : 0) : f.pullUp && !spoken ? 0.1 : (f.wheelsForgotten || f.tooFast) && !f.pullUp ? (Math.floor(t * 3) % 2 ? 0.07 : 0) : 0, 0.008);
+    const horn = pass || f.stalling || f.pullUp ? 0 : angleTone(f, voice.horn);
+    this.beep = horn && horn < 99 ? (this.beep + horn * past) % 1 : 0;
+    this.warnTone.frequency.setValueAtTime(f.stalling ? 880 : horn ? (voice.horn === 'f16' ? 500 : 900) : (f.wheelsForgotten || f.tooFast) && !f.pullUp ? 620 : Math.floor(t * 4) % 2 ? 1150 : 760, t);
+    set(this.warn.gain, pass ? 0 : f.stalling ? (Math.floor(t * 8) % 2 ? 0.1 : 0) : horn ? (this.beep < 0.5 ? 0.055 : 0) : f.pullUp && !spoken ? 0.1 : (f.wheelsForgotten || f.tooFast) && !f.pullUp ? (Math.floor(t * 3) % 2 ? 0.07 : 0) : 0, 0.008);
   }
 
   /** One warning at a time, with a pause after each, and never over the radio. */
