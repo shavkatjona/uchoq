@@ -65,6 +65,8 @@ h3{font-size:var(--small);font-weight:700;color:var(--dim)}
 @container(max-height:740px){#stage:not(.wide) #keys .uz{display:none}#stage:not(.wide) #radio{font-size:14px;line-height:1.2}#stage:not(.wide) :is(#radio,#hint) .uz{font-size:.76em}}
 #stage.wide:not(.desk) :is(#radio,#hint) .uz{font-size:.78em}
 
+#feat .uz{display:block;font-size:14px;line-height:1.15;font-weight:600;opacity:.8}#feat b .uz{font-size:.56em}
+
 /* Buttons */
 .sign,.plain,#actions button{min-height:54px;padding:8px 18px;border-radius:var(--radius);font-weight:700;font-size:20px;line-height:1.1}
 .sign,#actions button.sign,#actions>button:nth-child(1 of :not([hidden])){background:var(--sign);color:var(--sign-ink)}
