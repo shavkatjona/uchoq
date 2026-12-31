@@ -792,7 +792,7 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
   if (first) { $('extra').textContent = first.text; $('extra').onclick = first.go; }
   $('mentor').hidden = mission !== 'landing' || taught;
   $('watch').hidden = $('path').hidden = !FILMED.includes(mission) || record.count < 60 || record.to - record.from < 10;
-  $('dialog').hidden = false;
+  $('dialog').hidden = false; $('dialog').classList.toggle('over', mode === 'over');
   $('flight').hidden = true;
   if (mode === 'over') aim();
   if (desk) (first && first.text !== NEARER ? $('extra') : canResume ? $('resume') : $('again')).focus({ preventScroll: true });
@@ -912,7 +912,7 @@ function landed() {
   const drawn = !taught && !t.south && mission === 'landing'; if (drawn) { tries.push({ x: t.x, z: t.z }); target.mark(t.x, t.z); if (tries.length > 6) tries.shift(); }
   const title = taught ? "Ustoz shunday qo'ndi" : trial === 'glide' ? "Dvigatelsiz qo'ndingiz!" : s.total >= 85 ? "A'lo qo'nish!" : s.total >= 60 ? "Yaxshi qo'nish" : "Qo'ndingiz";
   const honours = taught ? [] : medals.award({ mode: 'landing', sink: Math.abs(t.sinkRate), aside: Math.abs(t.x), off: Math.abs((t.south ? -t.z : t.z) - RUNWAY.aimZ), total: s.total, weather, trial });
-  watch(1.6, () => dialog(title, [score, ...(taught ? [] : [graded('landing', s.total, 100, 'ball')]), ...honours, ...(record ? [el('p', 'Yangi rekord', 'record')] : []), ...(drawn ? [plan(tries, RUNWAY.aimZ, RUNWAY.halfWidth)] : []), dl, ...(taught || trial === 'glide' ? [] : advice(t, s))], false, taught ? OWN : mission === 'landing' && trial !== 'glide' ? { text: NEARER, go: () => start('landing', 1) } : undefined, taught ? "Yana ko'rsatish" : 'Yana bir marta'));
+  watch(1.6, () => dialog(title, [score, ...(taught ? [] : [graded('landing', s.total, 100, 'ball')]), ...honours, ...(record ? [el('p', 'Yangi rekord', 'record')] : []), ...(drawn ? [plan(tries, RUNWAY.aimZ, RUNWAY.halfWidth)] : []), dl, ...(taught || trial === 'glide' ? [] : advice(t, s))], false, taught ? OWN : mission === 'landing' && trial !== 'glide' && s.total < 85 ? { text: NEARER, go: () => start('landing', 1) } : undefined, taught ? "Yana ko'rsatish" : 'Yana bir marta'));
 }
 
 /** Where most of the points went, and what to do about it next time */
