@@ -95,7 +95,7 @@ const SAID: Record<PlaneId, string> = {
   f16: "Yengil va eng chaqqoni. Qo'nishda tezroq keladi, e'tibor so'raydi.",
   f35: "Yangi avlod. Ko'rsatkichlar katta ekranda va shlemning oynasida.",
   f18: "Ikki dvigatelli, og'ir. Eng sekin va bosiq qo'nadi.",
-  f22: "Eng kuchli va eng katta. Soplosi yuqoriga va pastga burilib, burunni ko'taradi.",
+  f22: "Eng kuchlisi. Soplosi burilib, burunni oson ko'taradi.",
 };
 /** Modes that are flown in one jet only, and why */
 const ONLY: Partial<Record<Mission, [PlaneId, string]>> = {

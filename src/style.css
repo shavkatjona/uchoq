@@ -183,6 +183,8 @@ dt{color:var(--dim)}
 #credit{grid-row:6;padding:0 14px calc(var(--b) + 8px);font-size:12px;line-height:1.25;color:#b6c1c8;text-align:center}
 @container(max-height:740px){#stage:not(.wide) #modes button{height:136px;flex-basis:138px}#stage:not(.wide) #jet-said{display:none}#stage:not(.wide) #go{gap:9px}}
 @container(max-height:600px){#stage:not(.wide) #modes button{height:104px}#stage:not(.wide) #credit{font-size:11px}#stage:not(.wide) :is(#next,#guide){min-height:52px}}
+/* A low window: the jets stand where the name was. */
+@container(max-height:600px){.desk #menu h1{visibility:hidden}}
 @container(max-width:350px){#guide{font-size:16px;padding-inline:10px}#jets button{font-size:16px}}
 
 /* Wide: the jet's name and figures on the left, the jet beside them, the modes in a row along the bottom. */
