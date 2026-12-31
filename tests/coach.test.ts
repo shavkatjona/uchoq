@@ -10,3 +10,17 @@ test('upside down near the ground the way out is to roll level, not to pull', ()
     expect(said).toContain(way); expect(said).not.toContain('pastga');
   }
 });
+
+test('after a stall it says to wait for speed, then to pull up, until the jet flies level again', () => {
+  for (const id of ['f16', 'f35', 'f18', 'f22'] as const) {
+    const f = new Flight(), said: string[] = []; f.spec = PLANES[id].flight; f.startInAir(5000, 200, 0.1);
+    for (let t = 0; t < 70 && !f.crash; t += 1 / 60) {
+      const text = hint(f, PLANES[id], 'free', 30 + t); if (text !== said.at(-1)) said.push(text);
+      // Pulls until it stalls, and from then on does only what is said
+      const c = f.controls, fell = said.some((s) => s.startsWith('Tezlik kam'));
+      c.pitch = !fell ? (f.attitude().pitch < 1.2 && t < 12 ? 1 : 0) : text.includes('pull up') ? 0.5 : 0; c.roll = text.includes('stick left') ? -0.4 : text.includes('stick right') ? 0.4 : 0; c.throttle = 0.1;
+      f.update(1 / 60);
+    }
+    expect(said.some((s) => s.includes('pull up gently'))).toBe(true); expect(f.crash).toBeNull(); expect(f.vel.y).toBeGreaterThan(-25); expect(said.length).toBeLessThan(16);
+  }
+});
