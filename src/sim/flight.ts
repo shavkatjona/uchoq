@@ -497,7 +497,7 @@ export class Flight {
     const c = this.controls, jet = this.spec;
     const { pitch, bank } = this.attitude();
     // A jet built to land slowly has full command of its nose at that speed: it stays where it is put.
-    const authority = clamp(q / Math.min(2600, 0.44 * jet.approach.speed ** 2), 0, 1);
+    const authority = clamp(q / Math.min(2600, 0.48 * jet.approach.speed ** 2), 0, 1);
     let qc: number, pc: number, rc: number;
 
     if (this.onGround) {
