@@ -342,7 +342,7 @@ function lens() {
 function turnHead(dt: number) {
   const want = mission === 'learn' && lesson.down && wide ? { x: 0, y: -9999 } : controls.look(), { reach } = ahead, { bank } = flight.attitude(), k = snap ? 1 : 1 - Math.exp(-dt * 9), slow = snap ? 1 : 1 - Math.exp(-dt * 2.5);
   // Hardly at all: a panel that slowly slides aside in every turn makes the whole jet seem to hang and swing.
-  const lean = flight.onGround ? 0 : -clamp(Math.sin(bank), -1, 1) * (craft.plane.flight.ride ? 0.006 : 0.035) * ahead.lens;
+  const lean = flight.onGround ? 0 : -clamp(Math.sin(bank), -1, 1) * 0.006 * ahead.lens;
   // Small movements slide the picture; the further the finger goes, the more a pixel turns, up to a look over the shoulder.
   const F = ahead.lens, free = want.y > -9000, key = controls.turn(), far = Math.abs(want.x) / (0.42 * Math.min(width, 900));
   gaze.key = key ? clamp(gaze.key + key * dt * (Math.abs(gaze.key) < 1.5 ? 4 : 1.1), -OVER, OVER) : 0;
@@ -592,7 +592,7 @@ function placeCamera(dt: number) {
     else {
       const turn = Math.atan2(course.z * want.x - course.x * want.z, course.dot(want));
       // After a half loop the jet flies the other way: the camera walks round it instead of jumping.
-      course.applyAxisAngle(v.set(0, 1, 0), clamp(turn * (1 - Math.exp(-dt * (craft.plane.flight.ride ? 3 : 5) * level ** 2)), -1.5 * dt, 1.5 * dt));
+      course.applyAxisAngle(v.set(0, 1, 0), clamp(turn * (1 - Math.exp(-dt * 3 * level ** 2)), -1.5 * dt, 1.5 * dt));
     }
     // Left behind a little when the jet speeds up.
     // While flares leave, the camera drops back to see them fall away, and then closes up again.
@@ -616,10 +616,10 @@ function placeCamera(dt: number) {
     // The camera has a weight of its own: when the wing bends the path, the jet moves off first and the camera comes after it.
     // Held at one fixed distance the jet would only turn on the spot, like a model on a string.
     if (fresh) { trail.copy(flight.vel); drift.set(0, 0, 0); } else trail.lerp(flight.vel, 1 - Math.exp(-dt * 1.9));
-    if (craft.plane.flight.ride) { drift.copy(flight.vel).sub(trail); drift.addScaledVector(v.copy(flight.vel).normalize(), -drift.dot(v)).multiplyScalar(0.17);
-      // In a climb it also stays a little lower than the jet's own path, in still flight it floats like another jet beside it. Never below the jet.
-      drift.y += flight.vel.y * 0.012; drift.x += wobble(clock * 0.45, 21) * 0.35 * calm; drift.y += wobble(clock * 0.55, 22) * 0.3 * calm; drift.z += wobble(clock * 0.35, 23) * 0.5 * calm;
-      drift.multiplyScalar((1 - aside) * (wide ? 1 : 0.5)).clampLength(0, 8.5).setY(clamp(drift.y, -5, 3.4)); }
+    drift.copy(flight.vel).sub(trail); drift.addScaledVector(v.copy(flight.vel).normalize(), -drift.dot(v)).multiplyScalar(0.17);
+    // In a climb it also stays a little lower than the jet's own path, in still flight it floats like another jet beside it. Never below the jet.
+    drift.y += flight.vel.y * 0.012; drift.x += wobble(clock * 0.45, 21) * 0.35 * calm; drift.y += wobble(clock * 0.55, 22) * 0.3 * calm; drift.z += wobble(clock * 0.35, 23) * 0.5 * calm;
+    drift.multiplyScalar((1 - aside) * (wide ? 1 : 0.5)).clampLength(0, 8.5).setY(clamp(drift.y, -5, 3.4));
     eye.position.copy(flight.pos).sub(drift).add(camPos);
     eye.position.y = Math.max(eye.position.y, groundHeight(eye.position.x, eye.position.z) + 2.5);
     look.copy(course).multiplyScalar(30 * (1 - aside) * (1 - Math.min(1, door))).add(flight.pos).sub(drift).setY(flight.pos.y - drift.y + 1);

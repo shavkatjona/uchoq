@@ -40,7 +40,7 @@ export function gliding(f: Flight, by: (touch: string, keys: string) => string, 
 /** A pilot for the tests: it flies the glide with the same stick, wheels and brake as the player */
 export function glidePilot(f: Flight, dt: number) {
   const c = f.controls, togo = f.pos.z - RUNWAY.aimZ, h = f.heightAboveGround, kt = f.indicated * KNOTS, { bank } = f.attitude();
-  if (f.onGround) { c.pitch = 0; c.roll = 0; c.yaw = clamp(f.pos.x * 0.004 + f.vel.x * 0.03, -0.3, 0.3); c.brake = f.speed < 95; return; }
+  if (f.onGround) { c.pitch = 0; c.roll = 0; c.yaw = clamp(-f.pos.x * 0.004 - f.vel.x * 0.03, -0.3, 0.3); c.brake = f.speed < 95; return; }
   if (togo < WHEELS) { c.gearDown = true; c.flaps = 1; }
   c.brake = spare(f) > (togo > WHEELS + 400 ? 1500 : 700) && h > 8;
   const now = Math.asin(clamp(f.vel.y / Math.max(f.speed, 1), -1, 1));
