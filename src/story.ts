@@ -2,9 +2,14 @@ import type { PlaneId } from './planes';
 import type { Trial } from './sim/trial';
 import type { Mission } from './ui/coach';
 import type { Weather } from './world/air';
+import VOICES from './story-lines.json';
 
 /** Who speaks; nobody for what is only told */
 export type Who = '' | 'Siz' | 'Hisor' | 'Burgut' | "Quzg'un" | 'Buloq' | 'Uchuvchi';
+/** Where the voice of a line lies in story.webm: chapter, b before the flight or a after it, place in the scene. Undefined for what is only written */
+export const voiceOf = (n: number, scene: 'b' | 'a', i: number) => (VOICES as unknown as Record<string, [from: number, length: number, clear: number] | undefined>)[`${n + 1}${scene}${i}`];
+/** How long a line stands before the next one is spoken, in seconds: its voice, or the time to read it */
+export const standing = (text: string, voice?: [number, number, number]) => (voice ? voice[1] + 0.3 : Math.max(1.4, text.length * 0.045 + 0.4));
 export type Said = [who: Who, text: string];
 export interface Chapter {
   title: string; mission: Mission; plane: PlaneId; weather?: Weather; trial?: Trial;

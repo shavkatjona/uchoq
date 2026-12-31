@@ -1,6 +1,6 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { CHAPTERS, finished, pictureOf } from '../src/story';
+import { CHAPTERS, finished, pictureOf, voiceOf } from '../src/story';
 
 describe('the story', () => {
   it('has a scene before and after every flight, and a picture', () => {
@@ -19,5 +19,14 @@ describe('the story', () => {
   it('writes with the straight apostrophe, in lines that fit a phone', () => {
     expect(JSON.stringify(CHAPTERS)).not.toMatch(/[\u2018\u2019\u02bb\u02bc]/);
     for (const c of CHAPTERS) for (const [, text] of [...c.before, ...c.after]) expect(text.length).toBeLessThan(120);
+  });
+  it('has a voice for every spoken line, saying what is written', () => {
+    const spoken = readFileSync('tools/story.txt', 'utf8').split('\n').filter((l) => l && l[0] !== '#'), written: string[] = [];
+    CHAPTERS.forEach((c, n) => { for (const [part, lines] of [['b', c.before], ['a', c.after]] as const) lines.forEach(([who, text], i) => {
+      const own = who === '' || who === 'Siz';
+      if (!own) written.push(`${n + 1}${part}${i}|${who}|${text}`);
+      expect(!voiceOf(n, part, i), `${n + 1}${part}${i}`).toBe(own);
+    }); });
+    expect(written.sort()).toEqual(spoken.sort());
   });
 });

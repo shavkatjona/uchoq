@@ -2,6 +2,8 @@
 #story{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;background:#121920;color:var(--paint);font-size:var(--text);line-height:1.34;--tar:#121920}
 #story-picture{flex:0 0 24%;background:#22303b center 62%/cover;-webkit-mask:linear-gradient(#000 45%,#0000);mask:linear-gradient(#000 45%,#0000)}
 #story .scroll{flex:1;min-height:0;padding:0 calc(var(--r) + 18px) 0 calc(var(--l) + 18px)}
+#story-sound{position:absolute;z-index:1;top:calc(var(--t) + 10px);right:calc(var(--r) + 12px);width:48px;height:48px;display:grid;place-items:center;border-radius:50%;background:#121920a6;color:var(--paint)}
+#story-sound[aria-pressed=true] .off,#story-sound[aria-pressed=false] .on{display:none}
 #story-small{color:#ffc561;font-weight:700}
 #story-body{margin-top:14px}
 #story .talk{display:grid;gap:12px}
@@ -9,6 +11,8 @@
 #story .talk b{display:block;font-size:var(--small);line-height:1.2;color:#9fd0ff}
 #story .talk [data-who=Siz] b{color:#c9d3da}#story .talk [data-who=Burgut] b{color:#9be3b0}#story .talk [data-who="Quzg'un"] b{color:#ff9d85}
 #story .told{color:var(--dim)}
+/* While it is read aloud, the line that is being said stands out */
+#story .talk p{transition:color .3s}#story .told-aloud p:not(.now) span{color:#b4c0c8}#story .told-aloud .now b::after{content:"";display:inline-block;width:7px;height:7px;margin-left:7px;border-radius:50%;background:currentColor;vertical-align:1px}
 @keyframes said{from{opacity:0;transform:translateY(8px)}}
 #story .task{margin-top:18px;padding:11px 14px;border-radius:14px;background:#ffffff14;font-weight:700}
 #story h3{margin-top:18px}
