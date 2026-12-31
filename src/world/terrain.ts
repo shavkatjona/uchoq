@@ -10,6 +10,7 @@ import { paved } from '../sim/field';
 import { cloudShade } from './sky';
 import { Builder, M } from './solid';
 import town from './town.json';
+import { createTraffic } from './traffic';
 import { BLOCK, COS, SIN, TURN, houses, local, world } from './village';
 
 /** Pixels across detail.webp */
@@ -462,7 +463,7 @@ function gardens(a: Assets, townAt: (x: number, z: number) => number) {
   }
   return scattered(a, home, wide, wide, wide / 2, 1100, (i) => (home[i][2] ? 5 : [0, 1, 4, 0, 6][i % 5]), (x, z, i) => {
     // The way in to the runway stays clear.
-    if ((Math.abs(x) < 640 && Math.abs(z) < 2000) || inGorge(x, z)) return 0;
+    if ((Math.abs(x) < 280 && Math.abs(z) < 2150) || (Math.abs(x) < 500 && Math.abs(z) < 1750) || inGorge(x, z)) return 0;
     const lived = townAt(x, z); if (lived < 0.34 && (lived + townAt(x + 110, z) + townAt(x - 110, z) + townAt(x, z + 110) + townAt(x, z - 110)) / 5 < 0.08 + 0.1 * (i % 7) / 7) return 0;
     return (home[i][2] ? 9 : 3.5) + (i * 7919 % 100) / 100 * (home[i][2] ? 6 : 4);
   });
@@ -659,7 +660,7 @@ function townMap(a: Assets) {
   const data = g.getImageData(0, 0, n, n).data;
   return (x: number, z: number) => {
     const i = Math.floor((x / MID + 0.5) * n), j = Math.floor((z / MID + 0.5) * n);
-    return i < 0 || j < 0 || i >= n || j >= n || (Math.abs(x) < 500 && Math.abs(z) < 2100) ? 0 : data[(j * n + i) * 4] / 255;
+    return i < 0 || j < 0 || i >= n || j >= n || Math.hypot(Math.max(Math.abs(x) - 330, 0), Math.max(Math.abs(z) - 1750, 0)) < 150 ? 0 : data[(j * n + i) * 4] / 255;
   };
 }
 
@@ -695,8 +696,8 @@ type Trees = ReturnType<typeof setRelief>;
 export function createTerrain(a: Assets, lone: Trees) {
   const group = new Group();
   const material = groundMaterial(a);
-  const townAt = townMap(a), close = bushes(a, townAt), homes = houses(townAt), low = [...scrub(a, townAt), gardens(a, townAt)], masts = powerLines(townAt);
-  group.add(ground(FAR, 512, 16, NEAR / 2, material), ground(NEAR, 256, 8, 0, material), trees(a, lone), ...homes.meshes, close.mesh, ...low.map((l) => l.mesh), masts.group);
+  const townAt = townMap(a), close = bushes(a, townAt), homes = houses(townAt), low = [...scrub(a, townAt), gardens(a, townAt)], masts = powerLines(townAt), cars = createTraffic(townAt);
+  group.add(cars.mesh, ground(FAR, 512, 16, NEAR / 2, material), ground(NEAR, 256, 8, 0, material), trees(a, lone), ...homes.meshes, close.mesh, ...low.map((l) => l.mesh), masts.group);
   let lamps: Points | null = null;
   const finer = material.clone(); let patch: Group | null = null, wood: ReturnType<typeof spruces> | null = null, winter = false;
   // The clone reads the same pictures, not copies of them.
@@ -718,6 +719,6 @@ export function createTerrain(a: Assets, lone: Trees) {
     /** Lamps in the streets and windows, made when the first night falls */
     night(on: boolean) { if (on && !lamps) group.add(lamps = streetLamps(townAt)); if (lamps) lamps.visible = on; },
     /** `scale`: pixels of the picture for a point of the screen */
-    update(eye: Vector3, scale = 1) { if (lamps) (lamps.material as ShaderMaterial).uniforms.scale.value = scale; for (const l of [close, homes, masts, ...low]) l.update(eye); if (winter) wood?.update(eye); if (winter) { for (const l of [close, ...low]) l.mesh.visible = false; } },
+    update(eye: Vector3, scale = 1, time = 0) { cars.update(eye, time); if (winter) cars.mesh.visible = false; if (lamps) (lamps.material as ShaderMaterial).uniforms.scale.value = scale; for (const l of [close, homes, masts, ...low]) l.update(eye); if (winter) wood?.update(eye); if (winter) { for (const l of [close, ...low]) l.mesh.visible = false; } },
   };
 }
