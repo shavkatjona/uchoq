@@ -1,0 +1,192 @@
+import { BufferAttribute, Color, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, type Vector3 } from 'three';
+import { groundHeight } from '../sim/terrain-height';
+import { AIR, WEATHER } from './air';
+import town from './town.json';
+
+/** Streets and field tracks run along the real fields, which lie askew to the runway. */
+export const TURN = 0.42, BLOCK = 256, COS = Math.cos(TURN), SIN = Math.sin(TURN);
+export const local = (x: number, z: number) => [COS * x - SIN * z, SIN * x + COS * z] as const;
+export const world = (u: number, v: number) => [COS * u + SIN * v, -SIN * u + COS * v] as const;
+
+type TownAt = (x: number, z: number) => number;
+
+/** What stands where: `at` is the middle and a number of its own from 0 to 1, `size` its extent and which way the street lies. */
+const PLACE = `attribute vec4 at, size; varying vec3 q, w; flat varying vec3 half_; flat varying float part, own, street;
+  vec3 stand(vec3 p){ return at.xyz + vec3(${COS.toFixed(6)} * p.x + ${SIN.toFixed(6)} * p.z, p.y, ${(-SIN).toFixed(6)} * p.x + ${COS.toFixed(6)} * p.z); }`;
+
+/** Whitewash, clay, yellow brick, grey blocks: the walls of the valley's villages (tones by judgement, not measured) */
+const WALLS = `
+  float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 4375.85); }
+  vec3 plaster(float n){ return n < 0.34 ? vec3(0.62, 0.59, 0.52) : n < 0.60 ? vec3(0.40, 0.315, 0.215) : n < 0.82 ? vec3(0.47, 0.36, 0.22) : n < 0.93 ? vec3(0.36, 0.35, 0.33) : vec3(0.42, 0.50, 0.50); }
+  /** One where a is inside from..to, with an edge as soft as a pixel */
+  float within(float a, float from, float to, float px){ return smoothstep(from - px, from + px, a) * smoothstep(to + px, to - px, a); }
+  vec3 lit(vec3 c, vec3 n, float open){
+    float sun = max(dot(n, SUN), 0.0) * open * (1.0 - uRain) * mix(1.0, 0.8, uDawn);
+    return c * (vec3(1.0, 0.92, 0.79) * sun * 1.75 + mix(vec3(0.42, 0.50, 0.60), vec3(0.86, 0.85, 0.84), uRain) * (0.62 + 0.38 * n.y) * (0.75 + 0.25 * open) + vec3(0.10, 0.085, 0.06) * max(0.3 - n.y, 0.0));
+  }`;
+
+/** A house of one unit: four walls, two slopes of roof and the triangles at its ends, which a hipped roof bends inwards. */
+function shape() {
+  const p: number[] = [], k: number[] = [];
+  const face = (q: number[][], part: number) => { for (const i of q.length > 3 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2]) { p.push(...q[i]); k.push(part); } };
+  const h = 0.62, s = 0.5, o = 0.56, e = h - 0.04;
+  for (const a of [1, -1]) {
+    face([[-s * a, 0, s * a], [s * a, 0, s * a], [s * a, h, s * a], [-s * a, h, s * a]], 0);
+    face([[s * a, 0, s * a], [s * a, 0, -s * a], [s * a, h, -s * a], [s * a, h, s * a]], 1);
+    face([[-o * a, e, o * a], [o * a, e, o * a], [o * a, 1, 0], [-o * a, 1, 0]], 2);
+    face([[s * a, h, s * a], [s * a, h, -s * a], [s * a, 1, 0]], 3);
+  }
+  const g = new InstancedBufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3));
+  g.setAttribute('kind', new BufferAttribute(new Float32Array(k), 1));
+  return g;
+}
+
+function houseMaterial() {
+  return new ShaderMaterial({
+    side: DoubleSide, uniforms: { ...WEATHER },
+    vertexShader: `${PLACE} attribute float kind; attribute vec3 roof; flat varying vec3 top;
+      void main(){
+        // Half of the larger houses have a hipped roof: the ridge is shorter and the ends slope as well.
+        bool hipped = fract(at.w * 7.3) < 0.5 && size.z > 5.0; float inset = hipped ? min(size.z * 0.46 / size.x, 0.4) : 0.0;
+        vec3 p = position; part = kind;
+        if (hipped && kind > 2.5) { part = 4.0; if (p.y < 0.9) p = vec3(sign(p.x) * 0.56, 0.58, sign(p.z) * 0.56); }
+        if (p.y > 0.9) p.x -= sign(p.x) * (inset + (hipped ? abs(p.x) - 0.5 : 0.0));
+        q = p * size.xyz; half_ = size.xyz * vec3(0.5, 0.62, 0.5); own = at.w; street = size.w; top = roof;
+        w = stand(q); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+      }`,
+    fragmentShader: `varying vec3 q, w; flat varying vec3 half_, top; flat varying float part, own, street;
+      ${AIR}${WALLS}
+      void main(){
+        vec3 ray = w - cameraPosition, n = normalize(cross(dFdx(ray), dFdy(ray))); if (dot(n, ray) > 0.0) n = -n;
+        vec3 c, glow = vec3(0.0); float open = 1.0;
+        if (part > 1.5 && part < 2.5 || part > 3.5) {
+          // Sheets of slate or painted steel, 1.1 by 1.7 m, no two weathered alike; from closer still their waves
+          float along = part > 3.5 ? q.z : q.x, up = (q.y - half_.y) * 2.2; vec2 s = vec2(along / 1.1, up / 1.75), cell = floor(s), in_ = s - cell;
+          float px = max(length(dFdx(s)), length(dFdy(s))), near = smoothstep(0.7, 0.15, px), tone = hash(cell + own * 91.0);
+          c = mix(top, vec3(dot(top, vec3(0.33))) * vec3(1.04, 1.0, 0.94), 0.30);
+          c *= 1.0 + near * (0.30 * (tone - 0.5) - 0.28 * within(in_.y, -0.1, 0.06, px) - 0.12 * within(in_.x, -0.1, 0.05, px));
+          c *= 1.0 + 0.16 * sin(along * 41.9) * smoothstep(0.10, 0.02, length(vec2(dFdx(along), dFdy(along))));
+          c = mix(c, vec3(0.16, 0.10, 0.065), 0.4 * near * step(0.93, hash(cell + own * 17.0)));
+          c *= mix(0.86, 1.0, smoothstep(0.0, 0.8, q.y - half_.y));
+          if (!gl_FrontFacing) c *= 0.35;
+        } else {
+          bool end = part > 0.5; float a = end ? q.z + half_.z : q.x + half_.x, wide = 2.0 * (end ? half_.z : half_.x), y = q.y, px = 0.5 * max(length(vec2(dFdx(a), dFdy(a))), length(vec2(dFdx(y), dFdy(y))));
+          bool home = half_.z > 2.6, yard = !end && q.z * street < 0.0;
+          vec3 wash = plaster(home ? own : 0.34 + 0.6 * own); c = wash * (0.97 + 0.06 * hash(floor(vec2(a, y) * 1.3) + own));
+          // Splashed earth at the foot, a grey plinth, and the shade under the eaves
+          c = mix(c, vec3(0.24, 0.20, 0.155), 0.55 * smoothstep(0.75, 0.1, y)); if (home) c = mix(c, vec3(0.27, 0.26, 0.25), within(y, -2.0, 0.42, px));
+          open = part < 2.5 ? smoothstep(half_.y - 0.15 - 0.8 * SUN.y, half_.y - 0.75 * SUN.y - 0.5, y) : 1.0;
+          if (home && part < 2.5) {
+            // A window every 2.6 m or so; the yard side has the door and a glazed veranda in a third of the houses
+            float count = max(floor(wide / 2.6), 1.0), step_ = wide / count, i = floor(a / step_), x = a - (i + 0.5) * step_, h = hash(vec2(i, own * 53.0 + part + (yard ? 7.0 : 0.0)));
+            float sill = 0.95, head = min(2.35, half_.y - 0.35), window_ = end ? step(0.45, h) : 1.0, door = yard ? step(abs(i - floor(count * 0.5)), 0.1) : 0.0, low = mix(sill, 0.1, door), wide_ = mix(0.62, 0.48, door);
+            float veranda = yard && fract(own * 13.7) < 0.36 ? 1.0 : 0.0; if (veranda > 0.0) { x = mod(a, 0.9) - 0.45; low = 0.8; wide_ = 0.41; window_ = 1.0; door = 0.0; head = half_.y - 0.3; }
+            float frame = within(abs(x), -1.0, wide_ + 0.10, px) * within(y, low - 0.10, head + 0.10, px) * window_, pane = within(abs(x), veranda > 0.0 ? -1.0 : 0.03, wide_, px) * within(y, low, head, px) * window_;
+            c = mix(c, h < 0.45 ? vec3(0.62, 0.62, 0.60) : h < 0.75 ? vec3(0.13, 0.26, 0.36) : vec3(0.25, 0.15, 0.08), frame);
+            // Glass shows the sky it faces, dark rooms behind it
+            vec3 glass = mix(vec3(0.030, 0.034, 0.038), vec3(0.16, 0.20, 0.25), 0.25 + 0.5 * hash(vec2(i, own * 31.0)));
+            c = mix(c, door > 0.5 ? vec3(0.20, 0.12, 0.065) : glass, pane);
+            glow = vec3(1.0, 0.62, 0.27) * 0.32 * pane * (1.0 - door) * step(0.62, hash(vec2(i, own * 77.0))) * uNight;
+          } else if (part < 2.5) c = mix(c, vec3(0.085, 0.07, 0.055), within(a, wide * 0.5 - 0.55, wide * 0.5 + 0.55, px) * within(y, -1.0, 1.85, px) * (yard ? 1.0 : 0.0));
+        }
+        gl_FragColor = vec4(air(lit(c, n, open), ray, cameraPosition.y) + veil(glow, ray, cameraPosition.y) * uNight, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+/** The walls round one yard: along the street, down one side, and between it and the yard behind */
+function fence() {
+  const p: number[] = [], k: number[] = [], t = 0.14;
+  // Each corner is a share of the yard's size plus a part of the wall's thickness.
+  for (const [part, ax, az, bx, bz] of [[0, 0, 0, 1, 0], [1, 0, 0, 0, 1], [2, 0, 1, 1, 1]]) {
+    const nx = bz - az ? t : 0, nz = bx - ax ? t : 0, at = (e: number, side: number, y: number) => [e ? bx : ax, y, e ? bz : az, nx * side, nz * side];
+    for (const q of [[at(0, -1, 0), at(1, -1, 0), at(1, -1, 1), at(0, -1, 1)], [at(0, 1, 0), at(1, 1, 0), at(1, 1, 1), at(0, 1, 1)], [at(0, -1, 1), at(1, -1, 1), at(1, 1, 1), at(0, 1, 1)]])
+      for (const i of [0, 1, 2, 0, 2, 3]) { p.push(...q[i].slice(0, 3)); k.push(part, q[i][3], q[i][4]); }
+  }
+  const g = new InstancedBufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3));
+  g.setAttribute('kind', new BufferAttribute(new Float32Array(k), 3));
+  return g;
+}
+
+function fenceMaterial() {
+  return new ShaderMaterial({
+    side: DoubleSide, uniforms: { ...WEATHER },
+    vertexShader: `${PLACE} attribute vec3 kind;
+      void main(){
+        part = kind.x; own = at.w; street = size.w; half_ = size.xyz * 0.5;
+        // Beyond some hundred metres a wall two metres high is less than a pixel: it sinks into its painted line.
+        float away = distance(cameraPosition.xz, at.xz), high = (part < 0.5 ? 2.1 + 0.5 * fract(own * 5.1) : 1.75) * smoothstep(620.0, 480.0, away);
+        q = vec3((position.x - 0.5) * size.x + kind.y, position.y * (high + 1.0) - 1.0, ((position.z - 0.5) * size.z + kind.z) * -street);
+        w = stand(q); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+        if (away > 620.0 || (part > 1.5 && street > 0.0)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      }`,
+    fragmentShader: `varying vec3 q, w; flat varying vec3 half_; flat varying float part, own, street;
+      ${AIR}${WALLS}
+      void main(){
+        vec3 ray = w - cameraPosition, n = normalize(cross(dFdx(ray), dFdy(ray))); if (dot(n, ray) > 0.0) n = -n;
+        float a = part > 0.5 && part < 1.5 ? q.z : q.x, px = 0.5 * max(length(vec2(dFdx(a), dFdy(a))), length(vec2(dFdx(q.y), dFdy(q.y))));
+        vec3 c = plaster(part < 0.5 ? 0.2 + 0.75 * fract(own * 3.7) : 0.36 + 0.5 * fract(own * 9.1)) * (0.93 + 0.10 * hash(floor(vec2(a, q.y) * vec2(0.7, 2.0)) + own));
+        c = mix(c, vec3(0.24, 0.20, 0.155), 0.6 * smoothstep(0.8, 0.0, q.y));
+        if (part < 0.5) {
+          // The gate for a car, two leaves of painted steel
+          float x = a - (fract(own * 23.0) - 0.5) * (half_.x * 2.0 - 5.0), hue = fract(own * 41.0), gate = within(abs(x), -1.0, 1.6, px) * step(q.y, 2.05);
+          vec3 paint = hue < 0.35 ? vec3(0.085, 0.14, 0.19) : hue < 0.6 ? vec3(0.07, 0.17, 0.12) : hue < 0.85 ? vec3(0.17, 0.085, 0.05) : vec3(0.30, 0.30, 0.30);
+          c = mix(c, paint * (1.0 - 0.5 * within(abs(x), -1.0, 0.03, px)), gate);
+        }
+        gl_FragColor = vec4(air(lit(c, n, 1.0), ray, cameraPosition.y), 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+/** The houses painted in town.webp, standing on their painted roofs in the blocks round the viewer, each in its walled yard. */
+export function houses(townAt: TownAt) {
+  const homes = town.houses, yards = town.yards, reach = 2, blocks = (2 * reach + 2) ** 2;
+  const make = (g: InstancedBufferGeometry, m: ShaderMaterial, most: number, roofs: boolean) => {
+    const a = (name: string, n: number) => { const b = new InstancedBufferAttribute(new Float32Array(most * n), n); g.setAttribute(name, b); return b; };
+    const at = a('at', 4), size = a('size', 4), roof = roofs ? a('roof', 3) : null, mesh = new Mesh(g, m);
+    g.instanceCount = 0; mesh.frustumCulled = false;
+    return { mesh, at, size, roof, g };
+  };
+  const built = make(shape(), houseMaterial(), homes.length / 6 * blocks, true), walls = make(fence(), fenceMaterial(), yards.length / 5 * blocks, false);
+  const c = new Color(), own = (x: number, z: number) => { const s = Math.sin(x * 12.99 + z * 78.23) * 43758.55; return s - Math.floor(s); };
+  let last = NaN;
+  return {
+    meshes: [built.mesh, walls.mesh],
+    show(on: boolean) { built.mesh.visible = walls.mesh.visible = on; },
+    update(eye: Vector3) {
+      const high = eye.y - groundHeight(eye.x, eye.z);
+      built.mesh.visible = high < 700; walls.mesh.visible = high < 450;
+      if (!built.mesh.visible) return;
+      const [u, v] = local(eye.x, eye.z), ci = Math.round(u / BLOCK), cj = Math.round(v / BLOCK);
+      if (last === ci * 10_000 + cj) return;
+      last = ci * 10_000 + cj;
+      let n = 0, f = 0;
+      for (let i = ci - reach - 1; i <= ci + reach; i++) for (let j = cj - reach - 1; j <= cj + reach; j++) {
+        const [mx, mz] = world((i + 0.5) * BLOCK, (j + 0.5) * BLOCK);
+        if (townAt(mx, mz) + townAt(mx + 90, mz) + townAt(mx - 90, mz) + townAt(mx, mz + 90) + townAt(mx, mz - 90) < 0.3) continue;
+        for (let k = 0; k < homes.length; k += 6) {
+          const [x, z] = world(i * BLOCK + homes[k], j * BLOCK + homes[k + 1]);
+          if (townAt(x, z) < 0.28) continue;
+          built.at.setXYZW(n, x, groundHeight(x, z) - 0.3, z, own(x, z));
+          built.size.setXYZW(n, homes[k + 2], homes[k + 4] + 0.3, homes[k + 3], homes[k + 1] % 65 < 32 ? -1 : 1);
+          c.setHex(homes[k + 5]); built.roof!.setXYZ(n++, c.r, c.g, c.b);
+        }
+        if (Math.abs(i + 0.5 - ci) > 2 || Math.abs(j + 0.5 - cj) > 2) continue;
+        for (let k = 0; k < yards.length; k += 5) {
+          const [x, z] = world(i * BLOCK + yards[k] + yards[k + 2] / 2, j * BLOCK + yards[k + 1] + yards[k + 3] / 2);
+          if (townAt(x, z) < 0.28) continue;
+          walls.at.setXYZW(f, x, groundHeight(x, z), z, own(x, z));
+          walls.size.setXYZW(f++, yards[k + 2], 1, yards[k + 3], yards[k + 4]);
+        }
+      }
+      built.g.instanceCount = n; walls.g.instanceCount = f;
+      for (const b of [built, walls]) for (const a of [b.at, b.size, b.roof]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(0, (b === built ? n : f) * a.itemSize); a.needsUpdate = true; }
+    },
+  };
+}
