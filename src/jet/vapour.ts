@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, ConeGeometry, DoubleSide, Group, Mesh, PlaneGeometry, ShaderMaterial, Vector3, type Texture,
+  BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, PlaneGeometry, ShaderMaterial, Vector3, type Texture,
 } from 'three';
 import type { LookSpec } from '../planes';
 import { clamp, type Flight } from '../sim/flight';
@@ -78,7 +78,7 @@ export function createVapour(detail: Texture, clouds: Texture) {
     vertexShader: 'varying vec2 u, q; varying vec3 n, v; void main(){ u = uv; q = position.xz + position.y * vec2(1.7, 2.3); vec4 p = modelViewMatrix * vec4(position, 1.0); v = -p.xyz; n = normalMatrix * normal; gl_Position = projectionMatrix * p; }',
     fragmentShader: `varying vec2 u, q; varying vec3 n, v; uniform sampler2D grain; uniform float power, time, kind; uniform vec3 uLit;
       void main(){
-        float m, slant = abs(dot(normalize(n), normalize(v)));
+        float m, shade = 1.0, slant = abs(dot(normalize(n), normalize(v)));
         if (kind < 0.5) {
           // The mist appears a little behind the front edge, is thickest over the middle and tears off behind the wing. Lumps of a
           // metre or two run back through it; u.x goes from root to tip, u.y from the front edge backwards in chords.
@@ -88,14 +88,22 @@ export function createVapour(detail: Texture, clouds: Texture) {
           float side = smoothstep(-0.02, 0.10, u.x) * (1.0 - smoothstep(0.55, 1.0, u.x + (b - 0.5) * 0.3));
           m = front * end * side * smoothstep(0.24, 0.60, lump) * mix(0.6, 1.0, slant);
         } else if (kind < 1.5) {
-          float a = texture2D(grain, u * vec2(0.9, 0.35) + vec2(0.0, time * 3.1)).g, b = texture2D(grain, u.yx * vec2(0.6, 1.3) - vec2(time * 4.3, 0.0)).r;
-          m = smoothstep(1.0, 0.25, u.y) * smoothstep(0.0, 0.08, u.y) * (1.0 - 0.6 * pow(slant, 1.5)) * (0.35 + 1.5 * (a * b * 2.2 - 0.2));
+          // A bell that opens backwards and ends as if cut with a knife: the shock there dries the air at once. u.y runs from the front
+          // edge over the bell (to 0.5) and then down the cut face to the body; the face is round, so its lumps are laid out flat.
+          float face = step(0.5, u.y), rim = face > 0.5 ? 2.0 - u.y * 2.0 : u.y * 2.0;
+          vec2 disc = vec2(cos(u.x * 6.2832), sin(u.x * 6.2832)) * rim;
+          vec2 g = face > 0.5 ? disc * 0.33 + time * vec2(0.9, 1.7) : vec2(u.x * 2.0, u.y * 0.5 - time * 2.6);
+          float lump = texture2D(grain, g).g * 0.6 + texture2D(grain, g * 2.3 + time * 0.8).r * 0.4;
+          shade = 0.74 + 0.30 * smoothstep(0.25, 0.65, lump) + 0.10 * sin(u.x * 6.2832) * rim;
+          float ragged = texture2D(grain, normalize(disc + 1e-4) * 0.16 + time * 0.3).r - 0.5;
+          m = (face > 0.5 ? 1.0 - smoothstep(0.80, 1.0, rim + ragged * 0.3) : 1.25 * smoothstep(0.0, 0.55, rim) * (1.0 - smoothstep(0.86, 1.0, rim + ragged * 0.3)) )
+            * smoothstep(0.08, 0.46, lump) * mix(0.5, 1.0, smoothstep(0.1, 0.5, rim));
         } else {
           // A whirl from the root of the wing: a firm core that swells and frays towards the tail
           float w = abs(u.x * 2.0 - 1.0), a = texture2D(grain, vec2(u.x * 0.2, u.y * 0.9 - time * 2.6)).g;
           m = (1.0 - smoothstep(0.15, 1.0, w + (a - 0.5) * 0.7 * u.y)) * smoothstep(0.0, 0.07, u.y) * (1.0 - smoothstep(0.35, 1.0, u.y + (a - 0.5) * 0.6)) * smoothstep(0.05, 0.4, slant);
         }
-        gl_FragColor = vec4(vec3(0.86, 0.89, 0.94) * uLit, clamp(m, 0.0, 1.0) * power);
+        gl_FragColor = vec4(vec3(0.86, 0.89, 0.94) * uLit * shade, clamp(m, 0.0, 1.0) * power);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -113,8 +121,13 @@ export function createVapour(detail: Texture, clouds: Texture) {
     g.setAttribute('position', new BufferAttribute(new Float32Array(xyz), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)); g.setIndex(index); g.computeVertexNormals();
     return g;
   };
-  const cone = new Mesh(new ConeGeometry(4.6, 5, 40, 1, true).rotateX(-Math.PI / 2), shock);
-  cone.renderOrder = 6; onJet.add(cone);
+  // Radius 1, as long as it is wide at the end, half across; the cut face lies at z = 0. The small one stands where the air runs over the canopy.
+  const bell = grid(1, 40, 14, (_, a, b, to) => {
+    const out = b < 0.5, k = out ? b * 2 : 2 - b * 2, wide = out ? 0.42 + 0.58 * Math.sqrt(k) : Math.max(0.06, k), turn = a * Math.PI * 2;
+    to.set(Math.cos(turn) * wide, Math.sin(turn) * wide, out ? (k - 1) * 1.05 : 0); return [a, b];
+  });
+  const cone = new Mesh(bell, shock), cap = new Mesh(bell, shock);
+  cone.renderOrder = cap.renderOrder = 6; onJet.add(cone, cap);
 
   // Tyre smoke: a few puffs that swell and drift where the wheels touched
   const puffs = Array.from({ length: 14 }, () => {
@@ -132,7 +145,7 @@ export function createVapour(detail: Texture, clouds: Texture) {
   let next = 0;
   group.add(...[...tips, ...spray, trail].map((t) => t.mesh));
   const p = new Vector3();
-  let look!: LookSpec;
+  let look!: LookSpec, behind = 0;
   return {
     group, onJet,
     fit(l: LookSpec) {
@@ -148,7 +161,7 @@ export function createVapour(detail: Texture, clouds: Texture) {
         const w = (a - 0.5) * (0.22 + 1.0 * b), up = k > 1;
         to.set((k % 2 ? 1 : -1) * (x0 * 0.92 + 0.25 * b) + (up ? 0 : w), y + 0.42 + 0.75 * b + (up ? w : 0), f0 - 1.3 + 9 * b - l.cg); return [a, b];
       });
-      cone.position.set(0, 0.1, 2.2);
+      cone.scale.setScalar(x1 * 0.92); cap.scale.setScalar(0.62); cap.position.set(0, l.eye[1] - 0.2, l.eye[2] + 1.5); behind = f0 + (b0 - f0) * 0.62 - l.cg;
       this.clear();
     },
     clear() { for (const r of [...tips, ...spray, trail]) r.clear(); for (const q of puffs) { q.age = 9; q.m.visible = false; } },
@@ -170,8 +183,12 @@ export function createVapour(detail: Texture, clouds: Texture) {
       wings.visible = pull > 0.02;
       // The whirls need a steep angle more than a heavy load.
       whirl.uniforms.power.value = clamp((f.alpha - 0.13) / 0.12, 0, 1) * clamp((f.load - 2.5) / 3, 0, 1) * damp * 0.8; whirls.visible = whirl.uniforms.power.value > 0.02;
-      const near = clamp(1 - Math.abs(f.mach - 0.985) / 0.035, 0, 1) * clamp(damp * 1.4 - 0.2, 0, 1);
-      shock.uniforms.power.value = near * 0.95; cone.visible = near > 0.02;
+// A cloud of the last moments before the speed of sound and just past it. Damp air is patchy, so it comes and goes in the wink of an
+      // eye, and the shock that cuts it off moves back along the jet as the speed grows.
+      const M = f.mach, patchy = clamp(0.95 + 0.9 * Math.sin(time * 5.3) * Math.sin(time * 3.1 + 1) + 0.35 * Math.sin(time * 17), 0, 1);
+      const near = clamp((M - 0.935) / 0.035, 0, 1) * clamp((1.03 - M) / 0.025, 0, 1) * clamp(damp * 1.4 - 0.2, 0, 1) * patchy;
+      shock.uniforms.power.value = near * 0.82; cone.visible = cap.visible = near > 0.02;
+      cone.position.set(0, 0.1, behind + 3.4 * clamp((M - 0.935) / 0.08, 0, 1));
       const [x, y, z] = look.lamps.red;
       const thread = clamp((f.load - 3) / 2.5, 0, 1) * clamp(damp + 0.25, 0, 1) * 0.8;
       tips.forEach((r, i) => r.update(dt, p.set(i ? x : -x, y, z - look.cg + 0.9).applyQuaternion(f.quat).add(f.pos), thread, eye));
