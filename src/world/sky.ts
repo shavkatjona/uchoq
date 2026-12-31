@@ -149,7 +149,11 @@ export function createClouds(sheet: Texture) {
           // Lumps and ragged edges; thin at the rim, where the light of the sides comes through
           float rough = 0.45 * lump(u) + 0.3 * lump(u * 2.3 + 5.0) + 0.16 * lump(u * 5.1) + 0.09 * lump(u * 11.7), thick = 1.0 - length(under.xy) + (rough - 0.5) * 1.3, deep = smoothstep(0.0, 0.7, thick);
           t = vec4(mix(0.75, 0.10, deep) + 0.5 * (rough - 0.5), 0.85 - 0.42 * deep + 0.5 * (rough - 0.5), 0.0, smoothstep(0.0, 0.5, thick) * under.z);
-        } else t = texture2D(sheet, u);
+        } else {
+          t = texture2D(sheet, u);
+          // The picture ends in a straight line; the real base is ragged.
+          t.a *= smoothstep(0.0, 0.10, low - 0.05 * lump(w.xz / 210.0 + w.y / 70.0) - 0.05 * lump(w.xz / 75.0 + w.y / 25.0));
+        }
         if (t.a < 0.004) discard;
         vec3 ray = w - cameraPosition;
         float mu = max(dot(normalize(ray), SUN), 0.0);
