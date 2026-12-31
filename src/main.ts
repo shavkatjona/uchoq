@@ -84,7 +84,7 @@ declare const opening: { at(share: number): void; ready(): void; broken(title: s
 
 const stage = $('stage');
 // The glass and the signs of the airfield are painted with these letters; no page on the way there asks the browser for them.
-for (const weight of [500, 700]) void document.fonts?.load(`${weight} 20px "Barlow Semi Condensed"`).catch(() => { /* another narrow face stands in */ });
+for (const face of ['700 20px Sofia', '500 20px Narrow', '600 20px Narrow', '500 20px "Barlow Semi Condensed"', '700 20px "Barlow Semi Condensed"']) void document.fonts?.load(face).catch(() => { /* another narrow face stands in */ });
 const renderer = new WebGLRenderer({ canvas: $<HTMLCanvasElement>('view'), antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
@@ -596,14 +596,14 @@ let aback = 0;
 
 /** The menu's camera in the hangar: on an upright screen high before the nose, so that the jet lies along the picture; on a wide one low beside it.
     `lens`: the angle a picture as wide as 100 takes of it, `tall`: the share of that which the jet needs in height. */
-const VIEWS = { tall: { from: new Vector3(-6.5, 8.5, -21.5), to: new Vector3(0.2, 1.2, -1.2), lens: 2.17, tall: 0.41 }, wide: { from: new Vector3(-11.5, 2.1, -17), to: new Vector3(0, 2, 0), lens: 1.6, tall: 0.3 } };
+const VIEWS = { tall: { from: new Vector3(-6.5, 8.5, -21.5), to: new Vector3(0.2, 1.2, -1.2), lens: 1.98, tall: 0.41 }, wide: { from: new Vector3(-11.5, 2.1, -17), to: new Vector3(0, 2, 0), lens: 1.6, tall: 0.3 } };
 const spot = { x: 0, y: 0, k: 0 }, stand = new Vector3(), aimed = new Vector3();
 /** It sways a little before the jet, slowly. */
 function parade(dt: number) {
   const { x, y, w, h } = steps.space(), k = snap || calm < 1 ? 1 : 1 - Math.exp(-dt * 4), view_ = wide ? VIEWS.wide : VIEWS.tall, { long, mid } = hall.size;
   // Pixels the camera's angle may take, and the middle of the free space, both reached gently. A short jet is drawn a little larger, not as large as a long one.
   const scale = Math.min(w * view_.lens, h / view_.tall) * (18.9 / long) ** 0.55;
-  spot.k += (scale - spot.k) * k; spot.x += (x + w / 2 - spot.x) * k; spot.y += (y + h / 2 - spot.y) * k; snap = false;
+  spot.k += (scale - spot.k) * k; spot.x += (x + w * (wide ? 0.5 : 0.52) - spot.x) * k; spot.y += (y + h / 2 - spot.y) * k; snap = false;
   const turn = calm < 1 ? 0 : Math.sin(clock * 0.16) * 0.045;
   aimed.copy(view_.to).add(v.set(flight.pos.x, 0, flight.pos.z + mid + 1.34));
   stand.copy(view_.from).sub(view_.to).applyAxisAngle(v.set(0, 1, 0), turn).add(aimed);
@@ -812,6 +812,8 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
   $('body').replaceChildren(...body);
   $('resume').hidden = $('tune').hidden = !canResume;
   $('extra').hidden = !first;
+  // Who pauses mostly wants to go on: that is the first button then, and any other way comes after it.
+  if (canResume) $('resume').after($('extra')); else $('extra').parentElement!.prepend($('extra'));
   put($('again'), again);
   if (first) { put($('extra'), first.text); $('extra').onclick = first.go; }
   $('mentor').hidden = mission !== 'landing' || taught;
@@ -819,7 +821,7 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
   $('dialog').hidden = false; $('dialog').classList.toggle('over', mode === 'over');
   $('flight').hidden = true;
   if (mode === 'over') aim();
-  if (desk) (first && first.text !== NEARER ? $('extra') : canResume ? $('resume') : $('again')).focus({ preventScroll: true });
+  if (desk) (canResume ? $('resume') : first && first.text !== NEARER ? $('extra') : $('again')).focus({ preventScroll: true });
   hud.clear();
 }
 

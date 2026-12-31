@@ -21,26 +21,28 @@ export interface Entry {
   /** The jet it is always flown in; none: the player's own */
   plane?: PlaneId;
   picture: string;
+  /** What is said of it; none: what is said of its mode */
+  about?: string;
 }
 export interface Part { name: string; entries: Entry[] }
 export interface Section { id: string; name: string; picture: string; parts: Part[] }
 
 const of = (mission: Mission, name: string, level: Entry['level'], minutes?: number, more: Partial<Entry> = {}): Entry => ({ id: mission, name, mission, level, minutes, picture: `mode-${mission}.webp`, ...more });
 const lesson = (n: number, name: string, more: Partial<Entry> = {}) => of('learn', name, 1, 2, { id: `learn-${n}`, set: { 'lesson-part': String(n) }, ...more });
-const landing = (id: string, name: string, level: Entry['level'], trial = '', weather = 'clear', by = '') => of('landing', name, level, 2, { id: `landing${id && `-${id}`}`, set: { trial, 'landing-how': by || trial, 'landing-by': by, weather } });
+const landing = (id: string, name: string, level: Entry['level'], trial = '', weather = 'clear', by = '', about?: string) => of('landing', name, level, 2, { about, id: `landing${id && `-${id}`}`, set: { trial, 'landing-how': by || trial, 'landing-by': by, weather } });
 
 export const SECTIONS: Section[] = [
   { id: 'training', name: 'Training [Mashq]', picture: 'mode-takeoff.webp', parts: [
     { name: 'First lessons [Birinchi darslar]', entries: [
-      lesson(0, 'Stick and throttle [Dastak va tortqi]'), lesson(1, 'Reading the glass [Oynadagi belgilar]'), lesson(2, 'The screens [Ekranlar]'), lesson(3, 'The buttons [Tugmalar]'), lesson(4, 'First landing [Birinchi qo\'nish]', { picture: 'mode-landing.webp' }),
+      lesson(0, 'Stick and throttle [Dastak va tortqi]'), lesson(1, 'Reading the glass [Oynadagi belgilar]', { about: "Speed, height and the nose are all shown on the glass before you. Learn to read them. [Tezlik, balandlik va burun holati ko'z oldingizdagi oynada. Ularni o'qishni o'rganasiz.]" }), lesson(2, 'The screens [Ekranlar]', { about: "What each screen in the cockpit tells you. [Kabinadagi har bir ekran nimani ko'rsatishini bilib olasiz.]" }), lesson(3, 'The buttons [Tugmalar]', { about: "Gear, flaps and brakes: when to use which. [Shassi, zakrilka va tormoz: qaysi biri qachon kerak.]" }), lesson(4, 'First landing [Birinchi qo\'nish]', { picture: 'mode-landing.webp', about: "Your first time down to the runway, with hints all the way. [Yo'lakka birinchi marta qo'nasiz, maslahatlar oxirigacha yoningizda.]" }),
     ] },
-    { name: 'Takeoff [Uchish]', entries: [
-      of('takeoff', 'From the runway [Yo\'lakdan]', 1, 1, { id: 'takeoff-runway', set: { begin: 'runway' } }),
+    { name: 'Takeoff [Uchib chiqish]', entries: [
+      of('takeoff', 'From the runway [Yo\'lakdan]', 1, 1, { id: 'takeoff-runway', set: { begin: 'runway' }, about: "The engine is running and the runway is ahead. Full power, and up. [Dvigatel ishlab turibdi, yo'lak oldingizda. To'liq tortqi va osmonga.]" }),
       of('takeoff', 'Cold start [Sovuq dvigateldan]', 1, 4, { id: 'takeoff-parking', set: { begin: 'parking' } }),
     ] },
     { name: 'Landing [Qo\'nish]', entries: [
-      landing('teacher', 'Instructor lands [Ustoz ko\'rsatadi]', 1, '', 'clear', 'teacher'), landing('', 'Your landing [O\'zingiz qo\'ning]', 2), landing('night', 'Night landing [Tungi qo\'nish]', 2, '', 'night'),
-      landing('fog', 'Into the fog [Tuman ichida]', 3, '', 'fog'), landing('cross', 'Crosswind [Yon shamol]', 3, 'cross'), landing('glide', 'No engine [Dvigatelsiz]', 3, 'glide'),
+      landing('teacher', 'Instructor lands [Ustoz ko\'rsatadi]', 1, '', 'clear', 'teacher', "The instructor lands and explains each move. You watch. [Ustoz qo'nadi va har bir harakatini tushuntiradi. Siz kuzatasiz.]"), landing('', 'Your landing [O\'zingiz qo\'ning]', 2), landing('night', 'Night landing [Tungi qo\'nish]', 2, '', 'night', '', "Only the runway lights show the way down. [Yo'lni faqat yo'lak chiroqlari ko'rsatadi.]"),
+      landing('fog', 'Into the fog [Tuman ichida]', 3, '', 'fog', '', "The runway shows only at the last moment. Trust your instruments. [Yo'lak faqat oxirida ko'rinadi. Asboblarga ishoning.]"), landing('cross', 'Crosswind [Yon shamol]', 3, 'cross', 'clear', '', "A strong wind from the side pushes you off the runway. [Yondan esgan kuchli shamol yo'lakdan surib yuboradi.]"), landing('glide', 'No engine [Dvigatelsiz]', 3, 'glide', 'clear', '', "The engine is dead. You glide, and there is only one try. [Dvigatel o'chgan. Sirpanib qo'nasiz, imkoniyat bitta.]"),
     ] },
   ] },
   { id: 'combat', name: 'Combat [Jang]', picture: 'mode-duel.webp', parts: [{ name: '', entries: [

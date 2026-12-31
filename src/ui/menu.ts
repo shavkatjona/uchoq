@@ -31,7 +31,7 @@ export const MISSIONS: Card[] = [
     keys: [NOSE, TURN, POWER, [['Enter'], 'next card [keyingi izoh]']], touch: [STICK_T, POWER_T],
   },
   {
-    id: 'takeoff', name: 'Takeoff [Uchish]', about: "Start the engine, taxi to the runway yourself and take off. [Dvigatelni yoqib, yo'lakkacha o'zingiz borasiz va havoga ko'tarilasiz.]", level: 1, time: 'No limit [Cheklanmagan]',
+    id: 'takeoff', name: 'Takeoff [Uchib chiqish]', about: "Start the engine, taxi to the runway yourself and take off. [Dvigatelni yoqib, yo'lakkacha o'zingiz borasiz va havoga ko'tarilasiz.]", level: 1, time: 'No limit [Cheklanmagan]',
     goal: "Take off from the runway. [Yo'lakdan havoga ko'tariling.]",
     tasks: ['Push the throttle all the way up [Tortqini oxirigacha oshiring]', "When the hint shows, gently raise the nose [Yozuv chiqqanda burunni ohista ko'taring]", "Bring the gear up [Shassini, ya'ni g'ildiraklarni yig'ing]"],
     keys: [POWER, NOSE, TURN, [['G'], "gear up [shassini yig'ish]"]], touch: [POWER_T, STICK_T, [['key'], "Gear button: brings the wheels up [Shassi tugmasi: g'ildiraklarni yig'adi]"]],
@@ -312,7 +312,7 @@ export function createMenu(hooks: Hooks) {
     $('pick-next').hidden = e !== nextOf(hooks.saved, plane);
     put($('pick-name'), e.name);
     $('pick-facts').replaceChildren(...[e.minutes ? `${e.minutes} min` : '', PLANES[e.plane ?? ONLY[e.mission] ?? plane].name, LEVELS[e.level - 1]].filter(Boolean).map((t) => text('span', '', t)));
-    put($('pick-about'), e.chapter === undefined ? c.about : '');
+    put($('pick-about'), e.chapter === undefined ? e.about ?? c.about : '');
   }
   function show(v: typeof view) {
     view = v; sections(); if (v === 'find') results(); else chapters();
