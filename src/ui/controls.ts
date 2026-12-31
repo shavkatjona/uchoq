@@ -48,13 +48,16 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
     const at = (up - GRIP / 2) / (length - GRIP), c = get(), was = c.throttle;
     // Taken by its handle the lever stays where it is, wherever on the handle the finger lies.
     if (e.type === 'pointerdown') { const off = was - at; hold = Math.abs(off) * (length - GRIP) < GRIP * 0.75 ? off : 0; if (hold) return; }
-    aim = gated(was, at + hold);
+    aim = gated(was, at + hold); of = c;
   };
   // The lever goes to the thumb at the speed of a hand, never in a jump. `aim`: where the thumb has it now
-  let hold = 0, aim: number | null = null;
+  let hold = 0, aim: number | null = null, of: Controls | null = null;
   const shove = (dt: number) => {
+    const c = get();
+    // A new flight has its own lever: the last push is not for it.
+    if (c !== of) aim = null;
     if (aim === null) return;
-    const c = get(), was = c.throttle, step = 4 * dt;
+    const was = c.throttle, step = 4 * dt;
     c.throttle = Math.abs(aim - was) <= step ? aim : was + Math.sign(aim - was) * step;
     if (was > AB_GATE !== c.throttle > AB_GATE) thump('medium');
     else if (c.throttle !== was && (c.throttle === AB_GATE || c.throttle === 0 || c.throttle === 1)) thump('light');
