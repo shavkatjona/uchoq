@@ -761,7 +761,7 @@ function start(m: Mission, from = 0, show = false) {
   $('fire').hidden = $('rocket').hidden = m !== 'range' && m !== 'strike' && m !== 'duel'; $('decoy').hidden = $('track').hidden = m !== 'duel'; ($('rocket') as HTMLButtonElement).disabled = false;
   $('menu').hidden = true; $('dialog').hidden = true; $('flight').hidden = false; $('flight').classList.toggle('taught', taught); $('controls').inert = taught; $('spot').hidden = true;
   sound.start(); void sound.tune(); radio.start(from > 0); $('hint').textContent = '';
-  aim();
+  readings.reset(flight); aim();
   if (m === 'learn') { lessonAgain = partOf(from); lesson.start(from); } else lesson.stop();
 }
 
@@ -820,18 +820,20 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
 /** What is said on the radio stands like a film's subtitle: upright in the cockpit under the glass, where it hides neither speed nor height, else under the hint. */
 let hintHigh = 0, radioAt = -1;
 function placeRadio(inside: boolean) {
-  const strip = stage.classList.contains('strip'), top = $('top').offsetTop, mission_ = !['takeoff', 'landing', 'free', 'learn'].includes(mission);
+  const strip = stage.classList.contains('strip'), top = $('top').offsetTop, mission_ = !['takeoff', 'landing', 'free', 'learn'].includes(mission), under = strip ? 44 : Math.max(44, hintHigh);
   let y: number, above = false;
   if (wide) y = strip && !desk ? top : top + Math.max(44, hintHigh) + 6;
   else if (!inside) {
     // Seen from outside, over the controls and the weapons: the sky with the figures and the jet stays free.
     above = true; y = controlsTop() - ($('fire').hidden ? 10 : 104);
   // The panel's edge carries the counters of a mission; then the words go up into the open sky, clear of the glass.
-  } else if (mission_) y = top + Math.max(44, hintHigh) + 6;
+  // On a short phone, or under Telegram's own buttons, there is no such sky: three lines would lie over speed and height. Then they cover the counters for a moment.
+  } else if (mission_ && top + under + 70 < ahead.top + view.symbols.top * view.scale + 10) y = top + under + 6;
   else if (view.symbols.helmet) y = view.top + HOOD * view.scale + 4;
   else y = view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale + 4;
   y = Math.round(y) * (above ? -1 : 1);
   const talk = $('radio');
+  talk.classList.toggle('solid', mission_ && !wide && inside && y > view.boresight.y);
   if (y !== radioAt) { radioAt = y; talk.style.top = `${Math.abs(y)}px`; talk.style.translate = above ? '0 -100%' : ''; }
 }
 /** Where the figures drawn on the glass may begin: under the buttons, or under a hint of three lines between them */
@@ -1018,7 +1020,7 @@ function cheer() {
   if (!next) return;
   // Upright in the cockpit it stands between the radio's words and the figures on the glass, sideways on the hood: never over speed and height.
   const talk = $('radio'), over = !wide && !outside; box.classList.toggle('over', wide || over);
-  box.style.top = over ? `${talk.offsetHeight ? talk.offsetTop + talk.offsetHeight + 4 : $('top').offsetTop + Math.max(44, hintHigh) + 6}px` : '';
+  box.style.top = over ? `${talk.offsetHeight && talk.offsetTop < view.boresight.y ? talk.offsetTop + talk.offsetHeight + 4 : $('top').offsetTop + Math.max(44, hintHigh) + 6}px` : '';
   praised = clock + 2; box.classList.toggle('plain', !next.points);
   box.firstElementChild!.textContent = next.text;
   box.lastElementChild!.textContent = [next.points ? `+${next.points} ball` : '', next.more].filter(Boolean).join(' · ');
@@ -1705,6 +1707,7 @@ function frame(now: number) {
     drawOwn();
     turnedEye.copy(eye.quaternion); eye.quaternion.copy(straight); eye.updateMatrixWorld();
   }
+  if (inside) readings.check(flight);
   if (inside && now > nextDials) {
     nextDials = now + 32;
     if (now > nextPanel) { nextPanel = now + 100; screens.draw(flight, cockpit.small); }
