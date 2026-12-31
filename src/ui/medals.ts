@@ -1,3 +1,4 @@
+import { both, en, join, uz } from '../words';
 import { MEDAL, RANKS, kept, rank } from '../sim/rank';
 import { MEDALS, counts, earned, type Deeds, type Medal, type MedalId, type Place } from '../sim/medals';
 
@@ -12,7 +13,7 @@ const SIGNS: Record<Place, string> = {
   story: '<path d="M12 9.5C9.5 6.5 6 6 3.5 7c1 3.500 3.500 5.500 6.500 5.500L8.500 17 12 15l3.500 2-1.500-4.500c3 0 5.500-2 6.500-5.500-2.500-1-6-.5-8.500 2.500z"/>',
   refuel: '<path d="M12 6.5c2.5 3.5 4 5.2 4 7.2a4 4 0 0 1-8 0c0-2 1.5-3.7 4-7.2z"/>',
 };
-const el = (tag: string, cls = '', ...inside: (Node | string)[]) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...inside); return e; };
+const el = (tag: string, cls = '', ...inside: (Node | string)[]) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...inside.flatMap((x) => (typeof x === 'string' ? both(x) : x))); return e; };
 function disc(m: Medal) { const e = el('i', `disc ${m.mode}`); e.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${SIGNS[m.mode]}</svg>`; return e; }
 const row = (m: Medal, note: string, cls = '') => el('li', cls, disc(m), el('div', '', el('b', '', m.name), el('small', '', m.about)), ...(note ? [el('em', '', note)] : []));
 
@@ -20,7 +21,7 @@ const row = (m: Medal, note: string, cls = '') => el('li', cls, disc(m), el('div
 export function createMedals(saved: (key: string) => string | null, save: (key: string, value: string) => void) {
   const $ = (id: string) => document.getElementById(id)!, page = $('medals'), opener = $('open-medals');
   const have = () => counts(saved('medals'));
-  const told = () => { const n = Object.keys(have()).length; opener.lastElementChild!.replaceChildren(el('i', '', 'Medallar '), n ? `${n}/${MEDALS.length}` : ''); opener.classList.toggle('some', n > 0); };
+  const told = () => { const n = Object.keys(have()).length; opener.lastElementChild!.replaceChildren(el('i', '', 'Medals [Medallar]'), ' ', n ? `${n}/${MEDALS.length}` : ''); opener.classList.toggle('some', n > 0); };
   /** Experience so far. Who earned medals before there were ranks begins with what they are worth. */
   const xp = () => kept(saved('xp'));
   if (saved('xp') === null) { const n = Object.keys(have()).length * MEDAL; save('xp', String(n)); save('rank', String(rank(n).at)); }
@@ -29,12 +30,12 @@ export function createMedals(saved: (key: string) => string | null, save: (key: 
     const r = rank(xp()), box = el('div', 'rank'), marks = el('i', 'strap'), bar = el('i', 'way');
     for (let i = 0; i < Math.max(1, r.at); i++) marks.append(el('i', r.at ? '' : 'none'));
     bar.style.setProperty('--share', String(r.share));
-    box.append(marks, el('div', '', el('b', '', r.name), el('small', '', [more, r.next ? `${r.next} unvonigacha ${r.missing}` : 'Eng yuqori unvon'].filter(Boolean).join(' · '))), bar);
+    box.append(marks, el('div', '', el('b', '', r.name), el('small', '', join([more, r.next ? `${r.missing} to ${en(r.next)} [${uz(r.next) || r.next} unvonigacha ${r.missing}]` : 'Top rank [Eng yuqori unvon]'], ' · '))), bar);
     return box;
   }
   function open() {
     const c = have();
-    $('my-rank').replaceChildren(strap(`${xp()} tajriba`), el('p', '', `Har parvoz tajriba beradi. Unvonlar: ${RANKS.map(([n]) => n.toLowerCase()).join(', ')}.`));
+    $('my-rank').replaceChildren(strap(`${xp()} XP [${xp()} tajriba]`), el('p', '', `Every flight earns XP. Ranks: ${RANKS.map(([n]) => en(n).toLowerCase()).join(', ')}. [Har parvoz tajriba beradi. Unvonlar: ${RANKS.map(([n]) => (uz(n) || n).toLowerCase()).join(', ')}.]`));
     $('medal-list').replaceChildren(...[...MEDALS].sort((a, b) => Number(!!c[b.id]) - Number(!!c[a.id])).map((m) => row(m, c[m.id]! > 1 ? `×${c[m.id]}` : '', c[m.id] ? '' : 'missing')));
     page.hidden = false; $('medals-close').focus({ preventScroll: true }); page.querySelector('.scroll')!.scrollTop = 0;
   }
@@ -51,7 +52,7 @@ export function createMedals(saved: (key: string) => string | null, save: (key: 
     earn(points: number): { row: Node; risen: string | null } {
       save('xp', String(xp() + points));
       const now = rank(xp()), risen = now.at > kept(saved('rank')); save('rank', String(now.at));
-      return { row: strap(`+${points} tajriba`), risen: risen ? now.name : null };
+      return { row: strap(`+${points} XP [+${points} tajriba]`), risen: risen ? now.name : null };
     },
     /** Writes down what the flight has earned and gives the lines for its result, new ones first, three at most */
     award(d: Deeds): Node[] {
@@ -62,7 +63,7 @@ export function createMedals(saved: (key: string) => string | null, save: (key: 
       save('xp', String(xp() + fresh.size * MEDAL));
       save('medals', JSON.stringify(c)); told();
       const list = MEDALS.filter((m) => got.includes(m.id)).sort((a, b) => Number(fresh.has(b.id)) - Number(fresh.has(a.id))).slice(0, 3);
-      return [el('ul', 'medals', ...list.map((m) => row(m, fresh.has(m.id) ? 'Yangi' : `×${c[m.id]}`, fresh.has(m.id) ? 'fresh' : '')))];
+      return [el('ul', 'medals', ...list.map((m) => row(m, fresh.has(m.id) ? 'New [Yangi]' : `×${c[m.id]}`, fresh.has(m.id) ? 'fresh' : '')))];
     },
   };
 }

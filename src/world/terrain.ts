@@ -9,6 +9,7 @@ import { AIR, SUN_DIR, withAir, WEATHER } from './air';
 import { paved } from '../sim/field';
 import { cloudShade } from './sky';
 import { Builder, M } from './solid';
+import { villageShade } from './shadows';
 import town from './town.json';
 import { createTraffic } from './traffic';
 import { BLOCK, COS, SIN, LANES, TURN, houses, local, world } from './village';
@@ -200,13 +201,13 @@ function groundMaterial(a: Assets) {
   // Read up to six times for one spot, so each reading has to be cheap.
   WINTER.rock.anisotropy = 2;
   return new ShaderMaterial({
-    uniforms: { ...WEATHER, near: { value: a.near }, mid: { value: a.mid }, far: { value: a.far }, detail: { value: a.detail }, land: { value: a.land }, town: { value: a.town }, field: { value: a.field }, sheet: { value: a.materials }, cliff: { value: WINTER.rock }, shade: { value: cloudShade() }, cut: { value: new Vector4() }, snow: { value: 0 } },
+    uniforms: { ...WEATHER, near: { value: a.near }, mid: { value: a.mid }, far: { value: a.far }, detail: { value: a.detail }, land: { value: a.land }, town: { value: a.town }, field: { value: a.field }, sheet: { value: a.materials }, cliff: { value: WINTER.rock }, shade: { value: cloudShade() }, thrown: { value: null }, cut: { value: new Vector4() }, snow: { value: 0 } },
     // Under a finer piece of ground the coarse one sinks out of sight.
     vertexShader: `attribute vec4 lie; varying vec3 w, nrm; varying vec4 l; uniform vec4 cut;
       void main(){ w = position; nrm = normal; l = lie; if (all(greaterThan(w.xz, cut.xy)) && all(lessThan(w.xz, cut.zw))) w.y -= 1500.0; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
     fragmentShader: `precision highp sampler2DArray;
       varying vec3 w, nrm; varying vec4 l; uniform sampler2DArray sheet;
-      uniform float snow; uniform sampler2D near, mid, far, detail, land, town, field, cliff, shade;
+      uniform float snow; uniform sampler2D near, mid, far, detail, land, town, field, cliff, shade, thrown;
       ${AIR}
       /** Bushes strewn over a slope: x how much of this spot is leaf, y how much is their shadow. Too small to see, they melt into an even tone. */
       vec2 scrub(vec2 p, float size, float share, float pixel){
@@ -338,6 +339,9 @@ function groundMaterial(a: Assets) {
         close = exp(-d / 3600.0);
         float light = dot(c, vec3(0.3, 0.6, 0.1));
         vec3 street = texture2D(town, q2 / ${BLOCK.toFixed(1)}).rgb * clamp(0.55 + light * 2.2, 0.6, 1.25);
+        // The painted noon shadows go, those of the present sun come; under a closed sky there are none.
+        vec2 cast2 = texture2D(thrown, q2 / ${BLOCK.toFixed(1)}).rg;
+        street *= mix(1.0, 4.2, cast2.r) * mix(vec3(1.0), mix(vec3(0.24, 0.27, 0.32), vec3(0.50, 0.55, 0.64), uDawn), cast2.g * (1.0 - 0.9 * max(uRain, uFog)));
         // Fields of 200 by 320 m, some sown across the others, with a dirt track between them
         vec2 cell = floor(q2 / vec2(200.0, 320.0)), in2 = q2 - cell * vec2(200.0, 320.0);
         float pick = fract(sin(dot(cell, vec2(12.7, 78.2))) * 437.5);
@@ -702,7 +706,7 @@ type Trees = ReturnType<typeof setRelief>;
 
 export function createTerrain(a: Assets, lone: Trees) {
   const group = new Group();
-  const material = groundMaterial(a);
+  const material = groundMaterial(a), cast = villageShade(); material.uniforms.thrown.value = cast.texture;
   const townAt = townMap(a), close = bushes(a, townAt), homes = houses(townAt), low = [...scrub(a, townAt), gardens(a, townAt)], masts = powerLines(townAt), cars = createTraffic(townAt);
   group.add(cars.mesh, ground(FAR, 512, 16, NEAR / 2, material), ground(NEAR, 256, 8, 0, material), trees(a, lone), ...homes.meshes, close.mesh, ...low.map((l) => l.mesh), masts.group);
   let lamps: Points | null = null;
@@ -726,6 +730,6 @@ export function createTerrain(a: Assets, lone: Trees) {
     /** Lamps in the streets and windows, made when the first night falls */
     night(on: boolean) { if (on && !lamps) group.add(lamps = streetLamps(townAt)); if (lamps) lamps.visible = on; },
     /** `scale`: pixels of the picture for a point of the screen */
-    update(eye: Vector3, scale = 1, time = 0) { cars.update(eye, time); if (winter) cars.mesh.visible = false; if (lamps) (lamps.material as ShaderMaterial).uniforms.scale.value = scale; for (const l of [close, homes, masts, ...low]) l.update(eye); if (winter) wood?.update(eye); if (winter) { for (const l of [close, ...low]) l.mesh.visible = false; } },
+    update(eye: Vector3, scale = 1, time = 0) { cast.update(); cars.update(eye, time); if (winter) cars.mesh.visible = false; if (lamps) (lamps.material as ShaderMaterial).uniforms.scale.value = scale; for (const l of [close, homes, masts, ...low]) l.update(eye); if (winter) wood?.update(eye); if (winter) { for (const l of [close, ...low]) l.mesh.visible = false; } },
   };
 }

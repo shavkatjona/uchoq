@@ -112,8 +112,9 @@ export function createClouds(sheet: Texture) {
   const list = [...CLOUDS], count = list.length;
   const at = new InstancedBufferAttribute(new Float32Array(count * 4), 4), kind = new InstancedBufferAttribute(new Float32Array(count), 1);
   const g = new InstancedBufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0]), 3));
-  g.setIndex([0, 1, 2, 2, 1, 3]);
+  g.setAttribute('position', new BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1]), 3));
+  // The picture that turns to the viewer, and the flat underside, seen from below only
+  g.setIndex([0, 1, 2, 2, 1, 3, 4, 5, 6, 6, 5, 7]);
   g.setAttribute('at', at);
   g.setAttribute('kind', kind);
   g.instanceCount = count;
@@ -121,7 +122,7 @@ export function createClouds(sheet: Texture) {
   const material = new ShaderMaterial({
     transparent: true, depthWrite: false,
     uniforms: { ...WEATHER, sheet: { value: sheet } },
-    vertexShader: `attribute vec4 at; attribute float kind; varying vec2 u; varying vec3 w; varying float fade, low;
+    vertexShader: `attribute vec4 at; attribute float kind; varying vec2 u; varying vec3 w; varying float fade, low; varying vec4 under;
       void main(){
         vec3 to = normalize(cameraPosition - at.xyz);
         vec3 r = normalize(cross(vec3(0.0, 1.0, 0.0), to));
@@ -130,12 +131,25 @@ export function createClouds(sheet: Texture) {
         low = position.y; u = vec2((mod(k, 4.0) + x * 0.496 + 0.5) * 0.25, (floor(k / 4.0) + 1.0 - (0.006 + position.y * 0.988)) * 0.5);
         w = at.xyz + (r * position.x + up * position.y) * at.w * 0.5;
         fade = smoothstep(0.25, 0.9, distance(cameraPosition, at.xyz + vec3(0.0, at.w * 0.15, 0.0)) / at.w);
+        under = vec4(0.0);
+        if (position.z > 0.5) {
+          vec3 near = normalize(vec3(to.x, 0.0, to.z) + vec3(1e-4, 0.0, 0.0));
+          w = at.xyz + (r * position.x * 0.47 + near * position.y * 0.36) * at.w; w.y += at.w * 0.012;
+          under = vec4(position.xy, smoothstep(0.03, 0.16, -to.y), 1.0); u = w.xz / at.w * 5.0 + kind * 7.3; low = 0.0;
+          if (to.y > -0.03) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+        }
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
       }`,
-    fragmentShader: `varying vec2 u; varying vec3 w; varying float fade, low; uniform sampler2D sheet;
+    fragmentShader: `varying vec2 u; varying vec3 w; varying float fade, low; varying vec4 under; uniform sampler2D sheet;
       ${AIR}
+      float lump(vec2 p){ vec2 i = floor(p), f = p - i; f *= f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(12.7, 78.2)), dot(i + vec2(1.0, 0.0), vec2(12.7, 78.2)), dot(i + vec2(0.0, 1.0), vec2(12.7, 78.2)), dot(i + 1.0, vec2(12.7, 78.2)))) * 437.58); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
       void main(){
-        vec4 t = texture2D(sheet, u);
+        vec4 t;
+        if (under.w > 0.5) {
+          // Lumps and ragged edges; thin at the rim, where the light of the sides comes through
+          float rough = 0.45 * lump(u) + 0.3 * lump(u * 2.3 + 5.0) + 0.16 * lump(u * 5.1) + 0.09 * lump(u * 11.7), thick = 1.0 - length(under.xy) + (rough - 0.5) * 1.3, deep = smoothstep(0.0, 0.7, thick);
+          t = vec4(mix(0.75, 0.10, deep) + 0.5 * (rough - 0.5), 0.85 - 0.42 * deep + 0.5 * (rough - 0.5), 0.0, smoothstep(0.0, 0.5, thick) * under.z);
+        } else t = texture2D(sheet, u);
         if (t.a < 0.004) discard;
         vec3 ray = w - cameraPosition;
         float mu = max(dot(normalize(ray), SUN), 0.0);

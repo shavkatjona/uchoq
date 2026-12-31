@@ -75,6 +75,11 @@ it('the coach speaks up when a gust makes the jet sink close to the ground', () 
   f.vel.y = -6.5; expect(hint(f, PLANES.f35, 'landing', 30)).toMatch(/Tez pasayapsiz/); f.vel.y = -4; expect(hint(f, PLANES.f35, 'landing', 30)).not.toMatch(/Tez pasayapsiz/);
 });
 
+it('the coach never takes power away from a jet that falls because it is slow', () => {
+  const f = new Flight(); f.spec = PLANES.f35.flight; f.startOnFinal(300); f.controls.flaps = 1; f.controls.gearDown = true; f.update(1 / 60);
+  f.pos.y = 12; f.indicated = 107 / KNOTS; f.vel.y = -7; expect(hint(f, PLANES.f35, 'landing', 30)).toMatch(/throttle up/); f.vel.y = -2; expect(hint(f, PLANES.f35, 'landing', 30)).toMatch(/throttle back/);
+});
+
 it('the coach does not praise a way that ends beside the runway', () => {
   const f = new Flight(); f.spec = PLANES.f16.flight; f.startOnFinal(900); f.pos.x = 30;
   for (let i = 0; i < 5; i++) f.update(1 / 60);

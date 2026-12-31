@@ -95,7 +95,7 @@ describe('radio', () => {
     });
     expect(clash).toBe(0); expect(f.crash).toBeNull(); expect(f.touchdown!.south).toBe(true); expect(scoreLanding({ ...f.touchdown!, z: -RUNWAY.aimZ }).zone).toBe(25);
     inOrder(said, ['h_other', 'p_ok2', 'h_five', 'h_three', 'h_cleared', 'p_cleared', 'h_home']);
-    expect(said).not.toContain('h_land'); expect(words).not.toMatch(/Orqaga|orqaga|Qayta/);
+    expect(said).not.toContain('h_land'); expect(words).not.toMatch(/back|around/i);
   });
 
   it('does not take a jet that flies back beside the runway for one that lands from the far end', () => {

@@ -1,0 +1,67 @@
+import { CanvasTexture, RepeatWrapping } from 'three';
+import { WEATHER } from './air';
+import { BLOCK, COS, SIN } from './village';
+import town from './town.json';
+
+type P = [number, number];
+const N = 1024;
+
+/** The outline round a handful of points */
+function hull(q: P[]) {
+  q.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const half = (s: P[]) => { const o: P[] = []; for (const c of s) { while (o.length > 1) { const a = o[o.length - 2], b = o[o.length - 1]; if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0) break; o.pop(); } o.push(c); } o.pop(); return o; };
+  return [...half(q), ...half([...q].reverse())];
+}
+
+/**
+ * One block of a village from above. Red: the noon shadows that are painted into town.webp, so that they can be taken out again.
+ * Green: the shadows that houses and walls throw under the present sun.
+ */
+function draw() {
+  const c = document.createElement('canvas'); c.width = c.height = N;
+  const g = c.getContext('2d')!, k = N / BLOCK, { homes, yards } = { homes: town.houses, yards: town.yards }, sun = WEATHER.uSun.value;
+  const fill = (q: P[], colour: string, rim = 0) => {
+    g.fillStyle = colour; g.strokeStyle = '#500'; g.lineWidth = rim * k;
+    const lo = [0, 1].map((a) => Math.min(...q.map((p) => p[a]))), hi = [0, 1].map((a) => Math.max(...q.map((p) => p[a])));
+    // What leaves the block on one side comes in again on the other.
+    for (const i of [-BLOCK, 0, BLOCK]) for (const j of [-BLOCK, 0, BLOCK]) {
+      if (hi[0] + i < 0 || lo[0] + i > BLOCK || hi[1] + j < 0 || lo[1] + j > BLOCK) continue;
+      g.beginPath(); for (const p of q) g.lineTo((p[0] + i) * k, (p[1] + j) * k); g.closePath(); g.fill(); if (rim) g.stroke();
+    }
+  };
+  // How far, and which way along the streets, a thing one metre high throws its shadow
+  const x = -sun.x / sun.y, z = -sun.z / sun.y, far: P = [COS * x - SIN * z, SIN * x + COS * z];
+  // The painter's own sun, see tools/build_ground.py
+  const old: P = [-0.44 * COS - 0.9 * SIN, -0.44 * SIN + 0.9 * COS].map((v) => v / Math.hypot(0.44, 0.9) * 1.15 * 0.75) as P;
+  const box = (u: number, v: number, w: number, d: number, by: P, h: number): P[] => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [u + a * w / 2 + by[0] * h, v + b * d / 2 + by[1] * h]);
+  g.fillRect(0, 0, N, N);
+  g.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < homes.length; i += 6) {
+    const [u, v, w, d, h] = homes.slice(i, i + 5), eave = 0.62 * h;
+    fill(hull([...box(u, v, w, d, old, 0), ...box(u, v, w, d, old, h)]), '#f00', 0.45); // the picture has soft edges
+    fill(hull([...box(u, v, w, d, far, 0), ...box(u, v, w, d, far, eave), ...box(u, v, w * 0.8, 0, far, h)]), '#0f0');
+  }
+  for (let i = 0; i < yards.length; i += 5) {
+    const [u, v, w, d, face] = yards.slice(i, i + 5), wall = (a: P, b: P, h: number) => fill(hull([a, b, [a[0] + far[0] * h, a[1] + far[1] * h], [b[0] + far[0] * h, b[1] + far[1] * h]]), '#0f0');
+    const front = face < 0 ? v : v + d, back = face < 0 ? v + d : v;
+    wall([u, front], [u + w, front], 2.3); wall([u, v], [u, v + d], 1.75);
+    if (face < 0) wall([u, back], [u + w, back], 1.75);
+  }
+  g.globalCompositeOperation = 'source-over';
+  for (let i = 0; i < homes.length; i += 6) fill(box(homes[i], homes[i + 1], homes[i + 2], homes[i + 3], far, 0), '#000');
+  return c;
+}
+
+/** The shadows in the streets and yards. `update` draws them anew when the sun has moved. */
+export function villageShade() {
+  let last = '';
+  const t = new CanvasTexture(document.createElement('canvas'));
+  t.wrapS = t.wrapT = RepeatWrapping; t.flipY = false; t.anisotropy = 4;
+  const update = () => {
+    const s = WEATHER.uSun.value, now = `${s.x} ${s.y}`;
+    if (now === last) return;
+    last = now; t.image = draw(); t.dispose(); t.needsUpdate = true;
+  };
+  update();
+  return { texture: t, update };
+}

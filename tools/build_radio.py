@@ -2,24 +2,20 @@
 """Cuts the spoken takes into single lines, gives them the sound of a cockpit radio, and joins them
 into one file with a list of where each line starts.
 
-    python3 tools/build_radio.py <folder with h1.mp3, h2.mp3, h3.mp3, p.mp3, b.mp3, the instructor's u_*.mp3, the tanker's t_*.mp3 and takes.json>
+    python3 tools/build_radio.py <folder with the takes and cuts.json>
 
-takes.json names the lines of each take in the order they are spoken, - for one that is not used.
-Have short lines spoken from Cyrillic text: from Latin letters alone "Lochin" can come out as "loxin". Texts are in tools/radio.txt.
-The player's lines (p_) are timed but left out of the recording: they appear in writing only.
+cuts.json: take -> [[line, from, to], ...] in seconds, from the word times that ElevenLabs gives with a take.
+Texts are in tools/radio.txt, the cast and how names are respelt for it in tools/voices.json.
+The player's lines (p_) are written only, and stand as long as reading them takes.
 Writes public/radio.webm (Opus), public/radio.mp3 for browsers that cannot read it, and src/radio-lines.json. Needs numpy, scipy and ffmpeg.
 """
-import json, re, subprocess, sys
+import json, subprocess, sys
 from pathlib import Path
 import numpy as np
 from scipy.signal import butter, sosfilt
 
 RATE = 16000
 ROOT = Path(__file__).resolve().parent.parent
-# The jet warns of the ground by itself, with its own sound: the tower keeps quiet then.
-UNUSED = {'h_up1', 'h_up2', 'h_turn'}
-# Shortest pause between two lines, in seconds
-PAUSE = {'h2': 0.3, 'h4': 0.7, 'h5': 1.5}
 rng = np.random.default_rng(5)
 band = butter(4, [320, 3300], 'band', fs=RATE, output='sos')
 
@@ -29,15 +25,16 @@ def read(path):
     return np.frombuffer(raw, np.float32).copy()
 
 
-def cuts(path, length):
-    name = path.stem
-    log = subprocess.run(['ffmpeg', '-i', path, '-af', f'silencedetect=noise=-38dB:d={PAUSE.get(name, 0.38)}', '-f', 'null', '-'], capture_output=True, text=True).stderr
-    starts = [float(x) for x in re.findall(r'silence_start: ([-\d.]+)', log)]
-    ends = [float(x) for x in re.findall(r'silence_end: ([\d.]+)', log)]
-    gaps = [(a, b) for a, b in zip(starts, ends + [length]) if a > 0.05 and b < length - 0.05]
-    head = ends[0] if starts and starts[0] <= 0.05 else 0
-    tail = next((a for a, b in zip(starts, ends + [length]) if b >= length - 0.05), length)
-    return list(zip([head] + [b for _, b in gaps], [a for a, _ in gaps] + [tail]))
+def pieces(folder):
+    """Every line of every take by its name: a little more than its words, but never into the line beside it"""
+    out = {}
+    for name, cut in json.loads((folder / 'cuts.json').read_text()).items():
+        x = read(folder / f'{name}.mp3')
+        for i, (id, a, b) in enumerate(cut):
+            left = (cut[i - 1][2] + a) / 2 if i else 0
+            right = (b + cut[i + 1][1]) / 2 if i + 1 < len(cut) else len(x) / RATE
+            out[id] = trimmed(x[int(max(a - 0.25, left) * RATE):int(min(b + 0.45, right) * RATE)])
+    return out
 
 
 def radio(x, who):
@@ -78,29 +75,23 @@ def save(name, x):
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(RATE), '-ac', '1', '-i', '-', *how, '-map_metadata', '-1', ROOT / 'public' / file], input=whole.tobytes(), check=True)
 
 
+def texts(file):
+    """id -> English and Uzbek of tools/radio.txt"""
+    return {l.split('|')[0]: l.split('|')[1:3] for l in file.read_text().splitlines() if l and l[0] != '#'}
+
+
 def main():
-    SRC = Path(sys.argv[1])
-    texts = dict(l.split('|', 1) for l in (ROOT / 'tools/radio.txt').read_text().splitlines() if l and l[0] != '#')
-    takes = json.loads((SRC / 'takes.json').read_text())
+    said, words = pieces(Path(sys.argv[1])), texts(ROOT / 'tools/radio.txt')
     parts, lines, at = [], {}, 0
     silence = np.zeros(int(0.12 * RATE))
-    for name, ids in takes.items():
-        x = read(SRC / f'{name}.mp3'); found = cuts(SRC / f'{name}.mp3', len(x) / RATE)
-        if len(ids) == 1: found = [(found[0][0], found[-1][1])]
-        assert len(found) == len(ids), f'{name}: {len(found)} pieces for {len(ids)} lines'
-        for id, (a, b) in zip(ids, found):
-            if id in UNUSED or id == '-': continue
-            if id[0] == 'p':  # the player's own words are only written, long enough to be read
-                lines[id] = [None, round(max(1.7, b - a + 0.4), 3), texts[id]]
-                continue
-            piece = x[int(max(a - 0.03, 0) * RATE):int((b + 0.06) * RATE)]
-            y = beside(piece) if id[0] == 'u' else radio(piece, id[0])
-            lines[id] = [round(at / RATE, 3), round(len(y) / RATE, 3), texts[id]]
-            parts += [y, silence]; at += len(y) + len(silence)
-    # Words of the player that nobody has spoken: as long as reading them takes
-    for id in texts:
-        if id[0] == 'p' and id not in lines: lines[id] = [None, round(max(1.7, len(texts[id]) * 0.062 + 0.4), 3), texts[id]]
-    assert set(lines) | UNUSED == set(texts), set(lines) ^ set(texts)
+    for id, (en, uz) in words.items():
+        text = f'{en} [{uz}]'
+        if id[0] == 'p':  # long enough to be read
+            lines[id] = [None, round(max(1.7, len(en) * 0.062 + 0.4), 3), text]
+            continue
+        y = beside(said[id]) if id[0] == 'u' else radio(said[id], id[0])
+        lines[id] = [round(at / RATE, 3), round(len(y) / RATE, 3), text]
+        parts += [y, silence]; at += len(y) + len(silence)
 
     save('radio', np.concatenate(parts))
     (ROOT / 'src/radio-lines.json').write_text('{\n' + ',\n'.join(f'  {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}' for k, v in lines.items()) + '\n}\n')

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { en, uz } from '../src/words';
 import { CHAPTERS, LINKS, SEASONS, boast, endOf, finished, pictureOf, voiceOf } from '../src/story';
 
 describe('the story', () => {
@@ -18,20 +19,20 @@ describe('the story', () => {
   });
   it('writes with the straight apostrophe, in lines that fit a phone', () => {
     expect(JSON.stringify(CHAPTERS)).not.toMatch(/[\u2018\u2019\u02bb\u02bc]/);
-    for (const c of CHAPTERS) for (const [, text] of [...c.before, ...c.after]) expect(text.length).toBeLessThan(120);
+    for (const c of CHAPTERS) for (const [, text] of [...c.before, ...c.after]) { expect(en(text).length).toBeLessThan(120); expect(uz(text)).not.toBe(''); };
   });
   it('has a voice for every spoken line, saying what is written', () => {
-    const spoken = readFileSync('tools/story.txt', 'utf8').split('\n').filter((l) => l && l[0] !== '#'), written: string[] = [];
+    const spoken = readFileSync('tools/story.txt', 'utf8').split('\n').filter((l) => l && l[0] !== '#').map((l) => l.split('|').slice(0, 3).join('|')), written: string[] = [];
     CHAPTERS.forEach((c, n) => { for (const [part, lines] of [['b', c.before], ['a', c.after]] as const) lines.forEach(([who, text], i) => {
-      const own = who === '' || who === 'Siz';
-      if (!own) written.push(`${n + 1}${part}${i}|${who}|${text}`);
+      const own = who === '' || who === 'You';
+      if (!own) written.push(`${n + 1}${part}${i}|${who}|${en(text)}`);
       expect(!voiceOf(n, part, i), `${n + 1}${part}${i}`).toBe(own);
     }); });
     expect(written.sort()).toEqual(spoken.sort());
   });
   it('boasts with the right number of chapters, and sends friends to addresses that are ours', () => {
     expect(SEASONS.at(-1)!.last).toBe(CHAPTERS.length - 1); expect(endOf(9)?.medal).toBe('heir'); expect(endOf(3)).toBeUndefined();
-    expect(boast(10)).toContain('10 bob'); expect(boast(10) + JSON.stringify(SEASONS)).not.toMatch(/[\u2018\u2019\u02bb\u02bc]/);
+    expect(boast(10)).toContain('10 chapters'); expect(boast(10) + JSON.stringify(SEASONS)).not.toMatch(/[\u2018\u2019\u02bb\u02bc]/);
     expect(LINKS).toEqual({ telegram: 'https://t.me/lochinair_game?startapp=story', web: 'https://lochinair.com/' });
   });
 });

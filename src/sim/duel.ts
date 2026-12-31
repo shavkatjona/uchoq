@@ -369,14 +369,14 @@ export class Duel extends Gun {
   private harm(e: Foe, much: number, on: (what: Event, at: Vector3) => void, by: By) {
     if (e.life <= 0) return;
     // The ace gets away from the first missile with a smoking jet, and turns on the player.
-    if (e.ace && much >= 1 && e.life > 0.6) { much = 0.6; this.told.luck = true; e.after = 'you'; e.wait = 5; on('hit', e.pos); if (by === 'missile') this.feat("QUZG'UN YARALANDI", 'Yana bir zarba kerak', WORTH.luck); }
+    if (e.ace && much >= 1 && e.life > 0.6) { much = 0.6; this.told.luck = true; e.after = 'you'; e.wait = 5; on('hit', e.pos); if (by === 'missile') this.feat("QUZG'UN IS HIT [QUZG'UN YARALANDI]", 'One more will do it [Yana bir zarba kerak]', WORTH.luck); }
     e.life -= much;
     if (e.life > 0.001) return;
     e.life = 0; e.firing = false; this.downed++; if (by !== 'mate') this.mine++; if (by === 'gun') this.gunned++; e.roll = this.random() < 0.5 ? -1 : 1; on('kill', e.pos); this.eject(e);
     if (this.target === e) { this.target = null; this.lock = 0; }
     const own = by !== 'mate', saves = own && e.after === 'mate' && this.role === 'chased';
-    this.feat(!own ? 'BURGUT URIB TUSHIRDI' : by === 'ground' ? 'RAQIB YERGA URILDI' : e.ace ? "QUZG'UN URIB TUSHIRILDI" : 'URIB TUSHIRILDI',
-      saves ? 'Burgutni qutqardingiz' : by === 'gun' ? "To'p bilan" : '', own ? (e.ace ? WORTH.ace : WORTH.jet) + (by === 'gun' ? WORTH.gun : 0) + (saves ? WORTH.saved : 0) : 0);
+    this.feat(!own ? 'BURGUT GOT ONE [BURGUT URIB TUSHIRDI]' : by === 'ground' ? 'BANDIT HIT THE GROUND [RAQIB YERGA URILDI]' : e.ace ? "QUZG'UN IS DOWN [QUZG'UN URIB TUSHIRILDI]" : 'SPLASH ONE [URIB TUSHIRILDI]',
+      saves ? 'You saved Burgut [Burgutni qutqardingiz]' : by === 'gun' ? "Guns kill [To'p bilan]" : '', own ? (e.ace ? WORTH.ace : WORTH.jet) + (by === 'gun' ? WORTH.gun : 0) + (saves ? WORTH.saved : 0) : 0);
   }
 
   /** The nearest jet in sight of the seeker, and how firmly it is held */
@@ -546,21 +546,21 @@ export class Duel extends Gun {
 
   hint(f: Flight, desk: boolean) {
     const threat = this.threat(f), e = this.target;
-    if (threat) return threat.far > LURE ? 'Raketa uchdi! Yaqinlashsin, tayyor turing' : this.decoys.left ? (desk ? 'Hozir! T ni bosing: tuzoq' : 'Hozir! Tuzoqni bosing') : 'Raketa yaqin! Keskin buriling';
+    if (threat) return threat.far > LURE ? 'Missile launch! Let it come closer, get ready [Raketa uchdi! Yaqinlashsin, tayyor turing]' : this.decoys.left ? (desk ? 'Now! Press T: flares [Hozir! T ni bosing: tuzoq]' : 'Now! Tap Flares [Hozir! Tuzoqni bosing]') : 'Missile close! Break hard [Raketa yaqin! Keskin buriling]';
     const slow = this.wide >= 3;
-    if (this.behind(f)) return slow ? 'Behind you! Reduce power and pull [Orqangizda! Tortqini kamaytirib, keskin buriling]' : "Orqangizda! Keskin buriling";
-    if (this.news) return "Nuqta saqlandi: xato qilsangiz, shu yerdan davom etasiz";
-    if (!e) return this.lastAct ? "G'alaba! Humo xavfsiz qo'nishga ketyapti" : 'Urildi! Hushyor turing, yana kelishi mumkin';
-    const z = this.zone(f, e), far = z.far, whom = this.role === 'chased' && e.after === 'mate' ? 'Burgutning orqasidagini' : e.after === 'plane' ? (e.ace ? "Quzg'unni" : 'Begona samolyotni') : 'Raqibni';
-    if (this.waiting) return "Yaqinlashing: yo'lovchi samolyoti yonidagi kimligini ko'ramiz";
-    if (this.missiles.some((m) => m.own && m.foe === e && !m.after)) return 'Uchdi! Tegishini kuting';
-    if (this.ready(f)) return z.far < z.sure ? (desk ? 'Hozir! R ni bosing: raketa' : 'Hozir! Raketani bosing') : 'Yetadi, lekin yaqinroqdan aniqroq tegadi';
-    if (this.onTarget(f)) return desk ? 'Probelni bosib turing: oting' : 'Otishni bosib turing';
-    if (far < REACH && (!this.missilesLeft || far < z.least)) return 'Doirachani samolyot ustiga keltiring';
-    if (this.lock >= 1) return far > z.most ? 'Ushlandi. Yaqinroq boring' : 'Ushlandi';
-    if (this.lock > 0) return "Burunni unga qaratib turing: raketa nishonni ushlayapti";
+    if (this.behind(f)) return slow ? 'Behind you! Reduce power and pull [Orqangizda! Tortqini kamaytirib, keskin buriling]' : 'Behind you! Break hard [Orqangizda! Keskin buriling]';
+    if (this.news) return 'Checkpoint: if you go down, you continue from here [Nuqta saqlandi: xato qilsangiz, shu yerdan davom etasiz]';
+    if (!e) return this.lastAct ? "Victory! Humo is on its way to a safe landing [G'alaba! Humo xavfsiz qo'nishga ketyapti]" : 'Splash! Stay sharp, there may be more [Urildi! Hushyor turing, yana kelishi mumkin]';
+    const z = this.zone(f, e), far = z.far, [who, whom] = this.role === 'chased' && e.after === 'mate' ? ["the one on Burgut's tail", 'Burgutning orqasidagini'] : e.after === 'plane' ? (e.ace ? ["Quzg'un", "Quzg'unni"] : ['the bogey', 'Begona samolyotni']) : ['the bandit', 'Raqibni'];
+    if (this.waiting) return "Get closer: who is that next to the airliner? [Yaqinlashing: yo'lovchi samolyoti yonidagi kim?]";
+    if (this.missiles.some((m) => m.own && m.foe === e && !m.after)) return 'Missile away! Wait for the hit [Uchdi! Tegishini kuting]';
+    if (this.ready(f)) return z.far < z.sure ? (desk ? 'Now! Press R: missile [Hozir! R ni bosing: raketa]' : 'Now! Tap Missile [Hozir! Raketani bosing]') : 'In range, but closer is surer [Yetadi, lekin yaqinroqdan aniqroq tegadi]';
+    if (this.onTarget(f)) return desk ? 'Hold Space: fire [Probelni bosib turing: oting]' : 'Hold Fire [Otishni bosib turing]';
+    if (far < REACH && (!this.missilesLeft || far < z.least)) return 'Put the circle on the jet [Doirachani samolyot ustiga keltiring]';
+    if (this.lock >= 1) return far > z.most ? 'Locked. Get closer [Ushlandi. Yaqinroq boring]' : 'Locked [Ushlandi]';
+    if (this.lock > 0) return 'Keep your nose on him: the missile is locking on [Burunni unga qaratib turing: raketa nishonni ushlayapti]';
     if (slow) return 'Too fast to turn: reduce power and pull harder [Burilish uchun juda tez: tortqini kamaytirib, dastakni qattiqroq torting]';
-    return `Strelka tomonga uching: ${whom} to'xtating`;
+    return `Follow the arrow: stop ${who} [Strelka tomonga uching: ${whom} to'xtating]`;
   }
 }
 /** Where the missiles hang on the F-35A, metres from its middle, on the right */

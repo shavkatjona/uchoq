@@ -1,6 +1,7 @@
 import '../flight.css';
 import { AB_GATE, clamp, type Controls } from '../sim/flight';
 import { thump } from '../telegram';
+import { en, put } from '../words';
 import { urgent } from './coach';
 import { gated, keyed, meant } from './stick';
 
@@ -219,11 +220,13 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
       shove(dt);
       c.throttle = clamp(c.throttle + power * dt * 0.5, 0, 1);
     },
+    /** What a weapon's button does in this mode. Its picture goes with its name. */
+    arm(b: HTMLElement, name: string) { put(b.firstElementChild!, name); b.dataset.kind = en(name); },
     /** `other`: somebody else has the stick, and it is seen moving by itself */
     show(other = false) {
       const c = get();
       lever.style.transform = `translateY(${-c.throttle * (size.lever - GRIP)}px)`;
-      const wet = c.throttle > AB_GATE, power = wet ? 'Forsaj' : `${Math.round(c.throttle * 100)}%`, says = lever.querySelector('small')!;
+      const wet = c.throttle > AB_GATE, power = wet ? 'AB' : `${Math.round(c.throttle * 100)}%`, says = lever.querySelector('small')!;
       if (says.textContent !== power) { says.textContent = power; throttle.classList.toggle('burner', wet); }
       throttle.setAttribute('aria-valuenow', String(Math.round(c.throttle * 100)));
       const r = size.stick * 0.3;
@@ -232,14 +235,12 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
       if (other !== grip.classList.contains('other')) { grip.classList.toggle('other', other); grip.style.left = grip.style.top = ''; grip.hidden = !other || !stage.classList.contains('desk'); }
       if (other) dot.style.transform = `translate(${travelled(c.roll) * 60}px,${travelled(c.pitch) * lift() * 60}px)`;
       else if (!grip.hidden) dot.style.transform = `translate(${pad.x * reach * 0.62}px,${pad.y * reach * 0.62}px)`;
-      const words = tip.textContent!;
+      const words = tip.firstChild?.textContent ?? '';
       if (told !== words) { told = words; tip.classList.toggle('alarm', urgent(words)); }
-      // The picture on a weapon's button goes with its name.
-      for (const b of [trigger, rocket]) { const name = b.querySelector('span')!.textContent!; if (b.dataset.kind !== name) b.dataset.kind = name; }
       const out = wheels();
-      label(gear, 'Shassi', out > 0.99 ? 'ochiq' : out < 0.01 ? 'yopiq' : c.gearDown ? 'ochilyapti' : "yig'ilyapti", out > 0.99);
-      label(flaps, 'Zakrilka', `${c.flaps * 100}%`, c.flaps > 0);
-      label(brake, 'Tormoz', c.brake ? 'yoniq' : "o'chiq", c.brake);
+      label(gear, 'Gear [shassi]', out > 0.99 ? 'down' : out < 0.01 ? 'up' : c.gearDown ? 'lowering' : 'raising', out > 0.99);
+      label(flaps, 'Flaps [zakrilka]', `${c.flaps * 100}%`, c.flaps > 0);
+      label(brake, 'Brake [tormoz]', c.brake ? 'on' : 'off', c.brake);
     },
   };
 }
@@ -251,7 +252,7 @@ function label(el: HTMLElement, name: string, state: string, on: boolean) {
   const key = name + state;
   if (el.dataset.key === key) return;
   el.dataset.key = key;
-  el.firstChild!.textContent = name;
+  put(el.firstElementChild!, name);
   el.querySelector('small')!.textContent = state;
   el.classList.toggle('on', on);
   el.setAttribute('aria-pressed', String(on));

@@ -1,4 +1,5 @@
 import { clamp, type Flight } from '../sim/flight';
+import { put } from '../words';
 import { worded, type Hands } from './hands';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -22,43 +23,43 @@ export interface Step {
   sides?: boolean;
 }
 
-const HANDS = 'Dastak va tortqi', GLASS = 'Oynadagi belgilar', SCREENS = 'Kabina ekranlari', BUTTONS = 'Tugmalar', LANDING = "Qo'nish belgilari";
+const HANDS = 'Stick and throttle [Dastak va tortqi]', GLASS = 'Symbols on the glass [Oynadagi belgilar]', SCREENS = 'Cockpit screens [Kabina ekranlari]', BUTTONS = 'Buttons [Tugmalar]', LANDING = "Landing symbols [Qo'nish belgilari]";
 const level = (f: Flight) => Math.abs(f.attitude().bank) < 15 * DEG;
 
 export const STEPS: Step[] = [
-  { part: HANDS, title: 'Siz havodasiz', set: 'air', text: "Samolyot baland va xavfsiz joyda uchyapti. Bir daqiqada uni o'zingiz boshqarishni o'rganasiz." },
-  { part: HANDS, title: "Burunni ko'taring", spot: { button: 'stick' }, text: "O'ngdagi dastakni pastga torting va ushlab turing.", keys: 'S tugmasini bosib turing. Sichqoncha bilan ham bo\'ladi: bosib, pastga torting.', done: (f) => f.attitude().pitch > 10 * DEG },
-  { part: HANDS, title: 'Endi burunni tushiring', spot: { button: 'stick' }, text: 'Dastakni tepaga suring: burun ufqdan pastga tushsin.', keys: 'W tugmasini bosib turing: burun ufqdan pastga tushsin.', done: (f) => f.attitude().pitch < -2 * DEG },
-  { part: HANDS, title: 'Chapga buriling', set: 'air', spot: { button: 'stick' }, text: "Dastakni chapga suring. Samolyot avval yonboshlaydi, keyin o'sha tomonga buriladi.", keys: "A tugmasini bosib turing. Samolyot avval yonboshlaydi, keyin o'sha tomonga buriladi.", done: (f) => Math.abs(f.attitude().bank) > 30 * DEG, settle: true },
-  { part: HANDS, title: 'Endi tekislang', spot: { button: 'stick' }, text: "Dastakni o'ngga suring. Qanotlar ufqqa tekis bo'lganda qo'yib yuboring.", keys: "D tugmasini bosing. Qanotlar ufqqa tekis bo'lganda qo'yib yuboring.", done: level, hold: 0.4, sides: true },
-  { part: HANDS, title: "To'liq kuch bering", spot: { button: 'throttle' }, text: "Chapdagi tortqini tepaga suring. To'siqqa yetganda yana itaring, forsaj yonadi: eng kuchli tortish, lekin yoqilg'i tez tugaydi.", keys: "Shift tugmasini bosib turing. Forsaj yonadi: eng kuchli tortish, lekin yoqilg'i tez tugaydi.", done: (f) => f.afterburner > 0.3, hold: 1 },
-  { part: HANDS, title: 'Kuchni kamaytiring', spot: { button: 'throttle' }, text: "Tortqini yarmigacha tushiring. Oddiy uchishda shuncha kuch yetadi.", keys: "Q tugmasini bosib turing: tortqi 60% dan pastga tushsin. Oddiy uchishda shuncha kuch yetadi.", done: (f) => f.controls.throttle < 0.6 },
+  { part: HANDS, title: "You're in the air [Siz havodasiz]", set: 'air', text: "The jet is flying high and safe. In one minute you'll learn to control it yourself. [Samolyot baland va xavfsiz joyda uchyapti. Bir daqiqada uni o'zingiz boshqarishni o'rganasiz.]" },
+  { part: HANDS, title: "Raise the nose [Burunni ko'taring]", spot: { button: 'stick' }, text: "Pull the stick down on the right side and hold it. [O'ngdagi dastakni pastga torting va ushlab turing.]", keys: "Hold S. The mouse works too: click and pull down. [S tugmasini bosib turing. Sichqoncha bilan ham bo'ladi: bosib, pastga torting.]", done: (f) => f.attitude().pitch > 10 * DEG },
+  { part: HANDS, title: 'Now lower the nose [Endi burunni tushiring]', spot: { button: 'stick' }, text: 'Push the stick up until the nose is below the horizon. [Dastakni tepaga suring: burun ufqdan pastga tushsin.]', keys: 'Hold W until the nose is below the horizon. [W tugmasini bosib turing: burun ufqdan pastga tushsin.]', done: (f) => f.attitude().pitch < -2 * DEG },
+  { part: HANDS, title: 'Turn left [Chapga buriling]', set: 'air', spot: { button: 'stick' }, text: "Move the stick left. The jet banks first, then turns that way. [Dastakni chapga suring. Samolyot avval yonboshlaydi, keyin o'sha tomonga buriladi.]", keys: "Hold A. The jet banks first, then turns that way. [A tugmasini bosib turing. Samolyot avval yonboshlaydi, keyin o'sha tomonga buriladi.]", done: (f) => Math.abs(f.attitude().bank) > 30 * DEG, settle: true },
+  { part: HANDS, title: 'Now level the wings [Endi tekislang]', spot: { button: 'stick' }, text: "Move the stick right. Let go when the wings are level with the horizon. [Dastakni o'ngga suring. Qanotlar ufqqa tekis bo'lganda qo'yib yuboring.]", keys: "Press D. Let go when the wings are level with the horizon. [D tugmasini bosing. Qanotlar ufqqa tekis bo'lganda qo'yib yuboring.]", done: level, hold: 0.4, sides: true },
+  { part: HANDS, title: "Full power [To'liq kuch bering]", spot: { button: 'throttle' }, text: "Push the throttle on the left all the way up. Past the gate the afterburner lights: maximum thrust, but it burns fuel fast. [Chapdagi tortqini tepaga suring. To'siqqa yetganda yana itaring, forsaj yonadi: eng kuchli tortish, lekin yoqilg'i tez tugaydi.]", keys: "Hold Shift. The afterburner lights: maximum thrust, but it burns fuel fast. [Shift tugmasini bosib turing. Forsaj yonadi: eng kuchli tortish, lekin yoqilg'i tez tugaydi.]", done: (f) => f.afterburner > 0.3, hold: 1 },
+  { part: HANDS, title: 'Reduce power [Kuchni kamaytiring]', spot: { button: 'throttle' }, text: "Bring the throttle down to half. That's enough for normal flying. [Tortqini yarmigacha tushiring. Oddiy uchishda shuncha kuch yetadi.]", keys: "Hold Q until the throttle is below 60%. That's enough for normal flying. [Q tugmasini bosib turing: tortqi 60% dan pastga tushsin. Oddiy uchishda shuncha kuch yetadi.]", done: (f) => f.controls.throttle < 0.6 },
 
-  { part: GLASS, title: 'Tezlik', set: 'air', spot: { hud: 'speed' }, text: "Tezlik kt da yoziladi. 100 kt soatiga taxminan 185 km." },
-  { part: GLASS, title: 'Balandlik', spot: { hud: 'height' }, text: "Balandlik ft da, ya'ni futda yoziladi. 1000 ft taxminan 300 metr." },
-  { part: GLASS, title: "Ko'tarilish yoki pasayish", spot: { hud: 'climb' }, text: "Bir daqiqada necha fut ko'tarilayotganingiz. Minus belgisi bo'lsa, pasayapsiz." },
-  { part: GLASS, title: 'Yo\'nalish', spot: { hud: 'heading' }, text: "Burun qaysi tomonga qaragani: 36 shimol, 09 sharq, 18 janub, 27 g'arb. Uchburchak hozirgi yo'nalishni ko'rsatadi." },
-  { part: GLASS, title: 'Ufq chizig\'i', spot: { hud: 'horizon' }, text: "Uzun chiziq ufqni ko'rsatadi, tumanda ham. Undan tepadagi chiziqlar ko'tarilish, pastdagi uzuq chiziqlar pasayish burchagi." },
-  { part: GLASS, title: 'Burun belgisi', spot: { hud: 'nose' }, text: 'Samolyotning burni aynan shu nuqtaga qaragan.' },
-  { part: GLASS, title: 'Yo\'l belgisi', spot: { hud: 'path' }, text: "Eng kerakli belgi. Samolyot aslida shu nuqtaga qarab uchyapti. Burun boshqa tomonga qarab tursa ham, siz shu doiracha turgan joyga borasiz." },
-  { part: GLASS, title: 'Doirachani ufqqa qo\'ying', set: 'climb', spot: { hud: 'path' }, text: "Samolyot ko'tarilyapti. Dastakni ohista tepaga surib, doirachani uzun ufq chizig'iga tushiring va ushlab turing.", keys: "Samolyot ko'tarilyapti. W tugmasini ohista bosib, doirachani uzun ufq chizig'iga tushiring va ushlab turing.", done: (f) => Math.abs(f.vel.y) < f.speed * 0.045 && Math.abs(f.attitude().bank) < 0.4, hold: 1 },
-  { part: GLASS, title: 'G, α va M', set: 'air', spot: { hud: 'list' }, text: "G: vazningiz necha baravar oshgani. α: qanotga havo qaysi burchakda urilishi, juda katta bo'lsa samolyot tushib ketadi. M: 1.00 bo'lsa, tovush tezligi." },
-  { part: GLASS, title: 'Ogohlantirish', spot: { hud: 'alarm' }, text: "Xavf bo'lsa, shu yerda yozuv chiqadi. KO'TARIL!: darhol burunni ko'taring. TEZLIK KAM: burunni bo'shatib, tortqini oshiring." },
+  { part: GLASS, title: 'Airspeed [Tezlik]', set: 'air', spot: { hud: 'speed' }, text: 'Your speed in knots, kt. 100 kt is about 185 km/h. [Tezlik kt da yoziladi. 100 kt soatiga taxminan 185 km.]' },
+  { part: GLASS, title: 'Altitude [Balandlik]', spot: { hud: 'height' }, text: "Your height in feet, ft. 1000 ft is about 300 meters. [Balandlik ft da, ya'ni futda yoziladi. 1000 ft taxminan 300 metr.]" },
+  { part: GLASS, title: "Climb or descent [Ko'tarilish yoki pasayish]", spot: { hud: 'climb' }, text: "How many feet you climb per minute. A minus sign means you're going down. [Bir daqiqada necha fut ko'tarilayotganingiz. Minus belgisi bo'lsa, pasayapsiz.]" },
+  { part: GLASS, title: "Heading [Yo'nalish]", spot: { hud: 'heading' }, text: "Where the nose is pointing: 36 is north, 09 east, 18 south, 27 west. The triangle marks your heading now. [Burun qaysi tomonga qaragani: 36 shimol, 09 sharq, 18 janub, 27 g'arb. Uchburchak hozirgi yo'nalishni ko'rsatadi.]" },
+  { part: GLASS, title: "Horizon line [Ufq chizig'i]", spot: { hud: 'horizon' }, text: "The long line is the horizon, even in fog. Lines above it show climb angles, broken lines below show dive angles. [Uzun chiziq ufqni ko'rsatadi, tumanda ham. Undan tepadagi chiziqlar ko'tarilish, pastdagi uzuq chiziqlar pasayish burchagi.]" },
+  { part: GLASS, title: 'Nose marker [Burun belgisi]', spot: { hud: 'nose' }, text: 'The nose of the jet points exactly here. [Samolyotning burni aynan shu nuqtaga qaragan.]' },
+  { part: GLASS, title: "Flight path marker [Yo'l belgisi]", spot: { hud: 'path' }, text: "The most useful symbol. This is where the jet is really going. Even if the nose points somewhere else, you'll end up where this circle is. [Eng kerakli belgi. Samolyot aslida shu nuqtaga qarab uchyapti. Burun boshqa tomonga qarab tursa ham, siz shu doiracha turgan joyga borasiz.]" },
+  { part: GLASS, title: "Put the circle on the horizon [Doirachani ufqqa qo'ying]", set: 'climb', spot: { hud: 'path' }, text: "The jet is climbing. Push the stick gently up, bring the circle down to the long horizon line and hold it there. [Samolyot ko'tarilyapti. Dastakni ohista tepaga surib, doirachani uzun ufq chizig'iga tushiring va ushlab turing.]", keys: "The jet is climbing. Gently press W, bring the circle down to the long horizon line and hold it there. [Samolyot ko'tarilyapti. W tugmasini ohista bosib, doirachani uzun ufq chizig'iga tushiring va ushlab turing.]", done: (f) => Math.abs(f.vel.y) < f.speed * 0.045 && Math.abs(f.attitude().bank) < 0.4, hold: 1 },
+  { part: GLASS, title: 'G, α and M [G, α va M]', set: 'air', spot: { hud: 'list' }, text: "G: how many times heavier you feel. α: the angle of the air to the wing. Too much and the jet stalls. M: 1.00 is the speed of sound. [G: vazningiz necha baravar oshgani. α: qanotga havo qaysi burchakda urilishi, juda katta bo'lsa samolyot tushib ketadi. M: 1.00 bo'lsa, tovush tezligi.]" },
+  { part: GLASS, title: 'Warnings [Ogohlantirish]', spot: { hud: 'alarm' }, text: "Danger is written here. PULL UP: raise the nose at once. STALL: lower the nose and add throttle. [Xavf bo'lsa, shu yerda yozuv chiqadi. PULL UP: darhol burunni ko'taring. STALL: burunni bo'shatib, tortqini oshiring.]" },
 
-  { part: SCREENS, title: 'Xarita', spot: { panel: 'map' }, text: "O'rtadagi samolyotcha siz, oq chiziq esa yo'lak. Tepa tomon doim burun qaragan tomon." , keys: "O'rtadagi samolyotcha siz, oq chiziq esa yo'lak. Tepa tomon doim burun qaragan tomon. Uchganda ekranlarni ko'rish uchun V tugmasini bosib turing." },
-  { part: SCREENS, title: 'Yoqilg\'i', spot: { panel: 'fuel' }, text: "Qancha yoqilg'i qolgani. Kamayib qolsa, qizaradi yoki ogohlantirish chiqadi: aerodromga qayting." },
-  { part: SCREENS, title: 'Samolyot holati', spot: { panel: 'state' }, text: "Shassi, ya'ni g'ildiraklar ochiq yoki yopiqligi va zakrilka qancha chiqqani shu yerda." },
+  { part: SCREENS, title: 'Map [Xarita]', spot: { panel: 'map' }, text: "The little jet in the middle is you, the white line is the runway. Up is always where your nose points. [O'rtadagi samolyotcha siz, oq chiziq esa yo'lak. Tepa tomon doim burun qaragan tomon.]" , keys: "The little jet in the middle is you, the white line is the runway. Up is always where your nose points. Hold V in flight to look down at the screens. [O'rtadagi samolyotcha siz, oq chiziq esa yo'lak. Tepa tomon doim burun qaragan tomon. Uchganda ekranlarni ko'rish uchun V tugmasini bosib turing.]" },
+  { part: SCREENS, title: "Fuel [Yoqilg'i]", spot: { panel: 'fuel' }, text: "How much fuel is left. When it's low it turns red or a warning shows: return to base. [Qancha yoqilg'i qolgani. Kamayib qolsa, qizaradi yoki ogohlantirish chiqadi: aerodromga qayting.]" },
+  { part: SCREENS, title: 'Aircraft status [Samolyot holati]', spot: { panel: 'state' }, text: "Shows whether the gear is up or down, and how far the flaps are out. [Shassi, ya'ni g'ildiraklar ochiq yoki yopiqligi va zakrilka qancha chiqqani shu yerda.]" },
 
-  { part: BUTTONS, title: 'Shassini oching', set: 'slow', spot: { button: 'gear' }, text: "Shassi tugmasini bosing: g'ildiraklar chiqadi. Tez uchayotganda ochmang, eshigi sinadi.", keys: "G tugmasini bosing: g'ildiraklar chiqadi. Tez uchayotganda ochmang, eshigi sinadi.", done: (f) => f.gear > 0.99 },
-  { part: BUTTONS, title: 'Zakrilkani oching', spot: { button: 'flaps' }, text: "Zakrilka tugmasini 100% bo'lguncha bosing. U qanotni kattalashtiradi, samolyot sekin uchganda ham havoda turadi.", keys: "F tugmasini 100% bo'lguncha bosing. U qanotni kattalashtiradi, samolyot sekin uchganda ham havoda turadi.", done: (f) => f.controls.flaps >= 1, hold: 1 },
-  { part: BUTTONS, title: 'Tormoz', spot: { button: 'brake' }, text: "Tormoz tugmasini bosing. Havoda samolyotni sekinlashtiradi, yerda g'ildiraklarni to'xtatadi.", keys: "B tugmasini bosing. Havoda samolyotni sekinlashtiradi, yerda g'ildiraklarni to'xtatadi.", done: (f) => f.controls.brake, hold: 1.2 },
-  { part: BUTTONS, title: 'Atrofga qarang', set: 'air', text: "Osmonga barmoq qo'yib, yonga suring: boshingizni burasiz.", keys: "Sichqonchaning o'ng tugmasini bosib, yonga suring: boshingizni burasiz.", done: (_, look) => Math.abs(look.x) > 45, hold: 0.4 },
-  { part: BUTTONS, title: 'Kamera', spot: { button: 'camera' }, text: "Samolyotni tashqaridan ko'rsatadi. Yana bossangiz, yoningizdan uchib o'tadi, keyin kabinaga qaytadi.", keys: "Bu tugma yoki C: samolyotni tashqaridan ko'rsatadi. Yana bossangiz, yoningizdan uchib o'tadi, keyin kabinaga qaytadi." },
+  { part: BUTTONS, title: 'Gear down [Shassini oching]', set: 'slow', spot: { button: 'gear' }, text: "Tap Gear and the wheels come out. Not at high speed, or the doors break. [Shassi tugmasini bosing: g'ildiraklar chiqadi. Tez uchayotganda ochmang, eshigi sinadi.]", keys: "Press G and the wheels come out. Not at high speed, or the doors break. [G tugmasini bosing: g'ildiraklar chiqadi. Tez uchayotganda ochmang, eshigi sinadi.]", done: (f) => f.gear > 0.99 },
+  { part: BUTTONS, title: 'Flaps down [Zakrilkani oching]', spot: { button: 'flaps' }, text: "Tap Flaps until they're at 100%. They make the wing bigger, so the jet stays up even when it's slow. [Zakrilka tugmasini 100% bo'lguncha bosing. U qanotni kattalashtiradi, samolyot sekin uchganda ham havoda turadi.]", keys: "Press F until the flaps are at 100%. They make the wing bigger, so the jet stays up even when it's slow. [F tugmasini 100% bo'lguncha bosing. U qanotni kattalashtiradi, samolyot sekin uchganda ham havoda turadi.]", done: (f) => f.controls.flaps >= 1, hold: 1 },
+  { part: BUTTONS, title: 'Brake [Tormoz]', spot: { button: 'brake' }, text: "Tap Brake. In the air it slows the jet down, on the ground it stops the wheels. [Tormoz tugmasini bosing. Havoda samolyotni sekinlashtiradi, yerda g'ildiraklarni to'xtatadi.]", keys: "Press B. In the air it slows the jet down, on the ground it stops the wheels. [B tugmasini bosing. Havoda samolyotni sekinlashtiradi, yerda g'ildiraklarni to'xtatadi.]", done: (f) => f.controls.brake, hold: 1.2 },
+  { part: BUTTONS, title: 'Look around [Atrofga qarang]', set: 'air', text: "Put a finger on the sky and drag sideways to turn your head. [Osmonga barmoq qo'yib, yonga suring: boshingizni burasiz.]", keys: "Hold the right button of the mouse and drag sideways to turn your head. [Sichqonchaning o'ng tugmasini bosib, yonga suring: boshingizni burasiz.]", done: (_, look) => Math.abs(look.x) > 45, hold: 0.4 },
+  { part: BUTTONS, title: 'Camera [Kamera]', spot: { button: 'camera' }, text: "Shows the jet from outside. Tap again and it flies past you, once more and you're back in the cockpit. [Samolyotni tashqaridan ko'rsatadi. Yana bossangiz, yoningizdan uchib o'tadi, keyin kabinaga qaytadi.]", keys: "This button or C shows the jet from outside. Press again and it flies past you, once more and you're back in the cockpit. [Bu tugma yoki C: samolyotni tashqaridan ko'rsatadi. Yana bossangiz, yoningizdan uchib o'tadi, keyin kabinaga qaytadi.]" },
 
-  { part: LANDING, title: 'Balandlik rombi', set: 'final', spot: { hud: 'slope' }, text: "Yo'lakka yaqinlashganda chiqadi. Romb o'rtadagi chiziqchada tursa, balandlik to'g'ri. Pastda tursa, siz ham pastroq uching." },
-  { part: LANDING, title: "Yo'lak o'rtasi rombi", spot: { hud: 'centre' }, text: "Romb qaysi tomonda bo'lsa, yo'lak o'rtasi o'sha tomonda: ozgina o'sha tomonga buriling." },
-  { part: LANDING, title: 'Qo\'nish tezligi', spot: { hud: 'bracket' }, text: "Qavs yonida TO'G'RI yozilsa, tezlik joyida. TEZ bo'lsa, tortqini kamaytiring. SEKIN bo'lsa, oshiring." },
-  { part: LANDING, title: "Yo'lakka tushish", spot: { hud: 'path' }, text: "Doirachani yo'lakning boshiga qo'yib uching. Yerga yaqin qolganda burunni ohista ko'taring, shunda yumshoq qo'nasiz." },
+  { part: LANDING, title: 'Glideslope diamond [Balandlik rombi]', set: 'final', spot: { hud: 'slope' }, text: "It appears near the runway. Diamond in the middle: your height is right. Diamond low: fly lower too. [Yo'lakka yaqinlashganda chiqadi. Romb o'rtadagi chiziqchada tursa, balandlik to'g'ri. Pastda tursa, siz ham pastroq uching.]" },
+  { part: LANDING, title: "Centerline diamond [Yo'lak o'rtasi rombi]", spot: { hud: 'centre' }, text: "The centerline is on the side of the diamond: turn a little that way. [Romb qaysi tomonda bo'lsa, yo'lak o'rtasi o'sha tomonda: ozgina o'sha tomonga buriling.]" },
+  { part: LANDING, title: "Landing speed [Qo'nish tezligi]", spot: { hud: 'bracket' }, text: "ON SPEED beside the bracket: your speed is right. FAST: throttle back. SLOW: add throttle. [Qavs yonida ON SPEED yozilsa, tezlik joyida. FAST bo'lsa, tortqini kamaytiring. SLOW bo'lsa, oshiring.]" },
+  { part: LANDING, title: "Touchdown [Yo'lakka tushish]", spot: { hud: 'path' }, text: "Keep the circle on the start of the runway. Close to the ground, gently raise the nose for a soft landing. [Doirachani yo'lakning boshiga qo'yib uching. Yerga yaqin qolganda burunni ohista ko'taring, shunda yumshoq qo'nasiz.]" },
 ];
 
 /** The parts in their order, and the step each begins with. Each is flown on its own; the first is a newcomer's first flight. */
@@ -84,7 +85,7 @@ interface Hooks {
 export function createLesson(hooks: Hooks) {
   const root = $('lesson'), spot = $('spot'), zoom = $<HTMLCanvasElement>('zoom'), next = $<HTMLButtonElement>('lesson-next'), back = $<HTMLButtonElement>('lesson-back');
   let at = 0, on = false, held = 0, cheer = 0;
-  const step = () => STEPS[at], said = root.querySelector('.say')!, say = (text: string) => { if (said.textContent !== text) said.textContent = text; };
+  const step = () => STEPS[at], said = root.querySelector('.say')!, say = (text: string) => put(said, text);
 
   function show(i: number) {
     at = i; held = cheer = 0;
@@ -94,15 +95,15 @@ export function createLesson(hooks: Hooks) {
     if (!set) for (let k = i; k >= 0 && !set; k--) set = STEPS[k].set ?? null;
     hooks.place(s.set || !on || i < last ? set : null);
     last = i; on = true;
-    root.querySelector('.part')!.textContent = `${n + 1}-qism. ${s.part}`;
+    put(root.querySelector('.part')!, `Part ${n + 1}. ${s.part.replace('[', `[${n + 1}-qism. `)}`);
     root.querySelector('.count')!.textContent = `${nth} / ${part.count}`;
-    root.querySelector('h2')!.textContent = s.title;
-    root.querySelector('.say')!.textContent = worded(desk && s.keys ? s.keys : s.text, hooks.hands());
+    put(root.querySelector('h2')!, s.title);
+    say(worded(desk && s.keys ? s.keys : s.text, hooks.hands()));
     root.style.setProperty('--share', String(nth / part.count));
     root.classList.toggle('task', !!s.done); root.classList.remove('good');
     back.hidden = nth === 1;
     next.className = s.done ? 'plain' : 'sign';
-    next.firstElementChild!.textContent = s.done ? "O'tkazish" : nth === part.count ? 'Tugatish' : 'Keyingi';
+    put(next.firstElementChild!, s.done ? "Skip [O'tkazish]" : nth === part.count ? 'Finish [Tugatish]' : 'Next [Keyingi]');
     $('flight').classList.toggle('still', !s.done);
     if (desk && !s.done) next.focus({ preventScroll: true }); else (document.activeElement as HTMLElement | null)?.blur();
   }
@@ -134,8 +135,8 @@ export function createLesson(hooks: Hooks) {
       if (cheer > 0) { cheer -= dt; if (cheer <= 0) { if (!s.settle || !hooks.pushing()) { go(at + 1); return; } cheer = 0.01; } }
       else if (s.done) {
         held = s.done(f, look) ? held + dt : 0;
-        if (held > (s.hold ?? 0)) { cheer = 1.2; root.classList.add('good'); root.querySelector('h2')!.textContent = 'Barakalla!'; hooks.praise(); if (s.settle) say(hooks.desk() ? "Endi tugmani qo'yib yuboring." : "Endi dastakni qo'yib yuboring."); }
-        else if (s.sides) { const right = f.attitude().bank <= 0; say(worded(hooks.desk() && s.keys ? (right ? s.keys : s.keys.replace('D tugmasini', 'A tugmasini')) : right ? s.text : s.text.replace("o'ngga", 'chapga'), hooks.hands())); }
+        if (held > (s.hold ?? 0)) { cheer = 1.2; root.classList.add('good'); put(root.querySelector('h2')!, 'Well done! [Barakalla!]'); hooks.praise(); if (s.settle) say(hooks.desk() ? "Now let go of the key. [Endi tugmani qo'yib yuboring.]" : "Now let go of the stick. [Endi dastakni qo'yib yuboring.]"); }
+        else if (s.sides) { const right = f.attitude().bank <= 0; say(worded(hooks.desk() && s.keys ? (right ? s.keys : s.keys.replace('Press D', 'Press A').replace('D tugmasini', 'A tugmasini')) : right ? s.text : s.text.replace('stick right', 'stick left').replace("o'ngga", 'chapga'), hooks.hands())); }
       }
       const { w, h, wide, controls } = hooks.size();
       const box = s.spot ? hooks.find(s.spot) : null;
