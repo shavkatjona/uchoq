@@ -63,6 +63,8 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   const approach = togo < 12_000 && lined && ft < 3500;
   if (approach && (mission === 'landing' || c.gearDown)) {
     if (!c.gearDown) return by("Tap Gear: wheels down [Shassini bosing: g'ildiraklar chiqadi]", "Press G: wheels down [G ni bosing: g'ildiraklar chiqadi]");
+    // Slow and falling, the last thing to do is to take power away.
+    if (kt < plane.approach[0] - 4 && f.vel.y < -4.6 && f.heightAboveGround > 2) return by('Too slow: throttle up, hold the nose [Sekinsiz: tortqini oshiring, burunni ushlang]', 'Too slow: hold Shift, keep the nose up [Sekinsiz: Shift ni bosing, burunni ushlang]');
     // The faster it sinks, the higher up: about three seconds are left to read this and act.
     if (ft < 45 || f.heightAboveGround < -f.vel.y * 3.2) return by("Flare: gently raise the nose, throttle back [Burunni ohista ko'taring, tortqini tushiring]", 'Flare: gently press S, throttle back with Q [S ni ohista bosing, Q bilan tortqini tushiring]');
     // A gust near the ground can take the lift away: there is no time left to wait for the round-out.
