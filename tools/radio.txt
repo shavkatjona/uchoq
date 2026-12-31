@@ -127,7 +127,7 @@ u_points|Fifty points for a soft touch, twenty-five for the centerline, twenty-f
 h_behind|Behind you! Break, break!|Orqangizda! Keskin buriling!|[shouting] Behind you! Break! BREAK!
 h_splash|Splash one! Good kill!|Bittasi urildi! Zo'r!|[excited] Splash one! Good kill!
 p_duel|Tally. Engaging.|Ko'rdim. Jangga kiryapman.
-c_help|Mayday, mayday, Humo One! One sixty on board. There's a fighter right off our wing!|Yordam bering, men Humo bir! Bortda 160 yo'lovchi. Yonimizda qiruvchi samolyot!|[nervous] Mayday, mayday, Humo One! One sixty on board. There's a fighter right off our wing!
+c_help|Mayday, mayday, Humo One! One sixty on board. There's a fighter right off our wing!|Yordam bering! Bortda 160 yo'lovchi, yonimizda qiruvchi!|[nervous] Mayday, mayday, Humo One! One sixty on board. There's a fighter right off our wing!
 c_shot|He's shooting at us! Hisor, he's shooting!|Bizga o'q uzyapti! Hisor, o'q uzyapti!|[panicked] He's shooting at us! Hisor, he's SHOOTING!
 c_fire|Engine fire! We've got an engine fire! Hurry!|Dvigatel yonyapti! Dvigatelimiz yonyapti! Tezroq!|[panicked] Engine fire! We've got an engine fire! HURRY!
 c_thanks|Lochin One, Humo One. From all one hundred and sixty of us... thank you.|Lochin bir, men Humo bir. Biz, 160 kishi nomidan... rahmat.|[relieved] Lochin One, Humo One. [exhales] From all one hundred and sixty of us... thank you.
@@ -143,7 +143,7 @@ b_saved|He's off me! I owe you one, brother.|Qutuldim! Sizdan qarzdorman, do'sti
 b_down|I'm hit! I'm hit! Ejecting!|Menga tegdi! Tegdi! Sakrayapman!|[shouting] I'm hit! I'm HIT! Ejecting!
 b_mine|Splash one! Quzg'un's all yours, Lochin!|Bittasini urdim! Quzg'un sizniki, Lochin!|[excited] Splash one! Quzg'un's all yours, Lochin!
 h_mayday|All stations, mayday from an airliner. Lochin One, Burgut, go, go, go!|Diqqat, yo'lovchi samolyoti yordam so'rayapti. Lochin bir, Burgut, boring, tez!|[urgent] All stations, mayday from an airliner. Lochin One, Burgut... go, go, go!
-h_ace|Lochin One, new contact, fast mover. It's Quzg'un, their best. He's going for Humo. Stop him!|Lochin bir, yangi nishon, juda tez. Bu Quzg'un, ularning eng zo'ri. Humoga ketyapti. To'xtating!|[tense] Lochin One, new contact, fast mover. It's Quzg'un... their best. He's going for Humo. STOP him!
+h_ace|Lochin One, new contact, fast mover. It's Quzg'un, their best. He's going for Humo. Stop him!|Yangi nishon: Quzg'un, eng zo'rlari. Humoga ketyapti. To'xtating!|[tense] Lochin One, new contact, fast mover. It's Quzg'un... their best. He's going for Humo. STOP him!
 h_chute|Good chute, good chute. Burgut's alive, rescue's on the way. You're on your own, Lochin One.|Parashyut ochildi. Burgut tirik, qutqaruvchilar yo'lda. Endi yolg'izsiz, Lochin bir.|[relieved] Good chute, good chute. Burgut's alive, rescue's on the way. [serious] You're on your own, Lochin One.
 h_spike|You're spiked! Turn, turn!|Sizni nishonga olyapti! Buriling!|[urgent] You're spiked! Turn, turn!
 h_hero|Humo One, runway's yours. Lochin One... nicely done. Really.|Humo bir, yo'lak sizniki. Lochin bir... juda zo'r. Rostdan.|[calm] Humo One, runway's yours. [warmly] Lochin One... nicely done. Really.

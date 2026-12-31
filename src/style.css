@@ -63,7 +63,7 @@ h3{font-size:var(--small);font-weight:700;color:var(--dim)}
 .desk #keys .uz{font-size:12px}
 /* On a short screen a switch has room for two lines only: the English name and its state. The words over the glass get smaller so that they stay off the instruments. */
 @container(max-height:740px){#stage:not(.wide) #keys .uz{display:none}#stage:not(.wide) #radio{font-size:14px;line-height:1.2}#stage:not(.wide) :is(#radio,#hint) .uz{font-size:.76em}}
-#stage.wide:not(.desk) #radio .uz{font-size:.78em}
+#stage.wide:not(.desk) :is(#radio,#hint) .uz{font-size:.78em}
 
 /* Buttons */
 .sign,.plain,#actions button{min-height:54px;padding:8px 18px;border-radius:var(--radius);font-weight:700;font-size:20px;line-height:1.1}

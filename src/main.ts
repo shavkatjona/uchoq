@@ -932,7 +932,7 @@ function landed() {
   const record = !midway && !taught && s.total > store.best;
   if (record) store.best = s.total;
   const score = el('p', String(s.total), 'score');
-  score.append(el('small', ' / 100 points [ / 100 ball]'));
+  score.append(el('small', ' / 100 points [ball]'));
   const dl = document.createElement('dl');
   dl.append(meter('Touchdown [Yumshoqlik]', `${Math.abs(t.sinkRate).toFixed(1)} m/s sink rate [${Math.abs(t.sinkRate).toFixed(1)} m/s bilan tegdi]`, s.sink / 50, `${s.sink} / 50`),
     meter("Centerline [O'rta chiziq]", `${Math.abs(t.x).toFixed(1)} m off [${Math.abs(t.x).toFixed(1)} m yonda]`, s.centre / 25, `${s.centre} / 25`),
