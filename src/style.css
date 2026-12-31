@@ -274,10 +274,10 @@ dt{color:var(--dim)}
 .wide:not(.desk) #body .risen{padding:5px 11px;font-size:17px}
 
 /* The task of the day: a strip over the sky, above the jet */
-#daily{grid-area:3/1;align-self:start;z-index:1;margin:0 14px;padding:9px 13px;min-height:56px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:0 12px;align-items:center;text-align:left;border-radius:var(--radius-big);background:var(--glass);box-shadow:0 0 0 1px #ffffff2b}
+#daily{grid-area:3/1;align-self:start;z-index:1;margin:7px 14px 0;padding:9px 13px;min-height:56px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:0 12px;align-items:center;text-align:left;border-radius:var(--radius-big);background:var(--glass);box-shadow:0 0 0 1px #ffffff2b}
 #daily[hidden]{display:none}#daily svg{width:28px;height:28px;color:#ffb53d}#daily.done svg{color:#8fe08a}
 #daily b,#daily small{display:block;line-height:1.2}#daily b{font-size:15px;color:var(--dim)}#daily small{font-size:17px;font-weight:700;color:var(--paint);text-wrap:pretty}
-#daily em{font-style:normal;font-weight:700;font-size:15px;max-width:5.5em;text-align:right;line-height:1.15;color:#ffc561}
+#daily em{white-space:pre;font-style:normal;font-weight:700;font-size:15px;max-width:5.5em;text-align:right;line-height:1.15;color:#ffc561}
 .wide #daily{grid-area:2/2;justify-self:end;margin:14px calc(var(--r) + 28px) 0 0;max-width:380px}.wide:not(.desk) #daily{grid-area:1/1/2/3;justify-self:center;align-self:end;margin:0 85px 0 0;max-width:42cqw;padding:3px 11px;min-height:44px;gap:0 9px}.wide:not(.desk) #daily small{font-size:15px;line-height:1.1}.wide:not(.desk) #daily b{font-size:13px}
 /* A laptop's window is low: the jet's figures give way, so that its name does not climb over the header. */
 @container(max-height:720px){.desk.wide #figures{display:none}.desk.wide #jet-name{font-size:clamp(48px,10cqh,72px);margin-top:12px}.desk.wide #modes button{height:clamp(104px,19cqh,150px)}}

@@ -17,7 +17,7 @@ export function createDaily(saved: (key: string) => string | null, save: (key: s
     strip.querySelector('svg')!.innerHTML = done ? TICK : SUN;
     strip.querySelector('b')!.textContent = done ? 'Bugungi topshiriq bajarildi' : 'Bugungi topshiriq';
     strip.querySelector('small')!.textContent = done ? 'Ertaga yangisi keladi' : t.text;
-    strip.querySelector('em')!.textContent = row > 1 ? `${row} kun ketma-ket` : done ? '' : `+${worth(row + 1)}`;
+    strip.querySelector('em')!.textContent = row > 1 ? `${row} kun\nketma-ket` : done ? '' : `+${worth(row + 1)}`;
   }
   strip.addEventListener('click', () => {
     const t = task(today());
