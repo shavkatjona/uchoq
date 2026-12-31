@@ -445,6 +445,7 @@ function roughness() {
 }
 /** Some people feel sick from a shaking picture and have told their device so. */
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.3 : 1;
+pilot.nods = calm;
 
 /** Inside, only the part of the world above the instrument panel is drawn. */
 function aim() {
@@ -1551,6 +1552,8 @@ function sense(dt: number) {
     const [from, hard] = flight.spec.ride?.buffet ?? [0.27, 1], deep = clamp((flight.alpha - from) / 0.2, 0, 1) * clamp(flight.indicated / 130, 0, 1);
     if (!flight.onGround && !taught && deep > 0.08 && clock - was.shaken > 0.3 - 0.19 * deep) { was.shaken = clock; thump(deep * hard > 0.9 ? 'medium' : 'light'); }
   }
+  // A bump that lifts out of the seat, while the hand is still
+  if (!fresh && !flight.onGround && !taught && Math.abs(pilot.bump) > 0.23 && Math.abs(c.pitch) < 0.25 && clock - was.shaken > 0.45) { was.shaken = clock; thump('light'); }
   Object.assign(was, { gearDown: c.gearDown, flaps: c.flaps, brake: c.brake, gear: flight.gear }); was.at.copy(flight.pos);
   readings.update(dt, flight);
   pilot.update(dt, flight, (force, nose) => { sound.joint(force, outside); if (nose) thump('medium'); });

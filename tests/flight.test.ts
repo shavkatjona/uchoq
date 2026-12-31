@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AB_GATE, Flight, KNOTS, clamp, scoreLanding } from '../src/sim/flight';
 import { readFileSync } from 'node:fs';
+import { Pilot } from '../src/sim/pilot';
 import { PLANES } from '../src/planes';
 import { RANGE, Range } from '../src/sim/range';
 import { RUNWAY, groundHeight, setRelief } from '../src/sim/terrain-height';
@@ -541,4 +542,11 @@ it('meets uneven air more often the faster it flies, in rougher and calmer stret
   const slow = air(900, 130), fast = air(900, 260), high = air(6000, 240);
   expect(fast.turns).toBeGreaterThan(slow.turns * 1.15); expect(fast.rough).toBeGreaterThan(slow.rough * 1.6);
   expect(high.rough).toBeLessThan(fast.rough / 3); expect(fast.rough).toBeLessThan(0.15);
+});
+
+it('rough air makes the head nod a little, low and fast, and not high up', () => {
+  const nod = (h: number, v: number) => { const f = new Flight(), p = new Pilot(); f.spec = PLANES.f35.flight; f.startInAir(h, v, 0.8); p.reset(f); let most = 0, least = 9;
+    for (let t = 0; t < 30; t += 1 / 60) { f.controls.roll = -f.attitude().bank * 0.6; f.controls.pitch = clamp(((h - f.pos.y) * 0.02 - f.vel.y) * 0.012, -1, 1); f.update(1 / 60); p.update(1 / 60, f); if (t > 5) { most = Math.max(most, p.sag); least = Math.min(least, p.sag); } }
+    return most - least; };
+  const low = nod(150, 270); expect(low).toBeGreaterThan(2); expect(low).toBeLessThan(12); expect(nod(6000, 250)).toBeLessThan(1.2);
 });

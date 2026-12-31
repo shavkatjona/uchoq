@@ -23,7 +23,8 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   // The speed is back but the nose still points down, and one who was told to let go keeps letting go.
   if (f.fell < 25 && f.vel.y < -12 && !f.onGround) {
     if (kt < 175) return by("Speed is building: leave the stick alone [Tezlik yig'ilyapti: dastakni bo'sh qoldiring]", "Speed is building: don't pull yet [Tezlik yig'ilyapti: S ga hali tegmang]");
-    if (Math.abs(bank) > 0.5) return bank > 0 ? by('Speed is back: level the wings, stick left [Tezlik yetarli: qanotni tekislang, dastakni chapga]', 'Speed is back: level the wings with A [Tezlik yetarli: A bilan qanotni tekislang]')
+    // Straight down the bank means nothing: any pull leads out.
+    if (Math.abs(bank) > 0.5 && f.vel.y > -0.9 * f.speed) return bank > 0 ? by('Speed is back: level the wings, stick left [Tezlik yetarli: qanotni tekislang, dastakni chapga]', 'Speed is back: level the wings with A [Tezlik yetarli: A bilan qanotni tekislang]')
       : by("Speed is back: level the wings, stick right [Tezlik yetarli: qanotni tekislang, dastakni o'ngga]", 'Speed is back: level the wings with D [Tezlik yetarli: D bilan qanotni tekislang]');
     return by('Speed is back: pull up gently [Tezlik yetarli: dastakni ohista pastga torting]', 'Speed is back: pull up gently with S [Tezlik yetarli: S ni ohista bosing]');
   }
