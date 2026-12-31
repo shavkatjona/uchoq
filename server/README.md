@@ -8,7 +8,9 @@ Bitta o'yinchiga birinchi kirishda 6,7 MB, birinchi uchishda ratsiya uchun yana 
 
 O'z serveri kerak emas. Statik fayllarga so'rovlar [bepul va cheklanmagan](https://developers.cloudflare.com/workers/platform/pricing/), trafikka ham haq olinmaydi.
 
-Panelda: Workers & Pages, Create, Import a repository, shu repo. Build command: `npm run build:server`, deploy command: `npx wrangler deploy` (sozlamasi `wrangler.jsonc` da). Shundan keyin asosiy shoxdagi har yangilanish o'zi joylanadi. Parol yoki kalit hech kimga berilmaydi.
+Ulangan (2026-12-31): Cloudflare'dagi `uchoq` Worker shu repo'ga bog'langan. `claude/project-thread-tl5kw0` shoxiga har push'da u `npm run build:server` va `npx wrangler deploy` ni o'zi bajaradi (sozlamasi `wrangler.jsonc` da). Shox almashsa, Worker'ning Settings, Builds, Production branch joyida ham almashtiriladi.
+
+Yig'ish kaliti `uchoq-yigish`: huquqi faqat Workers Scripts (edit) va Account Settings (read). Cloudflare avtomatik ochadigan kalit R2 va boshqa omborlarga ham yoza oladi, shuning uchun qisqartirilgan. Qayta ulanganda yana qisqartirish kerak: avval "Disable builds" yoqib ulanadi, kalit cheklanadi, keyin yig'ish yoqiladi.
 
 Boshida `uchoq.<akkaunt>.workers.dev` manzili yetadi. O'z domeni keyin shu Worker ga ulanadi.
 
