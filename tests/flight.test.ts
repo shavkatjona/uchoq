@@ -393,6 +393,39 @@ expect((7620 - 300) / 0.3048 / (t / 60)).toBeLessThan(14_500);
   });
 });
 
+describe('F-22A', () => {
+  const raptor = () => { const f = new Flight(); f.spec = PLANES.f22.flight; return f; };
+  const level = (height: number, speed: number, throttle: number) => { const f = raptor(); f.startInAir(); f.pos.y = height; f.vel.set(0, 0, -speed); f.controls.throttle = f.rpm = throttle; return f; };
+  const cruise = (throttle: number, from: number) => { const f = level(11_300, from, throttle); run(f, 400, () => { f.fuel = 3000; f.pos.x = f.pos.z = 0; f.controls.pitch = clamp((11_300 - f.pos.y) * 0.0004 - f.vel.y * 0.006, -0.4, 0.4); }); return f.mach; };
+
+  it('takes off on the runway', () => {
+    const f = raptor();
+    f.startOnRunway();
+    f.controls.throttle = 1;
+    run(f, 30, () => { f.controls.pitch = f.indicated * KNOTS > PLANES.f22.rotate && f.attitude().pitch < 0.2 ? 0.6 : 0; });
+    expect(f.crash).toBeNull();
+    expect(f.pos.y).toBeGreaterThan(200);
+  });
+
+  it('cruises at Mach 1.76 without the burner and passes Mach 2 with it, as published', () => {
+    expect(Math.abs(cruise(AB_GATE, 450) - 1.76)).toBeLessThan(0.08);
+    const most = cruise(1, 450);
+    expect(most).toBeGreaterThan(1.95);
+    expect(most).toBeLessThan(2.25);
+  });
+
+  it('pulls no more than 9 g, and holds its nose far above its path when slow', () => {
+    let f = level(3000, 260, 1), most = 0; f.controls.pitch = 1;
+    run(f, 4, () => { most = Math.max(most, f.load); });
+    expect(most).toBeGreaterThan(7);
+    expect(most).toBeLessThan(9.6);
+    f = level(3000, 110, 0.6); most = 0; f.controls.pitch = 1;
+    run(f, 6, () => { most = Math.max(most, f.alpha); });
+    expect(most).toBeGreaterThan(0.8);
+    expect(most).toBeLessThan(1.2);
+  });
+});
+
 describe('relief', () => {
   it('is level under the runway and rises into real mountains', () => {
     for (let z = -2000; z <= 2000; z += 100) expect(groundHeight(z % 300, z)).toBeCloseTo(0, 5);

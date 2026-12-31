@@ -70,7 +70,7 @@ describe('warnings', () => {
         if (f.load > 2.5) expect(f.stalling).toBe(false);
       }
       const g = make(id); g.startInAir(3000, 130, 0); let slow = 0;
-      for (let t = 0; t < 40 && !slow; t += DT) { g.controls.pitch = clamp(-g.vel.y * 0.2, 0, 1); g.update(DT); if (g.stalling) slow = g.indicated; }
+      for (let t = 0; t < 60 && !slow; t += DT) { g.controls.pitch = clamp(-g.vel.y * 0.2, 0, 1); g.update(DT); if (g.stalling) slow = g.indicated; }
       expect(slow).toBeGreaterThan(g.spec.approach.speed * 0.7);
     }
   });

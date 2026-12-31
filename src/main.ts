@@ -10,6 +10,7 @@ import { classicPanel } from './jet/gauges';
 import { createInside } from './jet/inside';
 import { createJet } from './jet/model';
 import { HORNET, hornetPanel } from './jet/hornet';
+import { RAPTOR, raptorPanel } from './jet/raptor';
 import { PANORAMA, panoramaPanel } from './jet/panorama';
 import { createVapour } from './jet/vapour';
 import { PLANES, type PlaneId } from './planes';
@@ -78,7 +79,7 @@ renderer.shadowMap.type = PCFShadowMap;
 const chose = new Map<string, string>();
 const saved = (key: string) => { try { return localStorage.getItem(key) ?? chose.get(key) ?? null; } catch { return chose.get(key) ?? null; } };
 const save = (key: string, value: string) => { chose.set(key, value); try { localStorage.setItem(key, value); } catch { /* private mode */ } };
-const chosen = saved('plane'), first: PlaneId = chosen === 'f35' || chosen === 'f18' ? chosen : 'f16';
+const chosen = saved('plane'), first: PlaneId = chosen === 'f35' || chosen === 'f18' || chosen === 'f22' ? chosen : 'f16';
 
 async function load(): Promise<[Assets, JetFiles]> {
   const lights = [...$('lights').querySelectorAll(':scope>:not(linearGradient,.sky,.ground,.strip)')];
@@ -160,6 +161,10 @@ function assemble(id: PlaneId, files: JetFiles) {
   if (id === 'f18') {
     const map = createMap(320, 320);
     return { plane: PLANES[id], jet, room, files, screens: map, cockpit: createCockpit(files.panel, HORNET, hornetPanel(map.canvas)) };
+  }
+  if (id === 'f22') {
+    const map = createMap(320, 320);
+    return { plane: PLANES[id], jet, room, files, screens: map, cockpit: createCockpit(files.panel, RAPTOR, raptorPanel(map.canvas)) };
   }
   const screens = createScreens();
   return { plane: PLANES[id], jet, room, files, screens, cockpit: createCockpit(files.panel, CLASSIC, classicPanel(screens.left, screens.right)) };

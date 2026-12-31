@@ -89,6 +89,7 @@ const JET_FILES: Record<PlaneId, { file: string; cockpit: string }> = {
   f16: { file: 'jet', cockpit: 'cockpit.webp' },
   f35: { file: 'f35', cockpit: 'f35-cockpit.webp' },
   f18: { file: 'f18', cockpit: 'f18-cockpit.webp' },
+  f22: { file: 'f22', cockpit: 'f22-cockpit.webp' },
 };
 
 /** Each aircraft is about 0.5 MB and is fetched only when it is chosen. The F-16, which most people meet first, starts with small pictures. */

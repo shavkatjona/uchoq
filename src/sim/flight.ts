@@ -354,7 +354,7 @@ export class Flight {
     cl *= Math.max(0.3, 1 - over * 4) * (1 - 0.8 * past);
     cl = clamp(cl, -1.1, 1.9);
     const rise = clamp((this.mach - jet.dragRise) / 0.2, 0, 1);
-    const waveDrag = jet.waveDrag * rise * rise * (3 - 2 * rise) / Math.max(1, 1 + (this.mach - 1.06) * 0.6);
+    const waveDrag = jet.waveDrag * rise * rise * (3 - 2 * rise) / Math.max(1, 1 + (this.mach - 1.06) * (jet.waveFall ?? 0.6));
     const cd = jet.drag + 0.003 * this.stores + (this.gearJammed ? 0.01 : 0) + jet.liftDrag * cushion * cl * cl + 0.022 * this.gear + 0.035 * this.flaps
       + jet.brakeDrag * this.airbrake + waveDrag + 1.6 * over + 2.2 * past;
 
@@ -369,7 +369,7 @@ export class Flight {
     // Thin air feeds the engine less. Speed rams some of it back in, most of all high up.
     const sigma = rho / 1.225, thin = Math.max(0, 1 - sigma), M = this.mach;
     const ram = M < 1 ? M * M : 1 + 1.1 * (M - 1) - 0.9 * (M - 1) ** 2;
-    const dryLapse = Math.pow(sigma, 1.15) * Math.max(0.2, 1 + (0.75 * thin - 0.05) * ram);
+    const dryLapse = Math.pow(sigma, 1.15) * Math.max(0.2, 1 + (0.75 * thin - 0.05) * ram) * (1 + (jet.cruise ?? 0) * thin * clamp((M - 0.9) / 0.6, 0, 1));
     const wetLapse = Math.pow(sigma, 1.05) * Math.max(0.2, 1 + (0.17 + 1.1 * thin) * ram);
     // Less air through the engine, less fuel to burn with it.
     const lit = (this.turning(0) + this.turning(1)) / 2;
