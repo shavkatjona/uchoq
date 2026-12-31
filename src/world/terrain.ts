@@ -343,7 +343,9 @@ function groundMaterial(a: Assets) {
         float light = dot(c, vec3(0.3, 0.6, 0.1));
         vec3 street = texture2D(town, q2 / ${BLOCK.toFixed(1)}).rgb * clamp(0.55 + light * 2.2, 0.6, 1.25);
         // The painted noon shadows go, those of the present sun come; under a closed sky there are none.
-        vec2 cast2 = texture2D(thrown, q2 / ${BLOCK.toFixed(1)}).rg;
+        vec3 cast2 = texture2D(thrown, q2 / ${BLOCK.toFixed(1)}).rgb;
+        // Close by, real trees stand there or nothing: a painted crown gives way to the ground of its yard.
+        float blot = cast2.b * smoothstep(900.0, 450.0, d); if (blot > 0.0) street = mix(street, textureLod(town, q2 / ${BLOCK.toFixed(1)}, 4.0).rgb * clamp(0.55 + light * 2.2, 0.6, 1.25) * (1.0 + 0.7 * a1.r + 0.5 * a2.g), blot);
         street *= mix(1.0, 4.2, cast2.r) * mix(vec3(1.0), mix(vec3(0.24, 0.27, 0.32), vec3(0.50, 0.55, 0.64), uDawn), cast2.g * (1.0 - 0.9 * max(uRain, uFog)));
         // Fields of 200 by 320 m, some sown across the others, with a dirt track between them
         vec2 cell = floor(q2 / vec2(200.0, 320.0)), in2 = q2 - cell * vec2(200.0, 320.0);
