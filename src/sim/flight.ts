@@ -81,6 +81,8 @@ export class Flight {
   flaps = 0;
   airbrake = 0;
   rpm = 0;
+  /** Seconds that fuel has been sprayed into the burner */
+  private catching = 0;
   fuel = 3000;
   /** How far each engine has been started, 0 cold to 1 idling. With one engine both numbers are the same. */
   spool: [number, number] = [1, 1];
@@ -214,7 +216,7 @@ export class Flight {
     this.gear = controls.gearDown ? 1 : 0;
     this.flaps = controls.flaps;
     this.airbrake = 0;
-    this.rpm = controls.throttle;
+    this.rpm = controls.throttle; this.catching = controls.throttle > AB_GATE ? 1 : 0;
     this.fuel = fuel;
     this.spool = [1, 1]; this.starting = false; this.power = 1;
     this.gearJammed = this.flameout = false;
@@ -353,7 +355,12 @@ export class Flight {
       if (this.running) this.starting = false;
     }
     this.power = approach(this.power, this.turning(0) > 0.55 ? 1 : 0, dt / 1.6);
-    this.rpm += ((this.fuel > 0 && this.running && !this.flameout ? c.throttle : 0) - this.rpm) * dt / 1.3;
+    // Near idle a turbine gathers speed slowly, and faster the faster it turns: about four seconds from idle to full dry power, as in the
+    // F-16's model by Stevens and Lewis. The burner's fuel then needs a moment to catch (NASA: 4.5 s from idle to a strong flame, high up).
+    const lever = this.fuel > 0 && this.running && !this.flameout ? c.throttle : 0;
+    this.rpm += (lever - this.rpm) * dt / (lever > this.rpm ? 1.15 + 5 * Math.max(0, 0.3 - this.rpm) : 1.3);
+    if (lever > AB_GATE && this.catching < 0.7) this.rpm = Math.min(this.rpm, AB_GATE + 0.001);
+    this.catching = lever > AB_GATE && this.rpm > AB_GATE - 0.03 ? this.catching + dt : this.rpm > AB_GATE + 0.004 ? 1 : 0;
 
     // Air data: standard atmosphere, with the airfield 669 m above the sea
     this.time += dt;
