@@ -112,6 +112,18 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
   for (const kind of ['pointerup', 'pointercancel'] as const) addEventListener(kind, (e) => { if (glance?.id === e.pointerId) { glance = null; look.x = look.y = 0; } });
   stage.addEventListener('contextmenu', (e) => e.preventDefault());
 
+  // A browser makes no click of a finger that taps while another one lies on the glass. With the thumb on the stick the buttons
+  // would be dead, so such a tap is turned into a click here; if the browser sends its own after all, that one is dropped.
+  const fingers = new Map<number, HTMLElement | null>(); let made: { on: HTMLElement; at: number } | null = null;
+  addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') fingers.set(e.pointerId, (e.target as Element).closest?.<HTMLElement>('#flight button, #lesson button') ?? null); }, true);
+  addEventListener('pointerup', (e) => {
+    const on = fingers.get(e.pointerId), alone = fingers.size < 2 && e.isPrimary; fingers.delete(e.pointerId);
+    if (!on || alone || !on.isConnected || !on.contains(document.elementFromPoint(e.clientX, e.clientY))) return;
+    on.click(); made = { on, at: e.timeStamp };
+  }, true);
+  addEventListener('pointercancel', (e) => { fingers.delete(e.pointerId); }, true);
+  addEventListener('click', (e) => { if (e.isTrusted && made?.on.contains(e.target as Node) && e.timeStamp - made.at < 500) { e.stopImmediatePropagation(); e.preventDefault(); made = null; } }, true);
+
   const act: Record<string, () => void> = {
     gear: () => { get().gearDown = !get().gearDown; },
     flaps: () => { const c = get(); c.flaps = c.flaps >= 1 ? 0 : c.flaps + 0.5; },
@@ -168,6 +180,8 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
     look: () => (held.has('KeyV') ? { x: 0, y: -9999 } : look),
     /** Where the hand is, straight and unbent: for the easy controls */
     hand: () => { const m = meant(hand.x, hand.y); return { x: clamp(m.x + soft.x, -1, 1), y: clamp(m.y + soft.y, -1, 1) * lift() }; },
+    /** Whether the stick is held over right now, also while the picture stands still */
+    pushing: () => Math.hypot(pad.x, pad.y) > 0.25 || ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'].some((k) => held.has(k)),
     track: () => active() && (following || held.has('KeyK')),
     fire: () => active() && shooting() && (pressed || held.has('Space')),
     /** True once for each press */

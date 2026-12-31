@@ -553,7 +553,8 @@ export function createHud(canvas: HTMLCanvasElement) {
       // Pitch ladder
       const flatHeading = new Quaternion().setFromAxisAngle(v.set(0, 1, 0), -heading);
       const at = (deg: number, side: number) =>
-        project(dir.set(Math.sin(side * DEG), Math.tan(deg * DEG), -Math.cos(side * DEG)).applyQuaternion(flatHeading).normalize());
+        // To the side by the same width at every height: measured along the horizon the lines would close up near the vertical.
+        project(dir.set(Math.tan(side * DEG), Math.sin(deg * DEG), -Math.cos(deg * DEG)).applyQuaternion(flatHeading).normalize());
       const centre = Math.round(pitch / DEG / 5) * 5;
       font(11);
       const span = glass.helmet ? 10 : 15;
@@ -570,7 +571,8 @@ export function createHud(canvas: HTMLCanvasElement) {
             g.lineTo(b.x - Math.sin(-bank) * down, b.y + Math.cos(bank) * down);
           }
           g.stroke();
-          if (d) text(String(Math.abs(d)), b.x + s * 8 * u, b.y + 4 * u);
+          // The figures lie along their line, so upside down they stand on their heads.
+          if (d) { g.save(); g.translate(b.x, b.y); g.rotate(Math.atan2((b.y - a.y) * s, (b.x - a.x) * s)); text(String(Math.abs(d)), s * 8 * u, 4 * u); g.restore(); }
         }
       }
       g.setLineDash([]);
@@ -585,6 +587,8 @@ export function createHud(canvas: HTMLCanvasElement) {
       g.stroke();
       }
 
+      // Words that must stay legible are written last, on a cleared spot.
+      let last = () => {};
       // Flight path marker
       if (f.speed > 15) {
         const p = project(dir.copy(f.vel).normalize());
@@ -601,7 +605,8 @@ export function createHud(canvas: HTMLCanvasElement) {
           places.bracket = [x - 46 * u, mid - tall - 2 * u, 54 * u, 2 * tall + 4 * u];
           g.save(); g.lineWidth *= good ? 1.7 : 1;
           g.beginPath(); g.moveTo(x + 5 * u, mid - tall); g.lineTo(x, mid - tall); g.lineTo(x, mid + tall); g.lineTo(x + 5 * u, mid + tall); g.moveTo(x, mid); g.lineTo(x + 5 * u, mid); g.stroke(); g.restore();
-          font(10.5, 700); text(good ? "TO'G'RI" : off > 0 ? 'SEKIN' : 'TEZ', x - 5 * u, mid + 4 * u, 'right');
+          const word = good ? "TO'G'RI" : off > 0 ? 'SEKIN' : 'TEZ';
+          last = () => { font(10.5, 700); const wide = g.measureText(word).width + 4 * u; g.clearRect(x - 7 * u - wide, mid - 7 * u, wide + 4 * u, 14 * u); text(word, x - 5 * u, mid + 4 * u, 'right'); };
         }
       }
 
@@ -682,6 +687,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       g.moveTo(cx, top + 2 * u); g.lineTo(cx - 3.5 * u, top + 8 * u); g.lineTo(cx + 3.5 * u, top + 8 * u); g.closePath();
       g.stroke();
 
+      last();
       // Below the heading tape, even when the nose points at it
       const [alarm, size] = warning(f);
       if (alarm) { font(size, 700); text(alarm, cx, Math.max(nose.y - 34 * u, tl.y + 48 * u)); }

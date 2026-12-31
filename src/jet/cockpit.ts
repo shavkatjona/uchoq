@@ -1,5 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { clamp, type Flight } from '../sim/flight';
+import { fileUrl } from '../files';
 import { SUN_DIR, WEATHER } from '../world/air';
 
 /** Every cockpit picture is measured on a 1116 x 2000 grid; all positions below are on it. */
@@ -30,13 +31,15 @@ export interface PanelSpec {
   rails: number;
   /** What is left of the panel at night without the screens' light. Round gauges have lamps of their own, which here light the whole panel a little. */
   flood?: string;
+  /** Picture of its letters and scales, which are lit from behind at night */
+  lit?: string;
   /** The area where the green symbols may appear, and the box they are laid out in. */
   symbols: { outline: [number, number][]; left: number; right: number; top: number; helmet: boolean };
 }
 
 /** Head-up display on a glass plate, round gauges and two small screens. */
 export const CLASSIC: PanelSpec = {
-  boresight: { x: 557, y: 700 }, windowBottom: 1235, screensBottom: 1738, focal: 1.2375, wide: { top: 470, bottom: 1432 }, dials: { top: 1110, bottom: 1890 }, rails: 0, flood: '#34453d',
+  boresight: { x: 557, y: 700 }, windowBottom: 1235, screensBottom: 1738, focal: 1.2375, wide: { top: 470, bottom: 1432 }, dials: { top: 1110, bottom: 1890 }, rails: 0, flood: '#2b3833', lit: 'cockpit-lit.webp',
   parts: { map: [785, 1483, 226, 244], fuel: [921, 1296, 118, 118], state: [106, 1483, 226, 244] },
   symbols: {
     outline: [[452, 509], [668, 509], [774, 642], [750, 760], [735, 900], [722, 1044], [592, 1044], [586, 1010], [530, 1010], [524, 1044], [396, 1044], [382, 900], [364, 760], [342, 642]],
@@ -92,7 +95,7 @@ export type DrawPanel = (g: CanvasRenderingContext2D, f: Flight, small: boolean)
 export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel: DrawPanel) {
   const root = document.getElementById('cockpit')!;
   const image = document.getElementById('panel') as HTMLImageElement;
-  const shade = document.getElementById('shade')!, glow = document.getElementById('glow')!, sweep = document.getElementById('sweep')!, spill = document.getElementById('spill') as HTMLCanvasElement, spread = createSpill(spill, spec.dials, spec.flood);
+  const shade = document.getElementById('shade')!, glow = document.getElementById('glow')!, sweep = document.getElementById('sweep')!, spill = document.getElementById('spill') as HTMLCanvasElement, lit = document.getElementById('lit') as HTMLImageElement, spread = createSpill(spill, spec.dials, spec.flood);
   const rails = document.getElementById('rails')!, bows = document.getElementById('bows')!, frame = document.getElementById('frame')!;
   const canvas = document.getElementById('dials') as HTMLCanvasElement;
   const g = canvas.getContext('2d')!;
@@ -158,7 +161,8 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
       g.setTransform(k, 0, 0, k, 0, -spec.dials.top * k);
 
       drawPanel(g, f, small);
-      spill.hidden = !WEATHER.uNight.value;
+      spill.hidden = !WEATHER.uNight.value; lit.hidden = spill.hidden || !spec.lit;
+      if (!lit.hidden && lit.dataset.of !== spec.lit) { lit.dataset.of = spec.lit; lit.src = fileUrl(spec.lit!); }
       if (!spill.hidden && performance.now() - spilt > 200) { spilt = performance.now(); spread(canvas); }
     },
 
