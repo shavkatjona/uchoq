@@ -491,7 +491,8 @@ const round = { x: 0, y: 0 };
 /** Turns the outside camera, and moves it back if it must, until the whole jet is on the screen and above the controls. */
 function frameJet() {
   const { cg, lamps: { red: [tip, y, z] } } = craft.plane.look;
-  const top = 1 - 2 * Math.min(0.12, 60 / canvasHeight), side = 0.94;
+  // On an upright phone the numbers for speed and height stand across the top: the nose stays below them.
+  const top = 1 - 2 * (wide ? Math.min(0.12, 60 / canvasHeight) : Math.min(0.22, (skyTop() + 112) / canvasHeight)), side = 0.94;
   const bottom = wide ? -0.8 : 1 - 2 * Math.min(1, (controlsTop() - 8) / canvasHeight);
   const tan = Math.tan(eye.fov * Math.PI / 360);
   for (let i = 0; i < 7; i++) {
