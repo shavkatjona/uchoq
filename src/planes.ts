@@ -46,6 +46,8 @@ export interface FlightSpec {
   flapSpeed: [number, number];
   /** Fastest speed the airframe is built for, m/s as shown on the instruments */
   topSpeed: number;
+  /** The least speed in knots that the air pressure tubes can measure and the figures show: standing still the F/A-18 says 48 (forum.dcs.world/topic/279662). */
+  leastShown?: number;
   /** Landing: how fast it may sink and still count as soft, how fast before the legs break (m/s), and the nose angle at which the tail scrapes */
   soft: number;
   hard: number;
@@ -165,7 +167,7 @@ export const PLANES: Record<PlaneId, Plane> = {
     flight: {
       engines: 2, dryMass: 14_552, fuel: 6668, startFuel: 4500, wingArea: 46.5, wingSpan: 13.6, dryThrust: 116_000, burnerThrust: 196_000, burn: [0.2, 2.45, 7.1],
       liftSlope: 3.6, vortexLift: 0.9, lead: 0.593, trail: 0.2, flapLift: 0.75, drag: 0.0244, liftDrag: 0.155, waveDrag: 0.0502, waveFall: 2.08, ram: [0.334, 0.463], dragRise: 0.829, dump: 0.2, brakeDrag: 0.06, gearSpeed: 128.6, flapSpeed: [123, 190],
-      topSpeed: 401, soft: 3, hard: 7.5, tail: 0.27,
+      leastShown: 48, topSpeed: 401, soft: 3, hard: 7.5, tail: 0.27,
       feet: { main: 1.13, side: 1.56, nose: -4.54, tail: [6.3, 0.51] },
       pedal: 0.9, maxAlpha: 0.84, maxLoad: 7.5, minLoad: -3, roll: [2.2, 1.73], answer: [0.18, 0.2],
       // Chosen by feel: a heavy jet, whose tail stands in the air that breaks from the wing's leading edge

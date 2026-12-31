@@ -80,6 +80,11 @@ it('the coach never takes power away from a jet that falls because it is slow', 
   f.pos.y = 12; f.indicated = 107 / KNOTS; f.vel.y = -7; expect(hint(f, PLANES.f35, 'landing', 30)).toMatch(/throttle up/); f.vel.y = -2; expect(hint(f, PLANES.f35, 'landing', 30)).toMatch(/throttle back/);
 });
 
+it('the coach stands by a pilot who goes around', () => {
+  const f = new Flight(); f.spec = PLANES.f35.flight; f.startOnFinal(900); f.controls.throttle = 1; f.update(1 / 60);
+  f.vel.y = 5; f.pos.y = 90; f.indicated = 175 / KNOTS; expect(hint(f, PLANES.f35, 'landing', 30)).toMatch(/Going around/);
+});
+
 it('the coach does not praise a way that ends beside the runway', () => {
   const f = new Flight(); f.spec = PLANES.f16.flight; f.startOnFinal(900); f.pos.x = 30;
   for (let i = 0; i < 5; i++) f.update(1 / 60);

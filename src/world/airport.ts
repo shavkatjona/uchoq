@@ -535,7 +535,7 @@ function lights(points: number[], colors: number[], size: number, day = 1) {
   const m = new ShaderMaterial({
     transparent: true, depthWrite: false, blending: AdditiveBlending,
     uniforms: { size: { value: size }, scale: { value: 1 }, uNight: WEATHER.uNight, uFog: WEATHER.uFog, uRain: WEATHER.uRain, uDawn: WEATHER.uDawn },
-    vertexShader: `attribute vec3 tint; varying vec3 c; uniform float size, scale, uNight, uFog, uRain, uDawn; varying float f;
+    vertexShader: `attribute vec3 tint; varying vec3 c; uniform float size, scale, uNight, uFog, uRain, uDawn; varying float f, glow;
       void main(){ c = tint; vec4 mv = modelViewMatrix * vec4(position, 1.0);
         float d = -mv.z; f = exp(-d / mix(16000.0, 26000.0, uNight)) * (1.0 + uNight * 0.5);
         // By day a row of lamps far off is a faint sparkle, not a bright bar: each is much smaller than the pixel it is drawn on.
@@ -543,10 +543,13 @@ function lights(points: number[], colors: number[], size: number, day = 1) {
         // A lamp is seen through fog about three times as far as a painted line.
         if (uFog > 0.0) f *= 2.2 * exp(-d * clamp((${FOG_TOP.toFixed(1)} - position.y) / max(cameraPosition.y - position.y, 1.0), 0.0, 1.0) / ${(FOG_THICK * 0.95).toFixed(1)});
         gl_PointSize = clamp(size * scale * 900.0 / d * (1.0 + 1.3 * uNight + uFog), 1.9 * scale * (1.0 + 0.35 * uNight), (9.0 + 9.0 * uNight + 9.0 * uFog) * scale);
+        // Only a lamp near enough to be more than a dot has a glow round it; that glow stands before the ground, not half sunk in it.
+        glow = uFog * smoothstep(3.0, 9.0, gl_PointSize / scale); gl_PointSize *= 1.0 + 1.6 * glow; mv.xyz *= 1.0 - 4.0 * uFog / max(d, 12.0);
         gl_Position = projectionMatrix * mv; gl_Position.z -= 0.0002 * gl_Position.w; }`,
-    fragmentShader: `varying vec3 c; varying float f;
-      void main(){ float r = length(gl_PointCoord - .5) * 2.0;
-        gl_FragColor = vec4(c * (smoothstep(1., .1, r) * 1.3) * f, 1.0); }`,
+    fragmentShader: `varying vec3 c; varying float f, glow;
+      void main(){ float r = length(gl_PointCoord - .5) * 2.0, wide = max(1.0 - r, 0.0);
+        // The droplets round a lamp catch its light: a small bright heart in a wide soft glow.
+        gl_FragColor = vec4(c * mix(smoothstep(1., .1, r) * 1.3, smoothstep(0.26, 0.06, r) * 0.9 + 0.30 * wide * wide * wide, glow) * f, 1.0); }`,
   });
   const p = new Points(g, m);
   p.frustumCulled = false;
