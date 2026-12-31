@@ -1187,6 +1187,10 @@ const medals = createMedals(saved, save), daily = createDaily(saved, save, (m, j
 /** The story, over the modes: a chapter brings its own jet. */
 const story = createStory({
   saved, save, desk: () => desk,
+  voice: {
+    on: () => !sound.muted, turn: () => $('sound').click(), hush: () => sound.hush(), say: (from, length, clear) => sound.tell(from, length, clear),
+    ready: () => { sound.start(); sound.update(flight, craft.plane.sound, false, true); return sound.recite(); },
+  },
   async fly(n) {
     const { mission: m, plane } = CHAPTERS[n];
     if (!await choose(plane) || !await prepare(m) || mode !== 'menu') return false;
@@ -1410,7 +1414,7 @@ function rest() {
   void keeper?.flush();
   if (mode === 'flying') pause();
   if (film && !bar.busy) bar.end();
-  sound.update(flight, craft.plane.sound, false, true); if (film) sound.hush();
+  sound.update(flight, craft.plane.sound, false, true); if (film) sound.hush(); story.hush();
   sound.sleep();
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) rest(); });

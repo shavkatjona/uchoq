@@ -1,6 +1,6 @@
 import './story.css';
 import { fileUrl } from '../files';
-import { CHAPTERS, finished, pictureOf, type Said } from '../story';
+import { CHAPTERS, finished, pictureOf, standing, voiceOf, type Said } from '../story';
 import type { Hands } from './hands';
 import { lead as controlsOf } from './menu';
 
@@ -12,31 +12,60 @@ interface Hooks {
   /** Flies a chapter. False if something it needs could not be fetched. */
   fly(n: number): Promise<boolean>;
   desk(): boolean;
+  /** The voices of the scenes. `ready` brings them; `say` is false where there is no sound. */
+  voice: { on(): boolean; turn(): void; ready(): Promise<void>; say(from: number, length: number, clear: boolean): boolean; hush(): void };
 }
 
 /** The pages of the story: the scene before a flight, the one after it, and the list of chapters */
-export function createStory({ saved, save, fly, desk }: Hooks) {
-  const $ = (id: string) => document.getElementById(id)!, page = $('story'), body = $('story-body'), list = $('story-list'), go = $('story-go') as HTMLButtonElement, back = $('story-back');
+export function createStory({ saved, save, fly, desk, voice }: Hooks) {
+  const $ = (id: string) => document.getElementById(id)!, page = $('story'), body = $('story-body'), list = $('story-list'), go = $('story-go') as HTMLButtonElement, back = $('story-back'), ear = $('story-sound');
   const done = () => finished(saved('story'));
   let next = () => {}, before = () => {}, busy = false;
 
-  function show(n: number, small: string, title: string, inside: Node[], lead: string, on: () => void, side: string, off: () => void) {
+  /** The scene read aloud: every line in its turn, while all of them already stand there to be read. A new scene or leaving ends it. */
+  let turn = 0, timer = 0, scene: { n: number; part: 'b' | 'a'; lines: Said[] } | null = null;
+  function hush() { turn++; clearTimeout(timer); voice.hush(); for (const p of body.querySelectorAll('.now')) p.classList.remove('now'); body.querySelector('.talk')?.classList.remove('told-aloud'); }
+  async function read() {
+    hush();
+    ear.setAttribute('aria-pressed', String(voice.on())); ear.hidden = !scene;
+    if (!scene || !voice.on()) return;
+    const mine = turn, { n, part, lines } = scene, began = performance.now();
+    await voice.ready();
+    // A slow line: by now the scene has been read, a voice would only start over.
+    if (mine !== turn || performance.now() - began > 6000) return;
+    const rows = [...body.querySelectorAll('.talk p')];
+    const step = (i: number) => {
+      rows[i - 1]?.classList.remove('now');
+      if (i === lines.length) { hush(); return; }
+      const at = voiceOf(n, part, i);
+      if (at && !voice.say(at[0], at[1], !!at[2])) { hush(); return; }
+      rows[0].parentElement!.classList.add('told-aloud'); rows[i].classList.add('now');
+      const box = page.querySelector('.scroll')!.getBoundingClientRect(), row = rows[i].getBoundingClientRect();
+      if (row.bottom > box.bottom) rows[i].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      timer = window.setTimeout(step, standing(lines[i][1], at) * 1000, i + 1);
+    };
+    step(0);
+  }
+
+  function show(n: number, small: string, title: string, inside: Node[], lead: string, on: () => void, side: string, off: () => void, part?: 'b' | 'a') {
+    scene = part ? { n, part, lines: part === 'b' ? CHAPTERS[n].before : CHAPTERS[n].after } : null;
     $('story-picture').style.backgroundImage = `url(${fileUrl(pictureOf(CHAPTERS[n]))})`;
     $('story-small').textContent = small; $('story-title').textContent = title;
     body.replaceChildren(...inside); go.hidden = !lead; go.firstElementChild!.textContent = lead; next = on; back.textContent = side; before = off;
     page.hidden = false; page.querySelector('.scroll')!.scrollTop = 0;
     if (desk()) (lead ? go : back).focus({ preventScroll: true });
+    void read();
   }
   const talk = (lines: Said[]) => el('div', 'talk', ...lines.map(([who, text], i) => {
     const p = el('p', who ? '' : 'told', ...(who ? [el('b', '', who)] : []), el('span', '', text));
     p.dataset.who = who; p.style.setProperty('--at', String(i)); return p;
   }));
-  const close = () => { page.hidden = true; };
+  const close = () => { page.hidden = true; scene = null; hush(); };
 
   function open(n = Math.min(done(), CHAPTERS.length - 1)) {
     list.hidden = false;
     const c = CHAPTERS[n];
-    show(n, `${n + 1}-bob`, c.title, [talk(c.before), el('p', 'task', c.task)], 'Uchish', () => (!saved('stick') || !saved(`seen-${c.mission}`) ? hands(n) : void start(n)), 'Orqaga', close);
+    show(n, `${n + 1}-bob`, c.title, [talk(c.before), el('p', 'task', c.task)], 'Uchish', () => (!saved('stick') || !saved(`seen-${c.mission}`) ? hands(n) : void start(n)), 'Orqaga', close, 'b');
   }
   /** The first time a mode is flown: its controls, and before the very first flight which way the stick lifts the nose */
   let asking = false;
@@ -56,7 +85,7 @@ export function createStory({ saved, save, fly, desk }: Hooks) {
   }
   async function start(n: number) {
     if (busy) return;
-    busy = true; go.setAttribute('aria-busy', 'true'); go.firstElementChild!.textContent = 'Yuklanmoqda';
+    hush(); busy = true; go.setAttribute('aria-busy', 'true'); go.firstElementChild!.textContent = 'Yuklanmoqda';
     const ok = await fly(n).catch((e) => { console.error(e); return false; });
     busy = false; go.setAttribute('aria-busy', 'false');
     if (ok) { save(`seen-${CHAPTERS[n].mission}`, '1'); close(); return; }
@@ -68,7 +97,7 @@ export function createStory({ saved, save, fly, desk }: Hooks) {
   function after(n: number) {
     list.hidden = true;
     const last = n + 1 === CHAPTERS.length;
-    show(n, last ? 'Hikoya tugadi' : `${n + 1}-bob tugadi`, CHAPTERS[n].title, [talk(CHAPTERS[n].after)], last ? 'Tayyor' : 'Keyingi bob', () => (last ? close() : open(n + 1)), last ? 'Boblar' : 'Menyu', last ? chapters : close);
+    show(n, last ? 'Hikoya tugadi' : `${n + 1}-bob tugadi`, CHAPTERS[n].title, [talk(CHAPTERS[n].after)], last ? 'Tayyor' : 'Keyingi bob', () => (last ? close() : open(n + 1)), last ? 'Boblar' : 'Menyu', last ? chapters : close, 'a');
   }
   /** Finished ones can be flown again; what comes later keeps its name to itself. */
   function chapters() {
@@ -80,6 +109,7 @@ export function createStory({ saved, save, fly, desk }: Hooks) {
     show(Math.min(at, CHAPTERS.length - 1), `${at}/${CHAPTERS.length} bob o'tilgan`, 'Boblar', [el('div', 'chapters', ...rows)], '', () => {}, 'Orqaga', () => open());
   }
 
+  ear.addEventListener('click', () => { voice.turn(); void read(); });
   go.addEventListener('click', () => next()); list.addEventListener('click', () => { if (!busy) chapters(); });
   back.addEventListener('click', () => { if (!busy) before(); });
   addEventListener('keydown', (e) => {
@@ -96,6 +126,8 @@ export function createStory({ saved, save, fly, desk }: Hooks) {
 
   return {
     open, after,
+    /** The phone was put away: the voices stop, the words stay. */
+    hush,
     /** Which chapter comes next, for the card in the menu */
     get card() { const n = done(), c = CHAPTERS[Math.min(n, CHAPTERS.length - 1)]; return { label: n === CHAPTERS.length ? "O'tilgan" : `${n + 1}-bob`, picture: pictureOf(c) }; },
     /** Writes down that chapter n is behind the player */

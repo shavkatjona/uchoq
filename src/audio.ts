@@ -22,6 +22,13 @@ function silentClip() {
  */
 type Word = 'pullup' | 'bingo';
 
+/** Minutes of narrow speech: at the rate of the speakers it would fill a phone's memory for nothing. */
+async function spoken(name: string) {
+  const get = async (file: string) => new OfflineAudioContext(1, 1, 22_050).decodeAudioData(await (await fetchFile(file)).arrayBuffer());
+  // Half the size, but older iPhones cannot read it.
+  return get(`${name}.webm`).catch(() => get(`${name}.mp3`));
+}
+
 export class Sound {
   muted = false;
   private ctx?: AudioContext;
@@ -86,20 +93,26 @@ export class Sound {
   async tune() {
     if (this.asked) return;
     this.asked = true;
-    try {
-      // Minutes of narrow speech: at the rate of the speakers it would fill a phone's memory for nothing.
-      const get = async (name: string) => new OfflineAudioContext(1, 1, 22_050).decodeAudioData(await (await fetchFile(name)).arrayBuffer());
-      // Half the size, but older iPhones cannot read it.
-      this.voices = await get('radio.webm').catch(() => get('radio.mp3'));
-    } catch (e) { console.error(e); this.asked = false; }
+    try { this.voices = await spoken('radio'); } catch (e) { console.error(e); this.asked = false; }
+  }
+
+  /** Brings the voices of the story's scenes. Resolves once they are there or cannot be had. */
+  private scenes?: AudioBuffer;
+  private bringing?: Promise<void>;
+  recite() { return this.bringing ??= spoken('story').then((b) => { this.scenes = b; }, (e) => { console.error(e); this.bringing = undefined; }); }
+  /** Says one line of a scene. False without its voice */
+  tell(from: number, length: number, clear: boolean) {
+    if (!this.ctx || !this.scenes || this.muted) return false;
+    this.speak(from, length, clear, this.scenes);
+    return true;
   }
 
   /** Plays a piece of the radio recording, seconds from its start. The jet steps back a little meanwhile. `clear`: someone in the same cockpit, not on the radio */
-  speak(from: number, length: number, clear = false) {
+  speak(from: number, length: number, clear = false, voices = this.voices) {
     this.hush();
-    if (!this.ctx || !this.voices) return;
+    if (!this.ctx || !voices) return;
     const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
-    src.buffer = this.voices; g.gain.value = 1.25;
+    src.buffer = voices; g.gain.value = 1.25;
     src.connect(g).connect(this.out);
     // The set opens and closes with a tick of static.
     const tick = (volume: number) => { if (!this.muted && !clear) this.burst('bandpass', 2600, volume, 0.07, 0.9); };
