@@ -52,6 +52,12 @@ export interface FlightSpec {
   roll: [number, number];
   /** Seconds the jet needs to answer the stick in roll and pitch */
   answer: [number, number];
+  /**
+   * The stick asks for load instead of a turning speed of the nose: the jet bends its path at once, and lets go of it as soon as the
+   * stick is free. `settle`: seconds in which the wing takes the load it is asked for; `chop`: how much uneven air moves the jet;
+   * `buffet`: the angle to the air, radians, at which it begins to shake, and how hard it shakes against the others.
+   */
+  ride?: { settle: number; chop: number; buffet: [number, number] };
   /** How the landing mission begins: m/s, nose angle, throttle and kg of fuel */
   approach: { speed: number; pitch: number; throttle: number; fuel: number; /** Angle to the air that the bracket marks, radians */ angle: number };
 }
@@ -119,7 +125,11 @@ export const PLANES: Record<PlaneId, Plane> = {
       liftSlope: 2.9, vortexLift: 0.3, flapLift: 0.03, drag: 0.02, liftDrag: 0.215, waveDrag: 0.051, dragRise: 0.86, brakeDrag: 0.05, gearSpeed: 154, flapSpeed: [123, 190],
       topSpeed: 360, soft: 0.8, hard: 6, tail: 0.3,
       feet: { main: 1.15, side: 2.04, nose: -4.7, tail: [6.8, 0.2] },
-      maxAlpha: 0.87, maxLoad: 9, minLoad: -3, roll: [1.9, 0.8], answer: [0.18, 0.24], approach: { speed: 80, pitch: 0.18, throttle: 0.45, fuel: 2500, angle: 0.227 },
+      maxAlpha: 0.87, maxLoad: 9, minLoad: -3, roll: [1.9, 0.8], answer: [0.18, 0.16],
+      // It answers the stick at once, "not delayed like the F-16", and shakes "quite a bit" when pulled hard, from moderate angles on
+      // (a Norwegian F-35 pilot, The Aviationist, 2016). He gives no numbers: these are chosen by feel.
+      ride: { settle: 0.42, chop: 1, buffet: [0.15, 1.7] },
+      approach: { speed: 80, pitch: 0.18, throttle: 0.45, fuel: 2500, angle: 0.227 },
     },
     look: {
       cg: 8.8, nozzle: { y: -0.015, core: 12.65, flame: 14.06, radius: 0.51, swing: 1.4 },

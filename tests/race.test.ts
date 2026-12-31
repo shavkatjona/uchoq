@@ -24,7 +24,7 @@ function race(dt: number, throttle: number, best: Best | null = null, skip = -1)
   const f = new Flight(), r = new Race(), said: string[] = []; f.spec = PLANES.f35.flight; r.start(f, best); let ghosts = 0;
   for (let t = 0; t < 160 && !f.crash && r.phase !== 'done'; t += dt) {
     // Eyes on the line from ring to ring, a little ahead
-    const z = f.pos.z + 460, u = clamp((z - RACE.from) / (RACE.to - RACE.from) * (RACE.rings - 1), 0, RACE.rings - 1.001), i = Math.floor(u), to = r.rings[i].at.clone().lerp(r.rings[i + 1].at, u - i).setZ(z);
+    const z = f.pos.z + 410, u = clamp((z - RACE.from) / (RACE.to - RACE.from) * (RACE.rings - 1), 0, RACE.rings - 1.001), i = Math.floor(u), to = r.rings[i].at.clone().lerp(r.rings[i + 1].at, u - i).setZ(z);
     if (r.next === skip) to.y += 110;
     f.controls.throttle = f.speed > throttle ? 0.3 : 1; steer(f, to); f.update(dt); r.update(dt, f, (w) => said.push(w)); if (r.ghost.on) ghosts += dt;
   }
