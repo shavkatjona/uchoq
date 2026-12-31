@@ -73,10 +73,13 @@ export interface View {
  */
 function createSpill(out: HTMLCanvasElement, dials: { top: number; bottom: number }, flood = '#1f232b') {
   const g = out.getContext('2d')!, steps = [[448, 288], [112, 72], [28, 18], [9, 6]].map(([w, h]) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return { c, w, h, g: c.getContext('2d')! }; });
+  const ghost = (document.getElementById('ghost') as HTMLCanvasElement).getContext('2d')!;
   const { width: w, height: h } = out, y = dials.top / GRID.h * h, tall = (dials.bottom - dials.top) / GRID.h * h;
   return (screens: HTMLCanvasElement) => {
     let from = screens;
     for (const s of steps) { s.g.imageSmoothingQuality = 'high'; s.g.fillStyle = '#000'; s.g.fillRect(0, 0, s.w, s.h); s.g.drawImage(from, 0, 0, s.w, s.h); from = s.c; }
+    // The hood keeps the screens' light off the glass ahead, but the canopy overhead mirrors them, upside down and drawn wide by its curve.
+    ghost.setTransform(1, 0, 0, -1, 0, 144); ghost.drawImage(steps[0].c, 0, 0, 224, 144);
     g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.imageSmoothingQuality = 'high';
     g.fillStyle = flood; g.fillRect(0, 0, w, h);
     g.globalCompositeOperation = 'lighter';
@@ -95,7 +98,7 @@ export type DrawPanel = (g: CanvasRenderingContext2D, f: Flight, small: boolean)
 export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel: DrawPanel) {
   const root = document.getElementById('cockpit')!;
   const image = document.getElementById('panel') as HTMLImageElement;
-  const shade = document.getElementById('shade')!, glow = document.getElementById('glow')!, sweep = document.getElementById('sweep')!, spill = document.getElementById('spill') as HTMLCanvasElement, lit = document.getElementById('lit') as HTMLImageElement, spread = createSpill(spill, spec.dials, spec.flood);
+  const shade = document.getElementById('shade')!, glow = document.getElementById('glow')!, sweep = document.getElementById('sweep')!, spill = document.getElementById('spill') as HTMLCanvasElement, ghost = document.getElementById('ghost')!, lit = document.getElementById('lit') as HTMLImageElement, spread = createSpill(spill, spec.dials, spec.flood);
   const rails = document.getElementById('rails')!, bows = document.getElementById('bows')!, frame = document.getElementById('frame')!;
   const canvas = document.getElementById('dials') as HTMLCanvasElement;
   const g = canvas.getContext('2d')!;
@@ -106,7 +109,8 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
   function wear() {
     if (image.src === url) return;
     image.src = url;
-    for (const e of [shade, spill, bows, glow]) e.style.maskImage = e.style.webkitMaskImage = `url("${url}")`;
+    // Without it the black round the lit letters would lie over the world outside.
+    for (const e of [shade, spill, lit, bows, glow]) e.style.maskImage = e.style.webkitMaskImage = `url("${url}")`;
   }
 
   return {
@@ -163,7 +167,7 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
       g.setTransform(k, 0, 0, k, 0, -spec.dials.top * k);
 
       drawPanel(g, f, small);
-      spill.hidden = !WEATHER.uNight.value; lit.hidden = spill.hidden || !spec.lit;
+      spill.hidden = ghost.hidden = !WEATHER.uNight.value; lit.hidden = spill.hidden || !spec.lit;
       if (!lit.hidden && lit.dataset.of !== spec.lit) { lit.dataset.of = spec.lit; lit.src = fileUrl(spec.lit!); }
       if (!spill.hidden && performance.now() - spilt > 200) { spilt = performance.now(); spread(canvas); }
     },
