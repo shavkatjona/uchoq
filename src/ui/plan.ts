@@ -9,7 +9,7 @@ export function plan(tries: { x: number; z: number }[], aim: number, width: numb
   e.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Yo'lak rejasi"><rect y="4" width="${W}" height="${H - 8}" fill="#33383c"/><path d="M0 7H${W}M0 ${H - 7}H${W}" stroke="#e8e4da" stroke-width="1.5"/><path d="M40 ${H / 2}H${W}" stroke="#e8e4da" stroke-width="1.5" stroke-dasharray="16 11"/>
     <ellipse cx="${X(aim)}" cy="${H / 2}" rx="${120 * px}" ry="21" fill="none" stroke="#e8e4da" stroke-width="3"/><ellipse cx="${X(aim)}" cy="${H / 2}" rx="${60 * px}" ry="11" fill="none" stroke="#e2512f" stroke-width="4"/><ellipse cx="${X(aim)}" cy="${H / 2}" rx="6" ry="3.5" fill="#e2512f"/>${dots}</svg>`;
   const say = document.createElement('p');
-  say.textContent = Math.abs(off) < 15 ? "Nishonning o'rtasiga tegdingiz" : `Nishondan ${Math.abs(off)} m ${off > 0 ? 'uzoqroqqa' : 'berida'} tegdingiz`;
+  say.textContent = Math.abs(off) < 15 ? "Mo'ljalning o'ziga tegdingiz" : `Mo'ljaldan ${Math.abs(off)} m ${off > 0 ? 'uzoqroqqa' : 'berida'} tegdingiz`;
   if (n > 1) say.textContent += `. ${n}-urinish`;
   e.append(say);
   return e;
