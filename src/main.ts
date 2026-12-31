@@ -1196,7 +1196,11 @@ const story = createStory({
 });
 /** Whatever a flight needs that is not here yet. The mountains wear winter pictures that nothing else needs.
     Nobody flies without a panel. For the sharp ground a slow line gets a few seconds; then it comes during the flight. */
-async function prepare(m: Mission) { await Promise.all([craft.files.panel, soon(6000)]); if (canyon(m)) await loadWinter(); if (m === 'duel' && !rivals.ready) rivals.prepare(...await Promise.all([fetchJet('f16'), fetchJet('f35')]), reflections); return true; }
+async function prepare(m: Mission) {
+  // A line that brings nothing for twenty seconds is said in words: the button offers another try, and the panel is still being fetched behind it.
+  const given = new Promise<never>((_, no) => setTimeout(() => no(new Error('panel: too slow')), 20_000)); given.catch(() => { /* it came in time */ });
+  await Promise.all([Promise.race([craft.files.panel, given]), soon(6000)]);
+  if (canyon(m)) await loadWinter(); if (m === 'duel' && !rivals.ready) rivals.prepare(...await Promise.all([fetchJet('f16'), fetchJet('f35')]), reflections); return true; }
 // A link like t.me/bot?startapp=duel opens the menu on that mode.
 if (MISSIONS.some((c) => c.id === tg.asked)) save('mission', tg.asked);
 
