@@ -553,6 +553,8 @@ export class Flight {
     this.jolt.yaw = k * 0.004 * (Math.sin(t * 2.7 + 3) + 0.6 * Math.sin(t * 6.1));
   }
 
+  /** The easy controls work the stick in this moment: they know themselves how to let go of a load */
+  guided = false;
   /** The strongest pull of the last second, and whether the stick has just been let out of it, 0 to 1 */
   private pulled = 0; private eased = 0;
   /**
@@ -561,7 +563,9 @@ export class Flight {
    */
   private bend(dt: number, stick: number, hold: number, V: number) {
     const { maxLoad, minLoad, ride, maxAlpha } = this.spec, perG = G / Math.max(V, 60), lean = this.up.y, slope = Math.max(this.perAngle, 2);
-    this.pulled = Math.max(Math.abs(stick), this.pulled - this.pulled * dt / 0.9); this.eased = clamp((this.pulled - Math.abs(stick)) / 0.06, 0, 1);
+    // A firm push after a pull is an order to unload at once.
+    const was = this.pulled * (1 - dt / 0.9), sense = Math.sign(was);
+    this.pulled = stick * sense > Math.abs(was) || stick * sense < -0.15 || !was || this.guided ? stick : was; this.eased = clamp((Math.abs(this.pulled) - Math.abs(stick)) / 0.06, 0, 1); this.guided = false;
     const most = this.most, least = Math.max(minLoad, this.carried - (this.alpha + 0.2) * slope);
     const level = lean + hold / perG, load = clamp(level + stick * (stick > 0 ? Math.max(most - level, 0) : Math.max(level - least, 0)), minLoad, maxLoad);
     // Held right back while slow, the nose goes on up to the angle the computer allows: the jet brakes on its own wing.
