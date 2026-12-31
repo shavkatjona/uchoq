@@ -565,7 +565,8 @@ export function createHud(canvas: HTMLCanvasElement) {
         if (Math.abs(d) > 85) continue;
         const inner = d === 0 ? 1.4 : glass.helmet ? 2 : 1.5, outer = d === 0 ? glass.helmet ? 15 : 9 : glass.helmet ? 5 : 3.4;
         for (const s of [1, -1]) {
-          const a = at(d, s * inner), b = at(d, s * outer);
+          // On the F/A-18 the outer ends lean to the horizon by half the angle of the line, so that even without it in sight the way back is seen.
+          const a = at(d, s * inner), b = at(glass.bent ? d - Math.tan(d * DEG / 2) * (outer - inner) : d, s * outer);
           if (Math.min(a.y, b.y) < tl.y + 52 * u) continue;
           g.setLineDash(d < 0 ? [4 * u, 3 * u] : []);
           g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y);
@@ -591,17 +592,24 @@ export function createHud(canvas: HTMLCanvasElement) {
       }
 
       // Words that must stay legible are written last, on a cleared spot.
-      let last = () => {};
+      let last = () => {}, held = false;
       // Flight path marker
       if (f.speed > 15) {
         const p = project(dir.copy(f.vel).normalize());
         const r = 5.5 * u;
+        // Where the glass ends the marker stops and flashes: it no longer tells the true way.
+        if (!glass.helmet) {
+          const low = view.top + Math.max(...glass.outline.map(([, y]) => y)) * view.scale - 5 * r, x = clamp(p.x, tl.x + 4 * r, br.x - 4 * r), y = clamp(p.y, tl.y + 34 * u, low);
+          held = Math.hypot(p.x - x, p.y - y) > 1; p.x = x; p.y = y;
+        }
         places.path = [p.x - 2.8 * r, p.y - 2.2 * r, 5.6 * r, 3.6 * r];
+        if (!held || Math.floor(performance.now() / 160) % 2) {
         g.beginPath(); g.arc(p.x, p.y, r, 0, 7);
         g.moveTo(p.x - r, p.y); g.lineTo(p.x - 2.6 * r, p.y);
         g.moveTo(p.x + r, p.y); g.lineTo(p.x + 2.6 * r, p.y);
         g.moveTo(p.x, p.y - r); g.lineTo(p.x, p.y - 2 * r);
         g.stroke();
+        }
         // Wheels out: a bracket at the marker's left wing. In its middle the angle to the air is right for landing; above it the jet is too slow, below too fast.
         if (f.controls.gearDown && !f.onGround) {
           const off = (f.alpha - f.spec.approach.angle) / DEG, x = p.x - 3.4 * r, tall = 11 * u, mid = p.y - clamp(off * 5.2, -30, 30) * u, good = Math.abs(off) < 2;

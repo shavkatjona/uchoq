@@ -559,7 +559,7 @@ export class Duel extends Gun {
     if (far < REACH && (!this.missilesLeft || far < z.least)) return 'Put the circle on the jet [Doirachani samolyot ustiga keltiring]';
     if (this.lock >= 1) return far > z.most ? 'Locked. Get closer [Ushlandi. Yaqinroq boring]' : 'Locked [Ushlandi]';
     if (this.lock > 0) return 'Keep your nose on him: the missile is locking on [Burunni unga qaratib turing: raketa nishonni ushlayapti]';
-    if (slow) return 'Too fast to turn: reduce power [Burilish uchun juda tez: tortqini kamaytiring]';
+    if (slow) return 'Too fast to turn: reduce power and pull harder [Burilish uchun juda tez: tortqini kamaytirib, dastakni qattiqroq torting]';
     return `Follow the arrow: stop ${who} [Strelka tomonga uching: ${whom} to'xtating]`;
   }
 }

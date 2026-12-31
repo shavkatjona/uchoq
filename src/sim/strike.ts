@@ -77,6 +77,8 @@ export class Strike {
   left = 0; carried = 0; seen = 0; /** The most the radar has had of the jet */ most = 0; pull = 0; near = Infinity;
   /** Metres from the target at which the last hit fell, and why the mission was lost */
   why: Lost = 'late';
+  /** Whether the jet has flown past the target with a bomb still on it */
+  passed = false;
   visible = false;
   /** The furthest place reached, from which the mission can go on after a mistake: 0 is the beginning */
   mark = 0;
@@ -88,7 +90,7 @@ export class Strike {
     const spare = from ? this.left : STRIKE.seconds;
     setGorge(gorge());
     this.target.set(middle(RUN.target), 0, RUN.target); this.target.y = groundHeight(this.target.x, this.target.z);
-    this.phase = 'run'; this.left = STRIKE.seconds; this.carried = STRIKE.bombs; this.bombs.length = 0;
+    this.passed = false; this.phase = 'run'; this.left = STRIKE.seconds; this.carried = STRIKE.bombs; this.bombs.length = 0;
     this.seen = this.most = this.pull = 0; this.near = Infinity; this.visible = this.open = false;
     this.missiles.length = this.launched = 0; this.wait = 1.2; this.decoys.reset(STRIKE.flares);
     SITES.forEach(([z, side], i) => { const x = middle(z) + side * 680; this.sites[i].set(x, groundHeight(x, z), z); });
@@ -99,7 +101,7 @@ export class Strike {
     f.vel.copy(way).multiplyScalar(225);
     f.quat.setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(-way.x, -way.z));
     // Never with too little time to reach the target from here
-    if (from) this.left = Math.max(spare, (RUN.target - z) / 225 + 22);
+    if (from) this.left = Math.max(spare, (RUN.target - z) / 225 + 42); // enough to turn round and come back once
     if (from >= ESCAPE) {
       // The bomb has hit, and the jet is on its way up the far wall.
       this.phase = 'home'; this.carried = 1; this.open = true; this.near = 0; this.left = spare;
@@ -247,6 +249,7 @@ export class Strike {
     else if (this.bombs.some((b) => b.own)) return;
     else if (!this.carried || z > RUN.wall + 400) this.lose('missed');
     else if (!this.left) this.lose('late');
+    if (z > this.target.z + 200) this.passed = true;
   }
 
   private lose(why: Lost) { this.phase = 'lost'; this.why = why; }

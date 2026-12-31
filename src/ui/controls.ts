@@ -145,11 +145,11 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
   trigger.addEventListener('pointerdown', (e) => { trigger.setPointerCapture(e.pointerId); pressed = true; });
   for (const kind of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) trigger.addEventListener(kind, () => { pressed = false; });
 
-  // Held, the head or the camera stays on the enemy.
-  let following = false;
+  // Held, the head or the camera stays on the enemy; after a short tap it stays there until the next touch.
+  let following = false, kept = false, since = 0;
   const track = $('track');
-  track.addEventListener('pointerdown', (e) => { track.setPointerCapture(e.pointerId); following = true; });
-  for (const kind of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) track.addEventListener(kind, () => { following = false; });
+  track.addEventListener('pointerdown', (e) => { track.setPointerCapture(e.pointerId); since = kept ? -1 : e.timeStamp; kept = false; following = true; track.classList.remove('on'); });
+  for (const kind of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) track.addEventListener(kind, (e) => { if (!following) return; following = false; kept = kind === 'pointerup' && since >= 0 && e.timeStamp - since < 300; track.classList.toggle('on', kept); });
   let wanted = false;
   rocket.addEventListener('pointerdown', () => { wanted = true; });
   let thrown = false;
@@ -186,7 +186,9 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
     hand: () => { const m = meant(hand.x, hand.y); return { x: clamp(m.x + soft.x, -1, 1), y: clamp(m.y + soft.y, -1, 1) * lift() }; },
     /** Whether the stick is held over right now, also while the picture stands still */
     pushing: () => Math.hypot(pad.x, pad.y) > 0.25 || ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'].some((k) => held.has(k)),
-    track: () => active() && (following || held.has('KeyK')),
+    track: () => active() && (following || kept || held.has('KeyK')),
+    /** Lets the enemy go, for a new flight */
+    untrack() { following = kept = false; track.classList.remove('on'); },
     fire: () => active() && shooting() && (pressed || held.has('Space')),
     /** True once for each press */
     rocket: () => { const now = wanted && active() && shooting(); wanted = false; return now; },
