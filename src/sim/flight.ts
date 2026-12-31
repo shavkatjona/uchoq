@@ -216,7 +216,7 @@ export class Flight {
 
   private reset(controls: Controls, fuel = this.spec.startFuel) {
     this.controls = controls;
-    this.rates = { pitch: 0, yaw: 0, roll: 0 }; this.rolled = this.dump = 0;
+    this.rates = { pitch: 0, yaw: 0, roll: 0 }; this.rolled = this.dump = this.pulled = this.eased = 0;
     this.gear = controls.gearDown ? 1 : 0;
     this.flaps = controls.flaps;
     this.airbrake = 0;
@@ -553,19 +553,28 @@ export class Flight {
     this.jolt.yaw = k * 0.004 * (Math.sin(t * 2.7 + 3) + 0.6 * Math.sin(t * 6.1));
   }
 
+  /** The easy controls work the stick in this moment: they know themselves how to let go of a load */
+  guided = false;
+  /** The strongest pull of the last second, and whether the stick has just been let out of it, 0 to 1 */
+  private pulled = 0; private eased = 0;
   /**
    * The turning speed of the nose that brings the wing to the load the stick asks for: the bend of the path itself, and on top of it
    * what is still missing in angle to the air. Let go, and the nose gives that angle back instead of drifting on.
    */
-  private bend(stick: number, hold: number, V: number) {
+  private bend(dt: number, stick: number, hold: number, V: number) {
     const { maxLoad, minLoad, ride, maxAlpha } = this.spec, perG = G / Math.max(V, 60), lean = this.up.y, slope = Math.max(this.perAngle, 2);
+    // A firm push after a pull is an order to unload at once.
+    const was = this.pulled * (1 - dt / 0.9), sense = Math.sign(was);
+    this.pulled = stick * sense > Math.abs(was) || stick * sense < -0.15 || !was || this.guided ? stick : was; this.eased = clamp((Math.abs(this.pulled) - Math.abs(stick)) / 0.06, 0, 1); this.guided = false;
     const most = this.most, least = Math.max(minLoad, this.carried - (this.alpha + 0.2) * slope);
     const level = lean + hold / perG, load = clamp(level + stick * (stick > 0 ? Math.max(most - level, 0) : Math.max(level - least, 0)), minLoad, maxLoad);
     // Held right back while slow, the nose goes on up to the angle the computer allows: the jet brakes on its own wing.
     // Nozzles that steer push the nose much further than the tail alone can.
     const beyond = (maxAlpha > 1 ? 1.2 : 0.3) * clamp((stick - 0.85) / 0.15, 0, 1) * clamp((maxLoad - most) / 3, 0, 1), miss = clamp((load - this.carried) / slope, -0.3, 0.3);
-    // Easier out than in, so that the nose does not spring back.
-    return clamp((load - lean) * perG + miss / (miss * this.carried < 0 ? ride!.settle * 1.4 : ride!.settle) + beyond, -0.7, 0.7);
+    // Easier out than in, so that the nose does not spring back. Let go after a gentle pull it stays where it was put and the path comes up to it.
+    // Pilots call a nose that falls back by up to a quarter of a second's turning exact, and one that falls back further restless (Gibson's
+    // rule, as Gawtrey's Cranfield report 9701 gives it). After a hard pull the load goes first, as before.
+    return clamp((load - lean) * perG + miss / (miss * this.carried < 0 ? ride!.settle * (1.4 + ride!.hold * this.eased * clamp(1.8 - Math.abs(miss) / 0.1, 0, 1)) : ride!.settle) + beyond, -0.7, 0.7);
   }
 
   private rotate(dt: number, V: number, q: number) {
@@ -613,7 +622,7 @@ export class Flight {
       // With the wheels out the nose stays where it is put, which is what a landing needs.
       if (jet.ride) {
         const k = (1 - this.gear) * authority;
-        let free = this.bend(c.pitch, qc - asked, V);
+        let free = this.bend(dt, c.pitch, qc - asked, V);
         if (free > 0) free *= clamp((jet.maxAlpha - 0.02 - this.alpha) / 0.08, 0, 1);
         qc += (free - qc) * k;
       }
