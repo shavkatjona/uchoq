@@ -47,7 +47,8 @@ import { createSight } from './ui/sight';
 import { Pilot, wobble } from './sim/pilot';
 import { RANGE, Range } from './sim/range';
 import { along, grade, type Graded } from './sim/grade';
-import { Strike, type Lost } from './sim/strike';
+import { middle } from './sim/gorge';
+import { Strike, pathHeight, type Lost } from './sim/strike';
 import { MEET, Meet } from './sim/meet';
 import { RACE, Race, type Best } from './sim/race';
 import { createBalloons } from './world/balloons';
@@ -699,7 +700,7 @@ const teacher = new Teacher();
 let taught = false;
 /** What makes this landing harder, if anything */
 let trial: Trial = '';
-/** Crashes one after another: after the second the easy controls are offered. And what the flight in hand has earned */
+/** Crashes one after another: after one the easy controls are offered. And what the flight in hand has earned */
 let fell = 0, gain = 0;
 /** The result of the flight in hand, for the task of the day */
 let result: { mode: Graded; points: number } | null = null;
@@ -856,9 +857,11 @@ function goOn() {
   return from ? { text: 'Shu joydan davom etish', go: () => start(mission, from) } : undefined;
 }
 
-/** After two crashes in a row: a jet that levels itself */
+/** The way through the gorge, for the easy controls */
+const GORGE = (z: number): [number, number] => [middle(z), pathHeight(z)];
+/** After a crash: a jet that levels itself, and in the gorge keeps off the walls */
 function offer() {
-  if (fell < 2 || easy() || taught) return [];
+  if (fell < 1 || easy() || taught) return [];
   const box = el('div', '', 'offer'), b = el('button', 'Oson boshqaruvni yoqish', 'plain') as HTMLButtonElement; b.type = 'button';
   b.addEventListener('click', () => { save('easy', '1'); told(); fell = 0; const on = goOn(); if (on) on.go(); else start(mission); });
   box.append(el('p', "Boshqarish qiyin bo'lyaptimi? Oson boshqaruvda samolyot o'zi tekislanadi, siz faqat yo'nalishni ko'rsatasiz."), b);
@@ -1493,7 +1496,7 @@ function frame(now: number) {
   if (mode === 'flying' && !entry.on && !(mission === 'learn' && lesson.still)) {
     elapsed += dt;
     if (!taught) controls.update(dt);
-    if (!taught && easy() && !flight.onGround && pilot.out <= 0) { const { x, y } = controls.hand(); assist.fly(flight, x, y, dt, mission !== 'strike' && mission !== 'race' && mission !== 'low'); } else assist.reset();
+    if (!taught && easy() && !flight.onGround && pilot.out <= 0) { const { x, y } = controls.hand(); assist.fly(flight, x, y, dt, mission !== 'strike' && mission !== 'race' && mission !== 'low', mission === 'race' || (mission === 'strike' && strike.phase === 'run') ? GORGE : null); } else assist.reset();
     if (pilot.out > 0) Object.assign(flight.controls, { pitch: 0, roll: 0, yaw: 0 });
     if (taught) for (let left = dt; left > 1e-4; left -= 1 / 30) { const step = Math.min(left, 1 / 30); teacher.fly(step, flight); flight.update(step); } else flight.update(dt);
     way.update(flight.pos, flight.onGround);

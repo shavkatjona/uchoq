@@ -1,5 +1,10 @@
 import { clamp, type Flight } from './flight';
 
+/** In a gorge: how far ahead the walls are felt, in seconds, and metres to each side of the middle that are the player's own */
+const SOON = 1.2, FREE = 34;
+/** The strongest push to the side there, in m/s2: about 5 g on the wings */
+const HARD = 50;
+
 /**
  * Easy flying: the stick says where to go, not how the wings should roll. To the side: the jet banks and comes round by itself.
  * Up and down: its path rises or sinks. Let go, and it levels its wings and keeps its path. It works the same stick as the player's.
@@ -10,19 +15,33 @@ export class Assist {
   private trim = 0;
   reset() { this.path = null; this.trim = 0; }
 
-  /** `x`, `y`: the hand, -1 to 1, right and pull. `save`: pulls away from the ground by itself */
-  fly(f: Flight, x: number, y: number, dt: number, save = true) {
+  /**
+   * `x`, `y`: the hand, -1 to 1, right and pull. `save`: pulls away from the ground by itself.
+   * `line`: the middle of a gorge. There the jet banks and pulls harder, and is held off the walls and the floor: inside the free space the hand alone decides.
+   */
+  fly(f: Flight, x: number, y: number, dt: number, save = true, line: ((z: number) => [x: number, y: number]) | null = null) {
     const c = f.controls, { bank } = f.attitude(), V = Math.max(f.speed, 30), now = Math.asin(clamp(f.vel.y / V, -1, 1)), quick = clamp((f.indicated - 60) / 90, 0, 1);
+    if (line) {
+      // Where the jet will be in a moment, against the way of the gorge there. It runs towards +z, so its left is on the +x side.
+      const [mx, my] = line(f.pos.z + f.vel.z * SOON), aside = f.pos.x + f.vel.x * SOON - mx, high = f.pos.y + f.vel.y * SOON - my, out = clamp((Math.abs(aside) - FREE) / 70, 0, 1);
+      const back = Math.sign(aside) * Math.sign(f.vel.z || 1);
+      x = clamp(x * (1 - out) + back * out, -1, 1);
+      const under = clamp((-high - 28) / 50, 0, 1), over = clamp((high - 62) / 60, 0, 1); y = clamp(y * (1 - Math.max(under, over)) + under - over, -1, 1);
+    }
     const danger = save && f.pullUp && !c.gearDown;
-    const tilt = danger ? 0 : clamp(x, -1, 1) * (0.42 + 0.72 * quick);
-    c.roll = clamp((tilt - bank) * 1.5 - f.rates.roll * 0.22, -1, 1);
+    // In the gorge the hand asks for a push to the side and one up or down; bank and load follow from both, so that neither spoils the other.
+    const across = line ? clamp(x, -1, 1) * HARD * quick : 0;
+    let tilt = danger ? 0 : clamp(x, -1, 1) * (0.42 + 0.72 * quick);
     const want = danger ? 0.5 : Math.abs(y) > 0.04 ? null : (this.path ??= Math.abs(now) < 0.05 && !c.gearDown ? 0 : now);
     if (want === null || danger) this.path = null;
     // With the hand on the stick the path bends as fast as it asks, but never over the top.
     const top = 0.95, room = y > 0 ? clamp((top - now) * 3, 0, 1) : clamp((top + now) * 3, 0, 1), turn = want === null ? y * Math.abs(y) ** 0.4 * (0.10 + 0.20 * quick) * room : clamp((want - now) * 1.4, -0.12, danger ? 0.45 : 0.16);
     // What the wing must carry: the turn of the path, and the weight, more of it in a bank.
-    const g = 9.81, need = (V * turn / g + Math.cos(now)) / Math.max(Math.cos(bank), 0.35), miss = need - f.load;
-    this.trim = clamp(this.trim + miss * dt * 0.35, -0.5, 0.7);
+    const g = 9.81, lift = V * turn / g + Math.cos(now);
+    if (line) tilt = Math.atan2(across, Math.max(lift * g, 3));
+    const need = line ? (lift < 0.3 && Math.abs(across) < 12 ? Math.max(lift, -1.4) : Math.hypot(across / g, Math.max(lift, 0.3)) * clamp(Math.cos(tilt - bank), 0.2, 1)) : lift / Math.max(Math.cos(bank), 0.35), miss = need - f.load;
+    c.roll = clamp((tilt - bank) * (line ? 2.2 : 1.5) - f.rates.roll * 0.22, -1, 1);
+    this.trim = clamp(this.trim + miss * dt * (line ? 0.6 : 0.35), -0.5, line ? 0.9 : 0.7);
     const slow = f.alpha > f.spec.maxAlpha - 0.10 || f.stalling;
     c.pitch = clamp(miss * 0.22 + this.trim - f.rates.pitch * 0.3, -1, slow ? 0.1 : 1);
   }

@@ -5,6 +5,9 @@ import { Assist } from '../src/sim/assist';
 import { Flight, scoreLanding } from '../src/sim/flight';
 import { LOW, Low } from '../src/sim/low';
 import { RANKS, kept, rank } from '../src/sim/rank';
+import { middle } from '../src/sim/gorge';
+import { RACE, Race } from '../src/sim/race';
+import { Strike, pathHeight } from '../src/sim/strike';
 import { RUNWAY, groundHeight, setRelief } from '../src/sim/terrain-height';
 
 setRelief(JSON.parse(readFileSync('public/terrain.json', 'utf8')));
@@ -66,5 +69,26 @@ describe('ranks', () => {
     expect(rank(150).name).toBe('Leytenant'); expect(rank(1e6)).toMatchObject({ name: 'General', next: null, share: 1 });
     expect(RANKS.every((r, i) => !i || r[1] > RANKS[i - 1][1])).toBe(true);
     expect([kept(null), kept('x'), kept('-4'), kept('75')]).toEqual([0, 0, 0, 75]);
+  });
+});
+
+describe('easy flying in the gorge', () => {
+  const way = (z: number): [number, number] => [middle(z), pathHeight(z)];
+  /** A calm hand: towards a point 450 m further along the way */
+  const hand = (f: Flight, a: Assist, speed: number, gain: number) => {
+    const z = f.pos.z + 450, [mx, my] = way(z), w = f.vel, far = Math.hypot(mx - f.pos.x, 450), side = Math.atan2(w.x * 450 - w.z * (mx - f.pos.x), w.x * (mx - f.pos.x) + w.z * 450), up = Math.atan2(my - f.pos.y, far) - Math.asin(w.y / f.speed);
+    f.controls.throttle = Math.min(1, Math.max(0, (speed - f.speed) * 0.1 + 0.6));
+    a.fly(f, Math.max(-1, Math.min(1, side * gain)), Math.max(-1, Math.min(1, up * gain)), 1 / 60, false, way);
+  };
+  it.each([150, 180, 210, 240])('the ring race at %i m/s: no crash, and a calm hand takes most rings', (speed) => {
+    const f = new Flight(), r = new Race(), a = new Assist(); f.spec = PLANES.f35.flight; r.start(f, null);
+    for (let t = 0; t < 200 && !f.crash && r.phase !== 'done'; t += 1 / 60) { hand(f, a, speed, 3); f.update(1 / 60); r.update(1 / 60, f, () => {}); }
+    expect(f.crash).toBe(null); expect(r.phase).toBe('done'); expect(r.missed).toBeLessThanOrEqual(6); expect(RACE.from).toBeLessThan(RACE.to);
+  });
+  it.each([180, 220, 250])('the mountain mission at %i m/s reaches the ridge without a crash or being seen for long', (speed) => {
+    const f = new Flight(), s = new Strike(), a = new Assist(); f.spec = PLANES.f18.flight; s.start(f);
+    let seen = 0;
+    for (let t = 0; t < 300 && !f.crash && s.phase === 'run'; t += 1 / 60) { hand(f, a, speed, 3); f.update(1 / 60); s.update(1 / 60, f, () => {}); if (s.visible) seen += 1 / 60; }
+    expect(f.crash).toBe(null); expect(s.phase).toBe('attack'); expect(seen).toBeLessThan(3);
   });
 });
