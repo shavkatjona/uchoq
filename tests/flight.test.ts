@@ -550,3 +550,8 @@ it('rough air makes the head nod a little, low and fast, and not high up', () =>
     return most - least; };
   const low = nod(150, 270); expect(low).toBeGreaterThan(2); expect(low).toBeLessThan(12); expect(nod(6000, 250)).toBeLessThan(1.2);
 });
+
+it('the engine needs time: four seconds or so to the burner from idle, a moment from full dry power', () => {
+  const lit = (from: number) => { const f = new Flight(); f.startInAir(3000, 150, from); let t = 0; for (f.controls.throttle = 1; t < 9 && f.afterburner < 0.06; t += 1 / 60) f.update(1 / 60); return t; };
+  expect(lit(0)).toBeGreaterThan(3); expect(lit(0)).toBeLessThan(4.8); expect(lit(0.92)).toBeGreaterThan(0.5); expect(lit(0.92)).toBeLessThan(1.3);
+});

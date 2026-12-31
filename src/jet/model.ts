@@ -437,6 +437,7 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
   // The nozzle's petals hinge at the root: the further back a point lies, the more it moves in or out.
   const petals = mesh('nozzle').geometry.getAttribute('position') as InterleavedBufferAttribute, rest = petals.data.array.slice() as Float32Array;
   let before = 0;
+  let burns = true, flash = 0;
   let front = Infinity, back = -Infinity, set = 1;
   for (let i = 2; i < rest.length; i += STEP) { front = Math.min(front, rest[i]); back = Math.max(back, rest[i]); }
   const squeeze = (open: number) => {
@@ -521,15 +522,18 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
       if (hole) hole.mesh.visible = f.gear > 0.01;
       turn('rudder', s.rudder);
       // The nozzle narrows at cruise power and opens wide for the burner.
-      const open = 1 + pipe.swing * (0.09 * Math.max(ab, clamp(1 - f.rpm * 2.2, 0, 1)) - 0.07);
+      // The flame catches with a flash that fills the pipe, then settles and grows with the fuel. How long the flash lasts is by eye.
+      if (ab > 0.02 && !burns) flash = 1; burns = ab > 0.02; flash = Math.max(0, flash - dt / 0.32);
+      const ready = Math.max(ab, f.primed * 0.45);
+      const open = 1 + pipe.swing * (0.09 * Math.max(ready, clamp(1 - f.rpm * 2.2, 0, 1)) - 0.07);
       squeeze(open);
       // A flat nozzle has two flaps that steer the exhaust up and down with the tailplane, up to 20 degrees, and part for the burner.
-      const steer = clamp(s.elevator * 0.7, -0.35, 0.35), wide = 0.10 * Math.max(ab, clamp(1 - f.rpm * 2.2, 0, 1)) - 0.03;
+      const steer = clamp(s.elevator * 0.7, -0.35, 0.35), wide = 0.10 * Math.max(ready, clamp(1 - f.rpm * 2.2, 0, 1)) - 0.03;
       turn('vaneU', steer - wide); turn('vaneD', steer + wide);
       if (pipe.flat) for (const one of fires) one.rotation.x = steer;
-      const long = 3.2 + ab * 3.6;
+      const long = 3.2 + ab * 3.6 + flash * 1.1;
       fire.uniforms.uTime.value = time % 97; fire.uniforms.uLong.value = long / (pipe.radius * 1.18);
-      fire.uniforms.uPower.value = clamp(ab * 1.4, 0, 1);
+      fire.uniforms.uPower.value = clamp(ab * 1.4 + flash * 0.75, 0, 1.25);
       for (const one of fires) { one.visible = ab > 0.03; one.scale.z = long; }
       if (hot) { hot.uniforms.uTime.value = time % 97; hot.uniforms.uPower.value = clamp((f.rpm - 0.15) * 1.3, 0, 1); hot.mesh.visible = f.rpm > 0.2; }
       heat.setRGB(0.02 + f.rpm ** 2 * 0.02 + ab * 0.95, 0.004 + f.rpm ** 3 * 0.005 + ab * 0.45, 0.002 + ab * 0.16);
