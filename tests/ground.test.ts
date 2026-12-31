@@ -69,6 +69,12 @@ describe('after touchdown', () => {
   });
 });
 
+it('the coach speaks up when a gust makes the jet sink close to the ground', () => {
+  const f = new Flight(); f.spec = PLANES.f35.flight; f.startOnFinal(900); f.controls.flaps = 1; f.controls.gearDown = true;
+  for (let i = 0; i < 5; i++) f.update(1 / 60);
+  f.vel.y = -6.5; expect(hint(f, PLANES.f35, 'landing', 30)).toMatch(/Tez pasayapsiz/); f.vel.y = -4; expect(hint(f, PLANES.f35, 'landing', 30)).not.toMatch(/Tez pasayapsiz/);
+});
+
 it('the coach does not praise a way that ends beside the runway', () => {
   const f = new Flight(); f.spec = PLANES.f16.flight; f.startOnFinal(900); f.pos.x = 30;
   for (let i = 0; i < 5; i++) f.update(1 / 60);

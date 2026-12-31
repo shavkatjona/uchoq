@@ -735,7 +735,7 @@ const cold = () => chapter < 0 && saved('begin') !== 'runway';
 function start(m: Mission, from = 0, show = false) {
   leaveAce(); entry.seen = from === 2; entry.over = false; slipped = 0; duel.feats.length = praised = 0;
   mission = m; midway = from; taught = show;
-  trial = m === 'landing' && !show ? tried() : ''; gain = 0; result = null; outcome.title = outcome.score = ''; assist.reset(); low.feats.length = range.feats.length = 0;
+  controls.untrack(); trial = m === 'landing' && !show ? tried() : ''; gain = 0; result = null; outcome.title = outcome.score = ''; assist.reset(); low.feats.length = range.feats.length = 0;
   change(picked(m)); canopy.clear();
   changeWind(); flight.phase = Math.random() * 900;
   const parked = m === 'takeoff' && !from && cold();
@@ -1017,6 +1017,9 @@ function cheer() {
   const next = feats.shift();
   box.hidden = !next;
   if (!next) return;
+  // Upright in the cockpit it stands between the radio's words and the figures on the glass, sideways on the hood: never over speed and height.
+  const talk = $('radio'), over = !wide && !outside; box.classList.toggle('over', wide || over);
+  box.style.top = over ? `${talk.offsetHeight ? talk.offsetTop + talk.offsetHeight + 4 : $('top').offsetTop + Math.max(44, hintHigh) + 6}px` : '';
   praised = clock + 2; box.classList.toggle('plain', !next.points);
   box.firstElementChild!.textContent = next.text;
   box.lastElementChild!.textContent = [next.points ? `+${next.points} ball` : '', next.more].filter(Boolean).join(' · ');
@@ -1125,7 +1128,7 @@ let ended = 0, replay = 0;
 let pressed = false, beep = 0;
 function struck() {
   mode = 'over'; ended = clock;
-  if (strike.phase === 'lost') { if (strike.why === 'hit') { sound.crash(); thump('heavy'); outside = snap = true; aim(); } const late = strike.why === 'late' && strike.passed ? 'Line up with the target early: from the ridge there are ten seconds to it. [Nishonga oldindan to\'g\'rilaning: tizmadan unga o\'n soniya qoladi.]' : LOST[strike.why][1];
+  if (strike.phase === 'lost') { if (strike.why === 'hit') { sound.crash(); thump('heavy'); outside = snap = true; aim(); } const late = strike.why === 'late' && strike.passed ? uz('Line up with the target early: from the ridge there are ten seconds to it. [Nishonga oldindan to\'g\'rilaning: tizmadan unga o\'n soniya qoladi.]') : LOST[strike.why][1];
     dialog(LOST[strike.why][0], [el('p', late)], false, goOn()); return; }
   // The hit is shown again, since the pilot had it behind the tail.
   outside = true; aim(); ground.clear(strike); ground.burst(strike.target, 'hit'); sound.blast(true);

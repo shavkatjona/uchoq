@@ -54,7 +54,7 @@ describe('the instructor', () => {
     for (const pitch of [0, 0.1, 0.2, 0.3, 0.36]) {
       const f = new Flight(), { main, tail } = PLANES[id].flight.feet; f.spec = PLANES[id].flight; f.startOnFinal();
       f.pos.set(0, 3.6, 900); f.vel.set(0, -1.2, -f.spec.approach.speed * 0.9); f.quat.setFromAxisAngle(new Vector3(1, 0, 0), pitch);
-      f.controls.throttle = 0;
+      f.controls.throttle = 0; f.rpm = 0.4; // the thrust still left as the lever is closed
       for (let t = 0; t < 14 && !f.crash; t += 1 / 60) {
         f.controls.pitch = pitch > 0.25 && t < 1 ? 1 : 0; f.update(1 / 60);
         const now = f.attitude().pitch, below = (z: number, y: number) => f.pos.y + z * -Math.sin(now) - y * Math.cos(now);
