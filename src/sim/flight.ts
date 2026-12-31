@@ -216,7 +216,7 @@ export class Flight {
 
   private reset(controls: Controls, fuel = this.spec.startFuel) {
     this.controls = controls;
-    this.rates = { pitch: 0, yaw: 0, roll: 0 }; this.rolled = this.dump = this.pulled = this.eased = 0;
+    this.rates = { pitch: 0, yaw: 0, roll: 0 }; this.rolled = this.dump = this.cone = this.pulled = this.eased = 0;
     this.gear = controls.gearDown ? 1 : 0;
     this.flaps = controls.flaps;
     this.airbrake = 0;
@@ -542,6 +542,8 @@ export class Flight {
 
   /** How far the surfaces stand against the wind after touchdown, 0 to 1 */
   private dump = 0;
+  /** How fast the pedals swing the nose round at a steep angle, radians a second */
+  private cone = 0;
   /** What the ailerons ask for by now */
   private rolled = 0;
   private readonly jolt = { pitch: 0, roll: 0, yaw: 0 };
@@ -560,6 +562,11 @@ export class Flight {
     this.jolt.pitch = k * 0.011 * (Math.sin(t * 5.3 + 1) + 0.7 * Math.sin(t * 8.9) * Math.sin(t * 0.71) + 0.5 * Math.sin(t * 2.3 + 2));
     this.jolt.roll = k * 0.022 * (Math.sin(t * 3.1) + 0.8 * Math.sin(t * 6.7 + 1) * Math.sin(t * 0.47 + 1) + 0.5 * Math.sin(t * 1.3 + 4));
     this.jolt.yaw = k * 0.004 * (Math.sin(t * 2.7 + 3) + 0.6 * Math.sin(t * 6.1));
+    // Far beyond the angle where the wing gives up the air tears off it in big lumps, and the jet wallows on them (by judgement).
+    const s = this.time, w = clamp((this.alpha - 0.38) / 0.17, 0, 1) * clamp(this.speed / 80, 0, 1) * (1 - this.gear);
+    this.jolt.roll += w * 0.075 * (Math.sin(s * 2.6) + 0.7 * Math.sin(s * 4.3 + 2) * Math.sin(s * 0.6));
+    this.jolt.pitch += w * 0.024 * (Math.sin(s * 3.3 + 1) + 0.6 * Math.sin(s * 5.9));
+    this.jolt.yaw += w * 0.02 * Math.sin(s * 2.1 + 2);
   }
 
   /** The easy controls work the stick in this moment: they know themselves how to let go of a load */
@@ -571,7 +578,7 @@ export class Flight {
    * what is still missing in angle to the air. Let go, and the nose gives that angle back instead of drifting on.
    */
   private bend(dt: number, stick: number, hold: number, V: number) {
-    const { maxLoad, minLoad, ride, maxAlpha } = this.spec, perG = G / Math.max(V, 60), lean = this.up.y, slope = Math.max(this.perAngle, 2);
+    const { maxLoad, minLoad, ride, maxAlpha, cone } = this.spec, perG = G / Math.max(V, 60), lean = this.up.y, slope = Math.max(this.perAngle, 2);
     // A firm push after a pull is an order to unload at once.
     const was = this.pulled * (1 - dt / 0.9), sense = Math.sign(was);
     this.pulled = stick * sense > Math.abs(was) || stick * sense < -0.15 || !was || this.guided ? stick : was; this.eased = clamp((Math.abs(this.pulled) - Math.abs(stick)) / 0.06, 0, 1); this.guided = false;
@@ -579,7 +586,8 @@ export class Flight {
     const level = lean + hold / perG, load = clamp(level + stick * (stick > 0 ? Math.max(most - level, 0) : Math.max(level - least, 0)), minLoad, maxLoad);
     // Held right back while slow, the nose goes on up to the angle the computer allows: the jet brakes on its own wing.
     // Nozzles that steer push the nose much further than the tail alone can.
-    const beyond = (maxAlpha > 1 ? 1.2 : 0.3) * clamp((stick - 0.85) / 0.15, 0, 1) * clamp((maxLoad - most) / 3, 0, 1), miss = clamp((load - this.carried) / slope, -0.3, 0.3);
+    // A pedal pushed down with it asks for the turn on the spot, and the F-35 puts its nose up there too.
+    const beyond = (maxAlpha > 1 ? 1.2 : 0.3 + (cone ? 0.55 * Math.min(1, Math.abs(this.controls.yaw) * 1.5) : 0)) * clamp((stick - 0.85) / 0.15, 0, 1) * clamp((maxLoad - most) / 3, 0, 1), miss = clamp((load - this.carried) / slope, -0.3, 0.3);
     // Easier out than in, so that the nose does not spring back. Let go after a gentle pull it stays where it was put and the path comes up to it.
     // Pilots call a nose that falls back by up to a quarter of a second's turning exact, and one that falls back further restless (Gibson's
     // rule, as Gawtrey's Cranfield report 9701 gives it). After a hard pull the load goes first, as before.
@@ -618,10 +626,13 @@ export class Flight {
       if (qc > 0) qc *= clamp((jet.maxAlpha - 0.02 - this.alpha) / 0.08, 0, 1);
       if (qc < 0) qc *= clamp((this.alpha + 0.24) / 0.08, 0, 1);
       const asked = qc;
-      pc = c.roll * (jet.roll[0] + jet.roll[1] * clamp((q - 4000) / 8000, 0, 1)) * authority * (1 - 0.5 * this.gear) * (1 - 0.165 * this.stores) * clamp(1.6 - 0.924 * this.alpha / jet.maxAlpha, 0.5, 1);
+      pc = c.roll * (jet.roll[0] + jet.roll[1] * clamp((q - 4000) / 8000, 0, 1)) * authority * (1 - 0.5 * this.gear) * (1 - 0.165 * this.stores) * clamp(1.6 - 0.924 * this.alpha / jet.maxAlpha, 0.5, 1)
+        // Far beyond the angle where the wing gives up the ailerons have little air to work with (by judgement).
+        * (1 - 0.6 * clamp((this.alpha - 0.6) / 0.25, 0, 1));
 
       // Turn coordination: a banked jet keeps turning level, as fly-by-wire jets do.
-      const help = clamp((1.75 - Math.abs(bank)) / 0.5, 0, 1) * authority;
+      const steep = jet.cone ? clamp((this.alpha - 0.42) / 0.14, 0, 1) * (1 - this.gear) : 0;
+      const help = clamp((1.75 - Math.abs(bank)) / 0.5, 0, 1) * authority * (1 - steep);
       const turn = (G * Math.tan(clamp(bank, -1.15, 1.15)) / Math.max(V, 50)) * help * Math.cos(pitch);
       qc += turn * Math.sin(bank);
       rc = turn * Math.cos(bank);
@@ -642,6 +653,15 @@ export class Flight {
       // Pedals: the nose goes aside until the air pushes it back. It takes a little roll with it.
       rc += c.yaw * 0.3 * clamp(9000 / Math.max(q, 1), 0.25, 1) * authority * (1 + ((jet.pedal ?? 1.8) - 1) * clamp((this.alpha - 0.24) / 0.14, 0, 1));
       pc += c.yaw * 0.07 * authority;
+      // Held far above the angle where the wing gives up, the pedals swing the nose round the way the jet is falling: the pedal turn of the
+      // air shows. The nose goes round while the jet sinks almost on the spot.
+      const round = steep * clamp(c.yaw + 0.6 * c.roll, -1, 1) * (jet.cone ?? 0);
+      this.cone += (round - this.cone) * Math.min(1, dt / 0.7);
+      if (steep || Math.abs(this.cone) > 0.01) {
+        const part = Math.max(steep, Math.min(1, Math.abs(this.cone) * 4)), a = clamp(this.alpha, 0, 1.2);
+        pc += (this.cone * Math.cos(a) - pc) * part;
+        rc += (this.cone * Math.sin(a) * (1 - authority) + this.beta * 1.4 * (1 - authority) - rc) * part;
+      }
       // At its limit the wing does not let go evenly: one side drops first.
       if (this.alpha > jet.maxAlpha - 0.02 && authority < 0.8) pc += Math.sin(this.time * 1.7 + this.phase) * 0.5;
       pc += this.gust.x * 0.012 * authority;
