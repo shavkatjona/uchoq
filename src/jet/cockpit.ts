@@ -116,12 +116,14 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
     },
 
     /** Fits the picture so that its screens sit right above the touch controls. */
-    layout(width: number, height: number, controlsTop: number, ratio: number, wide: boolean): View {
+    /** `clear`: with weapons on board an upright cockpit stands higher, so that their buttons do not cover the big screens; but its symbols stay below this line, where the words on top end. */
+    layout(width: number, height: number, controlsTop: number, ratio: number, wide: boolean, clear = Infinity): View {
       // In a squarish computer window the width is what limits the picture: the screens must stay in sight.
       // Upright, a little of both sides stays off the screen: the head leans in a turn, and the picture must not end in sight.
       const scale = wide ? Math.min(height / (spec.wide.bottom - spec.wide.top), width / 800) : width / (GRID.w * 0.915);
       small = scale < 0.55;
-      const top = wide ? height - spec.wide.bottom * scale : Math.min(controlsTop - spec.screensBottom * scale + LOWER * scale, 80), lowered = Math.max(0, top - controlsTop + spec.screensBottom * scale);
+      const stand = Math.min(controlsTop - spec.screensBottom * scale + LOWER * scale, 80);
+      const top = wide ? height - spec.wide.bottom * scale : stand - Math.min(64, Math.max(0, stand + spec.symbols.top * scale - clear)), lowered = Math.max(0, top - controlsTop + spec.screensBottom * scale);
       const left = (width - GRID.w * scale) / 2;
       root.classList.toggle('wide', wide);
       root.style.setProperty('--sides', spec.sides ?? '29%');
