@@ -53,3 +53,22 @@ describe('the lever behind the tanker', () => {
   });
   it.each(Object.keys(PLANES) as PlaneId[])('%s: with the tank full, idle takes the jet away', (id) => { expect(beside(id, 0, 20, true).m.phase).toBe('done'); });
 });
+
+describe('the silent airliner', () => {
+  const at = (far: number) => {
+    const f = new Flight(), m = new Meet(); f.spec = PLANES.f35.flight; m.start(f, 'escort'); m.phase = 'rock';
+    m.spot(f.pos); f.pos.x -= far; f.vel.copy(m.big.vel);
+    for (let t = 0; t < 8 && m.phase === 'rock'; t += 1 / 30) { f.quat.setFromAxisAngle(new Vector3(0, 0, 1), 0.6 * Math.sin(t * 3)); m.update(1 / 30, f, () => {}); }
+    return m;
+  };
+  it('sees the wings rock from beside it only, and asks a pilot who strayed to come back', () => {
+    expect(at(0).phase).toBe('follow');
+    const lost = at(2500); expect(lost.phase).toBe('rock'); expect(lost.swings).toBe(0); expect(lost.hint(false)).toContain('qaytib');
+  });
+  it('says when to slow down, not before', () => {
+    const f = new Flight(), m = new Meet(); f.spec = PLANES.f35.flight; m.start(f, 'escort'); m.time = 20; m.update(1 / 30, f, () => {});
+    expect(m.hint(false)).toContain('saqlang');
+    f.pos.copy(m.big.pos).z += 1000; f.vel.copy(m.big.vel).multiplyScalar(1.5); m.update(1 / 30, f, () => {}); expect(m.hint(false)).toContain('tushiring');
+    f.controls.brake = true; f.vel.copy(m.big.vel); m.update(1 / 30, f, () => {}); expect(m.hint(false)).toContain("o'chiring");
+  });
+});
