@@ -35,7 +35,8 @@ export function createSky(detail: Texture) {
           vec3 s = v * 150.0, cell = floor(s), at = fract(s) - 0.5; float h = fract(sin(dot(cell, vec3(127.1, 311.7, 74.7))) * 43758.5453);
           c += (1.0 - disc) * step(0.985, h) * smoothstep(0.22, 0.02, length(at)) * mix(vec3(0.6, 0.75, 1.0), vec3(1.0, 0.85, 0.65), fract(h * 977.0)) * (0.12 + 0.8 * pow(fract(h * 331.0), 6.0)) * smoothstep(0.02, 0.3, v.y) * (1.0 - veil * 0.8);
         }
-        c = mix(c, vec3(0.20, 0.19, 0.13) * uLit, smoothstep(0.0, -0.12, v.y));
+        // Beyond the edge of the map the haze goes on below the horizon; the ground is seen only far down in it.
+        c = mix(c, vec3(0.20, 0.19, 0.13) * uLit, smoothstep(-0.08, -0.5, v.y));
         if (uFog > 0.0) c = mix(FOGGY * mix(1.25, 1.0, smoothstep(-40.0, 260.0, ${FOG_TOP.toFixed(1)} - cameraPosition.y)), c, cameraPosition.y > ${FOG_TOP.toFixed(1)} ? smoothstep(-0.03, 0.02, v.y) : exp(-(${FOG_TOP.toFixed(1)} - cameraPosition.y) / max(v.y, 0.0005) / ${FOG_THICK.toFixed(1)}));
         // Over the snow of the mission the sky is paler and colder.
         c = mix(c, dot(c, vec3(0.25, 0.55, 0.20)) * vec3(0.84, 1.10, 1.17) + vec3(0.0, 0.012, 0.014), 0.62 * winter);
@@ -139,7 +140,7 @@ export function createClouds(sheet: Texture) {
         vec3 ray = w - cameraPosition;
         float mu = max(dot(normalize(ray), SUN), 0.0);
         // Thick clouds are grey underneath, where the sun reaches last.
-        float base = mix(0.62, 1.0, smoothstep(0.0, 0.34, low));
+        float base = mix(0.56, 1.0, smoothstep(0.02, 0.36, low));
         vec3 c = vec3(1.0, 0.93, 0.84) * mix(vec3(1.0), vec3(1.0, 0.58, 0.36), uDawn) * t.r * 1.35 * base + vec3(0.30, 0.40, 0.56) * mix(vec3(1.0), vec3(0.80, 0.55, 0.55), uDawn) * t.g * 0.8;
         // Under rain they are torn grey rags below the closed cover, darker than it.
         c = mix(c, skyColor(normalize(ray)) * (0.52 + 0.42 * t.r), uRain);

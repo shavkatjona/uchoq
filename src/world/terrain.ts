@@ -12,6 +12,8 @@ import { Builder, M } from './solid';
 import town from './town.json';
 import { BLOCK, COS, SIN, TURN, houses, local, world } from './village';
 
+/** Pixels across detail.webp */
+const DETAIL = 512;
 const NEAR = 20_480, MID = 49_152, FAR = 102_400;
 
 /** One square of ground, cut into blocks so that the ones behind the pilot are skipped. */
@@ -295,7 +297,7 @@ function groundMaterial(a: Assets) {
         if (d < 14000.0 && m < 23000.0) {
           vec3 around = m < 9300.0 ? textureLod(near, p / ${NEAR.toFixed(1)} + 0.5, 3.0).rgb : textureLod(mid, p / ${MID.toFixed(1)} + 0.5, 2.5).rgb;
           c = max(c + (c - around) * 0.7 * smoothstep(14000.0, 6000.0, d) * smoothstep(23000.0, 20000.0, m), c * 0.45);
-        }
+        } else if (m > 20000.0 && d < 30000.0) c = max(c + (c - textureLod(far, p / ${FAR.toFixed(1)} + 0.5, 2.0).rgb) * 0.9 * smoothstep(20000.0, 23500.0, m) * smoothstep(30000.0, 20000.0, d), c * 0.45);
         float f1 = exp(-d / 160.0), f2 = exp(-d / 2400.0), f3 = exp(-d / 7000.0);
 
         // Sunlit roofs and bare soil come out of the satellite picture too white.
@@ -382,8 +384,21 @@ function groundMaterial(a: Assets) {
           // Gullies and stony ribs, borrowed from the same photograph at a larger size
           float ribs = dot(texture(sheet, vec3(p / 63.0, 10.0)).rgb, vec3(0.333)) / 0.135;
           c *= mix(1.0, clamp(ribs, 0.5, 1.6), 0.6 * seen * exp(-d / 9000.0));
-          float folds = dot(texture(sheet, vec3(p.yx / 290.0 + 0.2 * a4.rg, 10.0)).rgb, vec3(0.333)) / 0.135;
-          c *= mix(1.0, clamp(folds, 0.45, 1.7), 0.6 * seen * smoothstep(500.0, 2200.0, d));
+        }
+        // Hills: the satellite blurs away what makes them hills. Gullies and spurs of two sizes are cut into every slope and lit by the sun.
+        float hilly = smoothstep(0.004, 0.035, slope) * (1.0 - lawn) * (1.0 - built) * smoothstep(34000.0, 16000.0, d);
+        if (hilly > 0.01) {
+          vec2 q3 = p + a3.rg * 130.0 + a4.gb * 420.0, to = normalize(SUN.xz); float cut = 0.0;
+          #define SPUR(t, uv, lod) (1.0 - abs(2.6 * (textureLod(detail, uv, lod).t - 0.5)))
+          vec2 u1 = q3 / 5200.0, u2 = q3.yx / 1900.0 + 0.4;
+          // Only the broad forms of the picture are wanted, never finer than a pixel of the screen.
+          float fine = log2(max(pixel, 0.01) * ${DETAIL.toFixed(1)}), l1 = max(3.6, fine - 12.34), l2 = max(3.2, fine - 10.89), s1 = SPUR(g, u1, l1), s2 = SPUR(r, u2, l2);
+          cut += (s1 - SPUR(g, u1 + to / 5200.0 * 110.0, l1)) * 1.3;
+          cut += (s2 - SPUR(r, u2 + to.yx / 1900.0 * 45.0, l2)) * 1.0;
+          // Grass grows in the hollows, the backs are bleached; both paler than the satellite's stretched green
+          float back = 0.5 * s1 + 0.5 * s2, tone = dot(c, vec3(0.3, 0.6, 0.1));
+          c = mix(c, mix(vec3(0.72, 0.98, 0.50), vec3(1.22, 0.98, 0.62), smoothstep(0.45, 0.85, back)) * tone, 0.55 * hilly);
+          c *= clamp(1.0 + 2.4 * cut * hilly, 0.42, 1.75);
         }
         // Out here one satellite pixel covers 50 m, and its colours turn into gaudy blots close by.
         c = mix(c, dot(c, vec3(0.3, 0.6, 0.1)) * vec3(1.12, 1.0, 0.74), 0.55 * smoothstep(24000.0, 27000.0, m) * smoothstep(12000.0, 3000.0, d));
