@@ -1,6 +1,7 @@
 import { Quaternion, Vector3, type PerspectiveCamera } from 'three';
 import { clamp, FEET, GEAR_LENGTH, KNOTS, type Flight } from '../sim/flight';
-import { inbound } from '../sim/terrain-height';
+import { RUNWAY, inbound } from '../sim/terrain-height';
+import { LOW, type Low } from '../sim/low';
 import { FOES, REACH, CONE, type Duel } from '../sim/duel';
 import type { Gun } from '../sim/gun';
 import { RANGE, type Range } from '../sim/range';
@@ -170,6 +171,27 @@ export function createHud(canvas: HTMLCanvasElement) {
     return 46;
   };
 
+  /** The player's jet from above, its torn parts in colour, and how much of it is left */
+  const PARTS = [
+    [[0, -22], [4, -12], [5, -2], [-5, -2], [-4, -12]],
+    [[-5, -5], [-21, 7], [-21, 11], [-5, 9]],
+    [[5, -5], [21, 7], [21, 11], [5, 9]],
+    [[-5, -2], [5, -2], [5, 11], [12, 18], [12, 21], [4, 19], [-4, 19], [-12, 21], [-12, 18], [-5, 11]],
+  ];
+  const wounds = (torn: readonly number[], left: number, x: number, y: number, wide: number) => {
+    plate(x, y, wide, 54);
+    PARTS.forEach((part, i) => {
+      const t = torn[i];
+      g.fillStyle = t <= 0 ? 'rgba(241,244,245,.34)' : t < 0.4 ? AMBER : RED;
+      g.beginPath(); for (const [px, py] of part) g.lineTo(x + 36 + px, y + 28 + py); g.closePath(); g.fill();
+    });
+    g.fillStyle = DIM; g.font = `600 11px ${WORDS}`; text('SAMOLYOTINGIZ', x + 72, y + 19, 'left');
+    g.fillStyle = left <= 40 ? RED : AMBER; g.font = `700 22px ${WORDS}`; text(`${left}%`, x + 72, y + 42, 'left');
+    const worst = torn.indexOf(Math.max(...torn));
+    g.fillStyle = DIM; g.font = `600 13px ${WORDS}`; text(['burun', 'chap qanot', "o'ng qanot", 'dum'][worst], x + 122, y + 41, 'left');
+    return y + 54;
+  };
+
   const places: Record<string, [number, number, number, number]> = {};
   return {
     resize(width: number, height: number, ratio: number) {
@@ -312,6 +334,27 @@ export function createHud(canvas: HTMLCanvasElement) {
         g.fillStyle = missed ? RED : r.gap === null ? INK : r.gap <= 0 ? OK : AMBER; g.font = `800 ${r.since < 0.14 ? 40 : 34}px ${WORDS}`;
         text(words, w / 2, high * 0.3);
       }
+      g.restore();
+    },
+
+    /** Low flying: the points, by how much they are multiplied, how high above the ground, and the time */
+    drawLow(l: Low, f: Flight, top: number, inside: boolean) {
+      g.save();
+      const h_ = Math.max(0, Math.round(f.heightAboveGround)), across = 292, [x, y] = corner(across, top, inside), left = Math.ceil(l.left);
+      cells([{ name: 'BALL', value: String(Math.round(l.points)) }, { name: "KO'PAYTMA", value: `×${l.chain.toFixed(1).replace('.', ',')}`, color: l.chain >= 2 ? OK : INK },
+        { name: 'YERGACHA', value: String(h_), unit: 'm', color: h_ < 30 ? RED : h_ < LOW.roof ? OK : AMBER }, { name: 'VAQT', value: minutes(left), color: left <= 10 ? AMBER : INK }], x, y, across / 4);
+      g.restore();
+    },
+
+    /** In fog the helmet draws the runway where it lies, until the eye can see it. */
+    drawRunway(f: Flight, eye: PerspectiveCamera, high: number, view: View) {
+      const far = Math.hypot(f.pos.x, f.pos.z);
+      if (f.onGround || far > 14_000) return;
+      const place = placing(eye, high), at = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([a, b]) => place(dir.set(a * RUNWAY.halfWidth, 0, b * RUNWAY.halfLength)));
+      if (at.some((p) => p.behind)) return;
+      g.save(); g.beginPath(); g.rect(0, 0, w, view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale - 42); g.clip();
+      g.strokeStyle = ink; g.shadowColor = edge; g.shadowBlur = blur; g.lineWidth = 2; g.lineJoin = 'round';
+      g.beginPath(); at.forEach((p, i) => { if (i) g.lineTo(p.x, p.y); else g.moveTo(p.x, p.y); }); g.closePath(); g.stroke();
       g.restore();
     },
 
@@ -462,7 +505,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       const friendly = d.role === 'chased' ? { name: 'BURGUT', value: `${d.mateLeft} s`, color: d.mateLeft < 20 ? RED : AMBER }
         : plane < 100 || d.plane.shotAt ? { name: 'HUMO', value: `${plane}%`, color: d.plane.shotAt || plane < 45 ? RED : AMBER } : { name: 'VAQT', value: minutes(Math.floor(d.time)) };
       let under = 6 + cells([{ name: 'URILDI', value: `${d.downed} / ${FOES}` }, { name: 'BALL', value: String(d.points) }, friendly], x, y, across / 3);
-      if (hurt < 100) under = 6 + cells([{ name: 'SAMOLYOTINGIZ', value: `${hurt}%`, color: hurt <= 40 ? RED : AMBER }], x, under, across);
+      if (hurt < 100) under = 6 + wounds(d.torn, hurt, x, under, across);
       const threat = d.threat(f);
       if (threat) under += incoming(threat.missile.at, threat.far, f, eye, place, top, low, !!view, x, under, across);
       else if (d.behind(f) && blink) cells([{ name: 'RAQIB', value: 'Orqangizda', color: RED }], x, under, across);

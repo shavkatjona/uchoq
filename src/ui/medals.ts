@@ -1,3 +1,4 @@
+import { MEDAL, RANKS, kept, rank } from '../sim/rank';
 import { MEDALS, counts, earned, type Deeds, type Medal, type MedalId, type Place } from '../sim/medals';
 
 const SIGNS: Record<Place, string> = {
@@ -7,6 +8,7 @@ const SIGNS: Record<Place, string> = {
   duel: '<circle cx="12" cy="12" r="3.7"/><path d="M12 6v3.5M12 14.5V18M6 12h3.5M14.5 12H18"/>',
   race: '<circle cx="12" cy="12" r="4.7"/><path d="M4.5 12h9m-3-2.5 3 2.5-3 2.5"/>',
   escort: '<path d="m12 6 2 6.5 4.5 3h-4.5L12 18l-2-2.5H5.5l4.5-3z"/>',
+  low: '<path d="M4 17.5c3 0 3.5-4 6.5-4s3.5 4 9.5 4M5 9.5h13m-3.5-3 3.5 3-3.5 3"/>',
   refuel: '<path d="M12 6.5c2.5 3.5 4 5.2 4 7.2a4 4 0 0 1-8 0c0-2 1.5-3.7 4-7.2z"/>',
 };
 const el = (tag: string, cls = '', ...inside: (Node | string)[]) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...inside); return e; };
@@ -18,8 +20,20 @@ export function createMedals(saved: (key: string) => string | null, save: (key: 
   const $ = (id: string) => document.getElementById(id)!, page = $('medals'), opener = $('open-medals');
   const have = () => counts(saved('medals'));
   const told = () => { const n = Object.keys(have()).length; opener.lastElementChild!.replaceChildren(el('i', '', 'Medallar '), n ? `${n}/${MEDALS.length}` : ''); opener.classList.toggle('some', n > 0); };
+  /** Experience so far. Who earned medals before there were ranks begins with what they are worth. */
+  const xp = () => kept(saved('xp'));
+  if (saved('xp') === null) { const n = Object.keys(have()).length * MEDAL; save('xp', String(n)); save('rank', String(rank(n).at)); }
+  /** Shoulder straps: a stripe for each step, and the way to the next one */
+  function strap(more = '') {
+    const r = rank(xp()), box = el('div', 'rank'), marks = el('i', 'strap'), bar = el('i', 'way');
+    for (let i = 0; i < Math.max(1, r.at); i++) marks.append(el('i', r.at ? '' : 'none'));
+    bar.style.setProperty('--share', String(r.share));
+    box.append(marks, el('div', '', el('b', '', r.name), el('small', '', [more, r.next ? `${r.next} unvonigacha ${r.missing}` : 'Eng yuqori unvon'].filter(Boolean).join(' · '))), bar);
+    return box;
+  }
   function open() {
     const c = have();
+    $('my-rank').replaceChildren(strap(`${xp()} tajriba`), el('p', '', `Har parvoz tajriba beradi. Unvonlar: ${RANKS.map(([n]) => n.toLowerCase()).join(', ')}.`));
     $('medal-list').replaceChildren(...[...MEDALS].sort((a, b) => Number(!!c[b.id]) - Number(!!c[a.id])).map((m) => row(m, c[m.id]! > 1 ? `×${c[m.id]}` : '', c[m.id] ? '' : 'missing')));
     page.hidden = false; $('medals-close').focus({ preventScroll: true }); page.querySelector('.scroll')!.scrollTop = 0;
   }
@@ -28,12 +42,19 @@ export function createMedals(saved: (key: string) => string | null, save: (key: 
   addEventListener('keydown', (e) => { if (page.hidden) return; e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); } }, true);
   told();
   return {
+    /** Adds the experience of one flight. The row for its result, and whether a new rank came with it */
+    earn(points: number): { row: Node; risen: string | null } {
+      save('xp', String(xp() + points));
+      const now = rank(xp()), risen = now.at > kept(saved('rank')); save('rank', String(now.at));
+      return { row: strap(`+${points} tajriba`), risen: risen ? now.name : null };
+    },
     /** Writes down what the flight has earned and gives the lines for its result, new ones first, three at most */
     award(d: Deeds): Node[] {
       const c = have(), got: MedalId[] = earned(d);
       if (!got.length) return [];
       const fresh = new Set(got.filter((id) => !c[id]));
       for (const id of got) c[id] = (c[id] ?? 0) + 1;
+      save('xp', String(xp() + fresh.size * MEDAL));
       save('medals', JSON.stringify(c)); told();
       const list = MEDALS.filter((m) => got.includes(m.id)).sort((a, b) => Number(fresh.has(b.id)) - Number(fresh.has(a.id))).slice(0, 3);
       return [el('ul', 'medals', ...list.map((m) => row(m, fresh.has(m.id) ? 'Yangi' : `×${c[m.id]}`, fresh.has(m.id) ? 'fresh' : '')))];

@@ -26,7 +26,7 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>) {
   const chutes = Array.from({ length: CHUTES }, () => { const c = parachute(); c.visible = false; group.add(c); return c; });
   let mate: ReturnType<typeof createJet> | null = null, liner: Group | null = null, arms: ReturnType<typeof createArms> | null = null;
   const friend = new Flight(); friend.startInAir(3000, 240, 1); friend.gear = 0; friend.rpm = 0.85;
-  const wing = new Vector3(), smoke = {};
+  const wing = new Vector3(), smoke = {}, trail = {};
   let jets: ReturnType<typeof createJet>[] = [];
   const skins: MeshStandardMaterial[][] = [], coats: string[] = [];
   const pose = new Flight(); pose.startInAir(3000, 240, 1); pose.gear = 0; pose.rpm = 0.95;
@@ -60,7 +60,9 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>) {
     show(what: Event, at: Vector3) {
       if (what === 'kill') blast.burst(at, 'jet'); else if (what === 'wreck') blast.burst(at, 'wreck'); else if (what === 'air') blast.burst(at, 'air');
     },
-    update(dt: number, d: Duel, clock: number, high: number) {
+    /** `own`: the player's jet, which smokes once it is badly hurt */
+    update(dt: number, d: Duel, clock: number, high: number, own_?: Flight) {
+      if (own_ && d.health < 0.7 && d.phase === 'fight') ribbons.ribbon(trail, wing.set(0.8, 0.3, 7.5).applyQuaternion(own_.quat).add(own_.pos), dt, 2.6, 2 + 4 * (1 - d.health), d.health < 0.4); else ribbons.cut(trail);
       jets.forEach((j, i) => {
         const e: Foe | undefined = d.foes[i];
         j.group.visible = !!e && !e.gone;
