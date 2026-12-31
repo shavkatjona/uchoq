@@ -8,11 +8,11 @@ Bitta o'yinchiga birinchi kirishda 6,7 MB, birinchi uchishda ratsiya uchun yana 
 
 O'z serveri kerak emas. Statik fayllarga so'rovlar [bepul va cheklanmagan](https://developers.cloudflare.com/workers/platform/pricing/), trafikka ham haq olinmaydi.
 
-    npm ci && npm run build:server
-    npx wrangler login
-    npx wrangler deploy -c server/wrangler.jsonc
+Panelda: Workers & Pages, Create, Import a repository, shu repo. Build command: `npm run build:server`, deploy command: `npx wrangler deploy` (sozlamasi `wrangler.jsonc` da). Shundan keyin asosiy shoxdagi har yangilanish o'zi joylanadi. Parol yoki kalit hech kimga berilmaydi.
 
-Domen Cloudflare panelida shu Worker ga ulanadi. O'z serverining oldiga oddiy Cloudflare (proksi) qo'yish bu o'yin uchun mos emas: [shartlariga ko'ra](https://www.cloudflare.com/service-specific-terms-application-services) trafikning katta qismi rasm va ovoz bo'lsa, xizmat cheklanishi mumkin.
+Boshida `uchoq.<akkaunt>.workers.dev` manzili yetadi. O'z domeni keyin shu Worker ga ulanadi.
+
+O'z serverining oldiga oddiy Cloudflare (proksi) qo'yish bu o'yin uchun mos emas: [shartlariga ko'ra](https://www.cloudflare.com/service-specific-terms-application-services) trafikning katta qismi rasm va ovoz bo'lsa, xizmat cheklanishi mumkin.
 
 ## 2-yo'l: o'z serveri
 

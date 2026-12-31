@@ -19,7 +19,7 @@ const kept = (list: ReturnType<typeof files>): Plugin => ({
     const squeeze = (name: string, data: string | Uint8Array) => { if (/\.(js|css|html)$/.test(name)) this.emitFile({ type: 'asset', fileName: `${name}.gz`, source: gzipSync(data, { level: 9 }) }); };
     for (const [name, x] of Object.entries(bundle)) squeeze(name, x.type === 'chunk' ? x.code : x.source);
     // For Cloudflare, which squeezes by itself
-    this.emitFile({ type: 'asset', fileName: '_headers', source: '/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n' });
+    this.emitFile({ type: 'asset', fileName: '_headers', source: '/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n' });
     this.emitFile({ type: 'asset', fileName: '.assetsignore', source: '*.gz\n' });
     for (const { as, data } of list) { this.emitFile({ type: 'asset', fileName: as, source: data }); squeeze(as, data); }
   },
