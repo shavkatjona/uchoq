@@ -1,5 +1,6 @@
 import { Quaternion, Vector3, type PerspectiveCamera } from 'three';
 import { clamp, FEET, GEAR_LENGTH, KNOTS, type Flight } from '../sim/flight';
+import { PEAK_FROM, readings } from '../jet/readings';
 import { RUNWAY, inbound } from '../sim/terrain-height';
 import { LOW, type Low } from '../sim/low';
 import { FOES, REACH, CONE, type Duel } from '../sim/duel';
@@ -645,18 +646,20 @@ export function createHud(canvas: HTMLCanvasElement) {
         font(14, 700); text(value, x + bw / 2, boxY + 5 * u);
       };
       const lx = tl.x + (tight ? 0 : 5 * u), rx = br.x - (tight ? 43 : 47) * u;
-      box(lx, String(Math.round(f.indicated * KNOTS)), 34 * u);
-      box(rx + 2 * u, String(Math.round(f.altitude * FEET / 10) * 10), 42 * u);
+      box(lx, String(Math.round(readings.speed * KNOTS)), 34 * u);
+      box(rx + 2 * u, String(Math.round(readings.height * FEET / 10) * 10), 42 * u);
       places.speed = [lx, boxY - 25 * u, 34 * u, 36 * u]; places.height = [rx + 2 * u, boxY - 25 * u, 42 * u, 36 * u];
       places.climb = [br.x - 42 * u, boxY + 14 * u, 40 * u, 14 * u]; places.list = [lx - 1 * u, boxY + 14 * u, 44 * u, 40 * u];
       places.heading = [cx - gw * 0.32, tl.y + 2 * u, gw * 0.64, 30 * u]; places.alarm = [cx - gw * 0.3, tl.y + 34 * u, gw * 0.6, 22 * u];
       font(11.5);
       text('kt', lx + 17 * u, boxY - 14 * u);
       text('ft', rx + 23 * u, boxY - 14 * u);
-      text(`G ${f.load.toFixed(1)}`, lx, boxY + 25 * u, 'left');
-      if (!tight) { text(`α ${(f.alpha / DEG).toFixed(0)}°`, lx, boxY + 38 * u, 'left'); text(`M ${f.mach.toFixed(2)}`, lx, boxY + 51 * u, 'left'); }
+      text(`G ${readings.load.toFixed(1)}`, lx, boxY + 25 * u, 'left');
+      if (!tight) { text(`α ${(readings.alpha / DEG).toFixed(0)}°`, lx, boxY + 38 * u, 'left'); text(`M ${readings.mach.toFixed(2)}`, lx, boxY + 51 * u, 'left'); }
+      // The F-16 and the F/A-18 keep the hardest pull of the flight on the glass.
+      if (glass.peak && readings.peak >= PEAK_FROM) text(`MAX ${readings.peak.toFixed(1)}`, lx, boxY + (tight ? 38 : 64) * u, 'left');
       if (glass.helmet) {
-        text(`GS ${Math.round(Math.hypot(f.vel.x, f.vel.z) * KNOTS)}`, lx, boxY + 64 * u, 'left');
+        text(`GS ${Math.round(readings.ground * KNOTS)}`, lx, boxY + 64 * u, 'left');
         // Weapon, rounds, and whether it may fire
         if (range) [['A-A'], ...(range.missilesLeft === undefined ? [] : [[`RAKETA ${range.missilesLeft}`]]), [`TO'P ${range.rounds}`], [range.loading ? `KUTING ${Math.ceil(range.loading)}` : 'TAYYOR']].slice(0, range.missilesLeft === undefined || range.loading ? 4 : 3).forEach(([s], i) => text(s, lx, boxY + (84 + i * 13) * u, 'left'));
         // Bank scale below, with a pointer
@@ -670,10 +673,10 @@ export function createHud(canvas: HTMLCanvasElement) {
         g.moveTo(px, py); g.lineTo(px - Math.cos(a - 0.5) * 8 * u, py - Math.sin(a - 0.5) * 8 * u); g.lineTo(px - Math.cos(a + 0.5) * 8 * u, py - Math.sin(a + 0.5) * 8 * u); g.closePath();
         g.stroke();
       }
-      const vs = Math.round(f.vel.y * FEET * 60 / 50) * 50;
+      const vs = Math.round(readings.climb * FEET * 60 / 50) * 50;
       text(`${vs > 0 ? '+' : ''}${vs}`, br.x - 5 * u, boxY + 25 * u, 'right');
       // Radar height: straight down to the ground below, which is not always as low as the runway.
-      if (f.heightAboveGround < 450) text(`R ${Math.round(Math.max(0, f.heightAboveGround) * FEET)}`, br.x - 5 * u, boxY + 38 * u, 'right');
+      if (f.heightAboveGround < 450) text(`R ${Math.round(Math.max(0, readings.above) * FEET)}`, br.x - 5 * u, boxY + 38 * u, 'right');
 
       // Heading tape
       const top = tl.y + 22 * u, deg = (heading + BEARING) / DEG;
