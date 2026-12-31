@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { PLANES } from '../src/planes';
+import { PLANES, type PlaneId } from '../src/planes';
 import { Radio } from '../src/radio';
 import { Flight, clamp } from '../src/sim/flight';
 import { Meet } from '../src/sim/meet';
@@ -36,4 +36,20 @@ describe('the radio beside a big aircraft', () => {
     const { phase, said } = talk('refuel');
     expect(phase).toBe('done'); for (const id of ['t_hi', 'p_tank', 't_on', 't_full', 'p_thanks'] as const) expect(said).toContain(id);
   });
+});
+
+describe('the lever behind the tanker', () => {
+  const beside = (id: PlaneId, lever: number, seconds: number, full = false) => {
+    const f = new Flight(), m = new Meet(), to = new Vector3(); f.spec = PLANES[id].flight; m.start(f, 'refuel');
+    m.spot(to); f.pos.copy(to).sub(new Vector3(0, 1, -2)); f.vel.copy(m.big.vel); f.rpm = f.controls.throttle = lever; if (full) { m.phase = 'follow'; f.controls.throttle = f.rpm = 0; }
+    const z0 = m.missing.z; let far = 0;
+    for (let t = 0; t < seconds && m.phase !== 'done' && m.phase !== 'lost'; t += 1 / 60) { f.controls.pitch = f.controls.roll = 0; f.update(1 / 60); m.update(1 / 60, f, () => {}); far = m.missing.z; }
+    return { m, far, z0 };
+  };
+  it.each(Object.keys(PLANES) as PlaneId[])('%s: 40%% holds the place, idle drops back, the burner runs ahead', (id) => {
+    const hold = beside(id, 0.4, 25); expect(['follow', 'done']).toContain(hold.m.phase);
+    expect(beside(id, 0, 9).far).toBeLessThan(-6);
+    expect(beside(id, 1, 4).far).toBeGreaterThan(5);
+  });
+  it.each(Object.keys(PLANES) as PlaneId[])('%s: with the tank full, idle takes the jet away', (id) => { expect(beside(id, 0, 20, true).m.phase).toBe('done'); });
 });
