@@ -735,7 +735,7 @@ function start(m: Mission, from = 0, show = false) {
   wasOnGround = flight.onGround;
   vapour.clear(); target.group.visible = m === 'landing';
   balloons.clear(); smoke.clear(); decoys.clear(); balloons.group.visible = m === 'range';
-  land.gorge(canyon(m)); hud.snow(canyon(m) || picked(m) === 'fog'); sky.material.uniforms.winter.value = canyon(m) ? 1 : 0; ground.group.visible = canyon(m);
+  land.gorge(canyon(m)); hud.snow(canyon(m) || picked(m) === 'fog' || picked(m) === 'dawn'); sky.material.uniforms.winter.value = canyon(m) ? 1 : 0; ground.group.visible = canyon(m);
   // The race runs through the same gorge, with the same bridges in it.
   if (canyon(m)) { strike.start(flight, m === 'strike' ? from : 0); ground.clear(strike); }
   if (m === 'strike') bringLeader(); else if (leader) leader.group.visible = false;
