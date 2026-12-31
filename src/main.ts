@@ -850,7 +850,7 @@ const el = (tag: string, text: string, cls = '') => {
 };
 
 const CRASH: Record<CrashReason, [string, string]> = {
-  terrain: ['You flew into the ground [Samolyot yerga urildi]', "Watch your altitude. When PULL UP shows on the glass, raise the nose at once. [Balandlikni kuzatib boring. Oynada KO'TARIL yozuvi chiqsa, darhol burunni ko'taring.]"],
+  terrain: ['You flew into the ground [Samolyot yerga urildi]', "Watch your altitude. When PULL UP shows on the glass, raise the nose at once. [Balandlikni kuzatib boring. Oynada PULL UP yozuvi chiqsa, darhol burunni ko'taring.]"],
   hard: ["Hard landing [Juda qattiq qo'ndingiz]", "Close to the ground, gently raise the nose: the jet will sink more slowly. [Yerga yaqinlashganda burunni ohista ko'taring: samolyot sekinroq pasayadi.]"],
   gear: ['The gear was still up [Shassi ochilmagan edi]', "Put the gear down before landing and wait for three green lights. [Qo'nishdan oldin shassini oching va uchta yashil chiroq yonishini kuting.]"],
   bank: ['Wing strike [Qanot yerga tegdi]', 'Level the wings before you touch down. [Yerga tegishdan oldin qanotlarni tekislang.]'],
@@ -953,7 +953,7 @@ function advice(t: Touchdown, s: LandingScore) {
     [50 - s.sink, "At 40 ft gently raise the nose and bring the throttle back. The touchdown will be softer. [Yerga 40 ft qolganda burunni ohista ko'taring va tortqini tushiring. Shunda samolyot yumshoqroq tegadi.]"],
     [25 - s.centre, "Line up with the centerline early: turn a little, then level the wings right away. [Yo'lak o'rtasini erta to'g'rilang: ozgina buriling, keyin darhol tekislang.]"],
     [25 - s.zone, far ? "You landed long. Put the flight path marker just short of the thick white stripes. [Uzoqroqqa tushdingiz. Doirachani yo'lak boshidagi qalin oq chiziqlarning sal berirog'iga qo'ying.]" : "You landed short. Put the flight path marker closer to the thick white stripes. [Erta tegdingiz. Doirachani yo'lak boshidagi qalin oq chiziqlarga yaqinroq qo'ying.]"],
-    [s.fast, "Too fast. Throttle back until the bracket says ON SPEED. [Tezlik katta edi. Tortqini kamaytiring: qavs yonida TO'G'RI yozuvi tursin.]"],
+    [s.fast, "Too fast. Throttle back until the bracket says ON SPEED. [Tezlik katta edi. Tortqini kamaytiring: qavs yonida ON SPEED yozuvi tursin.]"],
     [s.tail, "You raised the nose too high. Flare a little less before touchdown. [Burunni juda baland ko'tardingiz. Yerga tegishdan oldin uni ozgina kam ko'taring.]"],
   ] as [number, string][]).reduce((a, b) => (b[0] > a[0] ? b : a));
   return lost > 2 ? [el('p', text, 'advice')] : [];
@@ -1001,7 +1001,7 @@ const LOST: Record<Lost, [string, string]> = {
   hit: ['Missile hit [Raketa tegdi]', 'Drop flares when the missile gets close: it will go after them. [Raketa yaqinlashganda tuzoq tashlang: raketa tuzoqning ortidan ketadi.]'],
   seen: ["Radar spotted you [Radar sizni ko'rib qoldi]", "Fly lower between the mountains. Through the green gates the radar can't see you. [Tog' orasida pastroq uching. Yashil ramkalardan o'tsangiz, radar ko'rmaydi.]"],
   late: ["Time's up [Vaqt tugadi]", 'Add throttle and fly faster. [Tortqini oshirib, tezroq uching.]'],
-  missed: ['The bomb missed [Bomba nishonga tegmadi]', "Once over the ridge, lower the nose a little. Drop the bomb when the circle is on the target and DROP shows. [Do'nglikdan oshgach, burunni biroz tushiring. Doiracha nishon ustiga kelib, TASHLA yozuvi chiqqanda bombani tashlang.]"],
+  missed: ['The bomb missed [Bomba nishonga tegmadi]', "Once over the ridge, lower the nose a little. Drop the bomb when the circle is on the target and DROP shows. [Do'nglikdan oshgach, burunni biroz tushiring. Doiracha nishon ustiga kelib, DROP yozuvi chiqqanda bombani tashlang.]"],
 };
 
 /** What has just been done in the fight, large, for two seconds; one after another */

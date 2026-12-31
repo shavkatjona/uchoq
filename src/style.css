@@ -61,6 +61,9 @@ h3{font-size:var(--small);font-weight:700;color:var(--dim)}
 #keys .uz{display:block;font-size:11px;line-height:1}#keys button:has(.uz){line-height:1;padding-block:2px}#keys button:has(.uz) small{font-size:13px;line-height:1}
 :is(#fire,#rocket,#decoy,#track) .uz{display:block;margin:0;font-size:11px;line-height:1.05;text-align:center}
 .desk #keys .uz{font-size:12px}
+/* On a short screen a switch has room for two lines only: the English name and its state. The words over the glass get smaller so that they stay off the instruments. */
+@container(max-height:740px){#stage:not(.wide) #keys .uz{display:none}#stage:not(.wide) #radio{font-size:14px;line-height:1.2}#stage:not(.wide) :is(#radio,#hint) .uz{font-size:.76em}}
+#stage.wide:not(.desk) #radio .uz{font-size:.78em}
 
 /* Buttons */
 .sign,.plain,#actions button{min-height:54px;padding:8px 18px;border-radius:var(--radius);font-weight:700;font-size:20px;line-height:1.1}
@@ -82,13 +85,13 @@ h3{font-size:var(--small);font-weight:700;color:var(--dim)}
 dt{color:var(--dim)}
 .fact dd{font-weight:700}
 .level{display:inline-flex;gap:3px;margin-right:7px}
-.level{align-items:center}.level i{width:6px;height:6px;border-radius:50%;background:var(--edge)}
-.level i.on{background:var(--paint)}
+.level{align-items:center}.level i:not(.uz){width:6px;height:6px;border-radius:50%;background:var(--edge)}
+.level i:not(.uz).on{background:var(--paint)}
 .meters{margin-top:10px;display:grid;gap:8px}
 .meter{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;line-height:1.15}
 .meter dd{font-weight:700;font-variant-numeric:tabular-nums}
-.meter i{grid-column:1/-1;height:5px;border-radius:3px;background:var(--seam);overflow:hidden}
-.meter i::before{content:"";display:block;height:100%;background:var(--paint);transform-origin:0 0;transform:scaleX(var(--share));transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+.meter i:not(.uz){grid-column:1/-1;height:5px;border-radius:3px;background:var(--seam);overflow:hidden}
+.meter i:not(.uz)::before{content:"";display:block;height:100%;background:var(--paint);transform-origin:0 0;transform:scaleX(var(--share));transition:transform .35s cubic-bezier(.2,.8,.2,1)}
 .ways{margin-top:6px;display:grid;gap:7px}
 .ways>div{display:grid;grid-template-columns:var(--keys,124px) minmax(0,1fr);gap:12px;align-items:center}
 .ways dt{display:flex;gap:4px;color:var(--paint)}
@@ -123,11 +126,11 @@ dt{color:var(--dim)}
 #brief{box-shadow:none}#stage:has(#brief:not([hidden])) #menu>*{visibility:hidden}
 #actions .open-settings{justify-content:center}
 .switch{width:100%;padding:0;min-height:54px;display:flex;align-items:center;justify-content:space-between;text-align:left;font-weight:700;font-size:20px;border-bottom:1px solid var(--seam)}
-.switch i{position:relative;width:56px;height:32px;border-radius:16px;background:#ffffff2e}
-.switch i::before{content:"";position:absolute;left:5px;top:5px;width:22px;height:22px;border-radius:50%;background:var(--paint);transition:transform .14s}
+.switch i:not(.uz){position:relative;width:56px;height:32px;border-radius:16px;background:#ffffff2e}
+.switch i:not(.uz)::before{content:"";position:absolute;left:5px;top:5px;width:22px;height:22px;border-radius:50%;background:var(--paint);transition:transform .14s}
 #pin{width:100%;margin-top:16px}
-.switch[aria-checked=true] i{background:var(--sign)}
-.switch[aria-checked=true] i::before{transform:translateX(24px)}
+.switch[aria-checked=true] i:not(.uz){background:var(--sign)}
+.switch[aria-checked=true] i:not(.uz)::before{transform:translateX(24px)}
 :is(#settings,#medals) h2{margin-bottom:8px}#settings h3{margin:18px 0 4px}
 
 /* Loading: the runway at dusk, its lights come on as the files arrive */
@@ -294,5 +297,5 @@ dt{color:var(--dim)}
 #daily em{white-space:pre;font-style:normal;font-weight:700;font-size:15px;max-width:5.5em;text-align:right;line-height:1.15;color:#ffc561}
 .wide #daily{grid-area:2/2;justify-self:end;margin:14px calc(var(--r) + 28px) 0 0;max-width:380px}.wide:not(.desk) #daily{grid-area:1/1/2/3;justify-self:center;align-self:end;margin:0 85px 0 0;max-width:42cqw;padding:3px 11px;min-height:44px;gap:0 9px}.wide:not(.desk) #daily small{font-size:15px;line-height:1.1}.wide:not(.desk) #daily b{font-size:13px}
 /* A laptop's window is low: the jet's figures give way, so that its name does not climb over the header. */
-@container(max-height:720px){.desk.wide #figures{display:none}.desk.wide #jet-name{font-size:clamp(48px,10cqh,72px);margin-top:12px}.desk.wide #modes button{height:clamp(104px,19cqh,150px)}}
+@container(max-height:830px){.desk.wide #figures{display:none}.desk.wide #jet-name{font-size:clamp(48px,10cqh,72px);margin-top:12px}.desk.wide #modes button{height:clamp(104px,19cqh,150px)}}
 .wide .from{margin-right:8px}

@@ -49,7 +49,7 @@ export const MISSIONS: Card[] = [
   {
     id: 'strike', name: "Mountain strike [Tog' missiyasi]", about: 'Fly a narrow gorge below the radar, drop your bomb on the target and dodge the missiles on the way out. [Tor darada radardan pastda uchasiz, nishonga bomba tashlab, raketalardan qochib chiqasiz.]', level: 3, time: 'About 2 minutes [2 daqiqa atrofida]',
     goal: 'Hit the target and get out alive. [Bombani nishonga tashlab, omon chiqing.]',
-    tasks: ['Stay low, through the green gates [Yashil ramkalar ichidan, past uching]', 'Drop the bomb when DROP shows [TASHLA yozuvi chiqqanda bombani tashlang]', "Pull up hard, and drop flares if a missile comes [Burunni keskin ko'taring, raketa kelsa, tuzoq tashlang]"],
+    tasks: ['Stay low, through the green gates [Yashil ramkalar ichidan, past uching]', 'Drop the bomb when DROP shows [DROP yozuvi chiqqanda bombani tashlang]', "Pull up hard, and drop flares if a missile comes [Burunni keskin ko'taring, raketa kelsa, tuzoq tashlang]"],
     keys: [NOSE, TURN, [['R'], 'drop the bomb [bombani tashlash]'], [['Space'], "flares: they fool the missile [issiq tuzoq: raketani chalg'itadi]"]], touch: [STICK_T, [['rocket'], 'Drop button: the bomb [Tashlash tugmasi: bomba]'], [['fire'], "Flares button: they fool the missile [Tuzoq tugmasi: raketani chalg'itadi]"]],
   },
   {
