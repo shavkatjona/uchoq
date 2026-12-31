@@ -172,3 +172,12 @@
 #stage:has(#entry:not([hidden])) #radio{z-index:6;translate:none!important;top:calc(var(--t) + 12px)!important;left:10px;right:10px;margin:0 auto;background:none;text-align:center}
 @keyframes entry{from{opacity:0;translate:-24px 0}}
 @media(prefers-reduced-motion:reduce){#feat,#entry span{animation:none}}
+
+/* A narrow phone: a long hint needs the width of one more button to stay in two lines above the figures. Turning the game is among the settings as well. */
+@container(max-width:400px){#stage:not(.wide,.strip) #top .turn{display:none}#stage:not(.wide,.strip) #hint{font-size:14px;line-height:1.14;padding:3px 6px 3px 10px;min-height:40px}#stage:not(.wide,.strip) #top{top:calc(var(--t) + 4px)}}
+/* Seen from outside, the words leave the button that looks after the enemy free. */
+#radio.beside{left:104px;max-width:calc(100% - 114px)}
+/* Sideways in Telegram: the hint between its buttons, the words in the hint's place. */
+#stage.strip.wide:not(.desk) #hint{position:absolute;left:84px;top:calc(var(--strip)*-1 - 4px);width:max-content;max-width:min(26cqw,226px);min-height:calc(var(--strip) - 6px);font-size:14px;line-height:1.14;padding:3px 6px 3px 10px}
+#stage.strip.wide:not(.desk) #top{justify-content:flex-end}#stage.strip.wide:not(.desk) #pause{margin-right:auto}
+#stage.strip.wide:not(.desk) #radio{max-width:min(27cqw,250px);font-size:14px;line-height:1.2}

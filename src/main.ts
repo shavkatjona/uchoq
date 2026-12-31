@@ -801,12 +801,23 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
 /** What is said on the radio stands like a film's subtitle: upright in the cockpit under the glass, where it hides neither speed nor height, else under the hint. */
 let hintHigh = 0, radioAt = -1;
 function placeRadio(inside: boolean) {
-  const under = stage.classList.contains('strip') && !wide ? 44 : Math.max(44, hintHigh);
-  // On the F-35 the hood carries the counters of a mission; then the words stand right above them.
-  const helmet = inside && !wide && view.symbols.helmet, above = helmet && !['takeoff', 'landing', 'free', 'learn'].includes(mission);
-  const y = Math.round(helmet ? view.top + HOOD * view.scale + (above ? 0 : 4) : inside && !wide ? view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale + 4 : $('top').offsetTop + under + 6) * (above ? -1 : 1);
-  if (y !== radioAt) { radioAt = y; $('radio').style.top = `${Math.abs(y)}px`; $('radio').style.translate = above ? '0 -100%' : ''; }
+  const strip = stage.classList.contains('strip'), top = $('top').offsetTop, mission_ = !['takeoff', 'landing', 'free', 'learn'].includes(mission);
+  let y: number, above = false;
+  if (wide) y = strip && !desk ? top : top + Math.max(44, hintHigh) + 6;
+  else if (!inside) {
+    // Seen from outside, over the controls and the weapons: the sky with the figures and the jet stays free.
+    above = true; y = controlsTop() - ($('fire').hidden ? 10 : 104);
+  } else if (view.symbols.helmet) {
+    // On the F-35 the hood carries the counters of a mission; then the words stand right above them.
+    above = mission_; y = view.top + HOOD * view.scale + (above ? 0 : 4);
+  } else y = view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale + 4;
+  y = Math.round(y) * (above ? -1 : 1);
+  const talk = $('radio');
+  if (y !== radioAt) { radioAt = y; talk.style.top = `${Math.abs(y)}px`; talk.style.translate = above ? '0 -100%' : ''; }
+  talk.classList.toggle('beside', !wide && !inside && !$('track').hidden);
 }
+/** Where the figures drawn on the glass may begin: under the buttons, or under a hint of three lines between them */
+const skyTop = () => $('top').offsetTop + (wide || stage.classList.contains('strip') ? 0 : Math.max(0, hintHigh - 44));
 
 function pause() { leaveAce(); mode = 'paused'; radio.hold(); dialog('Pauza', [el('p', taught ? "Ustoz qo'nishni ko'rsatyapti" : `${MISSIONS.find((c) => c.id === mission)!.name}, ${craft.plane.name}`), ...(desk ? [help(true, hands())] : [])], true, taught ? OWN : way.active ? { text: "Darhol yo'lakka o'tish", go: () => start('takeoff', 1) } : undefined, taught ? "Boshidan ko'rsatish" : undefined); }
 const NEARER = 'Yaqinroqdan mashq qilish';
@@ -1645,28 +1656,28 @@ function frame(now: number) {
     hud.alarm((mission === 'duel' && !!duel.threat(flight)) || (mission === 'strike' && !!strike.threat(flight)));
     hud.wake(inside ? flight.power : 1);
     if (inside) hud.draw(flight, eye, view, mission === 'duel' ? duel : mission === 'range' && craft.plane.id === 'f35' ? range : undefined);
-    else hud.drawOutside(flight, $('top').offsetTop + (wide && !(desk && width < 1000) ? 0 : wide ? 54 : 84));
+    else hud.drawOutside(flight, skyTop() + (wide && !(desk && width < 1000) ? 0 : wide ? 54 : 26));
     if (mission === 'range') {
-      hud.drawRange(range, flight, eye, canvasHeight, $('top').offsetTop, craft.plane.id === 'f35', inside ? view : null);
+      hud.drawRange(range, flight, eye, canvasHeight, skyTop(), craft.plane.id === 'f35', inside ? view : null);
       const rounds = range.loading ? `${Math.ceil(range.loading)} s` : String(range.rounds);
       if ($('fire-count').textContent !== rounds) $('fire-count').textContent = rounds;
       const left = String(range.rockets), count = $('rocket-count');
       if (count.textContent !== left) { count.textContent = left; ($('rocket') as HTMLButtonElement).disabled = !range.rockets; }
     }
     if (mission === 'strike') {
-      hud.drawStrike(strike, flight, eye, canvasHeight, $('top').offsetTop, inside ? view : null);
+      hud.drawStrike(strike, flight, eye, canvasHeight, skyTop(), inside ? view : null);
       const flares = String(strike.flaresLeft);
       if ($('fire-count').textContent !== flares) $('fire-count').textContent = flares;
       const left = String(strike.carried), count = $('rocket-count');
       if (count.textContent !== left) count.textContent = left;
       ($('rocket') as HTMLButtonElement).disabled = !strike.carried;
     }
-    if (mission === 'low') hud.drawLow(low, flight, $('top').offsetTop, inside ? view : null);
+    if (mission === 'low') hud.drawLow(low, flight, skyTop(), inside ? view : null);
     if (inside && weather === 'fog' && craft.plane.id === 'f35') hud.drawRunway(flight, eye, canvasHeight, view);
-    if (mission === 'race') hud.drawRace(race, flight, eye, canvasHeight, $('top').offsetTop, inside ? view : null);
-    if (beside(mission)) hud.drawMeet(meet, flight, eye, canvasHeight, $('top').offsetTop, inside ? view : null);
+    if (mission === 'race') hud.drawRace(race, flight, eye, canvasHeight, skyTop(), inside ? view : null);
+    if (beside(mission)) hud.drawMeet(meet, flight, eye, canvasHeight, skyTop(), inside ? view : null);
     if (mission === 'duel') {
-      hud.drawDuel(duel, flight, eye, canvasHeight, $('top').offsetTop, inside ? view : null);
+      hud.drawDuel(duel, flight, eye, canvasHeight, skyTop(), inside ? view : null);
       const set = (id: string, text: string) => { if ($(id).textContent !== text) $(id).textContent = text; };
       set('fire-count', duel.loading ? `${Math.ceil(duel.loading)} s` : String(duel.rounds)); set('rocket-count', String(duel.missilesLeft)); set('decoy-count', String(duel.decoys.left));
       ($('rocket') as HTMLButtonElement).disabled = !duel.missilesLeft; ($('decoy') as HTMLButtonElement).disabled = !duel.decoys.left;

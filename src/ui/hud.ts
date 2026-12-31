@@ -78,7 +78,7 @@ export function createHud(canvas: HTMLCanvasElement) {
 
   /** Where the counters of a mission stand: under the round buttons at the right, or in the middle of an upright phone. In the cockpit they keep off the
    *  figures of speed and height: on the dark hood under a helmet's picture, on a glass plate just below its figures. */
-  const corner = (across: number, top: number, view: View | null) => (w > h ? [w - 12 - across, top + 60] : [(w - across) / 2, !view ? top + 168 : view.symbols.helmet ? view.top + HOOD * view.scale + 4 : view.boresight.y + 88 * view.scale]);
+  const corner = (across: number, top: number, view: View | null) => (w > h ? [w - 12 - across, top + 60] : [(w - across) / 2, !view ? top + 110 : view.symbols.helmet ? view.top + HOOD * view.scale + 4 : view.boresight.y + 88 * view.scale]);
 
   type Place = (p: Vector3) => { x: number; y: number; behind: boolean };
   /** Where a point of the world is on the screen */
