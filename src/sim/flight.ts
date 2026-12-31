@@ -593,6 +593,10 @@ export class Flight {
         if (free > 0) free *= clamp((jet.maxAlpha - 0.02 - this.alpha) / 0.08, 0, 1);
         qc += (free - qc) * k;
       }
+      // The computer trims for a steady path only up to about twenty degrees: beyond that the nose stays up only while the stick is
+      // held back, and comes down by itself when it is let go. So letting go is the way out of a stall.
+      const kept = 0.36 + Math.max(jet.maxAlpha - 0.36, 0) * clamp(c.pitch / 0.5, 0, 1);
+      if (this.alpha > kept) qc = Math.min(qc, Math.max((kept - this.alpha) * 1.6, -0.35) * authority * (1 - this.gear));
       // Pedals: the nose goes aside until the air pushes it back. It takes a little roll with it.
       rc += c.yaw * 0.3 * clamp(9000 / Math.max(q, 1), 0.25, 1) * authority * (1 + ((jet.pedal ?? 1.8) - 1) * clamp((this.alpha - 0.24) / 0.14, 0, 1));
       pc += c.yaw * 0.07 * authority;
