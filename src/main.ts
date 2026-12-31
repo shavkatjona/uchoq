@@ -821,22 +821,21 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
 /** What is said on the radio stands like a film's subtitle: upright in the cockpit under the glass, where it hides neither speed nor height, else under the hint. */
 let hintHigh = 0, radioAt = -1, said = '', heardLast = '';
 function placeRadio(inside: boolean) {
-  const strip = stage.classList.contains('strip'), top = $('top').offsetTop, mission_ = !['takeoff', 'landing', 'free', 'learn'].includes(mission), under = strip ? 44 : Math.max(44, hintHigh);
+  const strip = stage.classList.contains('strip'), top = $('top').offsetTop, mission_ = !['takeoff', 'landing', 'free', 'learn'].includes(mission);
   let y: number, above = false;
   if (wide) y = strip && !desk ? top : top + Math.max(44, hintHigh) + 6;
   else if (!inside) {
     // Seen from outside, over the controls and the weapons: the sky with the figures and the jet stays free.
     above = true; y = controlsTop() - ($('fire').hidden ? 10 : 104);
-  // The panel's edge carries the counters of a mission; then the words go up into the open sky, clear of the glass.
-  // On a short phone, or under Telegram's own buttons, there is no such sky: three lines would lie over speed and height. Then they cover the counters for a moment.
-  } else if (mission_ && top + under + 70 < ahead.top + view.symbols.top * view.scale + 10) y = top + under + 6;
-  else if (view.symbols.helmet) y = view.top + HOOD * view.scale + 4;
-  else y = view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale + 4;
+  // Upright in the cockpit they stand on the panel's edge, over a mission's counters for a moment: the sky, speed and height stay free.
+  } else y = hood();
   y = Math.round(y) * (above ? -1 : 1);
   const talk = $('radio');
   talk.classList.toggle('solid', mission_ && !wide && inside && y > view.boresight.y);
   if (y !== radioAt) { radioAt = y; talk.style.top = `${Math.abs(y)}px`; talk.style.translate = above ? '0 -100%' : ''; }
 }
+/** The panel's edge under the glass */
+const hood = () => view.top + (view.symbols.helmet ? HOOD : Math.max(...view.symbols.outline.map((p) => p[1]))) * view.scale + 4;
 /** Where the figures drawn on the glass may begin: under the buttons, or under a hint of three lines between them */
 const skyTop = () => $('top').offsetTop + (wide || stage.classList.contains('strip') ? 0 : Math.max(0, hintHigh - 44));
 
@@ -1019,9 +1018,9 @@ function cheer() {
   const next = feats.shift();
   box.hidden = !next;
   if (!next) return;
-  // Upright in the cockpit it stands between the radio's words and the figures on the glass, sideways on the hood: never over speed and height.
-  const talk = $('radio'), over = !wide && !outside; box.classList.toggle('over', wide || over);
-  box.style.top = over ? `${talk.offsetHeight && talk.offsetTop < view.boresight.y ? talk.offsetTop + talk.offsetHeight + 4 : $('top').offsetTop + Math.max(44, hintHigh) + 6}px` : '';
+  // Upright in the cockpit it is a small band under the hint, sideways it stands on the hood: never over speed, height and heading.
+  const over = !wide && !outside; box.classList.toggle('over', wide || over); box.classList.toggle('up', over);
+  box.style.top = over ? `${$('top').offsetTop + (stage.classList.contains('strip') ? 44 : Math.max(44, hintHigh)) + 4}px` : '';
   praised = clock + 2; box.classList.toggle('plain', !next.points);
   put(box.firstElementChild!, next.text);
   put(box.lastElementChild!, [next.points ? `+${next.points}` : '', next.more].filter(Boolean).join(' · '));
