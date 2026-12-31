@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PLANES, type PlaneId } from '../src/planes';
 import { Assist } from '../src/sim/assist';
 import { AB_GATE, Flight } from '../src/sim/flight';
-import { gated, meant } from '../src/ui/stick';
+import { gated, keyed, meant } from '../src/ui/stick';
 
 describe('the thumb on the stick', () => {
   const at = (deg: number, far = 1) => meant(Math.sin(deg * Math.PI / 180) * far, Math.cos(deg * Math.PI / 180) * far);
@@ -25,4 +25,12 @@ it.each(Object.keys(PLANES) as PlaneId[])('%s does not nod when an easy pull is 
   expect(peak).toBeGreaterThan(5);
   let least = 9; for (let i = 0; i < 180; i++) { a.fly(f, 0, 0, dt); f.update(dt); least = Math.min(least, f.load); }
   expect(least).toBeGreaterThan(0.3); expect(f.load).toBeLessThan(1.3);
+});
+
+it('the opposite key takes the stick through the middle at once, and then moves it in gently', () => {
+  let x = 1, t = 0; for (; x > 0 && t < 1; t += 1 / 60) x = keyed(x, -1, 2.6, 1 / 60);
+  expect(t).toBeLessThan(0.12);
+  for (let i = 0; i < 6; i++) x = keyed(x, -1, 2.6, 1 / 60);
+  expect(x).toBeGreaterThan(-0.4);
+  expect(keyed(0, 1, 2.6, 0.1)).toBeLessThan(0.3); expect(keyed(1, 0, 2.6, 0.1)).toBeLessThan(0.5);
 });

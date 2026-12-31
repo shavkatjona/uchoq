@@ -18,3 +18,8 @@ export function gated(now: number, to: number) {
   if (now <= AB_GATE) return to > AB_GATE && to < AB_GATE + 0.035 ? AB_GATE : clamp(to, 0, 1);
   return to <= AB_GATE && to > AB_GATE - 0.05 ? AB_GATE + 0.004 : clamp(to, 0, 1);
 }
+
+/** Where a key has moved the stick to after `dt` more: `to` is -1, 0 or 1. In slowly, out quickly, and out first when the opposite key is pressed. */
+export function keyed(now: number, to: number, pace: number, dt: number) {
+  return now + (to - now) * (1 - Math.exp(-dt * (to && to * now > -0.02 ? pace : 9)));
+}

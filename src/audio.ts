@@ -29,6 +29,24 @@ async function spoken(name: string) {
   return get(`${name}.webm`).catch(() => get(`${name}.mp3`));
 }
 
+/**
+ * The tearing in the sound of a burner. Small shocks come out of the jet of gas: the pressure leaps up at once and sinks back slowly,
+ * uneven in strength, now and then one ten times stronger than the rest (Acoustics Today, July 2013). Even hiss has none of that.
+ */
+export function shocks(d: Float32Array, hz: number, chance = Math.random) {
+  let level = 0, fall = 1, wait = 0, sum = 0;
+  for (let i = 0; i < d.length; i++) {
+    if (--wait <= 0) {
+      const u = chance(), force = 0.25 * Math.min((1 - 0.985 * chance()) ** -0.62, 9);
+      wait = -Math.log(1 - 0.999 * u) * hz / 260; level += force; fall = Math.exp(-1 / (hz * (0.0006 + 0.0016 * chance())));
+    }
+    level *= fall; d[i] = level + (chance() - 0.5) * 0.12; sum += d[i];
+  }
+  const mean = sum / d.length; let power = 0;
+  for (let i = 0; i < d.length; i++) { d[i] -= mean; power += d[i] * d[i]; }
+  const k = 0.3 / Math.sqrt(power / d.length); for (let i = 0; i < d.length; i++) d[i] *= k;
+}
+
 export class Sound {
   muted = false;
   private ctx?: AudioContext;
@@ -44,6 +62,7 @@ export class Sound {
   private roar!: GainNode;
   private roarTone!: BiquadFilterNode;
   private crackle!: GainNode;
+  private shocks!: AudioBuffer;
   private wind!: GainNode;
   private windTone!: BiquadFilterNode;
   private motor!: GainNode;
@@ -167,7 +186,8 @@ export class Sound {
 
     [this.rumble] = this.hiss('lowpass', 260, 0.5, this.canopy);
     [this.roar, this.roarTone] = this.hiss('bandpass', 700, 0.6, this.canopy);
-    [this.crackle] = this.hiss('bandpass', 1500, 0.5, this.canopy);
+    this.shocks = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate); shocks(this.shocks.getChannelData(0), ctx.sampleRate);
+    [this.crackle] = this.hiss('highpass', 180, 0.5, this.canopy, this.shocks);
     [this.cabin] = this.hiss('bandpass', 3000, 0.5);
     [this.tyres] = this.hiss('bandpass', 420, 0.8);
     // Air that breaks away from the wing beats on the tail about eleven times a second.
@@ -193,10 +213,10 @@ export class Sound {
     }
   }
 
-  private hiss(type: BiquadFilterType, freq: number, q: number, to: AudioNode = this.flight): [GainNode, BiquadFilterNode] {
+  private hiss(type: BiquadFilterType, freq: number, q: number, to: AudioNode = this.flight, what = this.noise): [GainNode, BiquadFilterNode] {
     const ctx = this.ctx!;
     const src = ctx.createBufferSource();
-    src.buffer = this.noise; src.loop = true;
+    src.buffer = what; src.loop = true;
     const f = ctx.createBiquadFilter();
     f.type = type; f.frequency.value = freq; f.Q.value = q;
     const g = ctx.createGain(); g.gain.value = 0;
@@ -244,9 +264,10 @@ export class Sound {
     if (ab > 0.02 && !this.lit) { this.lit = true; if (!this.muted) this.burst('lowpass', outside ? 1500 : 1000, (outside ? 2.2 : 1.8) * thin ** 0.6, 0.55); }
     else if (ab < 0.005) this.lit = false;
     set(this.rumble.gain, (0.3 + 0.5 * f.rpm + 0.5 * ab) * voice.roar * (1 - 0.35 * ahead));
-    set(this.roar.gain, (0.09 + voice.idle * (1 - f.rpm) + 0.3 * f.rpm + 0.35 * ab) * voice.roar * (1 - 0.35 * ahead));
+    set(this.roar.gain, (0.09 + voice.idle * (1 - f.rpm) + 0.3 * f.rpm + 0.25 * ab) * voice.roar * (1 - 0.35 * ahead));
     set(this.roarTone.frequency, (520 + 500 * f.rpm) * voice.tone * doppler);
-    set(this.crackle.gain, ab * 0.45 * (1 - 0.5 * ahead));
+    // It begins at full dry power and is strongest behind the jet.
+    set(this.crackle.gain, (0.12 * Math.max(0, f.rpm - 0.8) / 0.2 + (outside ? 1.15 : 0.7) * ab) * voice.roar / 1.4 * (1 - 0.75 * Math.max(0, ahead)));
     for (const w of this.whines) {
       set(w.osc.frequency, (90 + 530 * n + 1300 * f.rpm) * w.pitch * voice.whine * doppler);
       set(w.gain.gain, w.level * voice.fan * (1 - 0.45 * f.rpm) * (1 + ahead));

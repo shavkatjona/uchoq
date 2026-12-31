@@ -20,7 +20,7 @@ import { Tape, createCameras, cut, find, hold, lengthOf, type Pose, type Shot } 
 import { hand, makeMovie } from './movie';
 import { Radio } from './radio';
 import { Route } from './sim/field';
-import { outdated } from './files';
+import { outdated, fileUrl } from './files';
 import { cloud, guide, inTelegram, onBack, startTelegram, tg, tgPhone, thump, weakPhone } from './telegram';
 import { createKeeper } from './keep';
 import { hint, type Mission } from './ui/coach';
@@ -36,7 +36,7 @@ import { MISSIONS, createMenu, help, line, menuPictures, meter } from './ui/menu
 import { createDaily } from './ui/daily';
 import { createMedals } from './ui/medals';
 import { createStory } from './ui/story';
-import { BOAST, CHAPTERS, LINKS, PATIENCE } from './story';
+import { CHAPTERS, LINKS, PATIENCE, SEASONS, boast, endOf } from './story';
 import { createMap, createScreens } from './ui/mfd';
 import { plan } from './ui/plan';
 import { createTrackPage, wayOf } from './ui/track';
@@ -51,6 +51,7 @@ import { along, grade, type Graded } from './sim/grade';
 import { middle } from './sim/gorge';
 import { Strike, pathHeight, type Lost } from './sim/strike';
 import { MEET, Meet } from './sim/meet';
+import { onward } from './sim/next';
 import { RACE, Race, type Best } from './sim/race';
 import { createBalloons } from './world/balloons';
 import { createBlast } from './world/blast';
@@ -346,7 +347,7 @@ function widen(dt: number) {
   if (mode !== 'flying') return;
   const push = clamp((flight.speed - lastSpeed) / Math.max(dt, 0.001), -12, 14);
   lastSpeed = flight.speed;
-  if (snap) pull = 0; else pull += (push - pull) * Math.min(1, dt * 1.5);
+  if (snap) pull = 0; else pull += (push - pull) * Math.min(1, dt * 2.6);
   if (snap || !outside || Math.abs(haste() - widened) > 0.004) { widened = snap ? haste() : widened + (haste() - widened) * Math.min(1, dt * 1.2); if (!outside) turnHead(dt); lens(); }
 }
 
@@ -390,8 +391,8 @@ function turnHead(dt: number) {
   const above = chase ? Math.max(0, chaseUp - 0.3) * (1 - round_) + round_ * clamp(chaseUp + Math.atan((0.4 * canvasHeight - view.boresight.y) / F), -0.6, 1.25) : free ? (1 - round_) * Math.max(0, want.y - reach.up) / F * 2 + round_ * clamp(want.y / F * 1.5, -0.6, 2) : 0;
   gaze.up += (Math.min(1.25, above) - gaze.up) * k; if (Math.abs(gaze.up) < 1e-4) gaze.up = 0;
   if (tall !== (gaze.side !== 0 || gaze.up !== 0)) stretch(!tall);
-  // The head sinks under load, nods with the brakes, and the whole seat trembles.
-  const rough = roughness(), dip = (pilot.sag + pilot.jolt - Math.min(0, pull) * 0.7 + wobble(clock * 17, 1) * rough * 1.5) * ahead.scale;
+  // The head sinks under load, nods with the brakes, is pressed back by the burner, and the whole seat trembles.
+  const rough = roughness(), dip = Math.max(-11, pilot.sag + pilot.jolt - pull * 0.7 + wobble(clock * 17, 1) * rough * 1.5) * ahead.scale;
   const aside = head.x + (wobble(clock * 14, 2) * rough * 0.9 - pilot.sway) * ahead.scale;
   view.boresight.x = ahead.boresight.x + aside; view.boresight.y = ahead.boresight.y + head.y;
   view.left = ahead.left + aside; view.top = ahead.top + head.y - dip;
@@ -770,7 +771,8 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
   $('title').textContent = title;
   if (chapter >= 0 && mode === 'over' && !taught) {
     const n = chapter;
-    if (gain && n + 1 === CHAPTERS.length && !medals.has('heir')) { body.push(...medals.award({ mode: 'story' })); sound.chime(true); }
+    const end = gain ? endOf(n) : undefined;
+    if (end && !medals.has(end.medal)) { body.push(...medals.award({ mode: 'story', season: SEASONS.indexOf(end) })); sound.chime(true); }
     if (gain) { story.pass(n); first = { text: 'Hikoyaning davomi', go: () => { menu(); story.after(n); } }; }
     else if (++stumbled >= PATIENCE && n + 1 < CHAPTERS.length) {
       const b = el('button', "Bu bobni o'tkazib yuborish", 'plain') as HTMLButtonElement; b.type = 'button';
@@ -786,6 +788,8 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
     if (task) { body.unshift(task.row); sound.chime(true); }
     if (risen) { body.unshift(el('p', `Yangi unvon: ${risen}!`, 'risen')); radio.tell('h_rank'); sound.chime(true); }
     if (gain) { body.push(row); fell = 0; }
+    const on = gain && chapter < 0 ? onward(tried_, mission) : null;
+    if (on) body.push(further(on));
   }
   $('body').replaceChildren(...body);
   $('resume').hidden = $('tune').hidden = !canResume;
@@ -863,6 +867,9 @@ function watch(seconds: number, show: () => void) {
   $('flight').hidden = true; hud.clear(); sight.blink(1, 0.35); aim();
 }
 
+/** How fast the jet still slides after a landing that went wrong, and when it last threw up dust */
+let sliding = 0, dusty = 0;
+
 /** The button that takes a failed flight up again near the place where it failed */
 function goOn() {
   const from = mission === 'strike' ? strike.mark : mission === 'duel' ? duel.mark : mission === 'learn' ? lesson.at : mission === 'landing' && trial !== 'glide' && flight.pos.z < RUNWAY.aimZ + SHORT + 300 ? 1 : 0;
@@ -870,6 +877,16 @@ function goOn() {
   return from ? { text: 'Shu joydan davom etish', go: () => start(mission, from) } : undefined;
 }
 
+/** Whether a mode has a result, in any jet */
+const tried_ = (m: Graded) => (m === 'landing' ? Object.keys(PLANES).some((id) => Number(saved(`best-landing${id === 'f16' ? '' : `-${id}`}`)) > 0) : !!saved(m === 'duel' ? 'best-duel-points' : `best-${m}`));
+/** After a flight that went well: the next mode that has not been flown, with its picture. It opens the page that explains it. */
+function further(m: Graded) {
+  const card = MISSIONS.find((c) => c.id === m)!, b = el('button', '', 'further') as HTMLButtonElement, words = el('span', '');
+  b.type = 'button'; b.style.backgroundImage = `url(${fileUrl(`mode-${m}.webp`)})`;
+  words.append(el('small', 'Buni hali uchmagansiz'), el('b', card.name)); b.append(words);
+  b.addEventListener('click', () => { menu(); steps.take(m, m === 'strike' ? 'f18' : 'f35'); });
+  return b;
+}
 /** The way through the gorge, for the easy controls */
 const GORGE = (z: number): [number, number] => [middle(z), pathHeight(z)];
 /** After a crash: a jet that levels itself, and in the gorge keeps off the walls */
@@ -1153,7 +1170,7 @@ function skimmed() {
 /** The first chapter is over once the jet climbs away with its wheels in; outside the story a take-off has no end. */
 function departed() {
   mode = 'over'; gain = EARNED.B;
-  watch(2.4, () => dialog('Havodasiz!', [el('p', "Birinchi yolg'iz uchishingiz muvaffaqiyatli bo'ldi.")], false));
+  watch(2.4, () => dialog('Havodasiz!', [el('p', chapter ? "Samolyot balandlik olyapti, hammasi joyida." : "Birinchi yolg'iz uchishingiz muvaffaqiyatli bo'ldi.")], false));
 }
 
 function praise() {
@@ -1225,11 +1242,12 @@ const medals = createMedals(saved, save), daily = createDaily(saved, save, (m, j
 /** The story, over the modes: a chapter brings its own jet. */
 const story = createStory({
   saved, save, desk: () => desk,
-  honour() { const { rank, medals: n, all } = medals.pilot; return { disc: medals.disc('heir'), facts: [['Boblar', `${CHAPTERS.length}/${CHAPTERS.length}`], ['Unvon', rank], ['Medallar', `${n}/${all}`]] }; },
-  async share() {
-    if (tg.send(LINKS.telegram, BOAST)) return 'asked';
-    if (navigator.share) try { await navigator.share({ text: BOAST, url: LINKS.web }); return 'asked'; } catch (e) { if ((e as Error).name === 'AbortError') return 'asked'; }
-    try { await navigator.clipboard.writeText(`${BOAST} ${LINKS.web}`); return 'copied'; } catch { return 'no'; }
+  honour(season) { const { rank, medals: n, all } = medals.pilot; return { disc: medals.disc(SEASONS[season].medal), facts: [['Boblar', `${SEASONS[season].last + 1}/${CHAPTERS.length}`], ['Unvon', rank], ['Medallar', `${n}/${all}`]] }; },
+  async share(chapters) {
+    const words = boast(chapters);
+    if (tg.send(LINKS.telegram, words)) return 'asked';
+    if (navigator.share) try { await navigator.share({ text: words, url: LINKS.web }); return 'asked'; } catch (e) { if ((e as Error).name === 'AbortError') return 'asked'; }
+    try { await navigator.clipboard.writeText(`${words} ${LINKS.web}`); return 'copied'; } catch { return 'no'; }
   },
   voice: {
     on: () => !sound.muted, turn: () => $('sound').click(), hush: () => sound.hush(), say: (from, length, clear) => sound.tell(from, length, clear),
@@ -1610,6 +1628,9 @@ function frame(now: number) {
   if (replay > 0 && (replay -= dt) <= 0 && mode === 'over') praise();
   if (mode === 'menu') { watching = false; verdict = null; }
   if (verdict && clock > due) { verdict(); verdict = null; }
+  // A jet that came down wrong ploughs on for a moment before it stands.
+  sliding = mode === 'over' && watching && flight.crash ? flight.skate(dt) : 0;
+  if (sliding > 4 && (dusty += dt) > 0.05) { dusty = 0; const r = flight.onPavement() ? 0.35 : 1; smoke.puff(v.copy(flight.pos).setY(groundHeight(flight.pos.x, flight.pos.z) + 0.3), push.copy(flight.vel).multiplyScalar(0.25).setY(1.5), 1.6 + r, 2.2, 4 * r + 1.5, 0.42 * r); }
   const { jet, cockpit, screens } = craft;
   jet.group.position.copy(flight.pos);
   jet.group.quaternion.copy(flight.quat);
@@ -1649,7 +1670,7 @@ function frame(now: number) {
   if (big.group.visible && mode !== 'paused') big.update(dt, meet, flight);
   decoys.group.visible = ground.group.visible || rivals.group.visible;
   if (decoys.group.visible && mode !== 'paused') decoys.update(flow, mission === 'duel' ? duel.flares : [strike.flares], renderer.domElement.height / 2);
-  smoke.points.visible = balloons.group.visible || ground.group.visible || rivals.group.visible;
+  smoke.points.visible = (watching && !!flight.crash) || balloons.group.visible || ground.group.visible || rivals.group.visible;
   if (smoke.points.visible && mode !== 'paused') smoke.update(dt, renderer.domElement.height / 2);
   rush.group.visible = mode !== 'menu';
   rush.update(eye.position, watching || (outside && passing) ? STILL : flight.vel, width, canvasHeight, weather === 'rain' ? 1 : 0);
