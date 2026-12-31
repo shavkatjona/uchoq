@@ -14,7 +14,7 @@ import { BEARING } from '../world/air';
 
 const DEG = Math.PI / 180;
 /** The green of the symbols and its dark edge: deeper over snow, where the pale one would be lost */
-const GREEN = { usual: ['#62ff9c', '#00240e', 4], snow: ['#12d866', '#002a10', 3] } as const;
+const GREEN = { usual: ['#62ff9c', '#00240e', 4], snow: ['#4dff8e', '#001c0b', 5] } as const;
 /** All symbols turn to this while a missile comes. */
 const DANGER = ['#ff8168', '#3a0600', 5] as const;
 
@@ -77,8 +77,8 @@ export function createHud(canvas: HTMLCanvasElement) {
   };
 
   /** Where the counters of a mission stand: under the round buttons at the right, or in the middle of an upright phone. In the cockpit they keep off the
-   *  figures of speed and height: on the dark hood under a helmet's picture, on a glass plate just below its figures. */
-  const corner = (across: number, top: number, view: View | null) => (w > h ? [w - 12 - across, top + 60] : [(w - across) / 2, !view ? top + 110 : view.symbols.helmet ? view.top + HOOD * view.scale + 4 : view.boresight.y + 88 * view.scale]);
+   *  figures of speed and height: on the dark hood under a helmet's picture, under a glass plate, on the panel's edge. */
+  const corner = (across: number, top: number, view: View | null) => (w > h ? [w - 12 - across, top + 60] : [(w - across) / 2, !view ? top + 110 : view.symbols.helmet ? view.top + HOOD * view.scale + 4 : view.top + (Math.max(...view.symbols.outline.map((p) => p[1])) + 6) * view.scale]);
 
   type Place = (p: Vector3) => { x: number; y: number; behind: boolean };
   /** Where a point of the world is on the screen */
@@ -540,6 +540,12 @@ export function createHud(canvas: HTMLCanvasElement) {
       const br = { x: view.left + glass.right * view.scale };
       const gw = br.x - tl.x, u = gw / (glass.helmet ? 220 : 182);
       const cx = (tl.x + br.x) / 2;
+      // Against snow a pilot lowers the dark visor: a shade behind the signs, without an edge, so that green can be read on white.
+      if (snowy) {
+        const r = gw * 0.72, y = view.boresight.y + 14 * u, shade = g.createRadialGradient(cx, y, r * 0.35, cx, y, r);
+        shade.addColorStop(0, 'rgba(6,16,20,.42)'); shade.addColorStop(1, 'rgba(6,16,20,0)');
+        g.save(); g.translate(0, y * 0.35); g.scale(1, 0.65); g.fillStyle = shade; g.fillRect(cx - r, y - r, 2 * r, 2 * r); g.restore();
+      }
 
       g.strokeStyle = g.fillStyle = ink;
       g.lineWidth = Math.max(1.4, 1.7 * u);

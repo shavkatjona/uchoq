@@ -815,10 +815,10 @@ function placeRadio(inside: boolean) {
   else if (!inside) {
     // Seen from outside, over the controls and the weapons: the sky with the figures and the jet stays free.
     above = true; y = controlsTop() - ($('fire').hidden ? 10 : 104);
-  } else if (view.symbols.helmet) {
-    // On the F-35 the hood carries the counters of a mission; then the words stand right above them.
-    above = mission_; y = view.top + HOOD * view.scale + (above ? 0 : 4);
-  } else y = view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale + 4;
+  // The panel's edge carries the counters of a mission; then the words go up into the open sky, clear of the glass.
+  } else if (mission_) y = top + Math.max(44, hintHigh) + 6;
+  else if (view.symbols.helmet) y = view.top + HOOD * view.scale + 4;
+  else y = view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale + 4;
   y = Math.round(y) * (above ? -1 : 1);
   const talk = $('radio');
   if (y !== radioAt) { radioAt = y; talk.style.top = `${Math.abs(y)}px`; talk.style.translate = above ? '0 -100%' : ''; }
