@@ -15,6 +15,9 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   const north = Math.cos(heading) > 0.8;
   const { dir, togo, side, lined } = inbound(f.pos, f.vel, heading), wind = f.breeze.x * dir;
 
+  // Upside down a pull leads into the ground: first the wings, the shorter way round.
+  const { bank } = f.attitude();
+  if (f.pullUp && Math.abs(bank) > 1.4) return bank > 0 ? by('Yer yaqin! Avval dastakni chapga: tekislang', "Yer yaqin! Avval A ni bosib tekislang") : by("Yer yaqin! Avval dastakni o'ngga: tekislang", 'Yer yaqin! Avval D ni bosib tekislang');
   if (f.pullUp && f.heightAboveGround > 3) return by("Yer yaqin! Dastakni pastga torting", "Yer yaqin! S ni bosib turing");
   if (f.stalling) return by("Tezlik kam! Tortqini oshiring, dastakni bo'shating", "Tezlik kam! S ni qo'yib yuboring, Shift ni bosib turing");
   // In the lesson the card does the talking.

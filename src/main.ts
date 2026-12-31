@@ -1200,6 +1200,7 @@ const lesson = createLesson({
   find: findSpot,
   size: () => ({ w: width, h: height, wide, controls: controlsTop() }),
   praise() { sound.click(); thump('light'); },
+  pushing: () => controls.pushing(),
   finish(part) {
     mode = 'over';
     const next = PARTS[part + 1], fly = { text: "Yo'lakdan uchish", go: () => start('takeoff', 1) };
