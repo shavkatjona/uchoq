@@ -119,6 +119,8 @@ export class Flight {
   readonly breeze = new Vector3();
   /** Rain on the runway: the tyres hold less */
   wet = false;
+  /** The tail drags along the runway */
+  scraping = false;
   private overspeed = 0;
   /** Angle between the nose and the path over the ground, positive when sliding right */
   private skid = 0;
@@ -544,7 +546,10 @@ export class Flight {
       const rock = this.rock, high = pitch - rock.pitch;
       if (c.pitch < 0.15) qc -= high * 1.2;
       if (high <= 0) qc = Math.max(qc, -high * 9 + rock.dp); else if (high < 0.01 && qc <= 0) qc = -high * 9 + rock.dp;
-      if (pitch > 0.21) qc = Math.min(qc, 0);
+      // A moderate pull holds the nose at twelve degrees, where the wing brakes best. A hard one, too early or too long, lays the tail on the runway.
+      this.scraping = pitch > jet.tail && V > 15;
+      if (pitch > (c.pitch > 0.7 ? jet.tail + 0.004 : 0.21)) qc = Math.min(qc, 0);
+      if (this.scraping && this.touchdown) this.touchdown.tail = true;
       // Too slow for the tail to carry the nose: it comes down even with the stick held back.
       if (pitch > 0) qc -= 0.12 * clamp((46 - this.indicated) / 8, 0, 1);
       pc = (rock.bank - bank) * 7 + rock.db;
@@ -552,6 +557,7 @@ export class Flight {
       // After a landing with the nose into the wind the tyres swing it round to where the jet is going.
       if (this.touchdown && V > 10) rc += clamp(this.skid * 3, -0.35, 0.35);
     } else {
+      this.scraping = false;
       Object.assign(this.rock, { pitch: 0, bank: 0, dp: 0, db: 0 });
       const maxPitchRate = Math.min(0.36, (8 * G) / Math.max(V, 60));
       qc = c.pitch * maxPitchRate * authority;

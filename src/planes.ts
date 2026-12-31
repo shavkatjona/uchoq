@@ -92,7 +92,7 @@ export interface Plane {
   rotate: number;
   /** Against the first jet: pitch of the turbine's whine, pitch of the roar, loudness of the roar,
    * extra roar when idling, loudness of the whine */
-  sound: { whine: number; tone: number; roar: number; idle: number; fan: number };
+  sound: { whine: number; tone: number; roar: number; idle: number; fan: number; /** Whose tone for the angle of attack it has */ horn?: 'f16' | 'f18' };
   /** Rounds a second, how many it holds, their speed in m/s, and where they leave the jet, in its own axes */
   gun: { rate: number; rounds: number; speed: number; port: [number, number, number]; door?: boolean };
   flight: FlightSpec;
@@ -103,7 +103,7 @@ export const PLANES: Record<PlaneId, Plane> = {
   f16: {
     // 6,000 a minute and 511 rounds (General Dynamics)
     gun: { rate: 100, rounds: 511, speed: 1050, port: [-1.05, 0.38, -2.9] },
-    id: 'f16', name: 'F-16', approach: [148, 174], rotate: 135, sound: { whine: 1, tone: 1, roar: 1, idle: 0, fan: 1 },
+    id: 'f16', name: 'F-16', approach: [148, 174], rotate: 135, sound: { whine: 1, tone: 1, roar: 1, idle: 0, fan: 1, horn: 'f16' },
     flight: {
       dryMass: 9200, fuel: 3000, startFuel: 3000, wingArea: 28, wingSpan: 9.6, dryThrust: 76_000, burnerThrust: 125_000, burn: [0.12, 1.71, 5.3],
       liftSlope: 3.7, vortexLift: 0.45, flapLift: 0.05, drag: 0.02, liftDrag: 0.125, waveDrag: 0.044, dragRise: 0.86, brakeDrag: 0.07, gearSpeed: 154, flapSpeed: [123, 190],
@@ -157,7 +157,7 @@ export const PLANES: Record<PlaneId, Plane> = {
   f18: {
     // 6,000 a minute and 412 rounds (General Dynamics)
     gun: { rate: 100, rounds: 412, speed: 1050, port: [0, 0.34, -9.1] },
-    id: 'f18', name: 'F/A-18E', approach: [113, 127], rotate: 122, sound: { whine: 0.9, tone: 0.88, roar: 1.35, idle: 0.1, fan: 0.9 },
+    id: 'f18', name: 'F/A-18E', approach: [113, 127], rotate: 122, sound: { whine: 0.9, tone: 0.88, roar: 1.35, idle: 0.1, fan: 0.9, horn: 'f18' },
     flight: {
       engines: 2, dryMass: 14_552, fuel: 6668, startFuel: 4500, wingArea: 46.5, wingSpan: 13.6, dryThrust: 116_000, burnerThrust: 196_000, burn: [0.2, 2.45, 7.1],
       liftSlope: 3.6, vortexLift: 0.9, flapLift: 0.75, drag: 0.0244, liftDrag: 0.155, waveDrag: 0.0502, waveFall: 2.08, ram: [0.334, 0.463], dragRise: 0.829, dump: 0.2, brakeDrag: 0.06, gearSpeed: 128.6, flapSpeed: [123, 190],

@@ -31,6 +31,7 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   if (way?.active) return rolling(f, way, by);
 
   if (f.onGround) {
+    if (f.attitude().pitch > f.spec.tail - 0.04 && kt > 50) return f.scraping ? by("Dum yerga tegdi! Dastakni bo'shating", "Dum yerga tegdi! S ni qo'yib yuboring") : by("Burun juda baland: dastakni biroz bo'shating", "Burun juda baland: S ni biroz qo'yib yuboring");
     if (f.touchdown && c.throttle > 0.8 && kt > 80) return by('Qayta uchyapsiz: dastakni ohista pastga torting', "Qayta uchyapsiz: S ni ohista bosing");
     if (f.touchdown) return c.throttle > 0.05 ? by('Tortqini oxirigacha tushiring', 'Q ni bosib turing: tortqi 0% ga tushsin') : c.brake ? (f.wet && kt > 50 ? "Yo'lak ho'l: to'xtash uzoqroq cho'ziladi, o'rtadan chiqmang" : "Yo'lak o'rtasidan chiqmang") : by('Tormozni bosing', 'B ni bosing: tormoz ishlaydi');
     if (c.throttle < 0.6) return by('Tortqini tepaga suring', 'Shift ni bosib turing: tortqi oshadi');

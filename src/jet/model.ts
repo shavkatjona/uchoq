@@ -9,6 +9,7 @@ import type { LookSpec, Plane } from '../planes';
 import { clamp, type Flight, GIVE } from '../sim/flight';
 import { groundHeight } from '../sim/terrain-height';
 import { SUN_DIR, WEATHER } from '../world/air';
+import { FLOOD, floodlit } from './inside';
 
 interface Part { name: string; twin: 0 | 1 | 2; v: [number, number]; i: [number, number]; pivot: [number, number, number]; axis: [number, number, number] }
 
@@ -227,7 +228,7 @@ function footing(spots: [number, number, number, number, number][]) {
  */
 function shadeSkin(m: MeshStandardMaterial, low: { value: number }) {
   m.onBeforeCompile = (s) => {
-    s.uniforms.uLow = low;
+    s.uniforms.uLow = low; s.uniforms.uFlood = FLOOD; s.fragmentShader = floodlit(s.fragmentShader, 0.3);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float shade; varying float vShade;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = shade;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vShade; uniform float uLow;').replace('#include <aomap_fragment>', `
       float open = texture2D(aoMap, vAoMapUv).r * vShade;
