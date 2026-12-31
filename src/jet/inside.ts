@@ -1,6 +1,11 @@
 import { BoxGeometry, BufferGeometry, CatmullRomCurve3, CylinderGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, TubeGeometry, Vector3, type Texture } from 'three';
 import type { PlaneId } from '../planes';
 
+/** The dim green flood lamps over the consoles at night. They hang beside the pilot's head, so what is near and faces the eye is the brightest. Strength by judgement. */
+export const FLOOD = { value: 0 };
+export const floodlit = (shader: string, part = 1) => `uniform float uFlood;\n${shader}`.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  if (uFlood > 0.0) { float far2 = dot(vViewPosition, vViewPosition); totalEmissiveRadiance += diffuseColor.rgb * vec3(0.55, 1.0, 0.68) * uFlood * ${part.toFixed(2)} * (0.15 + 0.85 * abs(dot(normal, normalize(vViewPosition)))) / (0.6 + 2.0 * far2) * (1.0 - smoothstep(1.2, 2.2, far2)); }`);
+
 /**
  * What the pilot sees when the head turns away from the instruments: consoles, sills, the seat's headrest and the frame behind it.
  * The picture of the panel covers the front; from its edges on these shapes take over. Metres from the pilot's eyes, nose at -z.
@@ -20,7 +25,11 @@ const ROOMS: Record<PlaneId, Room> = {
 
 export function createInside(id: PlaneId, eye: [number, number, number], mirror: Texture) {
   const { half, sill, front, back, roof } = ROOMS[id], group = new Group();
-  const paint = (color: number, roughness = 0.75, metalness = 0.1) => new MeshStandardMaterial({ color, roughness, metalness, envMap: mirror, envMapIntensity: 0.25 });
+  const paint = (color: number, roughness = 0.75, metalness = 0.1) => {
+    const m = new MeshStandardMaterial({ color, roughness, metalness, envMap: mirror, envMapIntensity: 0.25 });
+    m.onBeforeCompile = (s) => { s.uniforms.uFlood = FLOOD; s.fragmentShader = floodlit(s.fragmentShader); };
+    return m;
+  };
   const dark = paint(0x1a1916), wall = paint(0x292723), metal = paint(0x3d3a34, 0.5, 0.4), cloth = paint(0x23261f, 0.95, 0), knob = paint(0x8c9398, 0.5, 0.3), stripe = paint(0xc99a12, 0.7), black = paint(0x060708);
   const put = (g: BufferGeometry, m: MeshStandardMaterial, x = 0, y = 0, z = 0) => { const o = new Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; group.add(o); return o; };
   const box = (w: number, h: number, l: number, m: MeshStandardMaterial, x: number, y: number, z: number) => put(new BoxGeometry(w, h, l), m, x, y, z);
