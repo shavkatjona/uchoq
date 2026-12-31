@@ -48,6 +48,9 @@ export class Low {
   hint(f: Flight, desk: boolean): string {
     const h = f.heightAboveGround;
     if (LOW.time - this.left < 6) return desk ? "Past uching: W bilan 100 metrdan pastga tushing" : "Past uching: 100 metrdan pastga tushing";
+    // High ground within the next four seconds comes first, and so does what the alarm has just asked for.
+    for (let t = 1; t <= 4; t++) if (groundHeight(f.pos.x + f.vel.x * t, f.pos.z + f.vel.z * t) > f.pos.y + Math.min(0, f.vel.y * t) - 45) return "Oldinda tepalik: ustidan oshib o'ting";
+    if (f.warned < 4) return '';
     if (h > LOW.lost) return "Juda balandsiz: ball yozilmayapti";
     if (h > LOW.roof) return "Yana pastroq: 120 metrdan pastda ball yoziladi";
     if (f.speed < 170) return desk ? "Tezroq: Shift ni bosib turing" : "Tezroq: tortqini oshiring";

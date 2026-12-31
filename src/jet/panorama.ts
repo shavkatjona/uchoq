@@ -1,4 +1,5 @@
 import { FEET, KNOTS, clamp } from '../sim/flight';
+import { readings } from './readings';
 import { BEARING } from '../world/air';
 import type { Flight } from '../sim/flight';
 import type { createTactical } from '../ui/tactical';
@@ -6,7 +7,7 @@ import type { DrawPanel, PanelSpec } from './cockpit';
 
 /** The F-35 has no head-up display: the symbols are in the helmet, so they may appear anywhere above the cowl. */
 export const PANORAMA: PanelSpec = {
-  boresight: { x: 557, y: 500 }, windowBottom: 1100, screensBottom: 1545, focal: 0.95, wide: { top: 345, bottom: 1326 }, dials: { top: 980, bottom: 1540 }, rails: -112, lit: 'f35-lit.webp',
+  boresight: { x: 557, y: 500 }, windowBottom: 1100, screensBottom: 1545, focal: 0.95, wide: { top: 345, bottom: 1326 }, dials: { top: 980, bottom: 1540 }, rails: -112, lit: 'f35-lit.webp', screens: [[202, 990, 354, 319], [561, 990, 354, 319]],
   parts: { map: [202, 1030, 356, 279], fuel: [409, 990, 96, 40], state: [559, 1229, 89, 80] },
   few: { state: [559, 1229, 237, 80] },
   symbols: {
@@ -122,8 +123,8 @@ export function panoramaPanel(map: ReturnType<typeof createTactical>): DrawPanel
     const w = (X1 - MID) / 4, at = (i: number) => MID + w * (i + 0.5);
     text('SHASSI', at(0), SUB + 13, 16, DIM); text(moving ? '...' : f.gear > 0.5 ? 'OCHIQ' : 'YOPIQ', at(0), SUB + 32, 21, moving ? AMBER : f.gear > 0.5 ? GREEN : WHITE);
     text('ZAKRILKA', at(0), SUB + 51, 15, DIM); text(`${Math.round(f.flaps * 100)}%`, at(0), SUB + 69, 21, f.flaps > 0.01 ? GREEN : WHITE);
-    text('G', MID + w + 10, SUB + 25, 20, DIM, 'left'); text(f.load.toFixed(1), MID + w * 2 - 9, SUB + 25, 27, Math.abs(f.load) > 7.5 ? AMBER : WHITE, 'right');
-    text('M', MID + w + 10, SUB + 57, 20, DIM, 'left'); text(f.mach.toFixed(2), MID + w * 2 - 8, SUB + 57, 25, f.mach > 1 ? CYAN : WHITE, 'right');
+    text('G', MID + w + 10, SUB + 25, 20, DIM, 'left'); text(readings.load.toFixed(1), MID + w * 2 - 9, SUB + 25, 27, Math.abs(readings.load) > 7.5 ? AMBER : WHITE, 'right');
+    text('M', MID + w + 10, SUB + 57, 20, DIM, 'left'); text(readings.mach.toFixed(2), MID + w * 2 - 8, SUB + 57, 25, f.mach > 1 ? CYAN : WHITE, 'right');
     // Fuel: how full the tanks are, and how many minutes that lasts at this rate
     const left = flow > 1 ? f.fuel / flow : 0;
     g.fillStyle = '#1d2a33'; g.fillRect(MID + w * 2 + 10, SUB + 11, 14, 58);
@@ -197,7 +198,7 @@ function few(g: CanvasRenderingContext2D, f: Flight, text: Write) {
   const w = (X1 - MID) / 3, at = (i: number) => MID + w * (i + 0.5);
   text('SHASSI', at(0), SUB + 20, 26, DIM); text(moving ? '...' : f.gear > 0.5 ? 'OCHIQ' : 'YOPIQ', at(0), SUB + 54, 33, moving ? AMBER : f.gear > 0.5 ? GREEN : WHITE);
   text('ZAKR.', at(1), SUB + 20, 26, DIM); text(`${Math.round(f.flaps * 100)}%`, at(1), SUB + 54, 36, f.flaps > 0.01 ? GREEN : WHITE);
-  text('G', at(2), SUB + 20, 26, DIM); text(f.load.toFixed(1), at(2), SUB + 54, 38, Math.abs(f.load) > 7.5 ? AMBER : WHITE);
+  text('G', at(2), SUB + 20, 26, DIM); text(readings.load.toFixed(1), at(2), SUB + 54, 38, Math.abs(readings.load) > 7.5 ? AMBER : WHITE);
   g.strokeStyle = LINE; g.lineWidth = 3; g.beginPath();
   for (const [a, b, c, d] of [[X0, BAR, X1, BAR], [X0 + 205, Y0, X0 + 205, BAR], [X0 + 305, Y0, X0 + 305, BAR], [THIRD, BAR, THIRD, SUB], [MID, SUB, X1, SUB], [MID + w, SUB, MID + w, Y1], [MID + w * 2, SUB, MID + w * 2, Y1]]) { g.moveTo(a, b); g.lineTo(c, d); }
   g.stroke();
