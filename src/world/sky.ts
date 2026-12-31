@@ -23,7 +23,10 @@ export function createSky(detail: Texture) {
         float veil = smoothstep(0.5, 0.78, n) * smoothstep(0.03, 0.3, v.y);
         c = mix(c, mix(vec3(0.80, 0.83, 0.88) + 0.5 * pow(mu, 6.0), mix(c * 1.25, vec3(1.0, 0.50, 0.32) * (0.45 + 0.8 * pow(mu, 3.0)), exp(-max(v.y, 0.0) * 2.5)), uDawn), veil * 0.5 * (1.0 - uRain) * (1.0 - uNight * 0.97));
         // Under rain the whole sky is one grey cloud with darker folds.
-        c *= 1.0 - uRain * 0.55 * (n - 0.42) * smoothstep(0.0, 0.25, v.y);
+        if (uRain > 0.0) {
+          vec2 q = v.xz / (max(v.y, 0.0) + 0.10); float fold = texture2D(detail, q * 0.031 + 0.2).g * 0.60 + texture2D(detail, q.yx * 0.097).r * 0.40;
+          c *= 1.0 - 1.5 * uRain * (fold - 0.52 + 0.3 * (n - 0.45)) * smoothstep(0.0, 0.22, v.y);
+        }
         c += vec3(1.0, 0.94, 0.84) * (smoothstep(0.99985, 0.99995, mu) * 30.0 + 1.2 * pow(mu, 900.0)) * mix(vec3(1.0), vec3(1.0, 0.62, 0.32), uDawn) * (1.0 - uRain) * (1.0 - uNight);
         if (uNight > 0.0) {
           // The half moon, and stars that thin out towards the horizon
@@ -138,10 +141,12 @@ export function createClouds(sheet: Texture) {
         // Thick clouds are grey underneath, where the sun reaches last.
         float base = mix(0.62, 1.0, smoothstep(0.0, 0.34, low));
         vec3 c = vec3(1.0, 0.93, 0.84) * mix(vec3(1.0), vec3(1.0, 0.58, 0.36), uDawn) * t.r * 1.35 * base + vec3(0.30, 0.40, 0.56) * mix(vec3(1.0), vec3(0.80, 0.55, 0.55), uDawn) * t.g * 0.8;
-        c = mix(c, vec3(0.30, 0.33, 0.36) * (0.45 + 0.75 * dot(c, vec3(0.33))), uRain);
+        // Under rain they are torn grey rags below the closed cover, darker than it.
+        c = mix(c, skyColor(normalize(ray)) * (0.52 + 0.42 * t.r), uRain);
         c = c * mix(1.0, 0.030, uNight) * mix(vec3(1.0), vec3(0.75, 0.9, 1.25), uNight) + uFlash * 0.5 * t.r;
         c += vec3(1.0, 0.9, 0.74) * uLit * pow(mu, 8.0) * (1.0 - t.a) * 1.4 * (1.0 - uRain);
-        gl_FragColor = vec4(veil(c, ray, cameraPosition.y), t.a * fade);
+        // From down in the fog nothing of them is seen.
+        gl_FragColor = vec4(veil(c, ray, cameraPosition.y), t.a * fade * (1.0 - 0.45 * uRain) * (uFog > 0.0 ? smoothstep(0.02, 0.6, fogged(cameraPosition.y, w.y, length(ray))) : 1.0));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

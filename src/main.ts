@@ -492,7 +492,8 @@ const round = { x: 0, y: 0 };
 /** Turns the outside camera, and moves it back if it must, until the whole jet is on the screen and above the controls. */
 function frameJet() {
   const { cg, lamps: { red: [tip, y, z] } } = craft.plane.look;
-  const top = 1 - 2 * Math.min(0.12, 60 / canvasHeight), side = 0.94;
+  // On an upright phone the numbers for speed and height stand across the top: the nose stays below them.
+  const top = 1 - 2 * (wide ? Math.min(0.12, 60 / canvasHeight) : Math.min(0.22, (skyTop() + 112) / canvasHeight)), side = 0.94;
   const bottom = wide ? -0.8 : 1 - 2 * Math.min(1, (controlsTop() - 8) / canvasHeight);
   const tan = Math.tan(eye.fov * Math.PI / 360);
   for (let i = 0; i < 7; i++) {
@@ -682,6 +683,7 @@ function placeCamera(dt: number) {
 
 /** Every flight has its own wind of 4 to 11 knots. As on a real airfield the runway in use faces it, more or less. */
 function changeWind() {
+  flight.wet = weather === 'rain';
   if (trial === 'cross') { flight.setWind(CROSS.speed, (Math.random() < 0.5 ? -1 : 1) * CROSS.from); airport.wind(flight.breeze); return; }
   flight.setWind(2 + Math.random() * 3.5, (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 1.05));
   airport.wind(flight.breeze);

@@ -405,7 +405,8 @@ function groundMaterial(a: Assets) {
         c = mix(c, c * vec3(0.93, 1.05, 0.86), clamp(a2.b * 2.0 * f2, -0.5, 0.5));
 
         // Most of the shading is in the picture already, so the sun only adds a little shape.
-        float sunny = mix(clamp(dot(normalize(nrm), SUN), 0.0, 1.0), 0.5, max(uRain, 0.55 * uDawn));
+        // The low sun of the dawn grazes the plain and picks out every slope that faces it.
+        float sunny = mix(clamp(dot(normalize(nrm), SUN) * (1.0 + 1.9 * uDawn), 0.0, 1.0), 0.5, max(uRain, 0.18 * uDawn));
         c *= vec3(1.0,0.93,0.82) * 0.98 * mix(0.6, 1.34, sunny * 1.05) + vec3(0.060,0.084,0.092);
         c *= mix(vec3(1.0), vec3(0.50, 0.56, 0.66), texture2D(shade, p / 76000.0 + 0.5).r * (1.0 - uRain) * (1.0 - 0.6 * uDawn));
         gl_FragColor = vec4(air(c, ray, cameraPosition.y), 1.0);
@@ -609,23 +610,23 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, 
   group.add(mesh);
   group.userData.at = g.getAttribute('at');
   if (!shade) return group;
-  // The same picture laid flat along the sun's rays
-  const lean = Math.hypot(SUN_DIR.x, SUN_DIR.z), far = Math.min(reach, 1800);
+  // The same picture laid flat along the sun's rays. At dawn they are drawn out, though not quite to their true six and a half lengths.
+  const far = Math.min(reach, 1800);
   const dark = new Mesh(g, new ShaderMaterial({
     transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -300,
     uniforms: { ...WEATHER, sheet: { value: a.trees } },
-    vertexShader: `attribute vec4 at, look; varying vec2 u; varying float fade;
+    vertexShader: `attribute vec4 at, look; varying vec2 u; varying float fade; uniform vec3 uSun;
       void main(){
         float kind = mod(look.w, 10.0), x = look.w >= 10.0 ? -position.x : position.x, away = distance(cameraPosition, at.xyz);
         u = vec2((mod(kind, 4.0) + x * 0.985 + 0.5) * 0.25, (floor(kind / 4.0) + 0.995 - position.y * 0.985) * 0.5);
         fade = 1.0 - smoothstep(${(far * 0.6).toFixed(1)}, ${far.toFixed(1)}, away);
-        vec2 s = vec2(${(-SUN_DIR.x / lean).toFixed(5)}, ${(-SUN_DIR.z / lean).toFixed(5)});
-        vec2 q = at.xz + (vec2(s.y, -s.x) * position.x + s * position.y * ${(lean / SUN_DIR.y).toFixed(4)}) * at.w;
+        float lean = length(uSun.xz); vec2 s = -uSun.xz / lean;
+        vec2 q = at.xz + (vec2(s.y, -s.x) * position.x + s * position.y * min(lean / uSun.y, 5.0)) * at.w;
         gl_Position = projectionMatrix * viewMatrix * vec4(q.x, at.y + 0.03 * at.w + 0.05, q.y, 1.0);
         if (away > ${far.toFixed(1)} || at.w < 0.1) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }`,
-    fragmentShader: `varying vec2 u; varying float fade; uniform sampler2D sheet; uniform float uRain, uFog;
-      void main(){ gl_FragColor = vec4(0.012, 0.018, 0.030, smoothstep(0.1, 0.7, texture2D(sheet, u).a) * 0.6 * fade * (1.0 - 0.85 * uRain) * (1.0 - uFog)); }`,
+    fragmentShader: `varying vec2 u; varying float fade; uniform sampler2D sheet; uniform float uRain, uFog, uDawn;
+      void main(){ gl_FragColor = vec4(0.012, 0.018, 0.030, smoothstep(0.1, 0.7, texture2D(sheet, u).a) * mix(0.6, 0.42, uDawn) * fade * (1.0 - 0.85 * uRain) * (1.0 - uFog)); }`,
   }));
   dark.frustumCulled = false; dark.renderOrder = 2;
   group.add(dark);

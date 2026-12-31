@@ -117,6 +117,8 @@ export class Flight {
   stores = 0;
   /** Steady wind 10 m above the runway, m/s: where the air moves to. */
   readonly breeze = new Vector3();
+  /** Rain on the runway: the tyres hold less */
+  wet = false;
   private overspeed = 0;
   /** Angle between the nose and the path over the ground, positive when sliding right */
   private skid = 0;
@@ -421,12 +423,13 @@ export class Flight {
       const hard = this.onPavement();
       const flatF = this.tmp.set(this.fwd.x, 0, this.fwd.z).normalize();
       const vf = this.vel.x * flatF.x + this.vel.z * flatF.z;
-      const mu = (hard ? 0.02 : 0.14) + (c.brake ? (hard ? 0.42 : 0.2) : 0);
+      // NASA measured 0.44 to 0.47 for tyres on a dry runway, and on a wet one far less, falling with speed; how much less is set by judgement.
+      const grip = this.wet ? clamp(0.3 - 0.0022 * Math.abs(vf), 0.13, 0.3) : 0.42, mu = (hard ? 0.02 : 0.14) + (c.brake ? (hard ? grip : 0.2) : 0);
       const roll = Math.min(mu * normal, m * Math.abs(vf) / dt) * Math.sign(vf);
       const sx = -flatF.z, sz = flatF.x;
       const vs = this.vel.x * sx + this.vel.z * sz;
       this.skid = vf > 5 ? Math.atan2(vs, vf) : 0;
-      const side = clamp(vs * m * 8, -0.8 * normal, 0.8 * normal);
+      const hold = hard && this.wet ? 0.5 : 0.8, side = clamp(vs * m * 8, -hold * normal, hold * normal);
       this.force.x -= roll * flatF.x + side * sx;
       this.force.z -= roll * flatF.z + side * sz;
       this.drags = roll / (m * G); this.leans = side / (m * G);
