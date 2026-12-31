@@ -2,7 +2,7 @@
 """Cuts the spoken takes into single lines, gives them the sound of a cockpit radio, and joins them
 into one file with a list of where each line starts.
 
-    python3 tools/build_radio.py <folder with h1.mp3, h2.mp3, h3.mp3, p.mp3, b.mp3, the instructor's u_*.mp3 and takes.json>
+    python3 tools/build_radio.py <folder with h1.mp3, h2.mp3, h3.mp3, p.mp3, b.mp3, the instructor's u_*.mp3, the tanker's t_*.mp3 and takes.json>
 
 takes.json names the lines of each take in the order they are spoken, - for one that is not used.
 Have short lines spoken from Cyrillic text: from Latin letters alone "Lochin" can come out as "loxin". Texts are in tools/radio.txt.

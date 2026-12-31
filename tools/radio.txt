@@ -157,3 +157,20 @@ p_heat|Yaqindan otdim!
 p_hero|Rahmat. Uyga qaytyapman.
 b_wing|Lochin bir, o'ng qanotingizdaman. Oldinga tushing, men qoplayman.
 h_twomore|Diqqat, yana ikkita nishon! Ular Burgutga qarab ketyapti!
+h_race|Lochin bir, dara bo'sh. Halqalardan o'tib, iloji boricha tez uching.
+h_racebest|Lochin bir, bu sizning eng tez parvozingiz!
+h_raceend|Lochin bir, marra! Zo'r uchdingiz.
+h_ghost|Lochin bir, noma'lum yo'lovchi samolyoti javob bermayapti. Yaqinlashib, ko'rib bering.
+p_ghost|Tushundim, Hisor. Unga boryapman.
+p_ghostnear|Hisor, uni ko'rib turibman. Radiosi ishlamayapti shekilli.
+h_ghosthold|Uning chap yoniga o'ting, uchuvchi sizni ko'rsin.
+h_ghostrock|Endi qanotlaringizni silkiting. Bu orqamdan yuring degani.
+p_ghostback|U ham qanot silkitdi! Orqamdan kelyapti.
+h_ghosthome|Barakalla, Lochin bir. Endi uni biz kutib olamiz.
+t_hi|Lochin bir, men Buloq. Yoqilg'i tayyor, orqamdan ohista keling.
+p_tank|Buloq, sizni ko'rib turibman. Yaqinlashyapman.
+t_slow|Sekinroq, Lochin bir. Shoshilmang.
+t_on|Ulandi. Yoqilg'i ketyapti, shunday turing.
+t_off|Uzildi. Hechqisi yo'q, qaytadan yaqinlashing.
+t_full|Bak to'ldi, Lochin bir. Ohista orqaga chiqing. Oq yo'l!
+p_thanks|Rahmat, Buloq!
