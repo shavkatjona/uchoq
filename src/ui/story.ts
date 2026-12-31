@@ -51,9 +51,10 @@ export function createStory({ saved, save, fly, desk, voice, honour, share }: Ho
     step(0);
   }
 
-  function show(n: number, small: string, title: string, inside: Node[], lead: string, on: () => void, side: string, off: () => void, part?: 'b' | 'a') {
+  function show(n: number, small: string, title: string, inside: Node[], lead: string, on: () => void, side: string, off: () => void, part?: 'b' | 'a', later = part === 'a') {
     scene = part ? { n, part, lines: part === 'b' ? CHAPTERS[n].before : CHAPTERS[n].after } : null;
-    $('story-picture').style.backgroundImage = `url(${fileUrl(pictureOf(CHAPTERS[n]))})`;
+    page.classList.toggle('later', later);
+    $('story-picture').style.backgroundImage = `url(${fileUrl(pictureOf(CHAPTERS[n], later))})`;
     $('story-small').textContent = small; $('story-title').textContent = title;
     body.replaceChildren(...inside); go.hidden = !lead; go.firstElementChild!.textContent = lead; next = on; back.textContent = side; before = off;
     page.hidden = false; page.querySelector('.scroll')!.scrollTop = 0;
@@ -110,7 +111,7 @@ export function createStory({ saved, save, fly, desk, voice, honour, share }: Ho
     show(CHAPTERS.length - 1, 'Hikoya tugadi', 'Siz Lochin birsiz', [el('div', 'crown', disc, el('p', '', "Uch yil egasini kutgan nom endi sizniki."), dl), el('p', 'told', "Tog' ortidan yangi signal keldi. Hikoya davom etadi.")], 'Ulashish', () => {
       const word = go.firstElementChild!;
       void share().then((how) => { if (how !== 'asked') word.textContent = how === 'copied' ? 'Havola nusxalandi' : "Yuborib bo'lmadi"; });
-    }, 'Menyu', close);
+    }, 'Menyu', close, undefined, true);
   }
   /** Finished ones can be flown again; what comes later keeps its name to itself. */
   function chapters() {

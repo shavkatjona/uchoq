@@ -6,7 +6,7 @@ describe('the story', () => {
   it('has a scene before and after every flight, and a picture', () => {
     for (const c of CHAPTERS) {
       expect(c.before.length).toBeGreaterThan(1); expect(c.after.length).toBeGreaterThan(1);
-      expect(existsSync(`public/${pictureOf(c)}`)).toBe(true);
+      for (const after of [false, true]) expect(existsSync(`public/${pictureOf(c, after)}`)).toBe(true);
     }
     expect(new Set(CHAPTERS.map((c) => c.title)).size).toBe(CHAPTERS.length);
   });

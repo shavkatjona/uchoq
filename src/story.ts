@@ -15,6 +15,8 @@ export interface Chapter {
   title: string; mission: Mission; plane: PlaneId; weather?: Weather; trial?: Trial;
   /** Its own picture, where the one of the mode shows another jet or another hour */
   picture?: string;
+  /** What is seen in the scene after the flight, where that is something new */
+  then?: string;
   /** What has to be done, in one line */
   task: string;
   before: Said[]; after: Said[];
@@ -66,7 +68,7 @@ export const CHAPTERS: Chapter[] = [
     ],
   },
   {
-    title: 'Jim samolyot', mission: 'escort', plane: 'f35', task: "Jim qolgan samolyotni topib, uyga boshlab keling.",
+    title: 'Jim samolyot', mission: 'escort', plane: 'f35', then: 'story-shadow.webp', task: "Jim qolgan samolyotni topib, uyga boshlab keling.",
     before: [
       ['Hisor', "Yo'lovchi samolyoti yigirma daqiqadan beri javob bermayapti. Yo'lidan ham chiqib ketgan."],
       ['Siz', "Yoniga boraman. Meni ko'rsa, ergashadi."],
@@ -91,7 +93,7 @@ export const CHAPTERS: Chapter[] = [
     ],
   },
   {
-    title: 'Qorli dara', mission: 'race', plane: 'f35', task: "Halqalardan o'tib, daraning oxirigacha yeting.",
+    title: 'Qorli dara', mission: 'race', plane: 'f35', then: 'story-station.webp', task: "Halqalardan o'tib, daraning oxirigacha yeting.",
     before: [
       ['Burgut', "Daradan bir marta uchib o'tib, hammasini suratga olamiz. Sekin uchgan odam ko'rinib qoladi."],
       ['Hisor', "Yo'lni halqalar bilan belgiladik. Ko'priklarga ehtiyot bo'ling."],
@@ -131,7 +133,7 @@ export const CHAPTERS: Chapter[] = [
     ],
   },
   {
-    title: "Tog' missiyasi", mission: 'strike', plane: 'f18', task: "Daradan past uchib, stansiyani yo'q qiling.",
+    title: "Tog' missiyasi", mission: 'strike', plane: 'f18', then: 'story-hit.webp', task: "Daradan past uchib, stansiyani yo'q qiling.",
     before: [
       ['Burgut', "Bugun F/A-18E da uchamiz, bombalar shunga osilgan. Men oldinda, siz ortimda."],
       ["Quzg'un", "Radar past uchganni ko'rmaydi. Oxirgi do'nglikdan oshganda shoshilma, u yerda hamma adashadi."],
@@ -145,7 +147,7 @@ export const CHAPTERS: Chapter[] = [
     ],
   },
   {
-    title: "So'nggi qo'nish", mission: 'landing', plane: 'f18', weather: 'dawn', trial: 'glide', picture: 'story-glide.webp', task: "Dvigatelsiz sirpanib, yo'lakka yeting.",
+    title: "So'nggi qo'nish", mission: 'landing', plane: 'f18', weather: 'dawn', trial: 'glide', picture: 'story-glide.webp', then: 'story-rest.webp', task: "Dvigatelsiz sirpanib, yo'lakka yeting.",
     before: [
       ['', "Tong otyapti. Aerodrom ko'rindi, lekin dvigatellar o'chdi."],
       ["Quzg'un", "Lochin, meni eshit. Tezlikni ushla, burunni ko'tarma. Samolyot sirpanib yetib boradi."],
@@ -160,7 +162,7 @@ export const CHAPTERS: Chapter[] = [
   },
 ];
 
-export const pictureOf = (c: Chapter) => c.picture ?? `mode-${c.mission}.webp`;
+export const pictureOf = (c: Chapter, after = false) => (after && c.then) || (c.picture ?? `mode-${c.mission}.webp`);
 /** Chapters finished so far, from what the browser has kept */
 export const finished = (text: string | null) => { const n = Number(text); return Number.isInteger(n) && n > 0 ? Math.min(n, CHAPTERS.length) : 0; };
 /** Where a friend is sent: inside Telegram to the game's bot, elsewhere to its own address */
