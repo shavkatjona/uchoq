@@ -255,7 +255,7 @@ export function createMenu(hooks: Hooks) {
     put($('mission').querySelector('span')!, wrong || e.name); $('mission').classList.toggle('wrong', !!wrong);
     if (wrong) $('mission').setAttribute('role', 'alert'); else $('mission').removeAttribute('role');
     sky.hidden = !SKIES.includes(mission) || (mission === 'landing' && !!e.set?.['landing-by']); sky.firstElementChild!.innerHTML = SKY_ICON[hooks.weather(mission)] ?? SKY_ICON.clear;
-    for (const b of [next, go, flyNow]) { b.setAttribute('aria-busy', String(busy)); put(b.firstElementChild!, busy ? 'Loading [Yuklanmoqda]' : wrong ? 'Try again [Qayta urinish]' : 'Fly [Uchish]'); }
+    for (const b of [next, go, flyNow]) { b.setAttribute('aria-busy', String(busy)); put(b.firstElementChild!, busy ? 'Loading [Yuklanmoqda]' : wrong ? 'Try again [Qayta urinish]' : 'Fly [Boshlash]'); }
     if (!pick.hidden) pages();
   }
 
