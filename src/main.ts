@@ -6,9 +6,10 @@ import {
 } from 'three';
 import { loadAssets, loadJet, loadWinter, sharpenAll, type Assets, type JetFiles } from './assets';
 import { Sound } from './audio';
+import { Heard } from './heard';
 import { CLASSIC, HOOD, createCockpit, type View } from './jet/cockpit';
 import { classicPanel } from './jet/gauges';
-import { createInside } from './jet/inside';
+import { createInside, FLOOD } from './jet/inside';
 import { createJet } from './jet/model';
 import { HORNET, hornetPanel } from './jet/hornet';
 import { RAPTOR, raptorPanel } from './jet/raptor';
@@ -268,9 +269,12 @@ async function choose(id: PlaneId) {
 type Mode = 'menu' | 'flying' | 'paused' | 'over';
 let mode: Mode = 'menu';
 let mission: Mission = 'takeoff';
+/** Time to the next sound of a tail that drags along the runway */
+let grind = 0;
 let outside = false;
 /** Outside, and the camera stands still while the jet passes it */
 let passing = false;
+const heardAt = new Heard();
 let elapsed = 0, clock = 0;
 let width = 0, height = 0;
 let ratio = Math.min(devicePixelRatio || 1, weakPhone ? 1 : 2);
@@ -426,9 +430,9 @@ const kept: boolean[] = [];
 function drawOwn() {
   const { jet, room } = craft, { near, far } = eye, under = world.children;
   under.forEach((o, i) => { kept[i] = o.visible; o.visible = o === jet.group || (o as DirectionalLight).isLight === true; });
-  room.visible = true; eye.near = 0.06; eye.far = 60; eye.updateProjectionMatrix();
+  room.visible = true; FLOOD.value = WEATHER.uNight.value * 0.9; eye.near = 0.06; eye.far = 60; eye.updateProjectionMatrix();
   renderer.clearDepth(); renderer.render(world, eye);
-  eye.near = near; eye.far = far; eye.updateProjectionMatrix(); room.visible = false;
+  eye.near = near; eye.far = far; eye.updateProjectionMatrix(); room.visible = false; FLOOD.value = 0;
   under.forEach((o, i) => { o.visible = kept[i]; });
 }
 
@@ -447,7 +451,7 @@ function aim() {
   faceFront();
   let h = height;
   if (inside) {
-    ahead = craft.cockpit.layout(width, height, controlsTop(), Math.min(devicePixelRatio || 1, 2.5), wide);
+    ahead = craft.cockpit.layout(width, height, controlsTop(), Math.min(devicePixelRatio || 1, 2.5), wide, $('fire').hidden ? undefined : $('top').offsetTop + 140);
     view = { ...ahead, boresight: { ...ahead.boresight } };
     h = Math.min(height, ahead.bottom + (wide ? 0 : ahead.reach.up));
   } else {
@@ -826,7 +830,6 @@ function placeRadio(inside: boolean) {
   y = Math.round(y) * (above ? -1 : 1);
   const talk = $('radio');
   if (y !== radioAt) { radioAt = y; talk.style.top = `${Math.abs(y)}px`; talk.style.translate = above ? '0 -100%' : ''; }
-  talk.classList.toggle('beside', !wide && !inside && !$('track').hidden);
 }
 /** Where the figures drawn on the glass may begin: under the buttons, or under a hint of three lines between them */
 const skyTop = () => $('top').offsetTop + (wide || stage.classList.contains('strip') ? 0 : Math.max(0, hintHigh - 44));
@@ -1622,10 +1625,11 @@ function frame(now: number) {
     if (flight.onGround && !wasOnGround) {
       const hit = flight.touchdown?.sinkRate ?? 1;
       shake = Math.min(3, 0.6 + hit * 0.45); pilot.knock(hit);
-      sound.touchdown(hit); record.notes.push({ t: elapsed, kind: 'touch', hard: hit });
+      sound.touchdown(hit, outside, outside && passing ? eye.position.distanceTo(flight.pos) : 0); record.notes.push({ t: elapsed, kind: 'touch', hard: hit });
       vapour.touch(flight, hit);
       thump(hit > 3 ? 'heavy' : 'medium');
     }
+    if (flight.scraping && (grind -= dt) <= 0) { grind = 0.13; sound.scrape(outside); shake = Math.max(shake, 0.9); thump('medium'); }
     wasOnGround = flight.onGround;
     stopped = flight.touchdown && flight.onGround && flight.speed < 3 ? stopped + dt : 0;
   }
@@ -1704,7 +1708,7 @@ function frame(now: number) {
   const flown = mode === 'flying' || mode === 'paused', look_ = inside ? view.boresight : MIDDLE;
   if (!inside) { MIDDLE.x = width / 2; MIDDLE.y = canvasHeight / 2; }
   canopy.draw(mode === 'paused' ? 0 : dt, flown && !entry.on ? inCloud(eye.position) : 0, inside && flown && weather === 'rain' ? clamp((2600 - flight.pos.y) / 500, 0, 1) : 0, flight.speed, look_.x, look_.y, width, canvasHeight);
-  glass.draw(eye, inside && flown && !entry.on ? 1 - canopy.white : 0, width, canvasHeight);
+  glass.draw(eye, flight.quat, inside && flown && !entry.on ? 1 - canopy.white : 0, width, canvasHeight);
   cheer();
   if (entry.on) { if (mode === 'flying') radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike, duel, race, meet, way, low, trial, weather, taught, chapter }); }
   else if (mode === 'flying') {
@@ -1764,8 +1768,8 @@ function frame(now: number) {
   const words = mode === 'flying' || replay > 0 ? radio.text : '', talk = $('radio');
   if (talk.lastElementChild!.textContent !== words) { talk.firstElementChild!.textContent = radio.who; talk.lastElementChild!.textContent = words; talk.hidden = !words; talk.dataset.who = radio.who; }
   // Someone who stands still hears the jet come and go.
-  const far = eye.position.distanceTo(flight.pos), away = v.copy(eye.position).sub(flight.pos).dot(flight.vel) / Math.max(far, 1);
-  sound.update(flight, craft.plane.sound, mode === 'flying', outside, pilot.strain, outside && passing ? { far, coming: away } : undefined);
+  if (mode === 'flying') heardAt.put(elapsed, flight.pos, flight.vel); else if (mode !== 'paused') heardAt.forget();
+  sound.update(flight, craft.plane.sound, mode === 'flying', outside, pilot.strain, outside && passing ? heardAt.listen(eye.position) : undefined);
   sound.gun(mode === 'flying' && !!gunner()?.firing, craft.plane.gun.rate, outside);
 }
 
