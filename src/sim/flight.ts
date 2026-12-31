@@ -196,7 +196,7 @@ export class Flight {
 
   private reset(controls: Controls, fuel = this.spec.startFuel) {
     this.controls = controls;
-    this.rates = { pitch: 0, yaw: 0, roll: 0 };
+    this.rates = { pitch: 0, yaw: 0, roll: 0 }; this.rolled = 0;
     this.gear = controls.gearDown ? 1 : 0;
     this.flaps = controls.flaps;
     this.airbrake = 0;
@@ -477,6 +477,8 @@ export class Flight {
     r.db += ((over - r.bank) * 42 - r.db * 4.6) * dt; r.bank += r.db * dt;
   }
 
+  /** What the ailerons ask for by now */
+  private rolled = 0;
   private readonly jolt = { pitch: 0, roll: 0, yaw: 0 };
   /** Uneven air also turns the jet a little, quicker the faster it flies through it. Without this it runs as if on rails. */
   private jostle(clearance: number) {
@@ -573,7 +575,11 @@ export class Flight {
     this.steer(dt, { pitch: qc, roll: pc, yaw: rc }, V, q);
     const k = dt / (this.onGround ? 0.12 : jet.answer[1]);
     this.rates.pitch += (qc - this.rates.pitch) * k;
-    this.rates.roll += (pc - this.rates.roll) * (this.onGround ? k : dt / jet.answer[0]);
+    // The ailerons need a moment to reach out, so a roll gathers way instead of starting at once. To stop it the air helps them: that goes quicker.
+    if (this.onGround) { this.rolled = pc; this.rates.roll += (pc - this.rates.roll) * k; } else {
+      this.rolled += (pc - this.rolled) * Math.min(1, dt / 0.035);
+      this.rates.roll += (this.rolled - this.rates.roll) * dt / jet.answer[0] * (this.rolled * this.rates.roll < this.rates.roll ** 2 ? 1.7 : 1);
+    }
     this.rates.yaw += (rc - this.rates.yaw) * k;
 
     this.dq.set(this.rates.pitch * dt / 2, -this.rates.yaw * dt / 2, -this.rates.roll * dt / 2, 1);

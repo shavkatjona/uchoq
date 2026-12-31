@@ -2,7 +2,7 @@ import '../flight.css';
 import { AB_GATE, clamp, type Controls } from '../sim/flight';
 import { thump } from '../telegram';
 import { urgent } from './coach';
-import { gated, meant } from './stick';
+import { gated, keyed, meant } from './stick';
 
 const $ = (id: string) => document.getElementById(id)!;
 /** Height of the throttle's grip in pixels, as in flight.css */
@@ -180,15 +180,15 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
       const kx = axis(['ArrowRight', 'KeyD'], ['ArrowLeft', 'KeyA']);
       const ky = axis(['ArrowDown', 'KeyS'], ['ArrowUp', 'KeyW']);
       // A tap is a small correction; holding a key moves the stick all the way in about a second.
-      soft.x += (kx - soft.x) * (1 - Math.exp(-dt * (kx ? 2.6 : 9)));
-      soft.y += (ky - soft.y) * (1 - Math.exp(-dt * (ky ? 2.6 : 9)));
+      // The other key first brings it back through the middle, as fast as letting go would.
+      soft.x = keyed(soft.x, kx, 2.6, dt); soft.y = keyed(soft.y, ky, 2.6, dt);
       // A finger or a mouse moves in small steps; the stick has some weight.
       const k = 1 - Math.exp(-dt * 24);
       hand.x += (pad.x - hand.x) * k; hand.y += (pad.y - hand.y) * k;
       const m = meant(hand.x, hand.y);
       c.roll = clamp(curve(m.x, 2) + soft.x, -1, 1);
       const kz = clamp(axis(['KeyX'], ['KeyZ']) + curve(foot, 1.3), -1, 1);
-      soft.z += (kz - soft.z) * (1 - Math.exp(-dt * (kz ? 3.5 : 9)));
+      soft.z = keyed(soft.z, kz, 3.5, dt);
       c.yaw = Math.abs(soft.z) < 0.01 ? 0 : soft.z;
       c.pitch = clamp(curve(m.y) + soft.y, -1, 1) * lift();
       // Left almost level, the jet finishes the job, as an autopilot holding the wings does: nobody drifts off by a few degrees.
