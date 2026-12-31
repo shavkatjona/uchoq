@@ -50,7 +50,8 @@ export class Assist {
     // A jet whose stick asks for load is asked for it outright; only what is left over has to be found by trying. Else it nods when let go.
     const asks = f.spec.ride && !line ? 1 - f.gear : 0, level = 1 / Math.max(Math.cos(bank), 0.42), ask = (need - level) / Math.max(need > level ? f.most - level : level - f.spec.minLoad, 1);
     this.trim = clamp(this.trim + miss * dt * ((line ? 0.6 : 0.35) - (0.35 - 0.2 * clamp(1 - Math.abs(miss), 0, 1)) * asks), -0.5 + 0.35 * asks, (line ? 0.9 : 0.7) - 0.5 * asks);
-    const slow = f.alpha > f.spec.maxAlpha - 0.10 || f.stalling;
+    // Never further than the wing still lifts, even in a jet that can go on: there the nose would stand upright and the jet fall over.
+    const slow = f.alpha > Math.min(f.spec.maxAlpha, 0.5) - 0.10 || f.stalling;
     c.pitch = clamp(ask * asks + miss * (0.22 - 0.17 * asks) + this.trim - f.rates.pitch * 0.3 * (1 - asks), -1, slow ? 0.1 : 1);
   }
 }
