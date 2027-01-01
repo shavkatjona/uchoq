@@ -157,3 +157,10 @@ it('the partner flies on his own wings: no jerks in his roll, near his leader in
   }
   expect(near).toBeGreaterThan(25); expect(far).toBeLessThan(120); expect(jerk).toBeLessThan(0.5); expect(tilt).toBeGreaterThan(0.12);
 });
+
+it('the airliner is never out of reach when new jets come, however far the chase went', () => {
+  const f = new Flight(), d = new Duel(groundHeight, dice(3)); f.spec = PLANES.f35.flight; d.start(f, PLANES.f35.gun, 0);
+  f.pos.x += 30000; d.mark = 2; (d as unknown as { enter(f: Flight): void }).enter(f);
+  const away = d.plane.pos.distanceTo(f.pos); expect(away).toBeGreaterThan(8000); expect(away).toBeLessThan(13000);
+  expect(d.plane.pos.y).toBeGreaterThan(groundHeight(d.plane.pos.x, d.plane.pos.z) + 300);
+});

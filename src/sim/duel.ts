@@ -133,12 +133,16 @@ export class Duel extends Gun {
     this.told = { awake: false, saved: false, mine: false, luck: false }; this.peril = this.dry = 0; this.role = this.alone ? 'out' : 'wing';
     this.mate = this.jet({ turn: 6, wary: 1, patience: 9, after: 'you' }, this.slot(f, new Vector3()), f.vel.clone()); this.mate.quat.copy(f.quat); this.mate.decoys.reset(9);
     if (this.alone) { this.mate.life = 0; this.mate.gone = true; }
-    // The plane crosses ahead and circles round the place of the fight.
-    const c = this.course(f), right = this.aside.set(-c.z, 0, c.x), at = this.plane.pos.copy(f.pos).addScaledVector(c, 7000).addScaledVector(right, -900);
+    this.plane.health = 1; this.circle(f, 7000);
+    this.enter(f);
+  }
+
+  /** The plane crosses so far ahead and circles round the place of the fight. */
+  private circle(f: Flight, far: number) {
+    const c = this.course(f), right = this.aside.set(-c.z, 0, c.x), at = this.plane.pos.copy(f.pos).addScaledVector(c, far).addScaledVector(right, -900);
     this.centre.copy(at).addScaledVector(c, -ROUND * 0.8).addScaledVector(right, ROUND * 0.6); this.round = Math.atan2(at.z - this.centre.z, at.x - this.centre.x);
     let top = -Infinity; for (let i = 0; i < 24; i++) top = Math.max(top, this.ground(this.centre.x + ROUND * Math.cos(i * Math.PI / 12), this.centre.z + ROUND * Math.sin(i * Math.PI / 12)));
-    this.centre.y = Math.max(top + 700, f.pos.y + 150); this.plane.health = 1; this.cruise(0);
-    this.enter(f);
+    this.centre.y = Math.max(top + 700, f.pos.y + 150); this.cruise(0);
   }
 
   private course(f: Flight) { const c = this.dir.copy(f.vel).setY(0); if (c.lengthSq() < 1) c.set(0, 0, -1); return c.normalize(); }
@@ -168,6 +172,9 @@ export class Duel extends Gun {
   /** The first one flies beside the plane, the others come from ahead, seven kilometres away; the ace starts beyond the plane. */
   private enter(f: Flight) {
     this.wrecks.push(...this.foes.filter((e) => !e.gone)); this.foes.length = 0; this.act = 0;
+    // A chase may have drawn the fight thirty kilometres away from the plane, and nobody would be back in time to save it. Too far off to be seen,
+    // it is brought closer: ten kilometres are left to fly.
+    if (this.mark && this.plane.pos.distanceTo(f.pos) > 13000) this.circle(f, 10000);
     const c = this.course(f).clone();
     FIGHTS[this.mark].forEach((kind, i) => {
       const side = (i ? -1 : 1) * (900 + this.random() * 500), far = 6800 + i * 600;
