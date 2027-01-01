@@ -18,6 +18,18 @@ describe('the list of missions', () => {
     expect(nextOf(saved({}), 'f16').id).toBe('learn-0');
     expect(nextOf(saved({ learnt: '1' }), 'f16').id).toBe('takeoff-runway');
   });
+  it('leads one way: the basics, the story, the challenges, and the hard landings last', () => {
+    const had: Record<string, string> = { learnt: '1', 'seen-takeoff-runway': '1', 'best-landing': '700' }, next = () => nextOf(saved(had), 'f16').id;
+    expect(next()).toBe('story-1');
+    had.story = '5'; expect(next()).toBe('story-6');
+    had.story = '99'; expect(next()).toBe('range');
+    for (const m of ['range', 'low', 'escort', 'refuel', 'strike', 'duel-points']) had[`best-${m}`] = '500';
+    had['best-race'] = '{"time":60}'; expect(next()).toBe('takeoff-parking');
+  });
+  it('keeps the first page of the missions to a few groups, each with its line', () => {
+    expect(SECTIONS.length).toBeLessThanOrEqual(5);
+    for (const s of SECTIONS) expect(s.about).toMatch(/^[^[\]]+ \[[^[\]]+\]$/);
+  });
   it('looks for names in both languages, and never shows a locked chapter', () => {
     expect(find({ ...any, text: 'night' }, saved({}), 'f16').map((e) => e.id)).toContain('landing-night');
     expect(find({ ...any, text: 'QO‘NISH tungi' }, saved({}), 'f16').map((e) => e.id)).toContain('landing-night');
