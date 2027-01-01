@@ -362,7 +362,8 @@ function groundMaterial(a: Assets) {
         // Mown grass around the runway
         vec2 q = max(abs(p) - vec2(330.0, 1750.0), 0.0);
         // Its border is ragged; inside it nothing of the satellite's villages may show through.
-        float beyond = length(q), lawn = 1.0 - smoothstep(0.0, 140.0, beyond + (190.0 * a3.g + 90.0 * a2.g) * smoothstep(0.0, 70.0, beyond));
+        // Under the approach lights nobody builds or ploughs: the grass goes on as a strip.
+        float beyond = min(length(q), length(max(vec2(abs(p.x) - 45.0, p.y - ${LIT.toFixed(1)}), 0.0)) + 1e4 * step(p.y, 0.0)), lawn = 1.0 - smoothstep(0.0, 140.0, beyond + (190.0 * a3.g + 90.0 * a2.g) * smoothstep(0.0, 70.0, beyond));
         // Spring: green where the ground keeps its water, last year's straw on the rises between
         float straw = clamp(0.40 + 1.9 * a3.g + 0.5 * a2.b + 1.5 * a4.r + 0.8 * (lawn > 0.0 ? textureLod(detail, p / 1150.0 + 0.2, 2.0).b - 0.5 : 0.0), 0.0, 1.0);
         vec3 grass = mix(vec3(0.078,0.110,0.030), vec3(0.205,0.178,0.084), straw);
@@ -383,6 +384,7 @@ function groundMaterial(a: Assets) {
           float bare = 0.5 * smoothstep(0.15, 0.32, a3.b + 0.45 * a2.g + 0.2 * a1.b * f1) * (1.0 - mown);
           vec2 ring_ = abs(abs(p) - vec2(238.0, 1830.0) - 7.0 * vec2(sin(p.y / 190.0), sin(p.x / 130.0))); float way = p.x < 0.0 && abs(p.y) < 1830.0 ? ring_.x : 1000.0;
           if (abs(p.x) < 238.0) way = min(way, ring_.y);
+          if (p.y > 1830.0 && p.y < ${LIT.toFixed(1)}) way = min(way, abs(p.x - 13.0 - 1.5 * sin(p.y / 60.0)));
           bare = max(bare, 0.75 * (1.0 - smoothstep(0.35, 0.60 + pixel, abs(way - 0.95) + 0.5 * a1.g * f1)) * min(1.0, 1.4 / pixel));
           grass = mix(grass, vec3(0.235, 0.190, 0.125) * (0.8 + 0.25 * blade), bare);
         }
@@ -395,7 +397,7 @@ function groundMaterial(a: Assets) {
         vec2 course = m < 24500.0 ? texture2D(river, p / ${MID.toFixed(1)} + 0.5).rg * 255.0 - vec2(180.0, 255.0) : vec2(-180.0); float inside = course.x, ragged = inside + 34.0 * a3.g + 16.0 * a2.r + 4.0 * a1.g * f1, bed = smoothstep(-3.0 - pixel, 3.0 + pixel, ragged);
         float plain = (1.0 - lawn) * (1.0 - bed), charted = 1.0 - smoothstep(22000.0, 24000.0, m); // the map of the towns ends there, the fields go on
         vec2 q2 = vec2(${COS.toFixed(6)} * p.x - ${SIN.toFixed(6)} * p.y, ${SIN.toFixed(6)} * p.x + ${COS.toFixed(6)} * p.y);
-        float lived = texture2D(land, p / ${MID.toFixed(1)} + 0.5).r, built = smoothstep(0.25, 0.42, lived * (1.0 + (2.2 * a3.g + 1.6 * a2.g) * smoothstep(700.0, 1800.0, d))) * plain * charted;
+        float lived = texture2D(land, p / ${MID.toFixed(1)} + 0.5).r * smoothstep(135.0, 165.0, beyond), built = smoothstep(0.25, 0.42, lived * (1.0 + (2.2 * a3.g + 1.6 * a2.g) * smoothstep(700.0, 1800.0, d))) * plain * charted;
         float close = 0.0, flat_ = 0.0;
         // What each of these branches adds fades to nothing at its border, so the coarse pixels there do not show.
         // Beyond 8 km none of this can be made out, and skipping it keeps phones cool.
@@ -679,7 +681,7 @@ function gardens(a: Assets, townAt: (x: number, z: number) => number) {
   }
   return scattered(a, home, wide, wide, wide / 2, 1100, (i) => (home[i][2] ? 5 : [0, 1, 4, 0, 6][i % 5]), (x, z, i) => {
     // The way in to the runway stays clear.
-    if ((Math.abs(x) < 280 && Math.abs(z) < 2150) || (Math.abs(x) < 500 && Math.abs(z) < 1750) || inGorge(x, z) || onLake(x, z, 20) || inRiver(x, z, 10)) return 0;
+    if (underLights(x, z, 110) || (Math.abs(x) < 280 && Math.abs(z) < 2150) || (Math.abs(x) < 500 && Math.abs(z) < 1750) || inGorge(x, z) || onLake(x, z, 20) || inRiver(x, z, 10)) return 0;
     const lived = townAt(x, z); if (lived < 0.34 && (lived + townAt(x + 110, z) + townAt(x - 110, z) + townAt(x, z + 110) + townAt(x, z - 110)) / 5 < 0.08 + 0.1 * (i % 7) / 7) return 0;
     return (home[i][2] ? 9 : 3.5) + (i * 7919 % 100) / 100 * (home[i][2] ? 6 : 4);
   });
@@ -872,6 +874,9 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, 
   return group;
 }
 
+/** The strip under the approach lights, which stand before one end of the runway only */
+const LIT = 2390, underLights = (x: number, z: number, near: number) => z > 0 && Math.hypot(Math.max(Math.abs(x) - 45, 0), Math.max(z - LIT, 0)) < near;
+
 /** Reads the map of towns, so that houses stand where the ground shows streets. */
 function townMap(a: Assets) {
   const image = a.land.image as HTMLImageElement, n = image.width;
@@ -881,7 +886,7 @@ function townMap(a: Assets) {
   const data = g.getImageData(0, 0, n, n).data;
   return (x: number, z: number) => {
     const i = Math.floor((x / MID + 0.5) * n), j = Math.floor((z / MID + 0.5) * n);
-    return i < 0 || j < 0 || i >= n || j >= n || Math.hypot(Math.max(Math.abs(x) - 330, 0), Math.max(Math.abs(z) - 1750, 0)) < 150 ? 0 : data[(j * n + i) * 4] / 255;
+    return i < 0 || j < 0 || i >= n || j >= n || Math.hypot(Math.max(Math.abs(x) - 330, 0), Math.max(Math.abs(z) - 1750, 0)) < 150 || underLights(x, z, 150) ? 0 : data[(j * n + i) * 4] / 255;
   };
 }
 
