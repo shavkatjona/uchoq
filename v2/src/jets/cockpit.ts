@@ -6,6 +6,8 @@ import type { Flight } from '../sim/flight';
 import type { JetId } from './model';
 import { SPECS } from './specs';
 import { Hud, type Nav } from './hud';
+import { Matter } from './matter';
+import { Pilot } from './pilot';
 import { Screen, type Sys, attitude, checklist, engine, fuel, map, MONO, pfd, status, text, line, warnings, COLORS } from './screens';
 
 const KT = 1.94384, FT = 3.28084;
@@ -16,15 +18,18 @@ export interface Act { id: string; name: string; g: THREE.Group; at: THREE.Vecto
 /** The inside of a jet, built round the pilot's eye (0, 0, 0), which looks along -z. */
 export class Cockpit {
   root = new THREE.Group(); acts: Record<string, Act> = {}; screens: Screen[] = []; hud: Hud; private stick = new THREE.Group(); private lever = new THREE.Group(); private pedals: THREE.Mesh[] = []; private gauges: { n: THREE.Mesh; f: (f: Flight, s: Sys) => number; v: number }[] = []; private geo: Partial<Record<M, THREE.BufferGeometry[]>> = {}; private next = 0; private lamps: { m: THREE.MeshStandardMaterial; f: (f: Flight, s: Sys) => number }[] = []; range = 25000;
-  mats: Record<M, THREE.MeshStandardMaterial>;
+  mats: Record<M, THREE.MeshStandardMaterial>; private matter = new Matter(this.root); pilot: Pilot;
   constructor(public id: JetId) {
     const m = (color: number, roughness: number, metalness = 0, env = .3) => new THREE.MeshStandardMaterial({ color, roughness, metalness, envMapIntensity: env * 3.6 }); const f14 = id === 'f14';
-    this.mats = { black: m(0x101214, .62), panel: m(f14 ? 0x2c3032 : 0x1b1e21, .68), steel: m(0x9a9c9c, .35, .9, .6), cloth: m(f14 ? 0x3b4030 : 0x2c3029, .95), rubber: m(0x0b0b0c, .85), grey: m(f14 ? 0x52585a : 0x34393d, .7), strap: m(0x4c4f48, .9), yellow: m(0xc99a12, .6), red: m(0x8e1510, .5), white: m(0xc9cac6, .6), hood: m(0x0c0d0e, .95, 0, .16) };
+    this.mats = { black: m(0x1b1d1f, .58), panel: m(f14 ? 0x3d4244 : 0x33373a, .66), steel: m(0x9a9c9c, .35, .9, .6), cloth: m(f14 ? 0x4a4f3a : 0x3c4136, .95), rubber: m(0x141415, .85), grey: m(f14 ? 0x70787b : 0x4d5357, .68), strap: m(0x5c6056, .9), yellow: m(0xc99a12, .6), red: m(0x9a1a12, .5), white: m(0xc9cac6, .6), hood: m(0x141516, .95, 0, .2) };
+    const W: Partial<Record<M, [number, number, number]>> = { black: [.22, .8, 9], panel: [.7, .9, 7], grey: [.8, .9, 7], steel: [0, .7, 12], cloth: [0, 2, 26], strap: [0, 1.8, 30], rubber: [.15, 1, 14], hood: [0, 1.6, 20], yellow: [.7, .8, 10], red: [.5, .6, 10], white: [.6, .8, 10] }; for (const [k, a] of Object.entries(W)) this.matter.coat(this.mats[k as M], ...a!);
     this.common(); if (f14) this.tomcat(); else if (id === 'f35') this.lightning(); else this.raptor();
-    for (const [k, g] of Object.entries(this.geo)) { const x = new THREE.Mesh(mergeGeometries(g!.map((q) => q.index ? q.toNonIndexed() : q))!, this.mats[k as M]); x.castShadow = x.receiveShadow = true; this.root.add(x); }
+    const still: THREE.BufferGeometry[] = []; for (const [k, g] of Object.entries(this.geo)) { const q = mergeGeometries(g!.map((q) => q.index ? q.toNonIndexed() : q))!, x = new THREE.Mesh(q, this.mats[k as M]); still.push(q); x.castShadow = x.receiveShadow = true; this.root.add(x); }
     for (const g of [this.stick, this.lever]) { this.bake(g); this.root.add(g); }
     // what the glass shows
     const glass = id === 'f22' ? this.plate(.30, .235) : id === 'f14' ? new THREE.PlaneGeometry(.44, .40).rotateX(-.35).translate(0, -.03, -.86) : new THREE.PlaneGeometry(2 * Math.tan(20 * D2R), 2 * Math.tan(20 * D2R)); this.hud = new Hud(id, glass, id === 'f35'); this.root.add(this.hud.mesh);
+    const ped = this.pedals[1].position; this.pilot = new Pilot(id, this.matter, this.stick, this.lever, [ped.x, ped.y, ped.z], this.mats.steel); this.root.add(this.pilot.root);
+    this.matter.measure(still, new THREE.Vector3(-.62, -SPECS[id].eye[1] - .48, -1.35), new THREE.Vector3(.62, .45, .70)); this.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) this.matter.follow(o); });
   }
   private plate(w: number, h: number) { const g = new THREE.PlaneGeometry(w, h, 16, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, -((p.getX(i) / w) ** 2) * .05); g.computeVertexNormals(); return g.rotateX(-.62).translate(0, -.055, -.60); }
   private put(k: M, g: THREE.BufferGeometry) { g.deleteAttribute('uv'); (this.geo[k] ??= []).push(g); return g; }
@@ -48,7 +53,7 @@ export class Cockpit {
     for (const [title, h, items] of plan) { const H = h * c.height; d.fillStyle = f14 ? '#26292b' : '#1d2124'; d.fillRect(3 * u, t + 2 * u, c.width - 6 * u, H - 4 * u); d.strokeStyle = '#3b4144'; d.lineWidth = 1 * u; d.strokeRect(3 * u, t + 2 * u, c.width - 6 * u, H - 4 * u); for (const a of [9, c.width / u - 9]) for (const b of [9, H / u - 9]) { d.fillStyle = '#777c7c'; d.beginPath(); d.arc(a * u, t + b * u, 2.6 * u, 0, 7); d.fill(); d.strokeStyle = '#222'; d.beginPath(); d.moveTo((a - 2) * u, t + b * u); d.lineTo((a + 2) * u, t + b * u); d.stroke(); }
       d.fillStyle = '#cfd6d4'; d.font = `600 ${7.5 * u}px "Arial Narrow", Arial, sans-serif`; d.textAlign = 'center'; d.textBaseline = 'middle'; d.fillText(title, c.width / 2, t + 9 * u);
       const cols = Math.max(1, Math.min(items.length, Math.round(c.width / u / 42))), rows = Math.ceil(items.length / cols); items.forEach((s, i) => { const kind = s[0], name = s.slice(1), px = (i % cols + .5) * c.width / cols, py = t + 16 * u + (Math.floor(i / cols) + .5) * (H - 20 * u) / rows; if (name) { d.fillStyle = '#b9c2c0'; d.font = `600 ${5.6 * u}px "Arial Narrow", Arial, sans-serif`; d.fillText(name, px, py - 13 * u); } if (kind === 'b') sw.bat.push(Mx(px, py)); else if (kind === 'k') { d.strokeStyle = '#b9c2c0'; d.lineWidth = .8 * u; for (let a = -2; a <= 2; a++) { const q = a * .6 - 1.57; d.beginPath(); d.moveTo(px + Math.cos(q) * 10 * u, py + Math.sin(q) * 10 * u); d.lineTo(px + Math.cos(q) * 12.5 * u, py + Math.sin(q) * 12.5 * u); d.stroke(); } sw.knob.push(Mx(px, py)); } else if (kind === 'p') sw.btn.push(Mx(px, py)); }); t += H; }
-    const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8; const pl = new THREE.Mesh(new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: tx, roughness: .7, envMapIntensity: .8 })); pl.receiveShadow = true; P.add(pl);
+    const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8; const pl = new THREE.Mesh(new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2), this.matter.coat(new THREE.MeshStandardMaterial({ map: tx, roughness: .66, envMapIntensity: 1 }), 0, .7)); pl.receiveShadow = true; P.add(pl);
     const inst = (g: THREE.BufferGeometry, m: THREE.Material, a: THREE.Matrix4[]) => { if (!a.length) return; const i = new THREE.InstancedMesh(g, m, a.length); a.forEach((q, j) => i.setMatrixAt(j, q)); i.castShadow = true; P.add(i); }; inst(new THREE.CylinderGeometry(.0034, .0022, .019, 8).translate(0, .0095, 0).rotateX(-.45), this.mats.steel, sw.bat); inst(new THREE.CylinderGeometry(.0068, .0078, .011, 14).translate(0, .0055, 0), this.mats.black, sw.knob); inst(new RoundedBoxGeometry(.011, .005, .011, 1, .001).translate(0, .0025, 0), this.mats.grey, sw.btn); this.root.add(P); return P;
   }
   /** Round dial: a printed face and a needle. */
@@ -64,19 +69,20 @@ export class Cockpit {
     for (let i = 0; i < keys; i++) { const q = (i + .5) / keys - .5; for (const [a, b] of [[q * w, h / 2 + bezel / 2], [q * w, -h / 2 - bezel / 2], [-w / 2 - bezel / 2, q * h], [w / 2 + bezel / 2, q * h]]) this.put('grey', new RoundedBoxGeometry(bezel * .55, bezel * .55, .004, 1, .001).applyMatrix4(mtx(a, b, .0095))); } return s;
   }
 
+  private get reach() { return this.id === 'f14' ? -.84 : -.88; }
   private common() {
     const f14 = this.id === 'f14', f35 = this.id === 'f35', sill = f14 ? -.565 : f35 ? -.40 : -.365, half = f14 ? .565 : .535, con = f14 ? -.70 : -.60, floor = -SPECS[this.id].eye[1] - .41;
     // side walls, consoles, floor
     for (const s of [-1, 1]) { this.box('grey', .03, sill - floor, 2.35, s * (half - .004), (sill + floor) / 2, -.25, 0, 0, 0, .004); this.box('black', .075, .028, 2.3, s * (half - .03), sill - .004, -.28, 0, 0, 0, .01); this.box('panel', .205, con - floor - .002, 1.25, s * (half - .125), (con + floor) / 2, -.06, 0, 0, 0, .008);
       this.box('black', .03, .02, .8, s * (half - .03), sill - .06, -.2); this.rod('rubber', [s * (half - .05), sill - .10, .35], [s * (half - .06), sill - .11, -.55], .009); }
-    this.box('black', 1.1, .03, 2.4, 0, floor, -.25); this.box('grey', 1.08, 1.1, .03, 0, floor + .5, .62);
+    this.box('black', 1.1, .03, 2.4, 0, floor, -.25); this.box('grey', 1.1, .9, .03, 0, floor + .45, -1.44); this.box('grey', 1.08, 1.1, .03, 0, floor + .5, .62);
     // ejection seat
     const back = f35 ? .36 : f14 ? .22 : .25, sy = -.80, sz = .20; this.box('black', .46, .16, .46, 0, sy - .09, sz - .17, .06, 0, 0, .02); this.box('cloth', .40, .07, .44, 0, sy, sz - .17, .06, 0, 0, .03); this.box('black', .44, .86, .10, 0, sy + .42, sz + .20, back, 0, 0, .02); this.box('cloth', .36, .60, .06, 0, sy + .34, sz + .115, back, 0, 0, .025); this.box('black', .36, .22, .14, 0, .02, sz + .22 + .06, back * .5, 0, 0, .03); this.box('cloth', .24, .17, .05, 0, .02, sz + .15 + .05, back * .5, 0, 0, .02);
     for (const s of [-1, 1]) { this.box('black', .035, .28, .5, s * .235, sy + .03, sz - .14, 0, 0, 0, .012); this.box('strap', .045, .5, .008, s * .11, sy + .40, sz + .075, back, 0, s * .12); this.box('steel', .03, .03, .012, s * .09, sy + .26, sz + .03, back); this.box('steel', .02, .9, .04, s * .21, sy + .5, sz + .27, back); }
     // yellow and black pull handle
     for (let i = 0; i < 8; i++) { const a = (i + .5) / 8 * Math.PI; this.put(i % 2 ? 'black' : 'yellow', new THREE.TorusGeometry(.035, .0075, 8, 6, Math.PI / 8).rotateZ(i * Math.PI / 8).translate(0, sy + .055, sz - .40)); void a; }
     // pedals and the tunnel between the legs
-    for (const s of [-1, 1]) { const p = new THREE.Mesh(new RoundedBoxGeometry(.10, .16, .02, 2, .006), this.mats.steel); p.position.set(s * .13, floor + .24, -.98); p.rotation.x = -.35; this.pedals.push(p); this.root.add(p); this.rod('black', [s * .13, floor + .3, -1.0], [s * .13, floor + .55, -1.1], .012); }
+    for (const s of [-1, 1]) { const p = new THREE.Mesh(new RoundedBoxGeometry(.10, .16, .02, 2, .006), this.mats.steel); p.position.set(s * .15, floor + (f14 ? .30 : .24), this.reach); p.rotation.x = -.35; this.pedals.push(p); this.root.add(p); this.rod('black', [s * .15, floor + .36, this.reach - .02], [s * .15, floor + .60, this.reach - .12], .012); }
     this.box('panel', .15, .46, .5, 0, floor + .23, -.88, 0, 0, 0, .01);
   }
   private grip(g: THREE.Group, h: number, side = 1) { this.part(g, 'rubber', new THREE.CylinderGeometry(.019, .021, h, 18), 0, h / 2, 0); this.part(g, 'rubber', new THREE.SphereGeometry(.0235, 18, 12).scale(1, .8, 1.25), 0, h + .004, -.004); this.part(g, 'black', new RoundedBoxGeometry(.045, .02, .052, 2, .008), 0, .012, .004); this.part(g, 'grey', new THREE.CylinderGeometry(.006, .006, .008, 10), -.007 * side, h + .024, -.002); this.part(g, 'red', new THREE.CylinderGeometry(.0045, .0045, .007, 10), .009 * side, h + .020, -.006); this.part(g, 'black', new RoundedBoxGeometry(.011, .034, .014, 2, .004), 0, h * .72, -.024); this.part(g, 'grey', new THREE.SphereGeometry(.0065, 10, 8), -.019 * side, h * .8, .004); }
@@ -129,13 +135,13 @@ export class Cockpit {
     this.act('flap', 'FLAP', -.37, -.69, .16, (g) => { const b = new THREE.Group(), r = new THREE.Mesh(new THREE.BoxGeometry(.006, .06, .012).translate(0, .03, 0), this.mats.steel), h = new THREE.Mesh(new RoundedBoxGeometry(.018, .018, .04, 2, .004), this.mats.white); h.position.y = .065; b.add(r, h); g.add(b); return (v) => { b.rotation.x = (v - .5) * 1.1; }; });
     this.act('canopy', 'CANOPY', .50, -.60, -.50, (g) => { const b = new THREE.Group(), r = new THREE.Mesh(new THREE.BoxGeometry(.01, .012, .09).translate(0, 0, .045), this.mats.steel), h = new THREE.Mesh(new THREE.SphereGeometry(.013, 12, 8), this.mats.yellow); h.position.z = .09; b.add(r, h); g.add(b); return (v) => { b.rotation.x = .5 - v * 1.0; }; });
     // the stick between the knees, two tall throttles
-    this.stick.position.set(0, -1.28, -.46); this.part(this.stick, 'black', new THREE.CylinderGeometry(.016, .02, .36, 14).translate(0, .18, 0)); { const q = new THREE.Group(); this.grip(q, .14); for (const c of [...q.children] as THREE.Mesh[]) { c.position.y += .36; this.stick.add(c); } } this.part(this.stick, 'rubber', new THREE.ConeGeometry(.07, .10, 20), 0, .03, 0);
+    this.stick.position.set(0, -1.14, -.40); this.part(this.stick, 'black', new THREE.CylinderGeometry(.016, .02, .36, 14).translate(0, .18, 0)); { const q = new THREE.Group(); this.grip(q, .14); for (const c of [...q.children] as THREE.Mesh[]) { c.position.y += .36; this.stick.add(c); } } this.part(this.stick, 'rubber', new THREE.ConeGeometry(.07, .10, 20), 0, .03, 0);
     this.lever.position.set(-.435, -.69, -.06); for (const s of [-1, 1]) { this.part(this.lever, 'steel', new THREE.BoxGeometry(.01, .09, .02), s * .02, .03, 0); this.part(this.lever, 'rubber', new RoundedBoxGeometry(.034, .062, .05, 3, .014), s * .021, .095, 0); this.part(this.lever, 'grey', new THREE.CylinderGeometry(.006, .006, .006, 10).rotateZ(1.57), s * .04, .10, -.008); }
   }
 
   /** Every frame: hands, needles; the screens a few times a second in turn. */
   update(f: Flight, n: Nav, s: Sys, dt: number, cam: THREE.Quaternion, note: string, dark = false) {
-    const c = f.c, side = this.id === 'f14' ? 1 : .55; this.stick.rotation.set(-c.pitch * -.20 * side, 0, -c.roll * .22 * side); this.lever.position.z = (this.id === 'f14' ? .0 : .05) - c.throttle * .13; this.pedals[0].position.z = -.98 + c.yaw * .05; this.pedals[1].position.z = -.98 - c.yaw * .05;
+    const c = f.c, side = this.id === 'f14' ? 1 : .55; this.stick.rotation.set(-c.pitch * -.20 * side, 0, -c.roll * .22 * side); this.lever.position.z = (this.id === 'f14' ? .0 : .05) - c.throttle * .13; this.pedals[0].position.z = this.reach + c.yaw * .03; this.pedals[1].position.z = this.reach - c.yaw * .03; this.pilot.update(dt);
     for (const a of Object.values(this.acts)) if (a.v !== a.want) { a.v += clamp(a.want - a.v, -dt * 5, dt * 5); a.set(a.v); }
     for (const g of this.gauges) { const w = s.power || f.tas > 20 ? g.f(f, s) : g.f(f, s); g.v += (w - g.v) * Math.min(1, dt * 9); g.n.rotation.z = g.v; } for (const l of this.lamps) l.m.emissiveIntensity = s.power ? l.f(f, s) : 0;
     this.next += dt; const every = PHONE ? .05 : .033; if (this.next > every) { this.next = 0; const k = this.turnN++ % (this.screens.length + 1) ; if (k < this.screens.length) this.screens[k].draw(f, n, s); }
