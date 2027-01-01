@@ -575,6 +575,27 @@ export class Flight {
     s.rudder = approach(s.rudder, clamp((want.yaw * 0.5 + (want.yaw - this.rates.yaw)) * gain * (this.onGround ? 1.2 : 0.8), -0.5, 0.5), 1.6 * dt);
   }
 
+  private readonly seen = new Quaternion();
+  /**
+   * For a jet that is moved along a path instead of flown: its surfaces stand as a flight computer would have set them for the way it
+   * turns, and its wing carries the load. They lead the turn a little, because the surface moves first and the jet follows.
+   */
+  mime(quat: Quaternion, load: number | null, alpha: number, speed: number, dt: number) {
+    if (dt <= 0) return;
+    const d = this.dq.copy(this.seen).invert().multiply(quat), k = 2 * (d.w < 0 ? -1 : 1) / dt, r = this.rates, now = { pitch: d.x * k, yaw: -d.y * k, roll: -d.z * k };
+    this.seen.copy(quat); this.quat.copy(quat);
+    // Another jet has taken its place, or it was set down somewhere else: that is not a turn.
+    if (Math.abs(now.pitch) > 2 || Math.abs(now.yaw) > 2 || Math.abs(now.roll) > 9) now.pitch = now.yaw = now.roll = r.pitch = r.yaw = r.roll = 0;
+    const ease = Math.min(1, dt / 0.08), want = { pitch: 0, yaw: 0, roll: 0 };
+    for (const a of ['pitch', 'yaw', 'roll'] as const) { const gain = (now[a] - r[a]) * ease; r[a] += gain; want[a] = r[a] + clamp(gain / dt * 0.15, -1.5, 1.5); }
+    want.yaw = 0; // it turns by banking: the yaw of a level turn is no work for the rudder
+    r.yaw = 0;
+    const held = load ?? clamp(this.up.set(0, 1, 0).applyQuaternion(quat).y + r.pitch * speed / G, -1, 9);
+    this.load += (held - this.load) * ease; this.alpha = alpha || 0.03 * this.load;
+    this.vel.set(0, 0, -speed).applyQuaternion(quat); this.mach = speed / 320;
+    this.steer(dt, want, speed, 0.5 * speed * speed);
+  }
+
   /** The most load the wing can give at this moment */
   get most() { return Math.min(this.spec.maxLoad, this.carried + (Math.min(0.45, this.spec.maxAlpha) - this.alpha) * Math.max(this.perAngle, 2)); }
 

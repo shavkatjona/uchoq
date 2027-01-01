@@ -180,8 +180,8 @@ export function createVapour(detail: Texture) {
       if (f.wet) return;
       spin = 0.34 * Math.min(f.speed / 70, 1.3); owed = 1; force = clamp(0.75 + hard * 0.12, 0.75, 1.2);
     },
-    /** `flex`: how far the wing tips have risen */
-    update(dt: number, f: Flight, eye: Vector3, time: number, flex = 0) {
+    /** `flex`: how far the wing tips have risen. `big`: how much larger than life a jet far away is drawn */
+    update(dt: number, f: Flight, eye: Vector3, time: number, flex = 0, big = 1) {
       uniforms.time.value = time;
       // Low down the air is damp enough for mist; cold trails begin near 8 km.
       const damp = clamp(1.2 - f.altitude / 4500, 0, 1), 
@@ -201,7 +201,7 @@ export function createVapour(detail: Texture) {
       cone.position.set(0, 0.1, behind + 3.4 * clamp((M - 0.935) / 0.08, 0, 1));
       const [x, y, z] = look.lamps.red;
       const thread = (f.onGround ? 0 : clamp(Math.max((f.load - 3 + 1.8 * full) / (2.5 - 0.9 * full), full * (f.alpha - 0.10) / 0.08), 0, 1)) * clamp(damp + 0.25, 0, 1) * 0.8;
-      tips.forEach((r, i) => r.update(dt, p.set(i ? x : -x, y + flex, z - look.cg + 0.9).applyQuaternion(f.quat).add(f.pos), thread, eye));
+      tips.forEach((r, i) => r.update(dt, p.set(i ? x : -x, y + flex, z - look.cg + 0.9).multiplyScalar(big).applyQuaternion(f.quat).add(f.pos), thread, eye));
       if (f.wet) {
         const s = f.onGround ? clamp((f.speed - 20) / 45, 0, 1) * 0.42 : 0;
         spray.forEach((r, i) => r.update(dt, p.set(i ? 1.7 : -1.7, -1.35, 2.6).applyQuaternion(f.quat).add(f.pos), s, eye));

@@ -1,3 +1,4 @@
+import { Camera, Color, LinearSRGBColorSpace, Matrix4, Mesh, type PerspectiveCamera, PlaneGeometry, Quaternion, Scene, ShaderMaterial, Vector2, Vector3, type WebGLRenderer } from 'three';
 import { WEATHER } from '../world/air';
 
 /** What stands between the pilot's eye and the world: raindrops on the glass, and the white inside of a cloud. */
@@ -25,8 +26,63 @@ function billows() {
   return c.toDataURL();
 }
 
-/** The light inside a cloud: white by day, rosy at dawn, next to none at night, unless night vision makes it an even green glow */
-const lightInside = (sight: boolean) => (sight ? '#3d7a52,#336a46 60%,#275339' : WEATHER.uNight.value ? '#10151c,#0b0f15 60%,#07090d' : WEATHER.uDawn.value ? '#e6cfc8,#c9aeae 60%,#a8939b' : '#e3e8ec,#c3cbd2 60%,#aeb8c0');
+/** The light inside a cloud from top to bottom: white by day, rosy at dawn, next to none at night, unless night vision makes it an even green glow */
+const tones = (sight: boolean) => (sight ? ['#3d7a52', '#336a46', '#275339'] : WEATHER.uNight.value ? ['#10151c', '#0b0f15', '#07090d'] : WEATHER.uDawn.value ? ['#e6cfc8', '#c9aeae', '#a8939b'] : ['#e3e8ec', '#c3cbd2', '#aeb8c0']);
+const lightInside = (sight: boolean) => { const [a, b, c] = tones(sight); return `${a},${b} 60%,${c}`; };
+
+/** The jet's own lamps, seen from inside a cloud at night. `side`: how far the head is turned to the left, in radians; `wide`: what the eye takes in from side to side; `beam`, `flame`: landing light and burner, 0 to 1 */
+export interface Own { side: number; wide: number; beam: number; flame: number }
+
+/**
+ * A lamp cannot be seen through the mist, but it lights the mist round itself: red at the left wing, green at the right one, white ahead of the landing light, orange behind
+ * with the burner lit. That it does is plain physics; how bright and how wide is by judgement.
+ */
+export function halos({ side, wide, beam, flame }: Own) {
+  const list: string[] = [], glow = (at: number, color: string, k: number, rx: number, ry: number, y: number) => {
+    // The nearest way round, so that the flame behind is there over either shoulder
+    const off = Math.atan2(Math.sin(at - side), Math.cos(at - side)), x = 50 - off / wide * 100;
+    if (k > 0.01 && Math.abs(x - 50) < 50 + rx) list.push(`radial-gradient(${rx}% ${ry}% at ${x.toFixed(1)}% ${y}%,rgba(${color},${k.toFixed(2)}),rgba(${color},${(k * 0.35).toFixed(2)}) 45%,rgba(${color},0))`);
+  };
+  glow(1.85, '170,34,22', 0.7, 190, 90, 55); glow(-1.85, '30,160,84', 0.6, 190, 90, 55);
+  glow(0, '196,204,200', 0.5 * beam, 95, 62, 64); glow(Math.PI, '214,112,44', 0.7 * flame, 200, 100, 55);
+  return list;
+}
+
+/**
+ * The same white drawn into the world's picture, between the world and the jet: with the head turned the sills, the seat and the wing stand before the mist, not behind it.
+ */
+export function createMist() {
+  const u = { uThick: { value: 0 }, uTop: { value: new Color() }, uMid: { value: new Color() }, uLow: { value: new Color() }, uTurn: { value: new Matrix4() }, uView: { value: new Vector2() }, uGone: { value: 0 }, uLamps: { value: new Vector3() } };
+  const sheet = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({
+    uniforms: u, transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
+    vertexShader: 'varying vec2 vAt; void main() { vAt = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    // The colours are the page's own ones, written as they are.
+    fragmentShader: `varying vec2 vAt; uniform float uThick, uGone; uniform vec3 uTop, uMid, uLow, uLamps; uniform vec2 uView; uniform mat4 uTurn;
+      float h(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5); }
+      float n(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(h(i), h(i + vec3(1, 0, 0)), f.x), mix(h(i + vec3(0, 1, 0)), h(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(h(i + vec3(0, 0, 1)), h(i + vec3(1, 0, 1)), f.x), mix(h(i + vec3(0, 1, 1)), h(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+      vec3 lamp(vec3 d, vec3 at, vec3 color, float k, float wide) { float a = acos(clamp(dot(d, normalize(at)), -1.0, 1.0)) / wide; return color * k * exp(-a * a * 2.2); }
+      void main() {
+        vec3 d = normalize((uTurn * vec4(vAt * uView, -1.0, 0.0)).xyz); float y = 0.5 - 0.5 * vAt.y;
+        vec3 c = y < 0.6 ? mix(uTop, uMid, y / 0.6) : mix(uMid, uLow, (y - 0.6) / 0.4);
+        vec3 p = d * 3.2 - vec3(0.0, 0.0, uGone); float b = 0.65 * n(p) + 0.35 * n(p * 2.3);
+        c += lamp(d, vec3(-1.0, -0.1, 0.3), vec3(0.67, 0.13, 0.09), 0.45 * uLamps.x, 1.0) + lamp(d, vec3(1.0, -0.1, 0.3), vec3(0.12, 0.63, 0.33), 0.4 * uLamps.x, 1.0)
+          + lamp(d, vec3(0.0, -0.2, -1.0), vec3(0.77, 0.8, 0.78), 0.5 * uLamps.y, 0.5) + lamp(d, vec3(0.0, -0.1, 1.0), vec3(0.84, 0.44, 0.17), 0.7 * uLamps.z, 1.1);
+        gl_FragColor = vec4(c * (0.86 + 0.28 * b), uThick);
+      }` })), scene = new Scene(), flat = new Camera(), q = new Quaternion();
+  sheet.frustumCulled = false; scene.add(sheet);
+  return {
+    draw(renderer: WebGLRenderer, eye: PerspectiveCamera, jet: Quaternion, thick: number, speed: number, dt: number, sight: boolean, own: Own) {
+      if (thick < 0.02) return;
+      const [a, b, c] = tones(sight), lit = WEATHER.uNight.value && !sight ? 1 : 0;
+      for (const [to, from] of [[u.uTop, a], [u.uMid, b], [u.uLow, c]] as const) to.value.setStyle(from, LinearSRGBColorSpace);
+      u.uThick.value = Math.min(1, thick * 1.06); u.uGone.value = (u.uGone.value + dt * speed / 60) % 289; u.uLamps.value.set(lit, lit * own.beam, lit * own.flame);
+      u.uView.value.set(Math.tan(eye.fov * Math.PI / 360) * eye.aspect, Math.tan(eye.fov * Math.PI / 360));
+      u.uTurn.value.makeRotationFromQuaternion(q.copy(jet).invert().multiply(eye.quaternion));
+      const auto = renderer.autoClear; renderer.autoClear = false; renderer.render(scene, flat); renderer.autoClear = auto;
+    },
+  };
+}
 
 export function createCanopy(before: HTMLElement) {
   const page = document.createElement('canvas'), g = page.getContext('2d')!, white = document.createElement('div');
@@ -46,10 +102,10 @@ export function createCanopy(before: HTMLElement) {
      * `mist`: how deep in a cloud. From `inside` nothing at all is seen through it; from outside the jet itself must not vanish. `sight`: seen with night vision. `rain`: 0 to 1. `speed` in m/s: standing still the drops sit and slowly run down; in flight the air
      * drives them back, away from the point (x, y) that the jet flies towards.
      */
-    draw(dt: number, mist: number, rain: number, speed: number, x: number, y: number, width: number, height: number, inside: boolean, sight = false) {
+    draw(dt: number, mist: number, rain: number, speed: number, x: number, y: number, width: number, height: number, inside: boolean, sight = false, own: Own | null = null, turned = false) {
       thick += (mist - thick) * Math.min(1, dt * (mist > thick ? 5 : 8));
-      white.hidden = thick < 0.02; if (!white.hidden) { white.style.opacity = (inside ? Math.min(1, thick * 1.06) : thick * 0.93).toFixed(3); white.style.height = `${height}px`;
-        const now = lightInside(sight); if (now !== light) { if (!light) for (const d of layers) d.style.backgroundImage = `url(${billows()})`; white.style.background = `linear-gradient(${light = now})`; }
+      white.hidden = thick < 0.02 || turned; if (!white.hidden) { white.style.opacity = (inside ? Math.min(1, thick * 1.06) : thick * 0.93).toFixed(3); white.style.height = `${height}px`;
+        const now = [...(own && !sight && WEATHER.uNight.value ? halos(own) : []), `linear-gradient(${lightInside(sight)})`].join(','); if (now !== light) { if (!light) for (const d of layers) d.style.backgroundImage = `url(${billows()})`; white.style.background = light = now; }
         gone += dt * speed / 190;
         layers.forEach((d, i) => { const t = (gone + i * 0.5) % 1; d.style.transformOrigin = `${x.toFixed(0)}px ${y.toFixed(0)}px`; d.style.transform = `scale(${(1 + 2.2 * t * t).toFixed(3)})`; d.style.opacity = (Math.sin(t * Math.PI) * (sight ? 0.16 : WEATHER.uNight.value ? 0.07 : 0.75)).toFixed(3); });
       }
