@@ -46,8 +46,9 @@ function warning(f: Flight): [string, number] {
 export function closing(f: Pick<Flight, 'pullUp' | 'onGround' | 'vel' | 'heightAboveGround'> & { controls: { gearDown: boolean } }): number | null {
   if (f.onGround || f.controls.gearDown) return null;
   if (f.pullUp) return 0;
-  const left = f.vel.y < -12 ? f.heightAboveGround / -f.vel.y : 99;
-  return left < 9 ? Math.max(0.04, (left - 5) / 4) : null;
+  // In a steep dive nine seconds before, in a gentle sink close to the ground only just before the X: whoever follows the ground down a hill is not warned all the time.
+  const left = f.vel.y < -12 ? f.heightAboveGround / -f.vel.y : 99, from = 5.6 + 3.4 * clamp((-f.vel.y - 20) / 30, 0, 1);
+  return left < from ? Math.max(0.04, (left - 5) / 4) : null;
 }
 
 /**
@@ -758,7 +759,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       const gap = glass.chevrons ? closing(f) : null;
       if (gap !== null) {
         const k = (tight ? 0.7 : 1) * u, far = cx - gap * 40 * k, y = Math.max(nose.y, tl.y + 74 * u), a = 30 * k, b = 24 * k;
-        g.save(); g.lineWidth = (gap ? 2 : 3.2) * u; g.beginPath();
+        g.save(); g.beginPath(); g.rect(0, 0, w, h); apart(); g.lineWidth = (gap ? 2 : 3.2) * u; g.beginPath();
         for (const s of [1, -1]) { const tip = cx - (cx - far) * s; g.moveTo(tip - a * s, y - b); g.lineTo(tip, y); g.lineTo(tip - a * s, y + b); }
         if (gap || Math.floor(performance.now() / 140) % 3) g.stroke();
         g.restore();
