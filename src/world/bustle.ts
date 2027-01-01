@@ -1,7 +1,7 @@
 import { SIGHT } from './nightsight';
 import { AdditiveBlending, BufferAttribute, BufferGeometry, CustomBlending, DoubleSide, Group, Mesh, MinEquation, OneFactor, ShaderMaterial, Vector4, type DataArrayTexture, type Vector3 } from 'three';
 import { PARKING, STANDS } from '../sim/field';
-import { WEATHER } from './air';
+import { WEATHER, lampBy } from './air';
 import { HALL, Builder, M, solidMaterial, type Skin } from './solid';
 
 type Point = [number, number];
@@ -116,15 +116,19 @@ export function createBustle(materials: DataArrayTexture, shade: Parameters<type
     vec3 stand(vec3 p){ int i = int(who + 0.5); vec4 o = pose[i]; float s = swing[i];
       if (s != 0.0) { float leg = step(p.y, 0.9), arm = step(0.2, abs(p.z)) * step(p.y, 1.42) * (1.0 - leg * step(abs(p.z), 0.2)); p.x += sign(p.z) * s * (abs(p.z) > 0.2 ? -0.55 * (1.42 - p.y) * arm : 0.62 * max(0.9 - p.y, 0.0)); }
       return vec3(o.x + o.z * p.x + o.w * p.z, p.y, o.y - o.w * p.x + o.z * p.z); }`;
-  const moving = { pose: { value: poses }, swing: { value: swing } };
+  const moving = { pose: { value: poses }, swing: { value: swing } }, by = ones.map(() => new Vector4());
   const solid = solidMaterial(materials, shade); Object.assign(solid.uniforms, moving);
   solid.vertexShader = solid.vertexShader.replace('void main(){', `${move}\nvoid main(){`).replace('vec4 p = modelMatrix * vec4(position, 1.0);', 'vec4 p = vec4(stand(position), 1.0);').replace('nrm = mat3(modelMatrix) * normal;', 'vec4 o = pose[int(who + 0.5)]; nrm = vec3(o.z * normal.x + o.w * normal.z, normal.y, -o.w * normal.x + o.z * normal.z);');
   // Laid flat along the sun's rays. The darker of ground and shade is kept, so parts of one shadow that overlap do not add up.
   const dark = new ShaderMaterial({
-    transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -240, uniforms: { ...WEATHER, ...moving },
+    transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -240, uniforms: { ...WEATHER, ...moving, by: { value: by } },
     blending: CustomBlending, blendEquation: MinEquation, blendSrc: OneFactor, blendDst: OneFactor,
-    vertexShader: `uniform vec3 uSun; varying vec3 w; ${move} void main(){ w = stand(position); w.xz -= uSun.xz / max(uSun.y, 0.16) * w.y; w.y = 0.05; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
-    fragmentShader: 'varying vec3 w; uniform float uDawn; void main(){ gl_FragColor = vec4(mix(vec3(0.40, 0.385, 0.375) * (1.0 - 0.38 * uDawn), vec3(1.0), 1.0 - exp(-distance(w, cameraPosition) / 6000.0)), 1.0); }',
+    // At night the nearest lamp of the airfield throws them.
+    vertexShader: `uniform vec3 uSun; uniform float uNight; uniform vec4 by[${ones.length}]; varying vec3 w; flat varying float lamp; ${move} void main(){ w = stand(position); lamp = 1.0;
+      if (uNight > 0.0) { vec4 l = by[int(who + 0.5)]; lamp = l.w; w.xz = l.xz + (w.xz - l.xz) * l.y / (l.y - clamp(w.y, 0.0, l.y * 0.8)); if (lamp < 0.02) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } }
+      else w.xz -= uSun.xz / max(uSun.y, 0.16) * w.y;
+      w.y = 0.05; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
+    fragmentShader: 'varying vec3 w; flat varying float lamp; uniform float uDawn, uNight; void main(){ if (uNight > 0.0) { gl_FragColor = vec4(mix(vec3(0.5), vec3(0.11, 0.10, 0.09), min(lamp * 1.6, 1.0)), 1.0); return; } gl_FragColor = vec4(mix(vec3(0.40, 0.385, 0.375) * (1.0 - 0.38 * uDawn), vec3(1.0), 1.0 - exp(-distance(w, cameraPosition) / 6000.0)), 1.0); }',
   });
   const bodies = new Mesh(g, solid), cast = new Mesh(g, dark), group = new Group();
   bodies.frustumCulled = cast.frustumCulled = false; cast.renderOrder = 4.1;
@@ -170,7 +174,7 @@ export function createBustle(materials: DataArrayTexture, shade: Parameters<type
       if (!group.visible) return;
       // From 1.2 km a person is two or three pixels tall on a phone.
       g.setDrawRange(0, Math.hypot(eye.x - 350, eye.z) < 1200 ? Infinity : machines);
-      cast.visible = !WEATHER.uRain.value && !WEATHER.uFog.value && !WEATHER.uNight.value;
+      cast.visible = !WEATHER.uRain.value && !WEATHER.uFog.value;
       lamps.visible = !!(WEATHER.uNight.value || WEATHER.uRain.value || WEATHER.uFog.value || WEATHER.uDawn.value); lamps.material.uniforms.time.value = time;
       ones.forEach((o, i) => {
         if (o === chief) { const [x, z, a, s] = chiefAt(jet); poses[i].set(x, z, Math.cos(a), Math.sin(a)); swing[i] = s; return; }
@@ -180,6 +184,7 @@ export function createBustle(materials: DataArrayTexture, shade: Parameters<type
           if (o.walks) swing[i] = 0.75 * Math.sin(s * 4.3) || 1e-4;
         } else { const [x, z, turn] = o.at!, a = turn + (o.spin ?? 0) * time; poses[i].set(x, z, Math.cos(a), Math.sin(a)); }
       });
+      if (WEATHER.uNight.value) ones.forEach((_, i) => by[i].set(...lampBy(poses[i].x, poses[i].y)));
     },
   };
 }

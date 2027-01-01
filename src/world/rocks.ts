@@ -1,7 +1,8 @@
 import { BufferAttribute, DodecahedronGeometry, FrontSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh,  ShaderMaterial, type Vector3 } from 'three';
 import { drawnHeight, groundHeight } from '../sim/terrain-height';
 import { AIR, WEATHER } from './air';
-import { WALLS } from './village';
+import { overcast } from './sky';
+import { DULL, WALLS } from './village';
 
 /** A boulder: a ball of few faces, pushed in and out so that it gets flat sides and corners */
 function boulder() {
@@ -38,9 +39,9 @@ export function createRocks(free: (x: number, z: number) => boolean) {
   const at = new Float32Array(COUNT * 4).fill(1e6), lie = new Float32Array(COUNT * 3), spot = new Float64Array(COUNT).fill(NaN), g = boulder();
   const places = new InstancedBufferAttribute(at, 4), slopes = new InstancedBufferAttribute(lie, 3); g.setAttribute('at', places); g.setAttribute('lie', slopes); g.instanceCount = 0;
   const stone = new Mesh(g, new ShaderMaterial({
-    uniforms: { ...WEATHER },
-    vertexShader: `${LIES} varying vec3 w, q; flat varying float own;
-      void main(){ vec3 p = laid(${REACH.toFixed(1)}); w = at.xyz + p; q = p; own = chance(6.0); gl_Position = at.w > 0.0 ? projectionMatrix * viewMatrix * vec4(w, 1.0) : vec4(2.0, 2.0, 2.0, 1.0); }`,
+    uniforms: { ...WEATHER, ...overcast() },
+    vertexShader: `${DULL} ${LIES} varying vec3 w, q; flat varying float own;
+      void main(){ vec3 p = laid(${REACH.toFixed(1)}); w = at.xyz + p; q = p; own = chance(6.0); dull = overcast(at.xyz); gl_Position = at.w > 0.0 ? projectionMatrix * viewMatrix * vec4(w, 1.0) : vec4(2.0, 2.0, 2.0, 1.0); }`,
     fragmentShader: `varying vec3 w, q; flat varying float own; ${AIR}${WALLS}
       void main(){
         vec3 ray = w - cameraPosition, n = normalize(cross(dFdx(ray), dFdy(ray))); if (dot(n, ray) > 0.0) n = -n;
