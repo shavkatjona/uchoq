@@ -560,10 +560,10 @@ function lights(points: number[], colors: number[], size: number, day = 1, rows?
         gl_PointSize = clamp(size * scale * 900.0 / d * (1.0 + 1.3 * uNight + uFog), 1.9 * scale * (1.0 + 0.35 * uNight), (9.0 + 9.0 * uNight + 9.0 * uFog) * scale);
         ${rows ? `// Lamps nearer together than the dots they are drawn as share their light: a row far off is a thin line, and seen from the side its lamps stand apart.
         vec2 to = abs(position.xz - cameraPosition.xz) / max(d, 1.0); float low = abs(cameraPosition.y - position.y) / max(d, 1.0), px = 0.5 * high * projectionMatrix[1][1] / max(d, 1.0);
-        float next = px * row.x * length(vec2(to.x, to.y * low)), beside = px * row.y * length(vec2(to.y, to.x * low)), far = smoothstep(900.0, 2500.0, d) * (1.0 - uFog);
+        float next = px * row.x * length(vec2(to.x, to.y * low)), beside = px * row.y * length(vec2(to.y, to.x * low)), far = smoothstep(1600.0, 4200.0, d) * (1.0 - uFog);
         gl_PointSize = mix(gl_PointSize, max(min(gl_PointSize, 1.5 * scale), 1.8), far * smoothstep(1.2, 0.5, next / gl_PointSize));
         f *= 1.0 + 2.2 * uDawn * pow(along, 24.0) * far; // straight on, the beams still stand out of the bright dawn haze
-        f *= mix(1.0, pow(max(gl_PointSize / max(next, 0.01), 1.0) * min(row.z, 1.0 + gl_PointSize / max(beside, 0.01)), mix(-0.7, -0.5, along * along)), far);` : ''}
+        f *= mix(1.0, max(pow(max(gl_PointSize / max(next, 0.01), 1.0) * min(row.z, 1.0 + gl_PointSize / max(beside, 0.01)), mix(-0.7, -0.5, along * along)), mix(0.08, 0.40 + 0.30 * uNight, pow(along, 24.0))), far); // a row is not endless` : ''}
         // Only a lamp near enough to be more than a dot has a glow round it; that glow stands before the ground, not half sunk in it.
         glow = max(uFog, 0.85 * uNight) * smoothstep(3.0, 9.0, gl_PointSize / scale); gl_PointSize *= 1.0 + 1.6 * glow; mv.xyz *= 1.0 - 4.0 * max(uFog, uNight) / max(d, 12.0);
         gl_Position = projectionMatrix * mv; gl_Position.z -= 0.0002 * gl_Position.w; }`,
