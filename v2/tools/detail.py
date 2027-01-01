@@ -125,8 +125,14 @@ def burner(c, R):
 def seat(e, lean=22, f14=False):
     """Ejection seat; e: the pilot's eye (Blender axes)."""
     x, y, z = e; c = math.radians(lean); u = A(0, -math.sin(c), math.cos(c)); f = A(0, math.cos(c), math.sin(c)); b = A(x, y - .20, z - .08); R = Matrix.Rotation(c, 3, 'X'); q = lambda a, h, d: tuple(b + A(a, 0, 0) + u * h + f * d)
-    o = [box('hr', q(0, .04, -.02), (.30, .12, .24), 'dark', .03, R), box('hp', q(0, .03, .05), (.22, .04, .17), 'seat', .015, R), box('bk', q(0, -.36, -.03), (.36, .10, .62), 'seat', .03, R), box('bl', q(0, -.42, .02), (.30, .05, .22), 'seat', .02, R), box('sh', q(0, -.30, -.10), (.46, .07, .84), 'stl', .01, R)]
-    for s in (-1, 1): o += [box('rl', q(s * .245, -.22, -.06), (.045, .13, 1.02), 'metal', .008, R), box('br', q(s * .17, .19, -.05), (.03, .05, .10), 'metal', .006, R), hose([q(s * .07, -.02, .05), q(s * .085, -.18, .07), q(s * .10, -.42, .07), q(s * .13, -.62, .13)], .016, 'cad', 5, 3), box('bo', (x + s * .225, y + .10, z - .74), (.06, .46, .22), 'stl', .015)]
+    # parachute box with slanted cheeks, pad for the helmet, back with seams, shell with its two rails, straps with buckles
+    def loaf(nm, h, half, mat, round_=.02):
+        # h: list of (height, half width, back, front) from below; the sides lean in
+        V = [q(a, hh, d) for hh, w_, b0, b1 in h for a, d in ((-w_, b0), (-w_, b1 - round_), (-w_ + round_, b1), (w_ - round_, b1), (w_, b1 - round_), (w_, b0))]; n = len(h); F = [(r * 6 + i, r * 6 + (i + 1) % 6, r * 6 + 6 + (i + 1) % 6, r * 6 + 6 + i) for r in range(n - 1) for i in range(6)] + [tuple(range(5, -1, -1)), tuple(range(n * 6 - 6, n * 6))]; return obj(nm, V, F, mat=mat, sharp=40)
+    o = [loaf('hr', [(-.06, .150, -.13, .07), (-.02, .165, -.14, .09), (.09, .165, -.14, .09), (.135, .135, -.11, .06), (.145, .10, -.08, .03)], 0, 'stl', .03), loaf('hp', [(-.05, .085, .06, .10), (-.03, .105, .06, .118), (.07, .105, .06, .118), (.095, .08, .06, .10)], 0, 'seat', .02),
+         box('sh', q(0, -.34, -.10), (.42, .05, .62), 'stl', .012, R), box('bk', q(0, -.20, -.04), (.33, .075, .22), 'seat', .03, R), box('bk2', q(0, -.43, -.035), (.35, .085, .23), 'seat', .035, R), box('bl', q(0, -.60, -.01), (.30, .09, .12), 'seat', .035, R), rod(q(-.16, .0, -.155), q(.16, .0, -.155), [(0, .035), (.32, .035)], 'dark', 10)]
+    for s in (-1, 1): o += [box('rl', q(s * .195, -.30, -.115), (.028, .055, .86), 'stl', .006, R), rod(q(s * .178, -.66, -.15), q(s * .178, .05, -.15), [(0, .024), (.60, .024), (.60, .015), (.71, .015), (.715, 0)], 'metal', 10), box('br', q(s * .145, .16, -.07), (.016, .03, .07), 'metal', .004, R),
+        hose([q(s * .06, -.06, .05), q(s * .08, -.16, .035), q(s * .095, -.34, .035), q(s * .12, -.56, .07)], .017, 'cad', 5, 3), box('bu', q(s * .093, -.33, .052), (.05, .012, .035), 'metal', .004, R), box('bo', (x + s * .215, y + .10, z - .74), (.045, .44, .18), 'stl', .018), box('bo2', (x + s * .222, y + .10, z - .655), (.05, .36, .02), 'seat', .008)]
     o += [box('pn', (x, y + .10, z - .80), (.40, .46, .16), 'stl', .02), box('cu', (x, y + .12, z - .70), (.34, .42, .07), 'seat', .025), hose([(x - .17, y - .08, z - .63), (x - .05, y + .05, z - .61), (x, y + .07, z - .61), (x + .05, y + .05, z - .61), (x + .17, y - .08, z - .63)], .014, 'cad', 5, 3)]
     if f14: o += [hose([q(-.10, .17, .0), q(-.10, .20, .10), q(-.06, .17, .13), q(.06, .17, .13), q(.10, .20, .10), q(.10, .17, .0)], .012, 'yel', 6, 3), hose([(x - .05, y + .36, z - .68), (x - .05, y + .36, z - .60), (x, y + .36, z - .58), (x + .05, y + .36, z - .60), (x + .05, y + .36, z - .68)], .011, 'yel', 6, 3)]
     else: o += [hose([(x + s * .225, y + .22, z - .62), (x + s * .225, y + .24, z - .57), (x + s * .225, y + .32, z - .57), (x + s * .225, y + .34, z - .62)], .012, 'yel', 6, 3) for s in (-1, 1)]
@@ -134,7 +140,8 @@ def seat(e, lean=22, f14=False):
 
 def office(e, w=.46, hud=True, stick='side'):
     """What can be seen of a cockpit from outside: hood, panel with its screens, side benches."""
-    x, y, z = e; o = [sideprism('hood', [(y + .62, z - .20), (y + 1.18, z - .22), (y + 1.18, z - .30), (y + .64, z - .26)], x - w * .92, x + w * .92, 'dark'), box('pa', (x, y + .74, z - .52), (w * 1.85, .05, .50), 'dark', .01, Matrix.Rotation(-.2, 3, 'X'))]
+    x, y, z = e; W = w * .97; N = 17; rows = [(.66, -.285, .8), (.60, -.262, .93), (.585, -.235, 1), (.60, -.205, 1), (.66, -.19, 1), (.84, -.185, .97), (1.02, -.205, .9), (1.22, -.30, .8)]  # a padded hood that falls away to both sides
+    V = [(x + k * W * c_, y + yy + .05 * k * k, z + zz - .15 * abs(k) ** 2.6) for yy, zz, c_ in rows for k in (-1 + 2 * i / (N - 1) for i in range(N))]; o = [obj('hood', V, [(r * N + i, r * N + i + 1, r * N + N + i + 1, r * N + N + i) for r in range(len(rows) - 1) for i in range(N - 1)], mat='dark', sharp=60), box('pa', (x, y + .74, z - .54), (w * 1.85, .05, .44), 'dark', .01, Matrix.Rotation(-.2, 3, 'X'))]
     for a, h, ww, hh in ((0, -.46, .2, .2), (-.28, -.44, .17, .17), (.28, -.44, .17, .17), (0, -.70, .17, .15)): o.append(box('mf', (x + a, y + .70 - (h + .5) * .2, z + h), (ww, .03, hh), 'stl', .006, Matrix.Rotation(-.2, 3, 'X')))
     for s in (-1, 1):
         o.append(box('be', (x + s * (w - .05), y + .12, z - .76), (.19, 1.15, .34), 'dark', .01))
@@ -142,8 +149,8 @@ def office(e, w=.46, hud=True, stick='side'):
         for i in range(10): o.append(rod((x + s * (w - .09 + .05 * (i % 3)), y + .58 - i * .08, z - .583), (x + s * (w - .09 + .05 * (i % 3)), y + .58 - i * .08, z), [(0, .011), (.018, .009), (.018, 0)], 'metal', 7))
     sx = x + (w - .08 if stick == 'side' else 0); o += [rod((sx, y + .40, z - (.6 if stick == 'side' else .85)), (sx, y + .41, z), [(0, .022), (.06, .016), (.10, .020), (.18, .026), (.2, .016), (.2, 0)] if stick == 'side' else [(0, .02), (.24, .018), (.28, .026), (.38, .028), (.4, .01), (.4, 0)], 'dark', 10), box('th', (x - w + .08, y + .34, z - .50), (.06, .09, .12), 'dark', .015)]
     if hud:
-        for s in (-1, 1): o.append(bar((x + s * .10, y + .78, z - .20), (x + s * .10, y + .70, z + .05), .012, .012, .012, (1, 0, 0)))
-        o.append(box('hp', (x, y + .84, z - .17), (.2, .2, .08), 'dark', .015))
+        o += [box('hp', (x, y + .84, z - .165), (.2, .24, .06), 'dark', .02), box('hg', (x, y + .74, z - .045), (.25, .008, .21), 'glass', 0, Matrix.Rotation(-.6, 3, 'X'))]
+        for s in (-1, 1): o.append(bar((x + s * .128, y + .80, z - .17), (x + s * .128, y + .69, z - .0), .008, .016, .016, (1, 0, 0)))
     return o
 
 def blade(p, h, c, up=1, sweep=.5, mat='skin'):
