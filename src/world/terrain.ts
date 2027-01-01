@@ -20,6 +20,8 @@ import { RIVERS } from '../sim/rivers';
 import { createRocks } from './rocks';
 import { yards } from './yards';
 import { createCity, lamps as mainLamps } from './city';
+import { gatherer } from './gather';
+import { createRail } from './rail';
 import { BLOCK, COS, SIN, LANES, TURN, GRID, houses, local, straight, world } from './village';
 
 /** Pixels across detail.webp */
@@ -812,15 +814,14 @@ function scattered(a: Assets, home: number[][], wide: number, long: number, reac
     const k = 0.8 + 0.35 * rnd();
     look.set([k * (0.95 + 0.12 * rnd()) * pale * (pale > 1 ? 1.12 : 1), k * pale, k * 0.88 * pale, kind(i) + (rnd() < 0.5 ? 0 : 10)], i * 4);
   }
-  const mesh = plants(a, at, look, reach, shade), places = mesh.userData.at as InstancedBufferAttribute;
+  const mesh = plants(a, at, look, reach, shade);
   const spot = new Float64Array(count).fill(NaN);
   return {
     mesh,
-    update(eye: Vector3) {
+    update(eye: Vector3, to?: Vector3) {
       mesh.visible = eye.y - groundHeight(eye.x, eye.z) < top;
       if (!mesh.visible) return;
       const [eu, ev] = local(eye.x, eye.z);
-      let moved = false;
       for (let i = 0; i < count; i++) {
         const hu = home[i][0], hv = home[i][1];
         const nu = Math.round((eu - hu) / wide), nv = Math.round((ev - hv) / long), key = nu * 1000 + nv;
@@ -829,9 +830,8 @@ function scattered(a: Assets, home: number[][], wide: number, long: number, reac
         const [x, z] = world(hu + nu * wide, hv + nv * long);
         at[i * 4] = x; at[i * 4 + 2] = z; at[i * 4 + 3] = size(x, z, i);
         at[i * 4 + 1] = drawnHeight(x, z) - 0.02 * at[i * 4 + 3];
-        moved = true;
       }
-      if (moved) places.needsUpdate = true;
+      mesh.userData.gather(eye, to);
     },
   };
 }
@@ -921,9 +921,9 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, 
   const g = new InstancedBufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, -0.5, 1, 0, 0.5, 1, 0]), 3));
   g.setIndex([0, 1, 2, 2, 1, 3]);
-  g.setAttribute('at', new InstancedBufferAttribute(at, 4));
-  g.setAttribute('look', new InstancedBufferAttribute(look, 4));
-  g.instanceCount = count;
+  // Of all those that stand about only the ones that can be seen are handed over: near enough and not well behind the camera.
+  const shown = new InstancedBufferAttribute(new Float32Array(count * 4), 4), looks = new InstancedBufferAttribute(new Float32Array(count * 4), 4);
+  g.setAttribute('at', shown); g.setAttribute('look', looks); g.instanceCount = 0;
   const m = new ShaderMaterial({
     uniforms: { ...WEATHER, sheet: { value: a.trees }, reach: { value: reach }, ...overcast() },
     vertexShader: `attribute vec4 at, look; uniform float reach; varying vec2 u; varying vec3 tint, w, side; varying vec2 tuft; flat varying vec2 self; flat varying float dull; uniform vec3 uSun; ${GROWN} ${OVERCAST}
@@ -971,7 +971,7 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, 
   const mesh = new Mesh(g, m), group = new Group();
   mesh.frustumCulled = false;
   group.add(mesh);
-  group.userData.at = g.getAttribute('at');
+  group.userData.gather = gatherer(at, look, reach, shown, looks, (n) => { g.instanceCount = n; });
   if (!shade) return group;
   // The same picture laid flat along the sun's rays. At dawn they are drawn out, though not quite to their true six and a half lengths.
   const far = Math.min(reach, 1800);
@@ -1075,9 +1075,10 @@ export function createTerrain(a: Assets, lone: Trees) {
   const group = new Group();
   const material = groundMaterial(a), cast = villageShade(); material.uniforms.thrown.value = cast.texture;
   const mapped = townMap(a); material.uniforms.land.value = mapped.texture;
-  const townAt = (x: number, z: number) => { const t = mapped.at(x, z); return t && (onLake(x, z, 70) || inRiver(x, z, 25)) ? 0 : t; }, city = createCity(townAt), yardsAt = (x: number, z: number) => { const t = townAt(x, z); return t > 0 && city.inCity(x, z) ? 0 : t; }, crossed = crossings(townAt, (x, z) => inRiver(x, z, 20)), road = bridged(crossed), close = bushes(a, townAt, road.near), homes = houses(yardsAt), kept = yards(yardsAt), rocks = createRocks((x, z) => !onLake(x, z, 10) && !inRiver(x, z) && !inGorge(x, z)), low = [...scrub(a, townAt), gardens(a, townAt, city.grows)], masts = powerLines(townAt), cars = createTraffic(townAt, (x, z) => inRiver(x, z, 10) || onLake(x, z, 15), road.at), spans = createSpans(crossed);
+  const townAt = (x: number, z: number) => { const t = mapped.at(x, z); return t && (onLake(x, z, 70) || inRiver(x, z, 25)) ? 0 : t; }, city = createCity(townAt), rail = createRail(townAt), yardsAt = (x: number, z: number) => { const t = townAt(x, z); return t > 0 && city.inCity(x, z) ? 0 : t; }, crossed = crossings(townAt, (x, z) => inRiver(x, z, 20)), road = bridged(crossed), close = bushes(a, townAt, road.near), homes = houses(yardsAt), kept = yards(yardsAt), rocks = createRocks((x, z) => !onLake(x, z, 10) && !inRiver(x, z) && !inGorge(x, z)), low = [...scrub(a, townAt), gardens(a, townAt, city.grows)], masts = powerLines(townAt), cars = createTraffic(townAt, (x, z) => inRiver(x, z, 10) || onLake(x, z, 15), road.at), spans = createSpans(crossed);
   const land = [ground(FAR, FAR / CELLS.outer, 16, NEAR / 2, material), ground(NEAR, NEAR / CELLS.inner, 8, 0, material)];
-  group.add(cars.mesh, ...land, trees(a, lone.filter(([x, z]) => !inRiver(x, z) && !onLake(x, z, 10))), ...homes.meshes, ...kept.meshes, city.group, rocks.group, close.mesh, ...low.map((l) => l.mesh), masts.group, spans.group);
+  const wild = trees(a, lone.filter(([x, z]) => !inRiver(x, z) && !onLake(x, z, 10)));
+  group.add(cars.mesh, ...land, wild, ...homes.meshes, ...kept.meshes, city.group, rail.group, rocks.group, close.mesh, ...low.map((l) => l.mesh), masts.group, spans.group);
   let lamps: Points | null = null;
   const finer = material.clone(); let patch: Group | null = null, wood: ReturnType<typeof spruces> | null = null, winter = false;
   // The clone reads the same pictures, not copies of them.
@@ -1099,7 +1100,7 @@ export function createTerrain(a: Assets, lone: Trees) {
     /** Lamps in the streets and windows, made when the first night falls */
     night(on: boolean) { if (on && !lamps) group.add(lamps = streetLamps(yardsAt, mapped.near)); if (lamps) lamps.visible = on; },
     /** `scale`: pixels of the picture for a point of the screen */
-    update(eye: Vector3, scale = 1, time = 0, to?: Vector3) { for (const g of land) g.userData.update(eye, winter); cast.update(); cars.update(eye, time); spans.update(eye); spans.group.visible = !winter; if (winter) cars.mesh.visible = false; if (lamps) (lamps.material as ShaderMaterial).uniforms.scale.value = scale; kept.update(eye, THRIFT.value, time); homes.update(eye, to); city.update(eye); city.group.visible = !winter; for (const l of [close, rocks, masts, ...low]) l.update(eye); if (winter) rocks.group.visible = false; // the gorge has crags of its own
+    update(eye: Vector3, scale = 1, time = 0, to?: Vector3) { for (const g of land) g.userData.update(eye, winter); cast.update(); cars.update(eye, time); spans.update(eye); spans.group.visible = !winter; if (winter) cars.mesh.visible = false; if (lamps) (lamps.material as ShaderMaterial).uniforms.scale.value = scale; kept.update(eye, THRIFT.value, time); homes.update(eye, to); city.update(eye); city.group.visible = !winter; rail.update(eye, time); rail.group.visible = !winter; wild.userData.gather(eye, to); for (const l of [rocks, masts]) l.update(eye); for (const l of [close, ...low]) l.update(eye, to); if (winter) rocks.group.visible = false; // the gorge has crags of its own
       if (winter) wood?.update(eye); if (winter) { for (const l of [close, ...low]) l.mesh.visible = false; } },
   };
 }

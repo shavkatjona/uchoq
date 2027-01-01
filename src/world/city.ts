@@ -1,6 +1,8 @@
 import { BufferAttribute, BufferGeometry, CustomBlending, DoubleSide, Group, Mesh, OneMinusSrcAlphaFactor, ShaderMaterial, SrcAlphaFactor, Vector3 } from 'three';
 import { drawnHeight } from '../sim/terrain-height';
 import { AIR, WEATHER } from './air';
+import { Path } from './path';
+import { RAIL, STATION } from './rail';
 import { overcast } from './sky';
 import { BLOCK, DULL, LANES, WALLS, heading, local, world } from './village';
 
@@ -9,7 +11,7 @@ import { BLOCK, DULL, LANES, WALLS, heading, local, world } from './village';
  * a bazaar and the white halls of a factory. Where the road and the halls lie is read off the picture; what the houses look like,
  * how many there are and where the schools and the mosque stand is judgement.
  */
-const ROAD: [number, number][] = [[-4000, 7900], [-3000, 7420], [-1700, 6900], [-600, 6430], [400, 6000], [1400, 5380], [2000, 5640], [2600, 5950], [3100, 6250], [3700, 6450]];
+const ROAD: [number, number][] = [[-4300, 7800], [-3550, 7450], [-2940, 7190], [-2125, 6850], [-1440, 6650], [-650, 6460], [400, 6000], [1400, 5380], [2000, 5640], [2600, 5950], [3100, 6250], [3700, 6450]];
 /** Half the width of the carriageway, and of everything that belongs to the road: a verge with trees and a pavement on each side */
 const HALF = 7.5, WIDE = 15;
 const HEART: [number, number] = [500, 6050], REACH = 1250;
@@ -21,44 +23,10 @@ export interface Box { x: number; z: number; y: number; turn: number; long: numb
 
 const chance = (a: number, b: number) => { const s = Math.sin(a * 12.99 + b * 78.23) * 43758.55; return s - Math.floor(s); };
 
-/** The road as points every 20 m */
-export const road = (() => {
-  const o: [number, number][] = [], at = (k: number) => ROAD[Math.min(Math.max(k, 0), ROAD.length - 1)];
-  for (let k = 0; k < ROAD.length - 1; k++) {
-    const [a, b, c, d] = [at(k - 1), at(k), at(k + 1), at(k + 2)], n = Math.round(Math.hypot(c[0] - b[0], c[1] - b[1]) / 20);
-    for (let i = 0; i < n; i++) { const t = i / n; o.push([0, 1].map((e) => 0.5 * (2 * b[e] + (c[e] - a[e]) * t + (2 * a[e] - 5 * b[e] + 4 * c[e] - d[e]) * t * t + (3 * b[e] - a[e] - 3 * c[e] + d[e]) * t ** 3)) as [number, number]); }
-  }
-  o.push(ROAD[ROAD.length - 1]);
-  return o;
-})();
-/** Metres from the start of the road to each of its points */
-const along = road.reduce<number[]>((o, p, i) => { o.push(i ? o[i - 1] + Math.hypot(p[0] - road[i - 1][0], p[1] - road[i - 1][1]) : 0); return o; }, []);
-export const LENGTH = along[along.length - 1];
-/** The place `s` metres down the road and `off` metres to the right of its middle, and which way a car looks that drives on from there */
-export function onRoad(s: number, off: number) {
-  let a = 1, b = along.length - 1; while (a < b) { const m = (a + b) >> 1; if (along[m] < s) a = m + 1; else b = m; }
-  const [x0, z0] = road[a - 1], [x1, z1] = road[a], l = along[a] - along[a - 1], t = (s - along[a - 1]) / l, dx = (x1 - x0) / l, dz = (z1 - z0) / l;
-  return { x: x0 + (x1 - x0) * t - dz * off, z: z0 + (z1 - z0) * t + dx * off, turn: Math.atan2(-dz, dx) };
-}
+const MAIN = new Path(ROAD), road = MAIN.points;
+export const LENGTH = MAIN.length, onRoad = (s: number, off: number) => MAIN.at(s, off), toRoad = (x: number, z: number) => MAIN.from(x, z);
 
-/** Which pieces of the road come within 40 m of each square of 64 m, as houses, lamps and trees all ask for it */
-const pieces = new Map<number, number[]>(), square = (x: number, z: number) => Math.floor(x / 64) * 1000 + Math.floor(z / 64);
-for (let i = 1; i < road.length; i++) {
-  const [a, b] = [road[i - 1], road[i]], of = (e: number) => [Math.floor((Math.min(a[e], b[e]) - 40) / 64), Math.floor((Math.max(a[e], b[e]) + 40) / 64)], [x0, x1] = of(0), [z0, z1] = of(1);
-  for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { const k = x * 1000 + z, l = pieces.get(k); if (l) l.push(i); else pieces.set(k, [i]); }
-}
-/** Metres to the middle of the main road, or very far if it is more than some 40 m away */
-export function toRoad(x: number, z: number) {
-  const here = pieces.get(square(x, z)); if (!here) return 1e4;
-  let best = 1e8;
-  for (const i of here) {
-    const [ax, az] = road[i - 1], dx = road[i][0] - ax, dz = road[i][1] - az, t = Math.min(Math.max(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0), 1);
-    best = Math.min(best, (x - ax - dx * t) ** 2 + (z - az - dz * t) ** 2);
-  }
-  return Math.sqrt(best);
-}
-
-const FLATS = 0, NEW = 1, SCHOOL = 2, MOSQUE = 3, MARKET = 4, HALL = 5, TOWER = 6;
+const FLATS = 0, NEW = 1, SCHOOL = 2, MOSQUE = 3, MARKET = 4, HALL = 5, TOWER = 6, PLATFORM = 7, STOP = 8;
 type TownAt = (x: number, z: number) => number;
 /** Every plot lies between two streets and keeps to one block, so that the streets round it stay. */
 function layPlots(townAt: TownAt) {
@@ -67,7 +35,7 @@ function layPlots(townAt: TownAt) {
     const u = i * BLOCK + 9, v = j * BLOCK + LANES[k] + 5, wide = BLOCK - 18, deep = (k < 3 ? LANES[k + 1] : BLOCK) - LANES[k] - 10, [x, z] = world(u + wide / 2, v + deep / 2);
     let clear = true;
     for (let a = 0; a <= 4 && clear; a++) if (townAt(...world(u + wide * a / 4, v + deep / 2)) < 0.3) clear = false;
-    for (let a = 0; a <= 8 && clear; a++) for (const b of [0, 0.5, 1]) if (toRoad(...world(u + wide * a / 8, v + deep * b)) < WIDE + 4) { clear = false; break; }
+    for (let a = 0; a <= 8 && clear; a++) for (const b of [0, 0.5, 1]) if (toRoad(...world(u + wide * a / 8, v + deep * b)) < WIDE + 4 || RAIL.from(...world(u + wide * a / 8, v + deep * b)) < 16) { clear = false; break; }
     if (clear) all.push({ use: 'flats', u, v, wide, deep, own: chance(i * 4 + k, j), x, z });
   }
   const o: Plot[] = [], take = (use: Use, x: number, z: number, many = 1) => {
@@ -89,7 +57,8 @@ const plotAt = (x: number, z: number) => { const [u, v] = local(x, z), p = held.
 // The lanes are not quite 64 m apart, so a place by the edge of a plot may fall into the square beside it.
 const lookFor = (u: number, v: number) => { for (const d of [-64, 64]) { const q = held.get(`${Math.floor(u / BLOCK)},${Math.floor((v + d) / 64)}`); if (q && u > q.u - 3 && u < q.u + q.wide + 3 && v > q.v - 1 && v < q.v + q.deep + 1) return q; } return null; };
 /** Do the yards of the town give way here to the road or to a plot */
-const inCity = (x: number, z: number) => near(x, z) && (toRoad(x, z) < WIDE + 9 || plotAt(x, z) !== null);
+const stop = RAIL.at(STATION, 16), atStation = (x: number, z: number) => Math.hypot(x - stop.x, z - stop.z) < 42;
+const inCity = (x: number, z: number) => near(x, z) && (toRoad(x, z) < WIDE + 9 || plotAt(x, z) !== null) || RAIL.from(x, z) < 17 || atStation(x, z);
 
 const inside = new Map<Plot, Box[]>(), boxes: Box[] = (() => {
   const o: Box[] = [];
@@ -115,10 +84,13 @@ const inside = new Map<Plot, Box[]>(), boxes: Box[] = (() => {
     else if (p.use === 'bazaar') { for (let i = 0; i < 3; i++) for (const b of [0.27, 0.73]) put(p, 42 + i * 77, p.deep * b, 66, 7, 17, MARKET); }
     else for (let i = 0; i < 2 + (p.own > 0.5 ? 1 : 0); i++) put(p, 45 + i * (p.own > 0.5 ? 74 : 110), p.deep / 2, p.own > 0.5 ? 60 : 92, 8 + 4 * chance(p.u, i), 30 + 8 * p.own, HALL);
   }
+  // The station: one long house beside the line, and a platform between them
+  for (const [off, long, high, deep, kind] of [[17, 46, 7.4, 11, STOP], [6.6, 120, 0.55, 5, PLATFORM]]) { const p = RAIL.at(STATION, off), y = drawnHeight(p.x, p.z); o.push({ x: p.x, z: p.z, y: kind === PLATFORM ? y + 0.9 : y, turn: p.turn, long, high, deep, kind, own: kind === PLATFORM ? 2 : 0.3, foot: -1.8 }); }
   return o;
 })();
 /** Nothing grows inside a house, on the road or among the stalls; in the courts it may. */
 const grows = (x: number, z: number) => {
+  if (RAIL.from(x, z) < 13 || atStation(x, z)) return false;
   if (!near(x, z)) return true;
   if (toRoad(x, z) < HALF + 1.5) return false;
   const p = plotAt(x, z); if (!p) return true;
@@ -129,7 +101,7 @@ const grows = (x: number, z: number) => {
 return { plots, boxes, inCity, grows };
 }
 /** Lamps of the main road, 40 m apart, on both sides in turn */
-export const lamps = () => { const o: [number, number][] = []; for (let i = 1; i < road.length - 1; i += 2) { const [x, z] = road[i], dx = road[i + 1][0] - x, dz = road[i + 1][1] - z, l = Math.hypot(dx, dz) || 1, s = i % 4 === 1 ? 1 : -1; o.push([x - dz / l * 8.5 * s, z + dx / l * 8.5 * s]); } return o; };
+export const lamps = () => { const o: [number, number][] = []; for (let i = 1; i < road.length - 1; i += 2) { const [x, z] = road[i], dx = road[i + 1][0] - x, dz = road[i + 1][1] - z, l = Math.hypot(dx, dz) || 1, s = i % 4 === 1 ? 1 : -1; o.push([x - dz / l * 8.5 * s, z + dx / l * 8.5 * s]); } for (let i = -50; i <= 50; i += 20) { const p = RAIL.at(STATION + i, 8.4); o.push([p.x, p.z]); } return o; };
 
 /** Triangles with what the shader needs to know: place, normal, where on the face, how large the face, kind and a number of its own */
 function solids(boxes: Box[]) {
@@ -146,16 +118,22 @@ function solids(boxes: Box[]) {
       for (let l = 1; l < levels.length; l++) { const a = ring(levels[l - 1][0], levels[l - 1][1]), e = ring(levels[l][0], levels[l][1]); for (let i = 0; i < 8; i++) { const j = (i + 1) % 8, h = (i + 0.5) * Math.PI / 4; quad([at(...a[i] as [number, number, number]), at(...a[j] as [number, number, number]), at(...e[j] as [number, number, number]), at(...e[i] as [number, number, number])], dir(Math.cos(h), 0.1, Math.sin(h)), 1.3, a[i][1], e[i][1], levels[l][2]); } }
       continue;
     }
-    const H = b.high, wall = b.kind === MARKET ? 4.2 : H, t = b.kind * 4;
+    const H = b.high, wall = b.kind === MARKET ? 4.2 : H, t = b.kind === STOP ? SCHOOL * 4 : b.kind * 4;
+    if (b.kind === PLATFORM) {
+      for (const s of [1, -1]) { quad([at(-L * s, foot, D * s), at(L * s, foot, D * s), at(L * s, H, D * s), at(-L * s, H, D * s)], dir(0, 0, s), b.long, foot, H, 32); quad([at(L * s, foot, D * s), at(L * s, foot, -D * s), at(L * s, H, -D * s), at(L * s, H, D * s)], dir(s, 0, 0), b.deep, foot, H, 32); }
+      quad([at(-L, H, D), at(L, H, D), at(L, H, -D), at(-L, H, -D)], [0, 1, 0], b.long, 0, b.deep, 32);
+      continue;
+    }
     quad([at(-L, foot, D), at(L, foot, D), at(L, wall, D), at(-L, wall, D)], dir(0, 0, 1), b.long, foot, wall, t);
     quad([at(L, foot, -D), at(-L, foot, -D), at(-L, wall, -D), at(L, wall, -D)], dir(0, 0, -1), b.long, foot, wall, t + 1);
     quad([at(L, foot, D), at(L, foot, -D), at(L, wall, -D), at(L, wall, D)], dir(1, 0, 0), b.deep, foot, wall, t + 2);
     quad([at(-L, foot, -D), at(-L, foot, D), at(-L, wall, D), at(-L, wall, -D)], dir(-1, 0, 0), b.deep, foot, wall, t + 2);
-    if (b.kind === MARKET || b.kind === HALL) {
+    if (b.kind === MARKET || b.kind === HALL || b.kind === STOP) {
       // Low gables of metal sheet
+      const roof = b.kind === STOP ? HALL * 4 + 3 : t + 3;
       const o = b.kind === MARKET ? 1.5 : 0.3, top = b.kind === MARKET ? H : H + 2.4, e = wall - (b.kind === MARKET ? 0.2 : 0), l = Math.hypot(D + o, top - e), ny = (D + o) / l, nz = (top - e) / l;
-      quad([at(-L - o, e, D + o), at(L + o, e, D + o), at(L + o, top, 0), at(-L - o, top, 0)], dir(0, ny, nz), b.long, 0, l, t + 3);
-      quad([at(L + o, e, -D - o), at(-L - o, e, -D - o), at(-L - o, top, 0), at(L + o, top, 0)], dir(0, ny, -nz), b.long, 0, l, t + 3);
+      quad([at(-L - o, e, D + o), at(L + o, e, D + o), at(L + o, top, 0), at(-L - o, top, 0)], dir(0, ny, nz), b.long, 0, l, roof);
+      quad([at(L + o, e, -D - o), at(-L - o, e, -D - o), at(-L - o, top, 0), at(L + o, top, 0)], dir(0, ny, -nz), b.long, 0, l, roof);
       for (const q of [1, -1]) tri([at(q * L, wall, q * D), at(q * L, wall, -q * D), at(q * L, top, 0)], dir(q, 0, 0), [[0, wall], [b.deep, wall], [D, top]], [b.deep, H], t + 2, b.own);
     } else {
       // A flat roof a little below the rim of the walls, and the huts over the staircases
@@ -198,7 +176,7 @@ const solid = () => new ShaderMaterial({
         // Brick of the mosque, its blue dome, the hut on a roof, the gate
         c = vec3(0.50, 0.40, 0.27) * (0.9 + 0.2 * hash(floor(vec2(a * 2.0, y * 6.0))) * smoothstep(0.3, 0.05, px));
         if (k.x > 30.5 && k.x < 31.5) { c = vec3(0.035, 0.21, 0.27) * (0.9 + 0.25 * within(abs(a - 1.25), -1.0, 0.12, px)); shine = 0.9; }
-        else if (k.x > 31.5 && k.x < 32.5) c = vec3(0.44, 0.42, 0.38);
+        else if (k.x > 31.5 && k.x < 32.5) { c = vec3(0.44, 0.42, 0.38); if (own > 1.5) { c *= 0.55 + 0.25 * puffs(w.xz * 0.9); glow = vec3(1.0, 0.62, 0.28) * 0.30 * exp(-pow(abs(mod(a, 20.0) - 10.0), 2.0) * 0.03) * (n.y > 0.5 ? 1.0 : 0.4); } }
         else if (k.x > 32.5) { float x = abs(a - 5.5), arch = within(x, -1.0, 3.4 * sqrt(max(1.0 - pow(max(y - 5.0, 0.0) / 5.4, 1.6), 0.0)), px) * step(y, 10.6); c = mix(mix(c, vec3(0.05, 0.19, 0.28), within(x, 3.9, 4.9, px) * 0.8), vec3(0.10, 0.085, 0.07), arch); glow = vec3(1.0, 0.75, 0.45) * 0.20 * arch; }
         else if (y < 23.0) glow = vec3(0.9, 0.75, 0.5) * 0.05;
       } else if (part > 2.5) {
