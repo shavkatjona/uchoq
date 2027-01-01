@@ -31,4 +31,4 @@ T[(np.bincount(spots.ravel())[spots] < 12) & (spots > 0)] = 0
 was = land[o:o + N, o:o + N].copy()
 land[o:o + N, o:o + N] = np.maximum(was, T)
 print('town share inside', (was > .3).mean().round(4), 'now', (land[o:o + N, o:o + N] > .3).mean().round(4))
-Image.fromarray(np.uint8(land * 255)).convert('RGB').save('public/land.webp', quality=82, method=6)
+Image.fromarray(np.uint8(land * 255)).convert('RGB').save('public/land.webp', quality=60, method=6)  # loaded before the menu: every kilobyte counts
