@@ -7,7 +7,7 @@ import { RUN, creek, floor, gorge, middle } from '../sim/gorge';
 import { groundHeight, inGorge, setGorge, type setRelief } from '../sim/terrain-height';
 import { AIR, SUN_DIR, withAir, WEATHER } from './air';
 import { paved } from '../sim/field';
-import { cloudShade } from './sky';
+import { WIDE, cloudShade } from './sky';
 import { Builder, M } from './solid';
 import { villageShade } from './shadows';
 import town from './town.json';
@@ -16,7 +16,7 @@ import { BLOCK, COS, SIN, LANES, TURN, houses, local, world } from './village';
 
 /** Pixels across detail.webp */
 const DETAIL = 512;
-const NEAR = 20_480, MID = 49_152, FAR = 102_400;
+const NEAR = 20_480, MID = 49_152, FAR = WIDE;
 
 /** One square of ground, cut into blocks so that the ones behind the pilot are skipped. */
 function ground(span: number, cells: number, blocks: number, hole: number, material: ShaderMaterial) {
@@ -279,6 +279,13 @@ function groundMaterial(a: Assets) {
         vec3 ray = w - cameraPosition;
         float d = length(ray) * thrift, m = max(abs(p.x), abs(p.y)); // a weak phone sees the fine things only from closer by
         vec3 c = vec3(0.0);
+        // Under the rain cloud or the fog, seen from above: no need to work out ground that nobody sees
+        if (clearly(cameraPosition.y, w.y, length(ray)) < 0.005) {
+          gl_FragColor = vec4(shroud(normalize(ray), cameraPosition.y), 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          return;
+        }
         if (snow < 0.5 || l.z < 1.0) {
         c = texture2D(far, p / ${FAR.toFixed(1)} + 0.5).rgb;
         c = mix(texture2D(mid, p / ${MID.toFixed(1)} + 0.5).rgb, c, smoothstep(20500.0, 24000.0, m));
@@ -338,6 +345,15 @@ function groundMaterial(a: Assets) {
         float close = 0.0, flat_ = 0.0;
         // What each of these branches adds fades to nothing at its border, so the coarse pixels there do not show.
         // Beyond 8 km none of this can be made out, and skipping it keeps phones cool.
+        // Outside the better pictures the fields go on far beyond the reach of their furrows: plain strips of colour, as long as they are wider than a pixel.
+        if (m > 22000.0 && d > 5000.0 && d < 32000.0 && plain > 0.0 && pixel < 320.0) {
+          vec2 cell = floor(q2 / vec2(200.0, 320.0)); float pick = fract(sin(dot(cell, vec2(12.7, 78.2))) * 437.5), strips = 1.0 + floor(pick * 3.99), strip = floor((q2.x / 200.0 - cell.x) * strips), sown = fract(pick * 31.0 + strip * 0.37);
+          vec2 mid2 = (cell + vec2((strip + 0.5) / strips, 0.5)) * vec2(200.0, 320.0);
+          vec3 soft = textureLod(far, vec2(${COS.toFixed(6)} * mid2.x + ${SIN.toFixed(6)} * mid2.y, -${SIN.toFixed(6)} * mid2.x + ${COS.toFixed(6)} * mid2.y) / ${FAR.toFixed(1)} + 0.5, 0.5).rgb;
+          soft /= 1.0 + 2.2 * max(dot(soft, vec3(0.3, 0.6, 0.1)) - 0.12, 0.0);
+          soft = mix(soft * (0.8 + 0.4 * fract(sown * 9.0)), sown < 0.3 ? vec3(0.085, 0.135, 0.035) : sown < 0.5 ? vec3(0.14, 0.17, 0.05) : sown < 0.72 ? vec3(0.20, 0.135, 0.08) : sown < 0.88 ? vec3(0.30, 0.24, 0.13) : vec3(0.045, 0.075, 0.025), mix(0.6, 0.4, smoothstep(6000.0, 14000.0, d)));
+          c = mix(c, soft, 0.82 * plain * smoothstep(22000.0, 23500.0, m) * (1.0 - smoothstep(0.006, 0.03, slope)) * smoothstep(5000.0, 6500.0, d) * smoothstep(32000.0, 20000.0, d) * smoothstep(320.0, 110.0, pixel));
+        }
         if (d < 8000.0 && plain > 0.0) {
         close = exp(-d / 3600.0);
         float light = dot(c, vec3(0.3, 0.6, 0.1));

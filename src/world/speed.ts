@@ -63,7 +63,7 @@ export function createSpeed() {
         // Only between the warm air near the ground and the tops of the big clouds
         float y = cameraPosition.y + p.y;
         a = (1.0 - smoothstep(900.0, 1500.0, d)) * smoothstep(size * 0.3, size * 1.3, d) * smoothstep(350.0, 750.0, y) * (1.0 - smoothstep(2500.0, 3300.0, y));
-        if (uFog > 0.0) a = max(a * step(300.0, y), 1.3 * (1.0 - smoothstep(160.0, 390.0, d)) * smoothstep(size * 0.4, size * 1.2, d) * smoothstep(25.0, 70.0, y) * smoothstep(${(FOG_TOP + 25).toFixed(1)}, ${(FOG_TOP - 25).toFixed(1)}, y));
+        if (uFog > 0.0) a = (1.3 * (1.0 - smoothstep(160.0, 390.0, d)) * smoothstep(size * 0.4, size * 1.2, d) * smoothstep(25.0, 70.0, y) * smoothstep(${(FOG_TOP + 25).toFixed(1)}, ${(FOG_TOP - 25).toFixed(1)}, y));
         gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * ray, 1.0);
       }`,
     fragmentShader: `varying vec2 u; varying vec3 ray; varying float a, own;

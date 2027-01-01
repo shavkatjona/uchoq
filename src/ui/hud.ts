@@ -126,6 +126,8 @@ export function createHud(canvas: HTMLCanvasElement) {
 
   /** A distance under a mark: the lines and figures of the ladder break off around it, or 5.7 km on a 5 cannot be read. Over speed and height it stays away. */
   let boxes: [number, number, number, number][] = [], scale = 0;
+  /** Marks of a mission pass behind speed, height and the list under the speed, so that these can always be read. */
+  const apart = () => { for (const [x, y, wide, tall] of boxes) g.rect(x, y, wide, tall); g.clip('evenodd'); };
   const distance = (far: number, x: number, y: number, name = '') => {
     const word = name + metres(far), half = g.measureText(word).width / 2 + 4;
     if (boxes.some(([l, t, wide, tall]) => x + half > l && x - half < l + wide && y + 4 > t && y - 13 < t + tall)) return;
@@ -143,7 +145,9 @@ export function createHud(canvas: HTMLCanvasElement) {
   /** `floor`: below it nothing is drawn. The arrow moves up until it and its figure are whole. */
   const pointer = (at: Vector3, f: Flight, from: { x: number; y: number }, floor = h) => {
     const q = v.copy(at).sub(f.pos).applyQuaternion(back.copy(f.quat).invert()), off = Math.acos(clamp(-q.z / q.length(), -1, 1)) / DEG;
-    const way = Math.atan2(-q.y, q.x), sx = Math.cos(way), sy = Math.sin(way), tip = 92, c = { x: from.x, y: Math.min(from.y, floor - 12 - Math.max(0, sy) * (tip + 28)) };
+    const way = Math.atan2(-q.y, q.x), sx = Math.cos(way), sy = Math.sin(way), tip = 92, under = Math.max(0, ...boxes.map((b) => b[1] + b[3]));
+    // To a side it would run through the figures, so it lies below them.
+    const c = { x: from.x, y: Math.min(under && Math.abs(sx) > 0.5 ? Math.max(from.y, under + 12 + Math.max(0, -sy) * (tip + 28)) : from.y, floor - 12 - Math.max(0, sy) * (tip + 28)) };
     g.lineWidth = 2.2; g.beginPath(); g.moveTo(c.x + sx * 34, c.y + sy * 34); g.lineTo(c.x + sx * tip, c.y + sy * tip); g.stroke();
     g.save(); g.translate(c.x + sx * tip, c.y + sy * tip); g.rotate(way);
     g.beginPath(); g.moveTo(12, 0); g.lineTo(-5, -7); g.lineTo(-5, 7); g.closePath(); g.fill(); g.restore();
@@ -272,7 +276,7 @@ export function createHud(canvas: HTMLCanvasElement) {
     drawStrike(s: Strike, f: Flight, eye: PerspectiveCamera, high: number, top: number, view: View | null) {
       const place = placing(eye, high);
       g.save();
-      g.beginPath(); g.rect(0, 0, w, view ? view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale - 42 : high); g.clip();
+      g.beginPath(); g.rect(0, 0, w, view ? view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale - 42 : high); apart();
       g.strokeStyle = g.fillStyle = ink; g.shadowColor = edge; g.shadowBlur = blur; g.lineJoin = 'round';
       const zoom = eye.projectionMatrix.elements[5], low = view ? view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale - 62 : Math.min(high, h) - 34;
       if (s.phase === 'run') {
@@ -326,7 +330,7 @@ export function createHud(canvas: HTMLCanvasElement) {
     drawRace(r: Race, f: Flight, eye: PerspectiveCamera, high: number, top: number, view: View | null) {
       const place = placing(eye, high), signed = (n: number) => `${n > 0 ? '+' : '-'}${Math.abs(n).toFixed(2)}`;
       g.save();
-      g.beginPath(); g.rect(0, 0, w, view ? view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale - 42 : high); g.clip();
+      g.beginPath(); g.rect(0, 0, w, view ? view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale - 42 : high); apart();
       g.strokeStyle = g.fillStyle = '#ffa03a'; g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 5; g.lineJoin = 'round';
       const p = place(r.ring.at), far = r.ring.at.distanceTo(f.pos), m = 30, low = Math.min(high, h) - 40;
       if (r.phase !== 'done') {
@@ -375,7 +379,7 @@ export function createHud(canvas: HTMLCanvasElement) {
     drawMeet(m: Meet, f: Flight, eye: PerspectiveCamera, high: number, top: number, view: View | null) {
       const place = placing(eye, high), escort = m.kind === 'escort', bottom = view ? view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale - 42 : high;
       g.save();
-      g.beginPath(); g.rect(0, 0, w, bottom); g.clip();
+      g.beginPath(); g.rect(0, 0, w, bottom); apart();
       g.strokeStyle = g.fillStyle = ink; g.shadowColor = edge; g.shadowBlur = blur; g.lineJoin = 'round';
       const edgeX = 34, low = Math.min(bottom, high, h) - 44, seen = (p: { x: number; y: number; behind: boolean }) => !p.behind && p.x > edgeX && p.x < w - edgeX && p.y > top + 20 && p.y < low;
       const zoom = high / 2 * eye.projectionMatrix.elements[5], near = m.phase === 'hold' || m.phase === 'rock';
