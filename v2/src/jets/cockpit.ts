@@ -7,6 +7,7 @@ import type { JetId, JetModel } from './model';
 import { SPECS } from './specs';
 import { Hud, type Nav } from './hud';
 import * as T14 from './tomcat';
+import { Glare } from './glare';
 import { Matter } from './matter';
 import { Pilot } from './pilot';
 import { Screen, type Sys, attitude, map, MONO, text, line, wake, COLORS } from './screens';
@@ -166,16 +167,18 @@ export class Cockpit {
     this.plateOf(.19, .85, -.435, -.698, .06, 0, 0, [['ENGINE / CRANK', .2, []], ['THROTTLE', .42, []], ['FLAP', .1, []], ['AFCS', .17, ['bPITCH/ENG/OFF', 'bROLL/ENG/OFF', 'bYAW/ENG/OFF', 'bAUTO/ON/OFF', 'bVEC', 'bALT']], ['UHF 1', .11, ['dFREQ/124.10', 'kVOL', 'kMODE']]]); this.plateOf(.19, .85, .435, -.698, .06, 0, 0, [['MASTER GEN / TEST / AIR SOURCE', .2, []], ['DISPLAYS', .18, ['pHUD', 'pVDI', 'pHSD', 'pTKOFF', 'pCRUISE', 'pLDG', 'pA-A', 'pA-G']], ['MASTER LIGHTS', .18, ['wINSTR', 'wCONSOLE', 'wFORM', 'bPOS/BRT/DIM', 'bTAIL/BRT/DIM', 'bA-COL/ON/OFF']], ['TACAN', .12, ['dCHAN/41X', 'kMODE', 'kVOL']], ['ARA-63', .11, ['bPOWER/ON/OFF', 'kCHANNEL', 'pBIT']], ['COMPASS', .11, ['kHDG', 'bMODE/SLV/DG', 'kLAT']], ['', .10, ['vDEFOG', 'gHYD ISOL', 'oHYD PUMP']]]);
     this.toggle('gen', 'MASTER GEN', .39, -.696, -.28, 0); this.act('test', 'MASTER TEST', .435, -.696, -.335, (g) => { this.label(g, 'MASTER TEST'); const b = new THREE.Group(), k = new THREE.Mesh(new THREE.CylinderGeometry(.011, .0125, .014, 20).translate(0, .007, 0), this.mats.black), p = new THREE.Mesh(new RoundedBoxGeometry(.004, .008, .026, 1, .001).translate(0, .017, 0), this.mats.white); b.add(k, p); g.add(b); return (v) => { b.rotation.y = 1.1 - v * 1.6; }; }); this.toggle('air', 'AIR SOURCE', .48, -.696, -.28, 0); this.toggle('engR', 'ENG CRANK R', -.395, -.696, -.28, 0); this.toggle('engL', 'ENG CRANK L', -.475, -.696, -.28, 0); this.act('park', 'PARKING BRAKE', -.33, -.64, -.66, (g) => { const b = new THREE.Group(); const r = new THREE.Mesh(new THREE.CylinderGeometry(.005, .005, .07, 8).rotateX(1.57).translate(0, 0, .02), this.mats.steel), h = new THREE.Mesh(new RoundedBoxGeometry(.05, .016, .014, 2, .005), this.mats.yellow); h.position.z = .055; b.add(r, h); g.add(b); return (v) => { b.position.z = v * .035; }; });
     this.act('flap', 'FLAP', -.37, -.69, .16, (g) => { const b = new THREE.Group(), r = new THREE.Mesh(new THREE.BoxGeometry(.006, .06, .012).translate(0, .03, 0), this.mats.steel), h = new THREE.Mesh(new RoundedBoxGeometry(.018, .018, .04, 2, .004), this.mats.white); h.position.y = .065; b.add(r, h); g.add(b); return (v) => { b.rotation.x = (v - .5) * 1.1; }; });
-    this.act('canopy', 'CANOPY', .50, -.60, -.50, (g) => { const b = new THREE.Group(), r = new THREE.Mesh(new THREE.BoxGeometry(.01, .012, .09).translate(0, 0, .045), this.mats.steel), h = new THREE.Mesh(new THREE.SphereGeometry(.013, 12, 8), this.mats.yellow); h.position.z = .09; b.add(r, h); g.add(b); return (v) => { b.rotation.x = .5 - v * 1.0; }; });
+    this.act('canopy', 'CANOPY', .50, -.60, -.42, (g) => { const b = new THREE.Group(); b.position.z = -.08; const r = new THREE.Mesh(new THREE.BoxGeometry(.01, .012, .09).translate(0, 0, .045), this.mats.steel), h = new THREE.Mesh(new THREE.SphereGeometry(.013, 12, 8), this.mats.yellow); h.position.z = .09; b.add(r, h); g.add(b); return (v) => { b.rotation.x = .5 - v * 1.0; }; });
     // the stick between the knees, two tall throttles
     this.stick.position.set(0, -1.14, -.40); this.part(this.stick, 'black', new THREE.CylinderGeometry(.016, .02, .36, 14).translate(0, .18, 0)); { const q = new THREE.Group(); this.grip(q, .14); for (const c of [...q.children] as THREE.Mesh[]) { c.position.y += .36; this.stick.add(c); } } this.part(this.stick, 'rubber', new THREE.ConeGeometry(.07, .10, 20), 0, .03, 0);
-    this.lever.position.set(-.435, -.69, -.06); for (const s of [-1, 1]) { this.part(this.lever, 'steel', new THREE.BoxGeometry(.01, .09, .02), s * .02, .03, 0); this.part(this.lever, 'rubber', new RoundedBoxGeometry(.034, .062, .05, 3, .014), s * .021, .095, 0); this.part(this.lever, 'grey', new THREE.CylinderGeometry(.006, .006, .006, 10).rotateZ(1.57), s * .04, .10, -.008); }
+    this.lever.position.set(-.435, -.69, -.06); for (const s of [-1, 1]) this.act(s > 0 ? 'idleR' : 'idleL', 'THROTTLE', s * .021, .095, 0, (g) => { const b = new THREE.Group(), add = (k: M, q: THREE.BufferGeometry, x: number, y: number, z: number) => { const o = new THREE.Mesh(q, this.mats[k]); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; b.add(o); }; add('steel', new THREE.BoxGeometry(.01, .09, .02), 0, -.065, 0); add('rubber', new RoundedBoxGeometry(.034, .062, .05, 3, .014), 0, 0, 0); add('grey', new THREE.CylinderGeometry(.006, .006, .006, 10).rotateZ(1.57), s * .019, .005, -.008); g.add(b); return (v) => { b.position.z = (1 - v) * .032; b.position.y = Math.sin(v * Math.PI) * .008; }; }, this.lever);
   }
 
   /** What moves with the glass: the smooth arch round it, the mirrors of the F-14, the cord of the F-35 that blows the glass out. */
   private above: THREE.Object3D[] = [];
-  show(v: boolean) { this.root.visible = v; for (const o of this.above) o.visible = v; }
+  private glare: Glare | null = null;
+  show(v: boolean) { this.root.visible = v; this.glare?.show(v); for (const o of this.above) o.visible = v; }
   attach(m: JetModel) {
+    { const g: THREE.Mesh[] = []; m.root.traverse((o) => { if ((o as THREE.Mesh).material === m.glass) g.push(o as THREE.Mesh); }); this.glare = new Glare(g, this.root, this.root); this.glare.show(this.root.visible); }
     if (this.id === 'f22') return; const f14 = this.id === 'f14', lid = m.parts.canopy, e = SPECS[this.id].eye; m.turn('canopy', 0); m.root.updateMatrixWorld(true); const hold = (o: THREE.Object3D, to: THREE.Object3D) => { m.root.add(o); o.updateMatrixWorld(true); to.attach(o); this.above.push(o); o.traverse((x) => { if ((x as THREE.Mesh).isMesh) this.matter.follow(x); }); };
     // half of the arch from the top down, as the glass runs there
     const half: [number, number][] = f14 ? [[0, 1.164], [.062, 1.156], [.128, 1.135], [.196, 1.102], [.261, 1.060], [.322, 1.012], [.376, .961], [.426, .898], [.469, .823], [.507, .740], [.541, .652], [.563, .533], [.575, .45]] : [[0, .947], [.05, .942], [.103, .926], [.165, .898], [.224, .863], [.281, .823], [.328, .783], [.380, .723], [.424, .655], [.462, .580], [.499, .506], [.53, .43]];
@@ -191,13 +194,13 @@ export class Cockpit {
       const g = new THREE.Group(), mt = new THREE.MeshStandardMaterial({ color: 0x8c9296, roughness: .5 }); for (const p of [mid, rim]) if (p.length > 4) g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p), p.length * 4, .0023, 6), mt)); hold(g, lid); }
   }
   /** Every frame: hands, needles; the screens a few times a second in turn. */
-  update(f: Flight, n: Nav, s: Sys, dt: number, cam: THREE.Quaternion, note: string, dark = false) {
+  update(f: Flight, n: Nav, s: Sys, dt: number, cam: THREE.Quaternion, note: string, dark = false, outside = false) { this.glare?.show(!outside && this.root.visible); this.glare?.update(dark ? 0 : 1);
     const c = f.c, side = this.id === 'f14' ? 1 : .55; this.stick.rotation.set(-c.pitch * -.20 * side, 0, -c.roll * .22 * side); this.lever.position.z = (this.id === 'f14' ? .0 : .05) - c.throttle * .13; this.pedals[0].position.z = this.reach + c.yaw * .03; this.pedals[1].position.z = this.reach - c.yaw * .03; this.pilot.update(dt);
     for (const a of Object.values(this.acts)) if (a.v !== a.want) { a.v += clamp(a.want - a.v, -dt * 5, dt * 5); a.set(a.v); }
     for (const g of this.gauges) { const w = s.power || f.tas > 20 ? g.f(f, s) : g.f(f, s); g.v += (w - g.v) * Math.min(1, dt * 9); g.n.rotation.z = g.v; } for (const l of this.lamps) l.m.emissiveIntensity = !s.power ? 0 : this.id === 'f14' ? (s.test > .08 && s.test < .92 ? 4 : l.f(f, s)) : s.boot > .06 && s.boot < .5 ? 3.5 : l.f(f, s);
     this.next += dt; const every = PHONE ? .05 : .033; if (this.next > every) { this.next = 0; const k = this.turnN++ % (this.screens.length + 1) ; if (k < this.screens.length) this.screens[k].draw(f, n, s); }
     for (let i = 0; i < this.faces.length; i++) if (this.repaint(this.faces[this.turnF++ % this.faces.length], f, n, s)) break; if (this.acts.test && !s.test && this.acts.test.v === 1) this.acts.test.want = 0;
-    this.hud.draw(f, this.hud.helmet ? cam : f.q, n, s.power && s.boot >= 1, note); void dark;
+    this.hud.draw(f, this.hud.helmet ? cam : f.q, n, s.power && s.boot >= 1, note);
   }
   /** A finger on a screen: says whether the ray met a screen that answers to touch. */
   touch(r: THREE.Raycaster, power: boolean) { const q = this.screens.filter((s) => s.tap), h = r.intersectObjects(q.map((s) => s.mesh), false)[0]; if (!h?.uv || !power) return false; const s = q.find((x) => x.mesh === h.object)!; s.tap!(h.uv.x, 1 - h.uv.y); this.turnN = this.screens.indexOf(s); return true; }
