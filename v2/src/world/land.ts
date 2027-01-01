@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { bin, clamp, rng, tex, PHONE } from '../util';
+import { overcast } from './clouds';
 import { inAir } from './sky';
 import { hull, shade, SX, SZ } from './kit';
 
@@ -19,8 +20,8 @@ export class Land {
     const [hm, hf, near, mid, far, grass, grassN, soil, way, kinds, things, more] = await Promise.all([bin('land/hm.bin', true), bin('land/hf.bin', true), tex('land/near.webp', { srgb: true }), tex('land/mid.webp', { srgb: true }), tex('land/far.webp', { srgb: true }), tex('tex/grass.webp', { srgb: true, repeat: true }), tex('tex/grass-n.webp', { repeat: true }), tex('tex/soil.webp', { srgb: true, repeat: true }), tex('land/way.webp', { srgb: true }), tex('land/kinds.webp'), bin('land/things.bin', false), bin('land/things-way.bin', false)]);
     this.hm = un(hm); this.hf = un(hf);
     const ht = (a: Float32Array) => { const t = new THREE.DataTexture(a, NM, NM, THREE.RedFormat, THREE.FloatType); t.needsUpdate = true; return t; };
-    const normals = (a: Float32Array, R: number) => {
-      const d = new Uint8Array(NM * NM * 4), s = (NM - 1) / (4 * R); for (let j = 0; j < NM; j++) for (let i = 0; i < NM; i++) { const k = j * NM + i, gx = (a[j * NM + Math.min(NM - 1, i + 1)] - a[j * NM + Math.max(0, i - 1)]) * s, gz = (a[Math.min(NM - 1, j + 1) * NM + i] - a[Math.max(0, j - 1) * NM + i]) * s, l = 1 / Math.hypot(gx, gz, 1); d[k * 4] = 128 - gx * l * 127; d[k * 4 + 1] = l * 255; d[k * 4 + 2] = 128 - gz * l * 127; d[k * 4 + 3] = 255; }
+    const normals = (a: Float32Array, R: number) => { // and in its fourth number the shadows of the clouds
+      const o = overcast(NM, R); if (R === RF) this.dull = o; const d = new Uint8Array(NM * NM * 4), s = (NM - 1) / (4 * R); for (let j = 0; j < NM; j++) for (let i = 0; i < NM; i++) { const k = j * NM + i, gx = (a[j * NM + Math.min(NM - 1, i + 1)] - a[j * NM + Math.max(0, i - 1)]) * s, gz = (a[Math.min(NM - 1, j + 1) * NM + i] - a[Math.max(0, j - 1) * NM + i]) * s, l = 1 / Math.hypot(gx, gz, 1); d[k * 4] = 128 - gx * l * 127; d[k * 4 + 1] = l * 255; d[k * 4 + 2] = 128 - gz * l * 127; d[k * 4 + 3] = o[k]; }
       const t = new THREE.DataTexture(d, NM, NM); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
     };
     this.u.tM.value = ht(this.hm); this.u.tF.value = ht(this.hf);
@@ -36,7 +37,7 @@ export class Land {
           vec2 a = w - c * unit, b = w + c * unit; float h = mix(H(w), .5 * (H(a) + H(b)), k); transformed = vec3(g.x, h / unit, g.y); vW = vec3(w.x, h, w.y); }`)
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0., 1., 0.);');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vW; uniform sampler2D nM, nF, near, mid, far, grass, grassN, soil, way, kinds; uniform float time; vec3 gN; float gWet;
+        varying vec3 vW; uniform sampler2D nM, nF, near, mid, far, grass, grassN, soil, way, kinds; uniform float time; vec3 gN; float gWet, gSun = 1.;
         float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         // The satellite's dots are 10 m wide, so borders of fields melt away close by. Where two sides differ, this finds them and draws the border sharp, with a strip of weeds on it.
         vec3 border(sampler2D t, vec2 uv, vec2 m, vec3 c, float k, float keep) {
@@ -78,9 +79,10 @@ export class Land {
             float l = dot(a, vec3(.33)), l2 = dot(b, vec3(.33)); c *= mix(vec3(1.), mix(vec3(l), a, .5) * mix(1., l2, .6), det * .85); dn = texture2D(grassN, mix(q, q * .8, green)).xyz * 2. - 1.; dn.xy *= det * .8; }
           if (wet > 0.) { c = mix(c, c * .45, wet); float far_ = smoothstep(300., 6000., D); vec2 v = vec2(0.); // wind waves, and beyond them the slow swell of gusts
             v += (vec2(n21(p * .9 + time * .8), n21(p * .9 + 31. - time * .7)) - .5) * .22 * (1. - smoothstep(.2, .55, fp)); v += (vec2(n21(p * .17 + time * .3), n21(p * .17 + 17. - time * .25)) - .5) * .16 * (1. - smoothstep(1., 2.6, fp)); v += (vec2(n21(p * .008 + time * .01), n21(p * .008 + 5.)) - .5) * .028; dn.xy = mix(dn.xy, v, wet); }
-          diffuseColor.rgb = c; vec3 n = vec3(0.); if (km < 1.) n = texture2D(nF, p / ${(2 * RF).toFixed(1)} + .5).xyz; if (km > 0.) n = mix(n, texture2D(nM, p / ${(2 * RM).toFixed(1)} + .5).xyz, km); n = vec3(n.x * 2. - 1.004, n.y, n.z * 2. - 1.004); n.xz *= 1.25 * (1. - wet); gN = normalize(vec3(n.x + dn.x, n.y, n.z + dn.y)); }`)
+          diffuseColor.rgb = c; vec3 n = vec3(0.); if (km < 1.) { vec4 q = texture2D(nF, p / ${(2 * RF).toFixed(1)} + .5); n = q.xyz; gSun = q.a; } if (km > 0.) { vec4 q = texture2D(nM, p / ${(2 * RM).toFixed(1)} + .5); n = mix(n, q.xyz, km); gSun = mix(gSun, q.a, km); } n = vec3(n.x * 2. - 1.004, n.y, n.z * 2. - 1.004); n.xz *= 1.25 * (1. - wet); gN = normalize(vec3(n.x + dn.x, n.y, n.z + dn.y)); }`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(1., mix(.16, .34, smoothstep(300., 9000., distance(cameraPosition, vW))), gWet);')
-        .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.)).xyz);');
+        .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.)).xyz);')
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= gSun; reflectedLight.directSpecular *= gSun;');
     }, 'land');
     const geo = (hole: boolean, part: number) => { const n = this.cells, h = n / 2, P: number[] = [], I: number[] = []; for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) P.push(i - h, 0, j - h); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = h / 2; if (hole && i >= h - q + 1 && i < h + q - 1 && j >= h - q + 1 && j < h + q - 1) continue; if ((i < h ? 0 : 1) + (j < h ? 0 : 2) !== part) continue; const a = j * (n + 1) + i, b = a + n + 1; if ((i + j) & 1) I.push(a, b, a + 1, a + 1, b, b + 1); else I.push(a, b, b + 1, a, b + 1, a + 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); return g; };
     const full = [0, 1, 2, 3].map((p) => geo(false, p)), ring = [0, 1, 2, 3].map((p) => geo(true, p)); // in quarters, so that what is behind the eye is not drawn
@@ -106,6 +108,9 @@ export class Land {
       m.visible = !cam || this.seen.intersectsBox(this.boxes[i]);
     });
   }
+  private dull!: Uint8Array;
+  /** 1 in the sun, less under a cloud. */
+  private sunAt(x: number, z: number) { const k = (NM - 1) / (2 * RF); return this.dull[Math.round(clamp((z + RF) * k, 0, NM - 1)) * NM + Math.round(clamp((x + RF) * k, 0, NM - 1))] / 255; }
   /** Houses and trees, found on the satellite picture. */
   private async stand(all: Uint8Array[]) {
     const r = rng(5), M = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), C = new THREE.Color(), SIDE = 2500;
@@ -118,9 +123,9 @@ export class Land {
     for (const s of [-1, 1]) { const t = [[s * .5, 1, s * .5], [s * .5, 1, -s * .5], [s * .5, 1.38, 0]]; for (const p of t) { P.push(...p); U.push(.5, .99); K.push(.86, .86, .86); } }
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('shade', new THREE.Float32BufferAttribute(K, 3)); g.computeVertexNormals();
     const hmat = (inAir(new THREE.MeshStandardMaterial({ roughness: .85 }), (s) => {
-      s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvH = uv; vS = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[2].xyz), 0.);').replace('#include <common>', '#include <common>\nvarying vec2 vH; varying vec3 vS;');
+      s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvH = uv; vS = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[2].xyz), instanceMatrix[1].x * 100.); // the third: how much sun a cloud takes').replace('#include <common>', '#include <common>\nvarying vec2 vH; varying vec3 vS;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vH; varying vec3 vS;').replace('#include <color_fragment>', `#include <color_fragment>
-        if (vH.y < 1.5) { float w = vS.x; diffuseColor.rgb = mix(vec3(.60, .55, .46), diffuseColor.rgb, .25); vec2 p = vec2(vH.x * 4., vH.y); float win = step(abs(fract(p.x) - .5), .17) * step(abs(p.y - .62), .17); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.03, .04, .05), win); diffuseColor.rgb *= .8 + .2 * smoothstep(.0, .3, vH.y); } else diffuseColor.rgb *= .92 + .08 * sin(vH.x * 60.);`);
+        if (vH.y < 1.5) { float w = vS.x; diffuseColor.rgb = mix(vec3(.60, .55, .46), diffuseColor.rgb, .25); vec2 p = vec2(vH.x * 4., vH.y); float win = step(abs(fract(p.x) - .5), .17) * step(abs(p.y - .62), .17); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.03, .04, .05), win); diffuseColor.rgb *= .8 + .2 * smoothstep(.0, .3, vH.y); } else diffuseColor.rgb *= .92 + .08 * sin(vH.x * 60.); diffuseColor.rgb *= 1. - .6 * vS.z;`);
     }, 'house'));
     const roofs = [[.62, .60, .57], [.55, .53, .50], [.44, .14, .10], [.20, .30, .42], [.16, .32, .22], [.50, .47, .43]];
     for (const b of all) { const v = new DataView(b.buffer, b.byteOffset), nh = v.getInt16(0, true), nt = v.getInt16(2, true), at = (i: number) => [v.getInt16(4 + i * 4, true), -v.getInt16(6 + i * 4, true)];
@@ -131,7 +136,7 @@ export class Land {
     const tt = await tex('tex/trees.webp', { srgb: true }); const tg = new THREE.BufferGeometry(), TP: number[] = [], TU: number[] = []; for (const a of [0, Math.PI / 2]) { const x = Math.cos(a) * .5, z = Math.sin(a) * .5; for (const [s, y] of [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]]) { TP.push(s * x, y, s * z); TU.push((s + 1) / 2, 1 - y); } } tg.setAttribute('position', new THREE.Float32BufferAttribute(TP, 3)); tg.setAttribute('uv', new THREE.Float32BufferAttribute(TU, 2)); tg.setAttribute('normal', new THREE.Float32BufferAttribute(TP.map((_, i) => i % 3 === 1 ? 1 : 0), 3));
     const tmat = (inAir(new THREE.MeshStandardMaterial({ map: tt, alphaTest: .45, side: THREE.DoubleSide, roughness: 1 }), (s) => { s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv.x = (vMapUv.x + floor(fract(instanceMatrix[3].x * .137) * 4.)) * .25;'); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);'); }, 'tree'));
     const dim = shade(.58); for (const p of plots.values()) {
-      const put = (g: THREE.BufferGeometry, m: THREE.Material, l: { m: THREE.Matrix4; c: number[] }[], far: number) => { if (!l.length) return; const o = new THREE.InstancedMesh(g, m, l.length); l.forEach((e, i) => { o.setMatrixAt(i, e.m); o.setColorAt(i, C.setRGB(e.c[0], e.c[1], e.c[2])); }); o.computeBoundingSphere(); this.plots.push({ at: o.boundingSphere!.center, m: o, far }); this.group.add(o); }; put(g, hmat, p.h, PHONE ? 9000 : 12000); put(tg, tmat, p.t, PHONE ? 6000 : 9000);
+      const put = (g: THREE.BufferGeometry, m: THREE.Material, l: { m: THREE.Matrix4; c: number[] }[], far: number) => { if (!l.length) return; const o = new THREE.InstancedMesh(g, m, l.length); l.forEach((e, i) => { o.setMatrixAt(i, e.m); const s = this.sunAt(e.m.elements[12], e.m.elements[14]), f = g === tg ? .4 + .6 * s : 1; if (g !== tg) { e.m.elements[4] = (1 - s) * .01; o.setMatrixAt(i, e.m); } o.setColorAt(i, C.setRGB(e.c[0] * f, e.c[1] * f, e.c[2] * f)); }); o.computeBoundingSphere(); this.plots.push({ at: o.boundingSphere!.center, m: o, far }); this.group.add(o); }; put(g, hmat, p.h, PHONE ? 9000 : 12000); put(tg, tmat, p.t, PHONE ? 6000 : 9000);
       if (p.I.length) { const s = new THREE.BufferGeometry(); s.setAttribute('position', new THREE.Float32BufferAttribute(p.P, 3)); s.setIndex(p.I); s.computeBoundingSphere(); const o = new THREE.Mesh(s, dim); o.renderOrder = -.5; this.plots.push({ at: s.boundingSphere!.center, m: o, far: PHONE ? 5000 : 7000 }); this.group.add(o); } }
   }
 }
