@@ -106,6 +106,18 @@ export function createInside(id: PlaneId, eye: [number, number, number], mirror:
     bow(0.57, 0.024, 0.44, 0.235, 0, Math.PI, wall, 0);
     for (const side of [1, -1]) box(0.05, 0.05, 0.11, dark, side * 0.442, -sill + 0.03, 0.57);
   } else if (id !== 'f22') bow(back - 0.12, 0.018, half * 0.94, roof);
+  // The F-35's seat goes out through the glass: a cord that cuts it open lies embedded in it, seen as a thin wavy line over the pilot's head
+  // (jalopnik.com/2004646, slashgear.com/1951659; tyndall.af.mil names the cord). Its exact course is by judgement: once round the edge, and in waves along the middle.
+  if (id === 'f35') {
+    const m = paint(0x7c807e, 0.6, 0.2, 0.08); m.transparent = true; group.userData.cord = m;
+    const over = (a: number, z: number) => { const top = roof + 0.05 * (1 - (z / 0.75) ** 2), w = half * 1.08 * (1 - 0.06 * z * z); return new Vector3(-Math.cos(a) * w, -sill + Math.sin(a) ** 0.85 * (sill + top), z); };
+    const from = -0.7, to = 0.6, low = 0.14, along = (a: number, back: boolean) => Array.from({ length: 12 }, (_, i) => over(a, back ? from + (i + 0.5) / 12 * (to - from) : to - (i + 0.5) / 12 * (to - from)));
+    const across = (z: number, turned: boolean) => Array.from({ length: 9 }, (_, i) => over(turned ? Math.PI - low - (i + 1) / 10 * (Math.PI - 2 * low) : low + (i + 1) / 10 * (Math.PI - 2 * low), z));
+    const wave = Array.from({ length: 73 }, (_, i) => { const z = from + i / 72 * (to - from); return over(Math.PI / 2 + 0.085 * Math.sin(i * Math.PI / 8), z); });
+    for (const line of [new CatmullRomCurve3([...across(from, false), ...along(Math.PI - low, true), ...across(to, true), ...along(low, false)], true), new CatmullRomCurve3(wave)]) {
+      const o = put(new TubeGeometry(line, 220, 0.0016, 5, line.closed), m); o.castShadow = o.receiveShadow = false;
+    }
+  }
   // The F-35's and F/A-18E's bow is in the picture down to its edge. Here it stands once more, measured from the picture, so that it goes on to the sill while the head turns.
   // On a wide screen the picture has none, so it stays away there.
   const feet = new Group(); feet.name = 'feet'; group.add(feet);

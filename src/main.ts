@@ -450,7 +450,10 @@ function turnHead(dt: number) {
   // Sideways the flat struts beside the picture give way to it, little by little.
   const spare = wide ? 12 : Math.max(4, -ahead.left - 3), slid = Math.abs(head.x);
   if (tall !== (gaze.side !== 0 || gaze.up !== 0 || slid > (tall ? spare - 5 : spare))) stretch(!tall);
-  if (tall) craft.cockpit.blend(Math.max(smooth((slid - spare) / (wide ? 60 : 10)), smooth(Math.abs(gaze.side) / 0.12), smooth(Math.abs(gaze.up) / 0.12)));
+  if (tall) {
+    const turned = Math.max(smooth((slid - spare) / (wide ? 60 : 10)), smooth(Math.abs(gaze.side) / 0.12), smooth(Math.abs(gaze.up) / 0.12));
+    craft.cockpit.blend(turned); if (craft.room.userData.cord) craft.room.userData.cord.opacity = turned * 0.8;
+  }
   // The head sinks under load, nods with the brakes, is pressed back by the burner, and the whole seat trembles.
   const rough = roughness(), dip = Math.max(-11, pilot.sag + pilot.jolt - pull * 0.7 + wobble(clock * 17, 1) * rough * 1.5) * ahead.scale;
   const aside = head.x + (wobble(clock * 14, 2) * rough * 0.9 - pilot.sway) * ahead.scale;
