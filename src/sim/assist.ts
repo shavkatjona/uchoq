@@ -1,4 +1,4 @@
-import { clamp, type Flight } from './flight';
+import { FEED, clamp, type Flight } from './flight';
 
 /** In a gorge: how far ahead the walls are felt, in seconds, and metres to each side of the middle that are the player's own */
 const SOON = 1.2, FREE = 34;
@@ -19,7 +19,9 @@ export class Assist {
   private trim = 0;
   /** How fast the speed changes, m/s2, and the speed a step before */
   private gain = 0; private was = 0;
-  reset() { this.path = null; this.trim = this.gain = this.was = 0; }
+  /** Seconds since the hand let go, and whether the jet is on its way out of a dive */
+  private free = 0; private out = false;
+  reset() { this.path = null; this.out = false; this.free = this.trim = this.gain = this.was = 0; }
 
   /**
    * `x`, `y`: the hand, -1 to 1, right and pull. `save`: pulls away from the ground by itself.
@@ -50,8 +52,11 @@ export class Assist {
     const ease = f.spec.ride && !line ? (f.load * Math.cos(bank) - Math.cos(now)) * 9.81 / V * 0.5 * (1 - f.gear) : 0;
     const want = danger ? 0.5 : Math.abs(y) > 0.04 ? null : Math.min(top, (this.path ??= Math.abs(now) < 0.05 && !c.gearDown ? 0 : clamp(now + ease, -1.1, 1.1)));
     if (want === null || danger) this.path = want === null || Math.abs(y) > 0.04 ? null : 0; // saved from the ground it flies on level, not down the old way again
+    // Let go in a steep dive it comes level by itself, after a moment in which a short pause of the thumb changes nothing. A gentle way down is kept: it is meant.
+    this.free = Math.hypot(x, y) > 0.04 ? 0 : this.free + dt; if (!this.free) this.out = false;
+    if (this.free > 1 && this.path !== null && !line && !c.gearDown && (this.path < -0.17 || this.out)) { this.path = Math.min(0, this.path + 0.11 * dt); this.out = this.path < 0; }
     // With the hand on the stick the path bends as fast as it asks, but never over the top.
-    const room = y > 0 ? clamp((top - now) * 3, -0.5, 1) : clamp((0.95 + now) * 3, 0, 1); let turn = want === null ? y * Math.abs(y) ** 0.4 * (0.10 + 0.20 * quick) * room * (y < 0 && !line ? Math.max(Math.cos(bank), 0.35) : 1) : clamp((want - now) * 1.4, -0.12, danger ? 0.45 : 0.16);
+    const room = y > 0 ? clamp((top - now) * 3, -0.5, 1) : clamp((0.95 + now) * 3, 0, 1); let turn = want === null ? y * Math.abs(y) ** 0.4 * (0.10 + 0.20 * quick) * room * (y < 0 && !line ? Math.max(Math.cos(bank), 0.35) : 1) : clamp((want - now) * (danger || line || c.gearDown ? 1.4 : 0.8), -0.12, danger ? 0.45 : 0.16);
     // Wheels out and the ground close: the lower, the slower it may sink, down to a soft touch. A hand that rounds out more than that still decides.
     // Both are taken a second ahead, since the wing needs that long to answer.
     const h = f.heightAboveGround, soon = now + (f.load - Math.cos(now)) * 9.81 / V * 0.7, floor = save && c.gearDown && h < 45 ? Math.asin(clamp(-(1 + Math.max(0, h + f.vel.y * 1.1) * 0.2) / V, -1, 0)) : -2;
@@ -64,12 +69,14 @@ export class Assist {
       if (this.path !== null) this.path = Math.max(this.path, least);
     }
     // What the wing must carry: the turn of the path, and the weight, more of it in a bank.
-    const g = 9.81, lift = line ? V * turn / g + Math.cos(now) : Math.max(V * turn / g + Math.cos(now), PUSH);
+    // Pushed for seconds on end the engine would run dry (`drained`): before it does, the push eases until the fuel lies in its tank again.
+    const least = PUSH * clamp((FEED * 0.6 - f.drained) / (FEED * 0.12), 0, 1);
+    const g = 9.81, lift = line ? V * turn / g + Math.cos(now) : Math.max(V * turn / g + Math.cos(now), least);
     if (line) tilt = Math.atan2(across, Math.max(lift * g, 3));
     // Aside and down at once is a turn that goes down: the wing keeps pulling to the side and the bank grows past the vertical, instead of a push that stops the turn.
     const side = Math.tan(Math.abs(tilt)), slice = !line && !danger && y < 0 ? clamp((side - 0.2) * 2.5, 0, 1) : 0, down = Math.max(lift, side < 1.5 ? 0.45 - 0.5 * side : -0.2 * side);
     if (slice) tilt = Math.sign(tilt) * (Math.abs(tilt) + (Math.max(Math.atan2(side, down), Math.abs(tilt)) - Math.abs(tilt)) * slice);
-    const need = line ? (lift < 0.3 && Math.abs(across) < 12 ? Math.max(lift, -1.4) : Math.hypot(across / g, Math.max(lift, 0.3)) * clamp(Math.cos(tilt - bank), 0.2, 1)) : Math.max(lift, slice ? down : PUSH) / Math.max(Math.cos(bank), 0.18) * (1 - slice) + Math.hypot(side, down) * clamp(Math.cos(tilt - bank), 0, 1) * slice, miss = need - f.load;
+    const need = line ? (lift < 0.3 && Math.abs(across) < 12 ? Math.max(lift, -1.4) : Math.hypot(across / g, Math.max(lift, 0.3)) * clamp(Math.cos(tilt - bank), 0.2, 1)) : Math.max(lift, slice ? down : least) / Math.max(Math.cos(bank), 0.18) * (1 - slice) + Math.hypot(side, down) * clamp(Math.cos(tilt - bank), 0, 1) * slice, miss = need - f.load;
     c.roll = clamp((tilt - bank) * (line ? 2.2 : 1.5) - f.rates.roll * 0.22, -1, 1);
     // A jet whose stick asks for load is asked for it outright; only what is left over has to be found by trying. Else it nods when let go.
     const wheels = line ? 0 : f.gear, asks = f.spec.ride && !line ? 1 - f.gear : 0;

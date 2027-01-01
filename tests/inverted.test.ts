@@ -23,5 +23,5 @@ describe('hanging upside down', () => {
     expect(long.starved).toBe(true); expect(long.low).toBeLessThan(0.25);
     expect(long.f.starved).toBe(false); expect(long.f.rpm).toBeGreaterThan(0.6);
   });
-  it('shows its warning in red', () => { expect(urgent('Roll upright! No fuel reaches the engine')).toBe(true); });
+  it('shows its warning in red', () => { expect(urgent('Roll upright! No fuel reaches the engine')).toBe(true); expect(urgent('Stop pushing! No fuel reaches the engine')).toBe(true); });
 });

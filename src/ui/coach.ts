@@ -6,7 +6,7 @@ import { RUNWAY, inbound } from '../sim/terrain-height';
 export type Mission = 'takeoff' | 'landing' | 'free' | 'range' | 'strike' | 'duel' | 'race' | 'escort' | 'refuel' | 'low' | 'learn';
 
 /** One short instruction for the moment, for people who have never flown a simulator. */
-export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number, desk = false, way?: Route): string {
+export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number, desk = false, way?: Route, easy = false): string {
   // The same advice, in keys or in fingers
   const by = (touch: string, keys: string) => (desk ? keys : touch);
   const c = f.controls;
@@ -110,6 +110,13 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
     if (!north) return "Now turn toward the runway [Endi yo'lakka qarab buriling]";
   }
   if (f.lowFuel && !approach) return "Low fuel: return to base [Yoqilg'i kam: aerodromga qayting]";
+  // Left hanging on its side or on its back, the jet does not come level by itself, and nobody who has never flown knows why it sinks.
+  if (mission === 'free' && Math.abs(bank) > 1.15 && f.vel.y < -8 && Math.abs(c.roll) < 0.15 && Math.abs(c.pitch) < 0.15) {
+    const over = Math.abs(bank) > 1.9 ? "You're upside down" : 'You are sinking on your side', uz = Math.abs(bank) > 1.9 ? "Ag'darilib qoldingiz" : 'Yonboshlab pasayapsiz';
+    return bank > 0 ? by(`${over}: stick left until the wings are level [${uz}: dastakni chapga, qanot tekislanguncha]`, `${over}: hold A until the wings are level [${uz}: qanot tekislanguncha A ni bosing]`)
+      : by(`${over}: stick right until the wings are level [${uz}: dastakni o'ngga, qanot tekislanguncha]`, `${over}: hold D until the wings are level [${uz}: qanot tekislanguncha D ni bosing]`);
+  }
+  if (mission === 'free' && elapsed < 9 && !easy) return by('Stick a little sideways: bank. Then pull the stick down: turn [Dastakni sal yonga suring: qiyshayish. Keyin dastakni pastga torting: burilish]', 'Tap A or D: bank. Then hold S: turn [A yoki D: qiyshayish. Keyin S ni bosib turing: burilish]');
   if (mission === 'free' && elapsed < 9) return by("Stick sideways: turn. Stick down: climb [Dastak yonga: burilish. Pastga: ko'tarilish]", "A and D: turn. S: climb, W: dive [A va D: burilish. S: ko'tarilish, W: pasayish]");
   if (mission === 'free' && elapsed < 17) return by("Drag on the sky to look around: sideways, back, or down at the screens [Osmonga barmoq qo'yib suring: yonga, orqaga yoki pastga, ekranlarga qaraysiz]", 'Hold J or L to look sideways and back [J va L ni bosib turing: yonga va orqaga qaraysiz]');
   if (mission === 'free' && plane.id === 'f35' && elapsed < 25) return by('Tap the big screen: the map changes its range, the right half its page [Katta ekranni bosing: xarita masofasi, o\'ng tomonning sahifasi almashadi]', 'Click the big screen: the map changes its range, the right half its page [Katta ekranni bosing: xarita masofasi, o\'ng tomonning sahifasi almashadi]');
@@ -143,4 +150,4 @@ function rolling(f: Flight, way: Route, by: (touch: string, keys: string) => str
 }
 
 /** Hints that cannot wait: their box turns red. */
-export const urgent = (text: string) => /^(Terrain!|Auto recovery|Low speed!|Overspeed|Sink rate!|You're (graying|blacking) out|Missile (launch|close)!|Now! (Tap Flares|Press (Space|T): flares)|Behind you!|Roll upright!|(Nose|(Left|Right) wing|Tail) hit:|Radar sees you!)/.test(text);
+export const urgent = (text: string) => /^(Terrain!|Auto recovery|Low speed!|Overspeed|Sink rate!|You're (graying|blacking) out|Missile (launch|close)!|Now! (Tap Flares|Press (Space|T): flares)|Behind you!|Roll upright!|Stop pushing!|(Nose|(Left|Right) wing|Tail) hit:|Radar sees you!)/.test(text);
