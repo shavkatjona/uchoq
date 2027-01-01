@@ -812,7 +812,7 @@ function start(m: Mission, from = 0, show = false) {
   rivals.group.visible = m === 'duel'; rivals.clear(); contacts.length = 0;
   if (m === 'duel') { rivals.fit(craft.jet.group, reflections); duel.start(flight, craft.plane.gun, from); } else rivals.strip();
   $('fire').hidden = $('rocket').hidden = m !== 'range' && m !== 'strike' && m !== 'duel'; $('decoy').hidden = $('track').hidden = m !== 'duel'; ($('rocket') as HTMLButtonElement).disabled = false;
-  $('menu').hidden = true; $('dialog').hidden = true; $('flight').hidden = false; $('flight').classList.toggle('taught', taught); $('controls').inert = taught; $('spot').hidden = true;
+  $('menu').hidden = true; $('dialog').hidden = true; $('flight').hidden = false; $('flight').classList.toggle('taught', taught); $('seen').hidden = !taught; $('controls').inert = taught; $('spot').hidden = true;
   face();
   sound.start(); void sound.tune(); radio.start(from > 0); said = ''; put($('hint'), '');
   readings.reset(flight); touch.reset(); aim();
@@ -1199,10 +1199,22 @@ function filmAce(dt: number) {
   if (entry.t >= ENTRY) entry.on && (entry.t = Infinity);
 }
 const facing = new Matrix4(), ABOUT = new Matrix4().makeRotationY(Math.PI), UP = new Vector3(0, 1, 0);
-// Not in the first moments: a finger that was firing just then does not mean this.
-const skip = () => { if (entry.on && entry.t > 0.5) entry.t = Infinity; };
-$('entry').addEventListener('click', skip);
-addEventListener('keydown', (e) => { if (entry.on && !e.repeat && ['Space', 'Enter', 'Escape'].includes(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); skip(); } }, true);
+/** The moments after a flight that are only looked at: the jet on the ground, the smoke, the hit once more */
+const epilogue = () => mode === 'over' && (!!verdict || replay > 0);
+/** Goes on at once. The button means it from the first moment; elsewhere on the picture a finger that was still flying just then does not. */
+const skip = (sure: boolean) => {
+  if (entry.on) { if (sure || entry.t > 0.5) { entry.t = Infinity; return true; } }
+  else if (epilogue() && (sure || clock - ended > 0.5)) { due = 0; replay = Math.min(replay, 1e-3); return true; }
+  return false;
+};
+// The touch itself counts, not a click: a browser makes no click of a finger that taps while another one still lies on the stick.
+let skipper = -1, skipped = -1e9;
+$('entry').addEventListener('pointerdown', (e) => { if (e.button === 0 && skip(!!(e.target as Element).closest('.skip'))) { skipper = e.pointerId; skipped = Infinity; } });
+for (const n of ['pointerup', 'pointercancel'] as const) addEventListener(n, (e) => { if (e.pointerId === skipper) { skipper = -1; skipped = e.timeStamp; } }, true);
+// Its click comes when the page behind is there already, and must press nothing on it.
+addEventListener('click', (e) => { if (e.isTrusted && e.detail && e.timeStamp - skipped < 400) { skipped = -1e9; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+$('entry').addEventListener('click', (e) => { if (!e.detail) skip(true); });
+addEventListener('keydown', (e) => { if ((entry.on || epilogue()) && !e.repeat && ['Space', 'Enter', 'Escape'].includes(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); skip(false); } }, true);
 
 /** The fight is over, one way or the other */
 function fought() {
@@ -1421,6 +1433,8 @@ function openFilm() {
   $('dialog').hidden = true; craft.cockpit.show(false); hud.clear(); faceFront(); sight.open();
   $('flight').hidden = true;
   if (wreck) wreck.group.visible = false;
+  // A camera at night opens wide: the jet is seen by the moon, not as a black shape.
+  if (weather === 'night') { sun.intensity = 1.5; dome.intensity = 1; }
   radio.hold(); sound.start(); screenFilm(); bar.open(craft.plane.name);
 }
 /** The film fills the screen. */
@@ -1429,6 +1443,7 @@ function screenFilm() {
   eye.clearViewOffset(); renderer.setPixelRatio(ratio); renderer.setSize(width, height, false); renderer.domElement.style.height = `${height}px`;
 }
 function closeFilm() {
+  if (weather === 'night') lightUp(weather, weather, 0);
   film?.back(); film = null; bar.close(); stage.classList.remove('making'); sound.hush(); snap = true;
   $('dialog').hidden = false; aim();
   if (mode === 'over') radio.resume();
@@ -1440,7 +1455,7 @@ const bar = createFilmBar({
   close: closeFilm,
   name: () => `${craft.plane.name.replace(/\W+/g, '-')}-${mission === 'landing' ? 'landing' : 'flight'}.mp4`,
   make: writeFilm,
-});
+}, () => turned);
 
 /** Draws one moment of the film. `high`: the picture's height in points of an ordinary screen, for lamps and streaks. */
 function paintFilm(f: Film, at: number, dt: number, aspect: number, points: number) {
@@ -1553,6 +1568,8 @@ addEventListener('keydown', (e) => { if (e.code === 'KeyC' && !e.repeat && !e.ct
 $('resume').addEventListener('click', resume);
 $('again').addEventListener('click', () => { if (mission === 'learn') learn(lessonAgain); else start(mission, 0, taught); });
 $('mentor').addEventListener('click', () => start('landing', 0, true));
+// Seen enough: the same landing, with the player's own hands.
+$('seen').addEventListener('click', () => start('landing'));
 $('quit').addEventListener('click', () => {
   menu();
   // Asked once, by Telegram's own window, when the player has flown enough to want to come back.
@@ -1803,6 +1820,7 @@ function frame(now: number) {
   if (replay > 0 && (replay -= dt) <= 0 && mode === 'over') praise();
   if (mode === 'menu') { watching = false; verdict = null; }
   if (verdict && clock > due) { verdict(); verdict = null; }
+  const after = epilogue(); $('entry').classList.toggle('after', after); $('entry').hidden = !entry.on && !after;
   // A jet that came down wrong ploughs on for a moment before it stands.
   sliding = mode === 'over' && watching && flight.crash ? flight.skate(dt) : 0;
   if (sliding > 4 && (dusty += dt) > 0.05) { dusty = 0; const r = flight.onPavement() ? 0.35 : 1; smoke.puff(v.copy(flight.pos).setY(groundHeight(flight.pos.x, flight.pos.z) + 0.3), push.copy(flight.vel).multiplyScalar(0.25).setY(1.5), 1.6 + r, 2.2, 4 * r + 1.5, 0.42 * r); }

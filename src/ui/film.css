@@ -4,17 +4,19 @@
 #film-dark{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none}
 #film-name{position:absolute;left:calc(var(--l) + 24px);bottom:calc(var(--b) + 92px);display:grid;text-shadow:0 1px 10px #000a;transition:opacity .7s;pointer-events:none}
 #film-name b{font-size:38px;line-height:1}#film-name span{font-size:19px;margin-top:5px}
-#film-close,#film-play{width:52px;height:52px;display:grid;place-items:center;border-radius:14px;background:var(--glass)}
+#film-play{width:52px;height:52px;display:grid;place-items:center;border-radius:14px;background:var(--glass)}
 #film-close{position:absolute;right:calc(var(--r) + 14px);top:calc(var(--t) + 14px)}
 #film-bar{position:absolute;left:calc(var(--l) + 14px);right:calc(var(--r) + 14px);bottom:calc(var(--b) + 16px);display:flex;align-items:center;gap:12px;transition:opacity .4s}
-#film-at{flex:1;min-width:0;height:44px;margin:0;appearance:none;-webkit-appearance:none;background:linear-gradient(#fff,#fff) 0/var(--done,0%) 5px no-repeat,linear-gradient(#ffffff59,#ffffff59) center/100% 5px no-repeat;background-position:left center,center;cursor:pointer;touch-action:none}
+#film-line{flex:1;min-width:0;display:flex;padding:8px 0;touch-action:none;cursor:pointer}
+#film-at{pointer-events:none;flex:1;min-width:0;height:44px;margin:0;appearance:none;-webkit-appearance:none;background:linear-gradient(#fff,#fff) 0/var(--done,0%) 5px no-repeat,linear-gradient(#ffffff59,#ffffff59) center/100% 5px no-repeat;background-position:left center,center;cursor:pointer;touch-action:none}
 #film-at::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 6px #0008}
 #film-at::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:#fff}
 #film-at::-moz-range-track{background:none}
 #film .sign{min-height:52px}
+#stage #film .sign .uz{margin-left:.4em}
 #film-play .off,#film.still #film-play .on{display:none}#film.still #film-play .off{display:block}
-/* While somebody only watches, the buttons step back. */
-#film.calm :is(#film-bar,#film-close){opacity:0}#film-close{transition:opacity .4s}
+/* While somebody only watches, the buttons step back. The way out stays. */
+#film.calm #film-bar{opacity:0}
 #film-ask{position:absolute;left:50%;top:50%;translate:-50% -50%;width:min(420px,calc(100% - 28px));display:grid;gap:14px;padding:24px 22px;border-radius:24px;background:#121920f2;line-height:1.35}
 #film-ask h2{font-size:28px;line-height:1.1}#film-ways{align-items:stretch}
 #film-ways button{flex:1;display:grid;justify-items:center;align-content:end;gap:4px;padding:16px 10px 13px;font-size:20px}
