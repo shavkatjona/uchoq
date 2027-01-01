@@ -20,11 +20,12 @@ export function createSky(detail: Texture, far: Texture) {
         vec3 v = normalize(d);
         vec3 c = skyColor(v);
         float mu = max(dot(v, SUN), 0.0);
-        // Thin high cloud, drawn out by the wind
+        // Thin high cloud: whole fields of it with open sky between, combed into long bent fibres by the wind, a faint veil around them
         vec2 p = v.xz / (max(v.y, 0.0) + 0.16);
         p = mat2(0.8, -0.6, 0.6, 0.8) * p;
-        float n = texture2D(detail, p * vec2(0.05, 0.17)).g * 0.6 + texture2D(detail, p * vec2(0.19, 0.5) + 0.4).b * 0.4;
-        float thread = smoothstep(0.5, 0.78, n) * smoothstep(0.03, 0.3, v.y);
+        vec3 wide = textureLod(detail, p * vec2(0.022, 0.034) + vec2(0.95, 0.15), 4.0).rgb; vec2 bent = p + 2.2 * (wide.rg - 0.5) * vec2(0.3, 1.0);
+        float n = texture2D(detail, bent * vec2(0.032, 0.21)).g * 0.57 + texture2D(detail, bent * vec2(0.10, 0.52) + 0.4).b * 0.30 + texture2D(detail, bent * vec2(0.27, 1.25) + 0.7).r * 0.13;
+        float cover = smoothstep(0.43, 0.58, wide.b + 0.25 * (n - 0.5)), thread = (cover * (0.15 + 1.5 * smoothstep(0.43, 0.68, n)) + 0.45 * smoothstep(0.56, 0.76, n)) * smoothstep(0.03, 0.3, v.y); thread = min(thread, 1.1);
         c = mix(c, mix(vec3(0.80, 0.83, 0.88) + 0.5 * pow(mu, 6.0), mix(c * 1.25, vec3(1.0, 0.50, 0.32) * (0.45 + 0.8 * pow(mu, 3.0)), exp(-max(v.y, 0.0) * 2.5)), uDawn), thread * 0.5 * (1.0 - uRain) * (1.0 - uNight * 0.97));
         // Under rain the whole sky is one grey cloud with darker folds.
         if (uRain > 0.0) {
@@ -72,7 +73,7 @@ export function createSky(detail: Texture, far: Texture) {
   return mesh;
 }
 
-const SPREAD = 76_000, BASE = 2050;
+const SPREAD = 76_000, BASE = 2050, WIND = [0.8, 0.6];
 /** Where the clouds stand */
 export const CLOUDS = (() => {
   let seed = 41;
@@ -94,6 +95,16 @@ export const CLOUDS = (() => {
       // The sky over the airfield stays open.
       if (Math.abs(at.x) < 2600 && Math.abs(at.z) < 12_000) at.x = (at.x < 0 ? -1 : 1) * 2600;
       list.push({ p: at, size: small, kind });
+    }
+  }
+  // The small ones of a fair day: lines of them along the wind, one thinning out where the next begins
+  for (let street = 0; street < 26; street++) {
+    let x = (rnd() - 0.5) * SPREAD, z = (rnd() - 0.5) * SPREAD;
+    for (let i = 4 + Math.floor(rnd() * 7); i > 0; i--) {
+      x += WIND[0] * (1300 + rnd() * 1900) + (rnd() - 0.5) * 900; z += WIND[1] * (1300 + rnd() * 1900) + (rnd() - 0.5) * 900;
+      const size = 420 + 1000 * rnd() * rnd(), kind = Math.floor(rnd() * 8) + (rnd() < 0.5 ? 0 : 10), y = BASE - 40 + rnd() * 140;
+      if ((Math.abs(x) < 2600 && Math.abs(z) < 12_000) || Math.max(Math.abs(x), Math.abs(z)) > SPREAD / 2) continue;
+      if (!list.some((c) => Math.hypot(c.p.x - x, c.p.z - z) < (c.size + size) * 0.5)) list.push({ p: new Vector3(x, y, z), size, kind });
     }
   }
   return list;
@@ -167,7 +178,7 @@ vec3 far = cameraPosition - at.xyz - vec3(0.0, at.w * 0.19, 0.0); fade = smooths
           vec3 near = normalize(vec3(to.x, 0.0, to.z) + vec3(1e-4, 0.0, 0.0));
           w = at.xyz + (r * position.x * 0.47 + near * position.y * 0.36) * at.w; w.y += at.w * 0.012;
           under = vec4(position.xy, smoothstep(0.03, 0.16, -to.y), 1.0); u = w.xz / at.w * 5.0 + kind * 7.3; low = 0.0; bulge = r * position.x * 0.8 + near * position.y * 0.6 - vec3(0.0, 0.5, 0.0);
-          if (to.y > 0.30) { w.y += at.w * 0.10; w.xz += near.xz * at.w * 0.04; under.zw = vec2(smoothstep(0.30, 0.62, to.y), 2.0); low = 1.0; }
+          if (to.y > 0.30) { w.y += at.w * 0.10; w.xz += near.xz * at.w * 0.04; under.zw = vec2(smoothstep(0.30, 0.62, to.y), 2.0); low = 1.0; u = vec2(clamp(at.w / 2000.0, 0.25, 1.0)); }
           else if (to.y > -0.03) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
         } else fade *= 1.0 - 0.85 * smoothstep(0.55, 0.85, to.y); // from steeply above its side would stand up like a board
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
@@ -179,9 +190,9 @@ vec3 far = cameraPosition - at.xyz - vec3(0.0, at.w * 0.19, 0.0); fade = smooths
         vec4 t; float thin = 0.0;
         if (under.w > 1.5) {
           // From above: round heaps, higher towards the middle, each bright on the side of the sun and blue in the hollows
-          float h[2]; float thick = 0.0; vec2 bend = 210.0 * vec2(heap(w.xz / 330.0), heap(w.zx / 330.0 + 9.0)) + 50.0 * vec2(heap(w.zx / 90.0 + 4.0), heap(w.xz / 90.0));
+          float h[2]; float thick = 0.0; vec2 on = w.xz / u.x, bend = 210.0 * vec2(heap(on / 330.0), heap(on.yx / 330.0 + 9.0)) + 50.0 * vec2(heap(on.yx / 90.0 + 4.0), heap(on / 90.0)); // a small cloud has small heaps
           for (int i = 0; i < 2; i++) {
-            vec2 p = w.xz + float(i) * normalize(SUN.xz) * 70.0; p += bend;
+            vec2 p = on + float(i) * normalize(SUN.xz) * 70.0; p += bend;
             float heaps_ = 0.50 * puff(p / 760.0) + 0.30 * puff(mat2(0.80, -0.60, 0.60, 0.80) * p / 310.0 + 7.0) + 0.14 * puff(mat2(0.47, 0.88, -0.88, 0.47) * p / 120.0 + 3.0) + 0.06 * heap(p / 42.0);
             h[i] = heaps_; if (i == 0) thick = 1.0 - length(under.xy) + (heaps_ - 0.55) * 1.25;
           }
