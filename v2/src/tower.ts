@@ -10,22 +10,22 @@ export function wind(w: Flow) { const { x, z } = w.f.wind, v = Math.hypot(x, z),
 /** Every flight has its own wind: mostly across the runway from the north, as the two directions are used one after the other, never more than a light push from behind. */
 export function breeze(r = Math.random) { const from = ((r() < .75 ? 347 : 167) + (r() * 2 - 1) * 28) * D2R, v = 1.5 + 4.5 * r(); return { x: -Math.sin(from) * v, z: Math.cos(from) * v }; }
 /** How the runway is, when it is not dry. */
-const state = (w: Flow) => w.f.wet > .6 ? ' Yo‘lak ho‘l, tormoz ta’siri o‘rtacha.' : w.f.wet > .1 ? ' Tuman, yo‘lak nam.' : '';
+const state = (w: Flow) => w.f.wet > .6 ? ' Yo‘lak ho‘l, tormoz o‘rtacha ushlaydi.' : w.f.wet > .1 ? ' Tuman, yo‘lak nam.' : '';
 const T = (text: string): Say => ({ who: 'Minora', text }), Y = (text: string): Say => ({ who: 'Siz', text });
 
 export function talk(w: Flow, id: string): Say[] {
-  const first = w.steps[1]?.id;
-  if (id === first) return [Y('Minora, Lochin bir, angardaman. Dvigatelni ishga tushirishga ruxsat bering.'), T(`Lochin bir, ishga tushirishga ruxsat. Uchish yo‘lagi nol yetti. ${wind(w)}`), Y('Ruxsat, yo‘lak nol yetti, Lochin bir.')];
+  const first = w.steps[1]?.id, fog = w.f.wet > .1 && w.f.wet <= .6;
+  if (id === first) return [Y('Minora, Lochin bir, angardaman. Dvigatelni ishga tushirishga ruxsat so‘rayman.'), T(`Lochin bir, ishga tushirishga ruxsat. Yo‘lak nol yetti. ${wind(w)}`), Y('Ishga tushiryapman, yo‘lak nol yetti, Lochin bir.')];
   switch (id) {
-    case 'park': return [Y('Lochin bir, yurishga tayyorman.'), T('Lochin bir, nol yetti yo‘lagi oldigacha yurishga ruxsat. Sariq chiziq bo‘ylab yuring, yo‘lakka chiqmang.'), Y('Yo‘lak oldida to‘xtayman, Lochin bir.')];
-    case 'hold': return [Y('Minora, Lochin bir, nol yetti yo‘lagi oldida, uchishga tayyorman.')];
-    case 'line': return [T(`Lochin bir, nol yetti yo‘lagini egallang, uchishga ruxsat. ${wind(w)}${state(w)}`), Y('Egallayman, uchishga ruxsat, Lochin bir.')];
-    case 'out': return [T('Lochin bir, uchganingizni ko‘rdim. Chimqo‘rg‘on tomon, uch ming metr balandlikka chiqing.'), Y('Chimqo‘rg‘on, uch ming metr, Lochin bir.')];
-    case 'back': if (w.lost >= 0 && !w.missed) return [Y(`Minora, Lochin bir, favqulodda holat: ${w.lost ? 'o‘ng' : 'chap'} dvigatel o‘chdi. Qaytyapman.`), T(`Lochin bir, tushundim. Yo‘lak yigirma besh siz uchun bo‘sh, boshqalar kutadi. ${wind(w)} Yong‘in mashinalari tayyor.`), Y('Rahmat, yigirma besh, Lochin bir.')]; if (w.missed) return [Y('Lochin bir, ikkinchi doiraga ketyapman.'), T('Lochin bir, ruxsat. Sakkiz yuz metrga chiqing, yo‘lakdan shimolda sharqqa uching.'), Y('Sakkiz yuz metr, sharqqa, Lochin bir.')]; return [Y('Minora, Lochin bir, nuqtadaman.'), T('Lochin bir, ortga qayting, sakkiz yuz metrga pasaying. Qo‘nish yo‘lagi yigirma besh.'), Y('Sakkiz yuz metr, yigirma besh, Lochin bir.')];
-    case 'down': return [T('Lochin bir, yo‘lak ko‘rinsa, qo‘nishni davom ettiring. Shassini tekshiring.')];
-    case 'final': return [Y('Lochin bir, yo‘lak qarshimda, shassi chiqdi, uchta yashil.'), T(`Lochin bir, yigirma besh, qo‘nishga ruxsat. ${wind(w)}${state(w)}`), Y('Qo‘nishga ruxsat, Lochin bir.')];
-    case 'vacate': return [T('Lochin bir, qo‘nishingizni ko‘rdim. Yo‘lak oxirigacha yuring, o‘ngga chiqing.'), Y('Oxirida o‘ngga, Lochin bir.')];
-    case 'home': return [Y('Lochin bir, yo‘lakni bo‘shatdim.'), T('Lochin bir, angar oldigacha yurishga ruxsat. Xush kelibsiz.'), Y('Angargacha, rahmat, Lochin bir.')];
+    case 'park': return [Y('Lochin bir, yurishga ruxsat so‘rayman.'), T('Lochin bir, nol yetti yo‘lagi oldigacha yuring. Yo‘lakka chiqmang.'), Y('Yo‘lak oldida to‘xtayman, Lochin bir.')];
+    case 'hold': return [Y('Lochin bir, yo‘lak oldidaman, uchishga tayyorman.')];
+    case 'line': return [T(`Lochin bir, nol yetti yo‘lagidan uchishga ruxsat. ${wind(w)}${state(w)}`), Y('Uchishga ruxsat, nol yetti, Lochin bir.')];
+    case 'out': return [T('Lochin bir, uchdingiz. Chimqo‘rg‘on tomonga, balandlik uch ming metr.'), Y('Chimqo‘rg‘on, uch ming metr, Lochin bir.')];
+    case 'back': if (w.bent && w.lost < 0 && !w.missed) return [Y(`Minora, Lochin bir, ${w.f.harm.gear >= 1 ? 'shassi' : 'zakrilka'} shikastlandi. Qaytyapman.`), T(`Lochin bir, tushundim. Yo‘lak yigirma besh siz uchun bo‘sh. ${wind(w)}`), Y('Yigirma besh, Lochin bir.')]; if (w.lost >= 0 && !w.missed) return [Y(`Minora, Lochin bir, favqulodda holat: ${w.lost ? 'o‘ng' : 'chap'} dvigatel o‘chdi, qaytyapman.`), T(`Lochin bir, tushundim. Yo‘lak yigirma besh siz uchun bo‘sh, yong‘in mashinalari tayyor. ${wind(w)}`), Y('Yo‘lak yigirma besh, rahmat, Lochin bir.')]; if (w.missed) return [Y('Lochin bir, ikkinchi doiraga ketyapman.'), T('Lochin bir, tushundim. Sakkiz yuz metrga chiqing, yo‘lakning shimolidan sharqqa uching.'), Y('Sakkiz yuz metr, shimoldan sharqqa, Lochin bir.')]; return [Y('Lochin bir, Chimqo‘rg‘on ustidaman, qaytishga tayyorman.'), T('Lochin bir, qayting, sakkiz yuz metrga pasaying. Yo‘lak yigirma besh.'), Y('Sakkiz yuz metr, yo‘lak yigirma besh, Lochin bir.')];
+    case 'down': return [T('Lochin bir, shassi chiqqach xabar bering.'), Y('Xabar beraman, Lochin bir.')];
+    case 'final': return [Y(fog ? 'Lochin bir, qo‘nish chizig‘idaman, shassi chiqdi.' : 'Lochin bir, yo‘lakni ko‘ryapman, shassi chiqdi.'), T(`Lochin bir, yigirma beshinchi yo‘lakka qo‘nishga ruxsat. ${wind(w)}${state(w)}`), Y('Qo‘nishga ruxsat, yigirma besh, Lochin bir.')];
+    case 'vacate': return [T('Lochin bir, qo‘ndingiz. Yo‘lak oxirida o‘ngga chiqing.'), Y('Oxirida o‘ngga, Lochin bir.')];
+    case 'home': return [Y('Lochin bir, yo‘lakni bo‘shatdim.'), T('Lochin bir, angargacha yuring. Xush kelibsiz.'), Y('Angargacha, rahmat, Lochin bir.')];
   }
   return [];
 }

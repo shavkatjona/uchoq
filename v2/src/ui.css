@@ -87,3 +87,8 @@ html.tall { height: auto; overflow-y: auto; } html.tall body { height: calc(100v
 @media (max-height: 480px) { .sheet .set { width: min(620px, calc(100vw - 32px)); padding: 14px 20px; } .set h3 { margin: 6px 0 3px; } .seg button { min-height: 40px; } .set .credit { margin-top: 6px; } .set h2 { font-size: 24px; margin: 0; } .sheet .set .go, .sheet .set .alt { min-height: 42px; margin-top: 6px; } }
 @media (max-height: 480px) { .lefty ~ .where .in { left: 166px; right: 266px; } .set .go, .set .alt { display: inline-block; width: calc(50% - 4px) !important; } .set .alt { margin-left: 8px; } }
 @media (max-height: 380px) { .sheet .set { padding: 10px 20px; } .set h2 { font-size: 20px; } .set .credit { display: none; } }
+@media (orientation: portrait) and (max-height: 660px) { .where .in { max-height: calc(100% - 306px - var(--b)); padding: 7px 12px 8px; } .where h2 { font-size: 18px; } .where ol { gap: 2px; margin: 3px 0 5px; } .where li { font-size: 14px; line-height: 1.1; } .where li i { width: 19px; height: 19px; font-size: 13px; } .where .go { min-height: 36px; font-size: 18px; } }
+/* more to read below: the last line fades */
+.where.more .go { box-shadow: 0 -22px 16px -4px #12181b; clip-path: none; }
+@media (max-width: 345px) and (orientation: portrait) { .flyp .side .btn { width: 64px; font-size: 14px; } .flyp .side.many { gap: 6px; } }
+@media (max-width: 560px) { .fields h2 { padding-right: 112px; font-size: 27px; } }
