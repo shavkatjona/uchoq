@@ -103,6 +103,22 @@ it('the coach counts the runway that is left', () => {
   f.pos.z = -300; expect(hint(f, PLANES.f35, 'landing', 30)).toMatch(/Settle down/); f.wet = true; expect(hint(f, PLANES.f35, 'landing', 30)).toMatch(/Not enough runway/);
 });
 
+it('at flying speed the coach says rotate, also beside the centerline', () => {
+  const f = new Flight(); f.spec = PLANES.f16.flight; f.startOnRunway(); f.controls.throttle = 1; f.controls.brake = false; f.update(1 / 60); f.pos.x = 12;
+  f.vel.set(0, 0, -50); f.update(1 / 60); expect(hint(f, PLANES.f16, 'takeoff', 30)).toMatch(/Off the centerline/);
+  f.vel.set(0, 0, -80); f.update(1 / 60); expect(hint(f, PLANES.f16, 'takeoff', 30)).toMatch(/^Rotate/);
+});
+
+it.each(['f16', 'f35', 'f18', 'f22'] as const)('%s: one who does what the words say takes off with the nose at a sane angle', (id) => {
+  const f = new Flight(), plane = PLANES[id], heard: string[] = []; f.spec = plane.flight; f.startOnRunway(); const c = f.controls; c.throttle = 1; c.brake = false; let steep = 0, t = 0;
+  for (; t < 60 && f.heightAboveGround < 40; t += 1 / 60) {
+    const h = hint(f, plane, 'takeoff', t); if (heard[heard.length - 1] !== h) heard.push(h);
+    c.pitch = h.startsWith('Rotate') ? 0.6 : h.startsWith('Hold the nose') ? 0.2 : f.onGround ? 0 : 0; f.update(1 / 60); steep = Math.max(steep, f.attitude().pitch);
+  }
+  const say = `${id} ${t.toFixed(0)} s, ${(steep * 57.3).toFixed(0)} deg: ${heard.join(' | ')}`;
+  expect(f.crash, say).toBeFalsy(); expect(f.heightAboveGround, say).toBeGreaterThan(39); expect(steep * 57.3, say).toBeLessThan(22);
+});
+
 it('a skip after touchdown does not change the words', () => {
   const f = new Flight(); f.spec = PLANES.f35.flight; f.startOnFinal(300); f.controls.throttle = 0; f.controls.flaps = 1; f.controls.gearDown = true; f.update(1 / 60);
   f.vel.set(0, 0.2, -60); f.pos.set(0, 3, 700); f.onGround = false; f.airTime = 0.4; f.touchdown = { sinkRate: 1 } as NonNullable<typeof f.touchdown>;

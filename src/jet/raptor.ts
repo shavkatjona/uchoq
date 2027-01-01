@@ -53,7 +53,7 @@ export function raptorPanel(map: HTMLCanvasElement): DrawPanel {
     screen(304, 1064, 112, 88, () => {
       horizon(g, 304, 1064, 112, 88, 360, 1097, pitch, bank, 1.1);
       g.fillStyle = 'rgba(3,7,9,.86)'; g.fillRect(304, 1123, 112, 29);
-      const size = few ? 25 : 22; text(String(Math.round(readings.kt)), 308, 1139, size, f.tooFast || f.stalling ? RED : WHITE, 'left'); text(String(Math.round(readings.ft / 10) * 10), 412, 1139, size, WHITE, 'right');
+      const size = (few ? 25 : 22) - (readings.ft > 9990 ? 4 : 0); text(String(Math.round(readings.kt)), 308, 1139, size, f.tooFast || f.stalling ? RED : WHITE, 'left'); text(String(Math.round(readings.ft / 10) * 10), 412, 1139, size, WHITE, 'right');
     });
     screen(700, 1064, 112, 88, () => {
       const list = messages(f);

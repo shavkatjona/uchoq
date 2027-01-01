@@ -6,7 +6,7 @@ import {
 import { WINTER, loadWinter, type Assets } from '../assets';
 import { RUN, creek, floor, gorge, middle } from '../sim/gorge';
 import { groundHeight, inGorge, setGorge, type setRelief } from '../sim/terrain-height';
-import { AIR, SPILL, SUN_DIR, withAir, WEATHER } from './air';
+import { AIR, ALOFT, SPILL, SUN_DIR, withAir, WEATHER } from './air';
 import { paved } from '../sim/field';
 import { WIDE, cloudShade } from './sky';
 import { Builder, M } from './solid';
@@ -240,7 +240,7 @@ function groundMaterial(a: Assets) {
     fragmentShader: `precision highp sampler2DArray;
       varying vec3 w, nrm; varying vec4 l; uniform sampler2DArray sheet;
       uniform float snow, thrift; uniform sampler2D near, mid, far, detail, land, town, field, cliff, shade, thrown, river;
-      ${AIR} ${SPILL}
+      ${AIR} ${SPILL} ${ALOFT}
       /** Bushes strewn over a slope: x how much of this spot is leaf, y how much is their shadow. Too small to see, they melt into an even tone. */
       // Outside the better pictures every stretch of farms has its own habits: which way the strips run, how narrow they are, what is mostly sown.
       vec3 habit(vec2 cell, float m){ return m < 23000.0 ? vec3(0.0, 1.0, 1.0) : vec3(step(0.5, fract(sin(dot(floor(cell / vec2(9.0, 5.0)), vec2(39.3, 11.1))) * 917.3)), 0.6 + 1.3 * fract(sin(dot(floor((cell + 3.0) / vec2(13.0, 7.0)), vec2(17.9, 53.7))) * 611.7), 0.45 + 1.7 * fract(sin(dot(floor((cell + 5.0) / vec2(11.0, 8.0)), vec2(71.1, 23.9))) * 373.1)); }
@@ -419,6 +419,12 @@ function groundMaterial(a: Assets) {
         float bare2 = smoothstep(900.0, 450.0, d), blot = smoothstep(0.42, 0.85, cast2.b) * bare2; if (blot > 0.0) street = mix(street, textureLod(town, q2 / ${BLOCK.toFixed(1)}, 4.0).rgb * clamp(0.55 + light * 2.2, 0.6, 1.25) * (1.0 + 0.7 * a1.r + 0.5 * a2.g), blot);
         cast2.g = max(cast2.g, smoothstep(0.1, 0.32, cast2.b) * (1.0 - bare2));
         street *= mix(1.0, 4.2, cast2.r * (1.0 - blot)) * mix(vec3(1.0), mix(vec3(0.24, 0.27, 0.32), vec3(0.50, 0.55, 0.64), uDawn), cast2.g * (1.0 - 0.9 * max(uRain, uFog)));
+        if (built > 0.0 && d < 900.0) {
+          // Bare yards close by: trodden earth, paler where one walks, weeds and litter along the rest
+          float earth = smoothstep(1.08, 1.22, street.r / max(street.g, 0.01)) * smoothstep(0.10, 0.20, street.g) * smoothstep(900.0, 350.0, d);
+          street *= 1.0 + earth * (0.55 * a2.g + 0.75 * a1.r * f1 + 0.35 * a1.b * f1);
+          street = mix(street, vec3(0.105, 0.135, 0.050) * (0.8 + 1.2 * a1.g), earth * 0.75 * smoothstep(0.03, 0.14, a2.b + 0.35 * a1.g));
+        }
         // Fields of 200 by 320 m, some sown across the others, with a dirt track between them
         vec2 cell = floor(q2 / vec2(200.0, 320.0)), in2 = q2 - cell * vec2(200.0, 320.0);
         float pick = fract(sin(dot(cell, vec2(12.7, 78.2))) * 437.5);
@@ -579,6 +585,8 @@ function groundMaterial(a: Assets) {
         c *= mix(vec3(1.0), mix(vec3(0.97, 0.93, 0.82), vec3(0.62, 0.73, 0.50), thicket), scrubby);
         c *= clamp(1.0 + grain * (1.0 - 0.75 * built * smoothstep(0.12, 0.5, close)), 0.3, 2.0);
         c = mix(c, c * vec3(0.93, 1.05, 0.86), clamp(a2.b * 2.0 * f2, -0.5, 0.5));
+
+        if (d > 1500.0) c = aloft(c, d, cameraPosition.y);
 
         // Spring: the high ranges still carry snow. It lasts longest on the sides away from the sun and in the gullies; ribs and walls come out of it first.
         if (w.y > 1500.0) {
