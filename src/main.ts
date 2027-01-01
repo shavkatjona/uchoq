@@ -771,7 +771,7 @@ const learn = (part: number) => start('learn', PARTS[part].from);
 const cold = () => chapter < 0 && saved('begin') !== 'runway';
 function start(m: Mission, from = 0, show = false) {
   if (craft.jet.group.parent !== world) roll();
-  leaveAce(); entry.seen = from === 2; entry.over = false; slipped = 0; duel.feats.length = praised = 0;
+  steps.close(); leaveAce(); entry.seen = from === 2; entry.over = false; slipped = 0; duel.feats.length = praised = 0;
   mission = m; midway = from; taught = show;
   controls.untrack(); trial = m === 'landing' && !show ? tried() : ''; gain = 0; result = null; outcome.title = outcome.score = ''; assist.reset(); low.feats.length = range.feats.length = 0;
   change(picked(m)); canopy.clear();
