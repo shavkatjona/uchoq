@@ -1798,7 +1798,7 @@ function frame(now: number) {
   land.update(eye.position, ratio, clock);
   const flow = entry.on && entry.last ? dt * SLOW : dt;
   if (balloons.group.visible && mode !== 'paused') { balloons.update(dt, range, clock); if (mode !== 'flying') range.firing = false; }
-  if (rivals.group.visible && mode !== 'paused') { if (mode !== 'flying') { duel.firing = false; duel.shells.length = 0; } rivals.update(flow, duel, clock, renderer.domElement.height / 2, flight); }
+  if (rivals.group.visible && mode !== 'paused') { if (mode !== 'flying') { duel.firing = false; duel.shells.length = 0; } rivals.update(flow, duel, clock, renderer.domElement.height / 2, eye, flight); }
   const gun = mode === 'menu' ? null : gunner();
   gunfire.group.visible = !!gun;
   if (gun && mode !== 'paused') gunfire.update(dt, gun, flight, eye.position, gun === duel ? duel.shells : undefined);
