@@ -1,11 +1,11 @@
 // A bench for looking at things while building; not part of the game.
 import * as THREE from 'three';
-import { Sky } from './world/sky'; import { Land } from './world/land'; import { Base, world, HANGAR, YAW } from './world/base'; import { JetModel, REST } from './jets/model';
+import { Sky } from './world/sky'; import { Clouds } from './world/clouds'; import { Land } from './world/land'; import { Base, world, HANGAR, YAW } from './world/base'; import { JetModel, REST } from './jets/model';
 const gl = new THREE.WebGLRenderer({ antialias: true }); gl.setSize(innerWidth, innerHeight); document.body.append(gl.domElement); gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = .42; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene(), sky = new Sky(gl, scene), cam = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, .2, 300000); sky.shadows(2048, 60);
-const land = await new Land().load(), base = await new Base().load(); scene.add(land.group, base.group); sky.update(2, scene); const jets: JetModel[] = [];
+const land = await new Land().load(), base = await new Base().load(); const clouds = new Clouds(); await clouds.load(); scene.add(land.group, base.group, clouds.group); sky.update(2, scene); const jets: JetModel[] = [];
 for (const [i, id] of (['f14', 'f35', 'f22'] as const).entries()) { const j = await new JetModel(id).load(); const b = HANGAR.bays[i], g = new THREE.Group(); g.position.copy(world(HANGAR.u - b, HANGAR.v, id === 'f35' ? 2 : id === 'f22' ? 2.02 : 1.95)); g.rotation.y = YAW + Math.PI; j.root.position.z = -9.5; g.add(j.root); scene.add(g); j.set(REST); jets.push(j); }
-Object.assign(window, { THREE, scene, cam, gl, jets, world, land, base, sky, REST, shot(p: number[], to: number[], fov = 50) { cam.fov = fov; cam.position.set(p[0], p[1], p[2]); cam.lookAt(to[0], to[1], to[2]); cam.updateProjectionMatrix(); sky.update(p[1], scene); land.update(cam.position); base.update(cam.position, 0); sky.follow(new THREE.Vector3(...to)); gl.render(scene, cam); return gl.info.render; } });
+Object.assign(window, { THREE, scene, cam, gl, jets, world, land, base, clouds, sky, REST, shot(p: number[], to: number[], fov = 50) { cam.fov = fov; cam.position.set(p[0], p[1], p[2]); cam.lookAt(to[0], to[1], to[2]); cam.updateProjectionMatrix(); sky.update(p[1], scene); land.update(cam.position); base.update(cam.position, 0); sky.follow(new THREE.Vector3(...to)); clouds.update(cam, 0); gl.render(scene, cam); return gl.info.render; } });
 (window as unknown as { ready: boolean }).ready = true;
 import { Cockpit } from './jets/cockpit'; import { Flight } from './sim/flight'; import { SPECS } from './jets/specs'; import { WAYPOINT } from './plan';
 const cps: Record<string, Cockpit> = {}; const img = await createImageBitmap(await (await fetch('land/far.webp')).blob());
