@@ -59,8 +59,8 @@ vec3 skyColor(vec3 v){
   c += vec3(1.0,0.86,0.66) * (0.16 * pow(mu, 5.0) * (1.0 - 0.8 * thin) + 0.42 * pow(mu, 48.0) * (1.0 - 0.4 * thin));
   if (uDawn > 0.0) {
     float side = 0.5 + 0.5 * dot(normalize(v.xz), normalize(SUN.xz));
-    c = mix(vec3(0.34,0.30,0.36), vec3(0.035,0.075,0.21) * mix(1.0, 0.35, thin), 1.0 - exp(-up * 3.6));
-    c = mix(c, mix(vec3(0.42,0.27,0.30), vec3(1.0,0.46,0.16), side * side), exp(-up * 6.5) * 0.85);
+    c = mix(vec3(0.36,0.37,0.42), vec3(0.042,0.105,0.255) * mix(1.0, 0.35, thin), 1.0 - exp(-up * 3.6));
+    c = mix(c, mix(vec3(0.43,0.355,0.36), vec3(1.0,0.48,0.17), side * side), exp(-up * 6.5) * 0.85);
     c += vec3(1.0,0.55,0.24) * (0.30 * pow(mu, 9.0) + 0.75 * pow(mu, 110.0));
   }
   if (uRain > 0.0) c = mix(c, mix(vec3(0.31,0.34,0.37), vec3(0.17,0.195,0.22), 1.0 - exp(-up * 2.4)), uRain);
