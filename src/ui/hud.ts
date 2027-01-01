@@ -128,10 +128,18 @@ export function createHud(canvas: HTMLCanvasElement) {
   let boxes: [number, number, number, number][] = [], scale = 0;
   /** Marks of a mission pass behind speed, height and the list under the speed, so that these can always be read. */
   const apart = () => { for (const [x, y, wide, tall] of boxes) g.rect(x, y, wide, tall); g.clip('evenodd'); };
+  /** The narrow glass is a little dark (see `draw`): a cleared spot on it gets that back. */
+  const TINT = 'rgba(6,20,20,.2)';
+  let tinted: Path2D | null = null;
+  const darken = (x: number, y: number, wide: number, tall: number, round = false) => {
+    if (!tinted) return;
+    g.save(); g.clip(tinted); if (round) { g.beginPath(); g.rect(0, 0, w, h); apart(); } g.globalCompositeOperation = 'destination-over'; g.shadowBlur = 0; g.fillStyle = TINT;
+    g.beginPath(); if (round) g.arc(x + wide / 2, y + tall / 2, wide / 2, 0, 7); else g.rect(x, y, wide, tall); g.fill(); g.restore();
+  };
   const distance = (far: number, x: number, y: number, name = '') => {
     const word = name + metres(far), half = g.measureText(word).width / 2 + 4;
     if (boxes.some(([l, t, wide, tall]) => x + half > l && x - half < l + wide && y + 4 > t && y - 13 < t + tall)) return;
-    g.clearRect(x - half, y - 13, half * 2, 17); text(word, x, y);
+    g.clearRect(x - half, y - 13, half * 2, 17); darken(x - half, y - 13, half * 2, 17); text(word, x, y);
   };
 
   /** Two squares, the outer one dashed, and the distance */
@@ -139,6 +147,14 @@ export function createHud(canvas: HTMLCanvasElement) {
     g.lineWidth = bold ? 3.4 : 2.2; g.strokeRect(x - s, y - s, s * 2, s * 2);
     g.lineWidth = 1.6; g.setLineDash([7, 5]); g.strokeRect(x - s * 1.7, y - s * 1.7, s * 3.4, s * 3.4); g.setLineDash([]);
     g.font = '700 14px Arial, sans-serif'; distance(far, x, y + s * 1.7 + 17);
+  };
+
+  /** Only the corners of a square, so that the jet inside it is seen, and the distance */
+  const corners = (x: number, y: number, s: number, far: number, bold: boolean, drawn: boolean) => {
+    const k = s * 0.5; g.lineWidth = bold ? 2.4 : 1.5; g.beginPath();
+    // Once a missile may go its diamond stands there instead.
+    if (drawn) for (const i of [-1, 1]) for (const j of [-1, 1]) { g.moveTo(x + i * s, y + j * (s - k)); g.lineTo(x + i * s, y + j * s); g.lineTo(x + i * (s - k), y + j * s); }
+    g.stroke(); g.font = '700 14px Arial, sans-serif'; distance(far, x, y + s * 1.7 + 17);
   };
 
   /** Out of sight: a line from the cross towards it, and by how many degrees to turn */
@@ -238,7 +254,7 @@ export function createHud(canvas: HTMLCanvasElement) {
 
     /** Plain numbers for the outside view: the same units as in the cockpit, and everyday ones below. */
     drawOutside(f: Flight, top: number) {
-      boxes = []; g.clearRect(0, 0, w, h);
+      boxes = []; tinted = null; g.clearRect(0, 0, w, h);
       const up = Math.round(f.vel.y * FEET * 60 / 50) * 50, wide = w > h;
       // Sideways they stand between the hint and the round buttons, upright under the radio.
       const from = wide ? 74 + Math.max(Math.min(w * 0.31, 420), Math.min(w * 0.34, w > 1000 ? 420 : 300)) : 10, to = w - (wide ? 118 : 10), each = Math.min(wide ? 122 : 130, (to - from) / 3);
@@ -471,8 +487,10 @@ export function createHud(canvas: HTMLCanvasElement) {
       // Friends: a round mark with the name
       const friend = (at: Vector3, name: string, size: number, bad: boolean) => {
         const p = place(at), far = at.distanceTo(f.pos); if (!seen(p) || far < 90) return;
+        // Height and speed have the say over a friend's name.
+        if (boxes.some(([l, t, wide, tall]) => p.x + 22 > l && p.x - 22 < l + wide && p.y + 4 > t && p.y - 28 < t + tall)) return;
         // One behind the other: the enemy's frame has the say.
-        if (d.target) { const q = place(d.target.pos); if (!q.behind && Math.hypot(q.x - p.x, q.y - p.y) < 34) return; }
+        if (d.target) { const q = place(d.target.pos); if (!q.behind && Math.hypot(q.x - p.x, q.y - p.y) < 62) return; }
         const s = Math.max(11, size / far * pixels); g.save(); if (bad) g.strokeStyle = g.fillStyle = AMBER; g.lineWidth = 1.5;
         g.beginPath(); g.arc(p.x, p.y, s, Math.PI, 0); g.stroke(); g.font = '700 13px Arial, sans-serif'; text(name, p.x, p.y - s - 6); if (far > 400) distance(far, p.x, p.y + 17); g.restore();
       };
@@ -485,7 +503,11 @@ export function createHud(canvas: HTMLCanvasElement) {
       }
       const e = d.target;
       if (e) {
-        const z = d.zone(f, e), far = z.far, p = place(e.pos), gun = far < REACH * 1.15 && f.vel.dot(dir.copy(e.pos).sub(f.pos)) > 0, good = d.onTarget(f), held = d.lock >= 1, s = Math.max(13, 9 / far * pixels), ready = d.ready(f);
+        const z = d.zone(f, e), far = z.far, p = place(e.pos), good = d.onTarget(f), held = d.lock >= 1, s = Math.max(13, 9 / far * pixels), ready = d.ready(f),
+          // While a missile may go the gun's ring would only hide the jet; whoever shoots all the same gets it.
+          gun = far < REACH * 1.15 && f.vel.dot(dir.copy(e.pos).sub(f.pos)) > 0 && (!ready || d.firing || good);
+        // The ladder and the heading tape leave the jet free. Over snow the dark shade would get a hole.
+        if (view && !snowy && seen(p)) { g.save(); g.beginPath(); g.rect(0, 0, w, h); apart(); g.globalCompositeOperation = 'destination-out'; g.shadowBlur = 0; g.fillStyle = '#000'; g.beginPath(); g.arc(p.x, p.y, s * 1.9, 0, 7); g.fill(); g.restore(); darken(p.x - s * 1.9, p.y - s * 1.9, s * 3.8, s * 3.8, true); }
         if (gun && view) funnel(d, f, place, 6, pixels);
         if (gun) ringAt(place(d.lead(f, e, dir)), far / REACH);
         const nose = place(dir.set(0, 0, -4000).applyQuaternion(f.quat).add(f.pos)), off = Math.acos(Math.min(1, dir.sub(f.pos).normalize().dot(v.copy(e.pos).sub(f.pos).normalize())));
@@ -495,10 +517,10 @@ export function createHud(canvas: HTMLCanvasElement) {
             g.lineWidth = held ? 2.2 : 1.6; if (!held) g.setLineDash([9, 8]);
             g.beginPath(); g.arc(nose.x, nose.y, R, 0, 7); g.stroke(); g.setLineDash([]);
             const k = Math.min(1.12, off / CONE('radar')) * R; g.beginPath(); g.arc(nose.x + Math.cos(a) * k, nose.y + Math.sin(a) * k, 4.5, 0, 7); g.fill();
-          } else {
-            // The seeker looks about until it has the jet's heat.
-            const k = held ? 1 : Math.min(1, d.lock * 1.1), stray = held ? 0 : (1 - d.lock) * 26, x = nose.x + ((p.behind ? nose.x : p.x) - nose.x) * k + Math.sin(now / 90) * stray, y = nose.y + ((p.behind ? nose.y : p.y) - nose.y) * k + Math.cos(now / 67) * stray;
-            g.lineWidth = held ? 2.6 : 1.8; if (!held) g.setLineDash([6, 5]); g.beginPath(); g.arc(x, y, Math.max(22, s * 1.7), 0, 7); g.stroke(); g.setLineDash([]);
+          } else if (!held) {
+            // The seeker looks about until it has the jet's heat; then the diamond stands for it.
+            const k = Math.min(1, d.lock * 1.1), stray = (1 - d.lock) * 26, x = nose.x + ((p.behind ? nose.x : p.x) - nose.x) * k + Math.sin(now / 90) * stray, y = nose.y + ((p.behind ? nose.y : p.y) - nose.y) * k + Math.cos(now / 67) * stray;
+            g.lineWidth = 1.8; g.setLineDash([6, 5]); g.beginPath(); g.arc(x, y, Math.max(22, s * 1.7), 0, 7); g.stroke(); g.setLineDash([]);
           }
           // The scale: the bracket is where a missile reaches, its thick part where it can hardly miss.
           const side = view ? Math.max(nose.x + R + 24, view.left + view.symbols.right * view.scale + 26) : nose.x + R + 24, x = Math.min(w - 58, side), tall = Math.min(150, R * 1.5), y0 = (view ? view.boresight.y + 20 : nose.y) + tall / 2, full = z.most * 1.2, at = (n: number) => y0 - Math.min(1, n / full) * tall;
@@ -511,11 +533,13 @@ export function createHud(canvas: HTMLCanvasElement) {
         const meets = d.meets;
         if (meets !== null) { g.font = '700 17px Arial, sans-serif'; text(`IMPACT ${Math.ceil(meets)} s`, nose.behind ? w / 2 : nose.x, nose.behind ? high / 2 : Math.min(low - 6, nose.y + R + 22)); }
         if (seen(p)) {
-          frame(p.x, p.y, s, far, good); if (e.ace && meets === null) { g.font = '700 14px Arial, sans-serif'; text(title(e), p.x, p.y + s + 50); }
-          if (held && d.left[d.chosen]) { const k = s * 2.1; g.lineWidth = 2.4; g.beginPath(); g.moveTo(p.x, p.y - k); g.lineTo(p.x + k, p.y); g.lineTo(p.x, p.y + k); g.lineTo(p.x - k, p.y); g.closePath(); g.stroke(); }
+          corners(p.x, p.y, s, far, good, gun || !held || !d.left[d.chosen]); if (e.ace && meets === null) { g.font = '700 14px Arial, sans-serif'; text(title(e), p.x, p.y + s + 50); }
+          if (held && !gun && d.left[d.chosen]) { const k = s * 2.1; g.save(); g.beginPath(); g.rect(0, 0, w, h); apart(); g.lineWidth = 1.7; g.beginPath(); g.moveTo(p.x, p.y - k); g.lineTo(p.x + k, p.y); g.lineTo(p.x, p.y + k); g.lineTo(p.x - k, p.y); g.closePath(); g.stroke(); g.restore(); }
           const fired = d.missiles.some((x) => x.own && x.foe === e && !x.after), say = good ? 'SHOOT' : d.waiting ? '' : ready && !fired ? 'FIRE' : '';
           // Steady: it reaches. Flashing: now.
-          if (say && (blink || (say === 'FIRE' && far > z.sure))) { g.font = `700 ${far > z.sure && !good ? 16 : 21}px Arial, sans-serif`; text(say, p.x, p.y - s * 2.1 - 12); }
+          if (say && (blink || (say === 'FIRE' && far > z.sure))) { g.font = `700 ${far > z.sure && !good ? 16 : 21}px Arial, sans-serif`;
+            // On a free spot, or the heading's figures run through it
+            const half = g.measureText(say).width / 2 + 3, y = p.y - s * 2.1 - 12; if (view && !snowy) { g.clearRect(p.x - half, y - 17, half * 2, 20); darken(p.x - half, y - 17, half * 2, 20); } text(say, p.x, y); }
         } else pointer(e.pos, f, c, view ? end - 42 : high);
       }
       // On a narrow phone the button for looking at the jet stands at the left edge, beside the figures.
@@ -543,18 +567,18 @@ export function createHud(canvas: HTMLCanvasElement) {
       };
 
       g.save();
-      g.beginPath();
-      const glass = view.symbols;
+      const glass = view.symbols, pane = new Path2D();
       glass.outline.forEach(([x, y], i) => {
-        if (i) g.lineTo(view.left + x * view.scale, view.top + y * view.scale); else g.moveTo(view.left + x * view.scale, view.top + y * view.scale);
+        if (i) pane.lineTo(view.left + x * view.scale, view.top + y * view.scale); else pane.moveTo(view.left + x * view.scale, view.top + y * view.scale);
       });
-      g.clip();
+      g.clip(pane);
 
       const tl = { x: view.left + glass.left * view.scale, y: view.top + glass.top * view.scale };
       const br = { x: view.left + glass.right * view.scale };
       const gw = br.x - tl.x, plain = gw / (glass.helmet ? 220 : 182);
       // On an upright phone the F-22's and F/A-18E's glass is a thumb wide: the figures stay large enough to read, and there are fewer of them.
       const tight = !glass.helmet && plain < 0.78, u = tight ? 0.8 : plain;
+      tinted = tight ? pane : null;
       const cx = (tl.x + br.x) / 2;
       g.strokeStyle = g.fillStyle = ink;
       g.lineWidth = Math.max(1.4, 1.7 * u);
@@ -729,7 +753,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       // Behind everything written so far, so that a cleared spot is shaded as well
       g.globalCompositeOperation = 'destination-over'; g.shadowBlur = 0;
       // The plate takes a little of the daylight, and the signs stand out by it.
-      if (tight) { g.fillStyle = 'rgba(6,20,20,.2)'; g.fillRect(tl.x - gw, tl.y - gw, gw * 3, gw * 5); }
+      if (tight) { g.fillStyle = TINT; g.fillRect(tl.x - gw, tl.y - gw, gw * 3, gw * 5); }
       // Against snow a pilot lowers the dark visor: a shade behind the signs, without an edge, so that green can be read on white.
       if (snowy) {
         const r = gw * 0.72, y = view.boresight.y + 32 * u, shade = g.createRadialGradient(cx, y, r * 0.35, cx, y, r);
