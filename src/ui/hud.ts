@@ -431,7 +431,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       const under = cells([{ name: 'RANGE', value: m.far > 950 ? (m.far / 1000).toFixed(1) : String(Math.round(m.far)), unit: m.far > 950 ? 'km' : 'm' }, { ...third, color: m.good ? OK : INK }], x, y, across / 2);
       if (near && m.phase === 'hold' && m.missing.length() < (escort ? 300 : 90)) {
         // Three scales: the dot has to come to the middle. Right and left, up and down, forward and back
-        const word = m.sign(), wide = 210, cx = w / 2, cy = w > h ? Math.max(top + 118, high * 0.26) : view ? bottom - 58 : under + 6;
+        const word = m.sign(), wide = 210, cx = w / 2, cy = w > h ? Math.max(top + 118, high * 0.26, ...boxes.map((b) => b[1] + b[3] + 4)) : view ? bottom - 58 : under + 6;
         plate(cx - wide / 2, cy, wide, 46);
         g.fillStyle = m.good ? OK : AMBER; g.font = `800 17px ${WORDS}`; text(word, cx, cy + 20);
         const reach = escort ? [120, 80, 140] : [24, 20, 45], room = escort ? [44, 30, 46] : [3.6, 3, 5], v3 = [m.missing.x, -m.missing.y, m.missing.z];

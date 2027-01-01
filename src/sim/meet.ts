@@ -13,7 +13,7 @@ const LEFT = new Vector3(-46, 4, 32), UNDER = new Vector3(0, -10.5, 36);
 /** The filler lies on the jet's back behind the pilot. */
 export const FILLER: [number, number, number] = [0, 1.05, -1.9];
 /** How far from that place still counts */
-const ROOM = { escort: new Vector3(44, 30, 46), refuel: new Vector3(3.6, 3, 5) };
+export const ROOM = { escort: new Vector3(44, 30, 46), refuel: new Vector3(3.6, 3, 5) };
 const UP = new Vector3(0, 1, 0), G = 9.81;
 export type Lost = 'touch' | 'late';
 export type Meeting = 'near' | 'hold' | 'slip' | 'full' | 'rocked' | 'home';
@@ -186,7 +186,7 @@ export class Meet {
       // The lever is asked for one change at a time; once the jet drifts the right way, it goes back to what holds the place.
       const { rel, gain, even, set } = this, right = Math.round(even * 100), back = rel.z > 2.5 && gain > -0.25, on = rel.z < -2.5 && gain < 0.25;
       const lever = back ? (desk ? 'Ease the throttle back with Q [Q bilan tortqini sal pasaytiring]' : 'Ease the throttle back [Tortqini sal pasaytiring]') : on ? (desk ? 'Add a touch of throttle with Shift [Shift bilan tortqini sal oshiring]' : 'Add a touch of throttle [Tortqini sal oshiring]') : Math.abs(set - even) > 0.07 ? `Set the throttle to ${right}% [Tortqini ${right}% ga qaytaring]` : '';
-      if (this.good) return lever ? join(['Contact! [Ulandi!]', lever]) : 'Contact! Hold the stick still [Ulandi! Dastakni tinch tuting]';
+      if (this.good) return lever ? join(['Contact! [Ulandi!]', lever]) : "Contact! Keep the tanker's lights green [Ulandi! Tanker chiroqlari yashil tursin]";
       return this.far < 60 ? `Throttle about ${right}%, let go of the stick: the jet closes in by itself [Tortqi ${right}% atrofida, dastakni qo'yib yuboring: samolyot ohista yaqinlashadi]` : `Ease up to the marker, throttle about ${right}% [Belgiga ohista yaqinlashing, tortqi ${right}% atrofida]`;
     }
     return desk ? "Tanks full! Slow down with Q and back away [Bak to'ldi! Q bilan sekinlab, orqaga chiqing]" : "Tanks full! Throttle back and back away [Bak to'ldi! Tortqini tushirib, orqaga chiqing]";
