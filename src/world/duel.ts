@@ -17,6 +17,8 @@ import { haloPicture, missileShape, paint } from './strike';
 
 /** As many at once as the last fight has, and all missiles that can be in the air */
 const JETS = 3, MISSILES = 8, CHUTES = 3;
+/** How long a missile's motor burns, s */
+const BURNS = 4.2;
 
 /** The other jets, the missiles and what is left of those that were hit. They are F-16s in dark paint, as the squadrons fly them that play the enemy in training. */
 export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>, detail: Texture) {
@@ -151,12 +153,17 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>, de
         if (!m || b.age < 0) continue;
         m.visible = true; m.position.copy(b.at); m.quaternion.setFromUnitVectors(forward, b.way);
         if (b.foe) {
-          const flame = m.children[m.children.length - 1], burnt = b.age - (b.kind === 'radar' ? 0.45 : 0), on = b.lit && b.age < 4.2;
+          const flame = m.children[m.children.length - 1], burnt = b.age - (b.kind === 'radar' ? 0.45 : 0), on = b.lit && b.age < BURNS;
           // The motor lights with a flash.
           flame.visible = on; flame.scale.setScalar(2.4 + 9 * Math.exp(-burnt * 9) + Math.random() * 0.5);
+        } else {
+          // One that comes at the player: a flash as it leaves, then a hard bright point that the eye finds from kilometres away, until the motor
+          // has burnt out. From then on it comes on in silence, without smoke, as real ones do. Size of the point by judgement.
+          const flame = m.children[m.children.length - 1];
+          flame.visible = b.age < BURNS; flame.scale.setScalar((5.5 + 16 * Math.exp(-b.age * 6) + Math.random()) * Math.max(1, b.at.distanceTo(eye.position) * 9 / sharp / 5.5));
         }
         // Its motor smokes only while it burns.
-        if (b.foe ? b.lit && b.age < 4.2 : true) ribbons.ribbon(b, b.foe ? wing.copy(b.at).addScaledVector(b.way, -2.6) : b.at, dt, b.own && b.age < 1.3 ? 0.5 : 1.4, 4);
+        if (b.lit && b.age < BURNS) ribbons.ribbon(b, b.foe ? wing.copy(b.at).addScaledVector(b.way, -2.6) : b.at, dt, b.own && b.age < 1.3 ? 0.5 : 1.4, 4);
       }
       arms?.update(d.bays, d.left, d.missiles.find((m) => m.own && m.kind === 'radar' && m.age < 0)?.side ?? 0);
       blast.update(dt, high);
