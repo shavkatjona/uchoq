@@ -1,3 +1,4 @@
+import { Wet } from './wet';
 import * as THREE from 'three';
 import { glb, PHONE, raw, tex } from '../util';
 
@@ -8,7 +9,7 @@ export const REST: Pose = { gear: 1, canopy: 0, flap: 0, slat: 0, stabL: 0, stab
 const D = Math.PI / 180;
 
 export class JetModel {
-  root = new THREE.Group(); parts: Record<string, THREE.Object3D> = {}; skin!: THREE.MeshStandardMaterial; glass!: THREE.MeshPhysicalMaterial; /** For who sits under it the canopy is a faint tint and no more: a full glass over the whole screen costs a fifth of the picture's time. */ tint!: THREE.MeshBasicMaterial; panes: THREE.Mesh[] = []; /** How strongly the canopy mirrors: little for who sits under it. */ shine = { value: 1 }; private rest: Record<string, THREE.Quaternion> = {}; private at: Record<string, THREE.Vector3> = {}; private lamps: Record<string, THREE.MeshStandardMaterial> = {}; flames: THREE.Mesh[] = []; private heat = { value: 0 }; shadow!: THREE.Mesh;
+  root = new THREE.Group(); parts: Record<string, THREE.Object3D> = {}; skin!: THREE.MeshStandardMaterial; glass!: THREE.MeshPhysicalMaterial; /** For who sits under it the canopy is a faint tint and no more: a full glass over the whole screen costs a fifth of the picture's time. */ tint!: THREE.MeshBasicMaterial; /** The same with rain on it. */ wet!: Wet; panes: THREE.Mesh[] = []; /** How strongly the canopy mirrors: little for who sits under it. */ shine = { value: 1 }; private rest: Record<string, THREE.Quaternion> = {}; private at: Record<string, THREE.Vector3> = {}; private lamps: Record<string, THREE.MeshStandardMaterial> = {}; flames: THREE.Mesh[] = []; private heat = { value: 0 }; shadow!: THREE.Mesh;
   constructor(public id: JetId) {}
   async load() {
     const s = PHONE ? '-s' : '', big = (k: string) => tex(`jets/${this.id}-${k}${s}.webp`, { srgb: k === 'color' });
@@ -17,7 +18,7 @@ export class JetModel {
     // a canopy: the sky lies on it as on glass, more at its edges, and what is behind is only a little darker; the newer two have a thin film of gold
     const f14 = this.id === 'f14'; this.glass = new THREE.MeshPhysicalMaterial({ color: f14 ? 0x0c0f0f : 0x120b03, roughness: .04, metalness: 0, ior: f14 ? 1.5 : 2.1, specularColor: f14 ? 0xffffff : 0xffe2b8, transparent: true, premultipliedAlpha: true, opacity: f14 ? .12 : .34, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1 });
     /* the sun stays a small hard spark, the surroundings lie softer on the film of gold */ this.glass.customProgramCacheKey = () => f14 ? 'glass' : 'gold'; this.glass.onBeforeCompile = (q) => { q.uniforms.shine = this.shine; q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nuniform float shine;').replace('#include <premultiplied_alpha_fragment>', 'gl_FragColor.rgb *= shine;').replace('#include <lights_fragment_maps>', `${f14 ? '' : 'material.roughness = .27;'}\n#include <lights_fragment_maps>`); };
-    this.tint = new THREE.MeshBasicMaterial({ color: this.glass.color, transparent: true, opacity: f14 ? .07 : .10, side: THREE.DoubleSide, depthWrite: false });
+    this.tint = new THREE.MeshBasicMaterial({ color: this.glass.color, transparent: true, opacity: f14 ? .07 : .10, side: THREE.DoubleSide, depthWrite: false }); this.wet = new Wet(this.tint);
     this.skin.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.own); opened(s); };
     const lamp = (c: number) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0, roughness: .2 }); this.lamps = { lampR: lamp(0xff1808), lampG: lamp(0x10ff50), lampW: lamp(0xfff2dd), lampS: lamp(0xff2010) }; for (const m of Object.values(this.lamps)) this.bends(m);
     this.root.add(g); g.traverse((o) => { if (o.name && !o.name.startsWith('m_') && !(o as THREE.Mesh).isMesh) { this.parts[o.name] = o; this.rest[o.name] = o.quaternion.clone(); this.at[o.name] = o.position.clone(); } const m = o as THREE.Mesh; if (!m.isMesh) return; const k = (m.material as THREE.Material).name; m.material = k === 'glass' ? this.glass : this.lamps[k] ?? this.skin; m.castShadow = k === 'jet'; m.receiveShadow = true; if (k === 'glass') { m.renderOrder = 5; this.panes.push(m); } });
