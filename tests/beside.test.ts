@@ -72,3 +72,11 @@ describe('the silent airliner', () => {
     f.controls.brake = true; f.vel.copy(m.big.vel); m.update(1 / 30, f, () => {}); expect(m.hint(false)).toContain("o'chiring");
   });
 });
+
+it('the big aircraft breathes in the air, gently enough to stay beside', () => {
+  for (const [kind, least, most] of [['escort', 0.4, 2], ['refuel', 0.2, 1]] as const) {
+    const f = new Flight(), m = new Meet(); m.start(f, kind); const y: number[] = [], rise: number[] = [];
+    for (let t = 0; t < 60; t += 1 / 30) { m.update(1 / 30, f, () => {}); y.push(m.big.pos.y); rise.push(Math.abs(m.big.vel.y)); }
+    const span = Math.max(...y) - Math.min(...y); expect(span, kind).toBeGreaterThan(least); expect(span, kind).toBeLessThan(most); expect(Math.max(...rise)).toBeLessThan(0.4);
+  }
+});

@@ -596,6 +596,20 @@ export class Flight {
     this.steer(dt, want, speed, 0.5 * speed * speed);
   }
 
+  private paced = 0; private gained = 0;
+  /**
+   * The engine of a jet moved along a path, after `mime`: the thrust that its climb, its gain of speed and the drag of its turn ask for, with
+   * an engine that needs its time to answer. Drag from common figures (0.022 without lift, 0.7 of the ideal wing), by judgement.
+   */
+  labour(speed: number, dt: number) {
+    if (dt <= 0) return;
+    const s = this.spec, m = s.dryMass + s.startFuel, q = 0.5 * speed * speed, rise = this.vel.y / Math.max(speed, 1);
+    const gain = Math.abs(speed - this.paced) > 20 ? 0 : (speed - this.paced) / dt; this.paced = speed; this.gained += (clamp(gain, -8, 8) - this.gained) * Math.min(1, dt / 0.6);
+    const drag = 0.022 * q * s.wingArea + (this.load * m * G) ** 2 / (q * 0.7 * Math.PI * s.wingSpan ** 2), need = drag + m * (G * rise + this.gained);
+    const want = need <= s.dryThrust ? clamp(need / s.dryThrust, 0.3, 1) * (AB_GATE - 0.01) : AB_GATE + (1 - AB_GATE) * clamp((need - s.dryThrust) / (s.burnerThrust - s.dryThrust), 0.15, 1);
+    this.rpm = approach(this.rpm, want, 0.45 * dt);
+  }
+
   /** The most load the wing can give at this moment */
   get most() { return Math.min(this.spec.maxLoad, this.carried + (Math.min(0.45, this.spec.maxAlpha) - this.alpha) * Math.max(this.perAngle, 2)); }
 

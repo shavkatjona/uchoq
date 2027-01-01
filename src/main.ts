@@ -1908,7 +1908,7 @@ function frame(now: number) {
     if (leader) {
       if (replay > 0) leader.group.visible = false;
       leader.group.position.copy(strike.lead.pos); leader.group.scale.setScalar(larger(strike.lead.pos.distanceTo(eye.position), eye.projectionMatrix.elements[5] * renderer.domElement.height / 2)); leader.group.quaternion.copy(strike.lead.quat);
-      leading.pos.copy(strike.lead.pos); leading.mime(strike.lead.quat, null, 0, strike.lead.speed, dt); leader.update(leading, clock);
+      leading.pos.copy(strike.lead.pos); leading.mime(strike.lead.quat, null, 0, strike.lead.speed, dt); leading.labour(strike.lead.speed, dt); leader.update(leading, clock);
       mist.group.visible = leader.group.visible; mist.update(dt, leading, eye.position, clock, leader.flex(), leader.group.scale.x); leader.bombs(strike.lead.dropped ? 1 : 2);
     }
   }

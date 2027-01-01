@@ -165,7 +165,9 @@ export class Duel extends Gun {
     const x = Math.cos(this.round), z = Math.sin(this.round);
     p.pos.set(this.centre.x + x * ROUND, this.centre.y - (1 - p.health) * 250, this.centre.z + z * ROUND); p.vel.set(-z * CRUISE, 0, x * CRUISE);
     // It banks into its circle: the right wing points at the middle.
-    const back = this.want.copy(p.vel).negate().normalize(), right = this.aside.set(-x, -0.42, -z).normalize();
+    // So big a machine is never nailed to the air: half a metre up and down, half a degree of lean, by judgement, as in meet.ts.
+    const t = this.round * ROUND / CRUISE, lean = 0.006 * Math.sin(t * 0.52) + 0.004 * Math.sin(t * 0.91 + 2); p.pos.y += 0.45 * Math.sin(t * 0.45) + 0.15 * Math.sin(t * 0.83 + 1);
+    const back = this.want.copy(p.vel).negate().normalize(), right = this.aside.set(-x, -0.42 + lean, -z).normalize();
     p.quat.setFromRotationMatrix(this.basis.makeBasis(right, this.lift.crossVectors(back, right), back));
   }
 

@@ -32,6 +32,7 @@ export function createMeetScene() {
     update(dt: number, m: Meet, f: Flight, high: number, eye: PerspectiveCamera) {
       group.scale.setScalar(largerBig(m.big.pos.distanceTo(eye.position), eye.projectionMatrix.elements[5] * high));
       group.position.copy(m.big.pos); group.quaternion.copy(m.big.quat); group.updateMatrixWorld();
+      (m.kind === 'refuel' ? tanker : plain)?.userData.flash(m.time);
       if (m.kind !== 'refuel' || !boom || !thin) return;
       lights?.light(m.phase === 'hold' && m.missing.length() < 90 ? fields(m.missing, ROOM.refuel) : null);
       want.fromArray(FILLER).applyQuaternion(f.quat).add(f.pos); group.worldToLocal(want);
