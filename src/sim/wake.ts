@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 
-interface Track { at: Vector3[]; sink: Vector3[]; age: number[]; power: number[]; since: number }
+interface Track { at: Vector3[]; sink: Vector3[]; age: number[]; power: number[]; since: number; wide: number }
 /** What leaves a wake: a jet with its place, the direction of its roof, its load and its path */
 export interface Maker { pos: Vector3; vel: Vector3; load: number }
 
@@ -18,17 +18,21 @@ export class Wakes {
 
   clear() { this.tracks.clear(); }
 
-  /** `up`: where the jet's roof points */
-  leave(dt: number, by: Maker, up: Vector3) {
+  /**
+   * `up`: where the jet's roof points. A big one lays a broad, slow wake: a receiver has to fight through that chop some kilometre to half a
+   * kilometre behind the tanker (a NASA F-15 pilot, Fighter Sweep), and feels only its lower edge once he is in his place. Sinking: 100 t,
+   * 31 m between the whirls, 172 m/s and the air of 5,000 m give 1.3 m/s by the same formula. Width and strength are by judgement.
+   */
+  leave(dt: number, by: Maker, up: Vector3, big = false) {
     let w = this.tracks.get(by);
-    if (!w) this.tracks.set(by, w = { at: [], sink: [], age: [], power: [], since: EVERY });
+    if (!w) this.tracks.set(by, w = { at: [], sink: [], age: [], power: [], since: EVERY, wide: big ? 13 : 9 });
     for (let i = 0; i < w.at.length; i++) { w.age[i] += dt; w.at[i].addScaledVector(w.sink[i], dt * Math.exp(-w.age[i] / 5)); }
     if ((w.since += dt) < EVERY) return;
     w.since = 0;
-    const g = Math.min(Math.abs(by.load), 9) * Math.min(220 / Math.max(by.vel.length(), 70), 2);
+    const g = big ? 1.8 : Math.min(Math.abs(by.load), 9) * Math.min(220 / Math.max(by.vel.length(), 70), 2);
     const full = w.at.length >= MARKS, at = full ? w.at.pop()! : new Vector3(), sink = full ? w.sink.pop()! : new Vector3();
     if (full) { w.age.pop(); w.power.pop(); }
-    w.at.unshift(at.copy(by.pos)); w.sink.unshift(sink.copy(up).multiplyScalar(-2.6 * Math.sign(by.load) * g)); w.age.unshift(0); w.power.unshift(g);
+    w.at.unshift(at.copy(by.pos)); w.sink.unshift(sink.copy(up).multiplyScalar(big ? -1.3 : -2.6 * Math.sign(by.load) * g)); w.age.unshift(0); w.power.unshift(g);
   }
 
   /** How strongly the air is stirred where `who` flies, 0 to 1. Its own wake counts once it has come round to it again. */
@@ -40,7 +44,7 @@ export class Wakes {
       // A jet covers up to 100 m between two marks.
       if (a.distanceToSquared(who.pos) > 160 ** 2) continue;
       const line = this.q.copy(w.at[i + 1]).sub(a), to = this.p.copy(who.pos).sub(a), k = Math.min(1, Math.max(0, to.dot(line) / Math.max(line.lengthSq(), 1)));
-      const wide = 9 + age * 0.9, far = to.addScaledVector(line, -k).length() / wide;
+      const wide = w.wide + age * 0.9, far = to.addScaledVector(line, -k).length() / wide;
       if (far < 1) most = Math.max(most, (1 - far * far) * Math.min(1, 0.25 + w.power[i] * 0.16) * Math.exp(-age / 12));
     }
     return most;
