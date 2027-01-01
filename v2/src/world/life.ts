@@ -77,7 +77,7 @@ export class Life {
         float line = (1. - smoothstep(.07, .07 + fx, a)) * min(1., .2 / fx) * (1. - smoothstep(4., 4. + fy, mod(vWay.y, 12.))); line = max(line, vWay.w * (1. - smoothstep(.07, .07 + fx, abs(a - w + .35))) * min(1., .2 / fx)); c = mix(c, vec3(.62), line * (.45 + .4 * n));
         float side = smoothstep(w - .15 - fx * .5, w + .15 + fx * .5, a + (n - .5) * .5); c = mix(c, vec3(.30, .255, .185) * (.75 + .5 * n), side); c *= 1. - .3 * uDay.y;
         diffuseColor = vec4(c, (1. - smoothstep(w + .8, w + 2.6, a + (n2 - .5) * 1.6))); }`);
-    }, 'road');
+    }, 'highway');
     const Y = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
     for (const road of this.roads) { const w = road.k > 1 ? 4.6 : 3.3, W = w + 2.8, p = road.p; for (let a = 0; a < road.n - 1; a += 90) { const b = Math.min(road.n - 1, a + 90), P: number[] = [], V: number[] = [], I: number[] = [], T: { m: THREE.Matrix4; c: number[] }[] = [];
       for (let i = a; i <= b; i++) { const i0 = Math.max(0, i - 1), i1 = Math.min(road.n - 1, i + 1), dx = p[i1 * 3] - p[i0 * 3], dz = p[i1 * 3 + 2] - p[i0 * 3 + 2], l = Math.hypot(dx, dz), nx = -dz / l, nz = dx / l; for (const e of [-1, 1]) { const x = p[i * 3] + nx * W * e, z = p[i * 3 + 2] + nz * W * e; P.push(x, L.height(x, z) + .1, z); V.push(W * e, i * STEP, w, road.k > 1 ? 1 : 0); } if (i < b) { const k = (i - a) * 2; I.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
