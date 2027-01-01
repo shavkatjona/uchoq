@@ -4,13 +4,17 @@ import {
 } from 'three';
 import { AIR, FOG_THICK, FOG_TOP, LID, ROOF, SUN_DIR, WEATHER } from './air';
 
-export function createSky(detail: Texture) {
+/** How wide the map of the ground is, in metres */
+export const WIDE = 102_400;
+
+/** `far` is the widest picture of the ground: past the edge of the map it goes on, mirrored, out to the horizon. */
+export function createSky(detail: Texture, far: Texture) {
   const material = new ShaderMaterial({
     side: BackSide, depthWrite: false, depthTest: false,
-    uniforms: { ...WEATHER, detail: { value: detail }, winter: { value: 0 } },
+    uniforms: { ...WEATHER, detail: { value: detail }, far: { value: far }, winter: { value: 0 } },
     vertexShader: `varying vec3 d;
       void main(){ d = position; gl_Position = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.0); }`,
-    fragmentShader: `varying vec3 d; uniform sampler2D detail; uniform float winter;
+    fragmentShader: `varying vec3 d; uniform sampler2D detail, far; uniform float winter;
       ${AIR}
       void main(){
         vec3 v = normalize(d);
@@ -20,8 +24,8 @@ export function createSky(detail: Texture) {
         vec2 p = v.xz / (max(v.y, 0.0) + 0.16);
         p = mat2(0.8, -0.6, 0.6, 0.8) * p;
         float n = texture2D(detail, p * vec2(0.05, 0.17)).g * 0.6 + texture2D(detail, p * vec2(0.19, 0.5) + 0.4).b * 0.4;
-        float veil = smoothstep(0.5, 0.78, n) * smoothstep(0.03, 0.3, v.y);
-        c = mix(c, mix(vec3(0.80, 0.83, 0.88) + 0.5 * pow(mu, 6.0), mix(c * 1.25, vec3(1.0, 0.50, 0.32) * (0.45 + 0.8 * pow(mu, 3.0)), exp(-max(v.y, 0.0) * 2.5)), uDawn), veil * 0.5 * (1.0 - uRain) * (1.0 - uNight * 0.97));
+        float thread = smoothstep(0.5, 0.78, n) * smoothstep(0.03, 0.3, v.y);
+        c = mix(c, mix(vec3(0.80, 0.83, 0.88) + 0.5 * pow(mu, 6.0), mix(c * 1.25, vec3(1.0, 0.50, 0.32) * (0.45 + 0.8 * pow(mu, 3.0)), exp(-max(v.y, 0.0) * 2.5)), uDawn), thread * 0.5 * (1.0 - uRain) * (1.0 - uNight * 0.97));
         // Under rain the whole sky is one grey cloud with darker folds.
         if (uRain > 0.0) {
           vec2 q = v.xz / (max(v.y, 0.0) + 0.10); float fold = texture2D(detail, q * 0.031 + 0.2).g * 0.60 + texture2D(detail, q.yx * 0.097).r * 0.40;
@@ -33,10 +37,20 @@ export function createSky(detail: Texture) {
           vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), SUN)); float disc = smoothstep(0.99990, 0.99993, mu), half_ = dot(v - SUN, right) / 0.0135;
           c = mix(c, vec3(0.95, 0.96, 0.90) * mix(0.035, 1.0, smoothstep(-0.15, 0.25, half_)), disc);
           vec3 s = v * 150.0, cell = floor(s), at = fract(s) - 0.5; float h = fract(sin(dot(cell, vec3(127.1, 311.7, 74.7))) * 43758.5453);
-          c += (1.0 - disc) * step(0.985, h) * smoothstep(0.22, 0.02, length(at)) * mix(vec3(0.6, 0.75, 1.0), vec3(1.0, 0.85, 0.65), fract(h * 977.0)) * (0.12 + 0.8 * pow(fract(h * 331.0), 6.0)) * smoothstep(0.02, 0.3, v.y) * (1.0 - veil * 0.8);
+          c += (1.0 - disc) * step(0.985, h) * smoothstep(0.22, 0.02, length(at)) * mix(vec3(0.6, 0.75, 1.0), vec3(1.0, 0.85, 0.65), fract(h * 977.0)) * (0.12 + 0.8 * pow(fract(h * 331.0), 6.0)) * smoothstep(0.02, 0.3, v.y) * (1.0 - thread * 0.8);
         }
         // Beyond the edge of the map the haze goes on below the horizon; the ground is seen only far down in it.
         c = mix(c, vec3(0.20, 0.19, 0.13) * uLit, smoothstep(-0.08, -0.5, v.y));
+        if (cameraPosition.y > 1200.0 && v.y < -0.004 && winter < 0.5 && uDeck < 0.5) {
+          float away = cameraPosition.y / -v.y; vec2 q = cameraPosition.xz + v.xz * away;
+          if (max(abs(q.x), abs(q.y)) > ${(WIDE / 2 - 1500).toFixed(1)}) {
+            // As the ground's own shader treats the picture from far off
+            vec3 g = texture2D(far, abs(mod(q / ${WIDE.toFixed(1)} + 0.5, 2.0) - 1.0) * vec2(-1.0) + 1.0).rgb;
+            g /= 1.0 + 1.5 * max(dot(g, vec3(0.3, 0.6, 0.1)) - 0.16, 0.0); g.b = min(g.b, 0.72 * g.g + 0.10 * g.r); g += vec3(0.022, 0.032, 0.010) * smoothstep(0.11, 0.015, dot(g, vec3(0.3, 0.6, 0.1)));
+            g *= vec3(1.0, 0.93, 0.82) * 1.09 + vec3(0.060, 0.084, 0.092);
+            c = mix(skyColor(v), veil(g * uLit, v * away, cameraPosition.y), smoothstep(0.0, -0.075, v.y));
+          }
+        }
         if (uFog > 0.0) c = mix(FOGGY * mix(1.25, 1.0, smoothstep(-40.0, 260.0, ${FOG_TOP.toFixed(1)} - cameraPosition.y)), c, cameraPosition.y > ${FOG_TOP.toFixed(1)} ? smoothstep(-0.03, 0.02, v.y) : exp(-(${FOG_TOP.toFixed(1)} - cameraPosition.y) / max(v.y, 0.0005) / ${FOG_THICK.toFixed(1)}));
         if (uDeck > 0.0 && cameraPosition.y > ${LID.toFixed(1)}) {
           float y = cameraPosition.y, deep = v.y > 0.0 ? max(${ROOF.toFixed(1)} - y, 0.0) : min(y, ${ROOF.toFixed(1)}) - ${LID.toFixed(1)};
