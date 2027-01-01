@@ -9,6 +9,7 @@ import { SPECS } from './specs';
 import { Hud, type Nav } from './hud';
 import * as T14 from './tomcat';
 import { Glare } from './glare';
+import { pedal, well } from './well';
 import { walls } from './walls';
 import { gasGrip, stickGrip } from './grips';
 import { Mirrors, type Glass } from './mirrors';
@@ -117,15 +118,13 @@ export class Cockpit {
     // ejection seat
     const back = f35 ? .36 : f14 ? .22 : .25, sy = -.80, sz = .20; this.box('black', .46, .16, .46, 0, sy - .09, sz - .17, .06, 0, 0, .02); this.box('cloth', .40, .07, .44, 0, sy, sz - .17, .06, 0, 0, .03); this.box('black', .44, .86, .10, 0, sy + .42, sz + .20, back, 0, 0, .02); this.box('cloth', .36, .60, .06, 0, sy + .34, sz + .115, back, 0, 0, .025); this.box('black', .36, .22, .14, 0, .02, sz + .22 + .06, back * .5, 0, 0, .03); this.box('cloth', .24, .17, .05, 0, .02, sz + .15 + .05, back * .5, 0, 0, .02);
     for (const s of [-1, 1]) { this.box('black', .035, .28, .5, s * .235, sy + .03, sz - .14, 0, 0, 0, .012); this.box('strap', .045, .5, .008, s * .11, sy + .40, sz + .075, back, 0, s * .12); this.box('steel', .03, .03, .012, s * .09, sy + .26, sz + .03, back); this.box('steel', .02, .9, .04, s * .21, sy + .5, sz + .27, back); }
-    // yellow and black pull handle
-    for (let i = 0; i < 8; i++) { const a = (i + .5) / 8 * Math.PI; this.put(i % 2 ? 'black' : 'yellow', new THREE.TorusGeometry(.035, .0075, 8, 6, Math.PI / 8).rotateZ(i * Math.PI / 8).translate(0, sy + .055, sz - .40)); void a; }
     // pedals and the tunnel between the legs
-    for (const s of [-1, 1]) { const p = new THREE.Mesh(new RoundedBoxGeometry(.10, .16, .02, 2, .006), this.mats.grey); p.position.set(s * .15, floor + (f14 ? .30 : .24), this.reach); p.rotation.x = -.35; this.pedals.push(p); this.root.add(p); this.rod('black', [s * .15, floor + .36, this.reach - .02], [s * .15, floor + .60, this.reach - .12], .012); }
-    this.box('panel', .15, .46, .5, 0, floor + .23, -.88, 0, 0, 0, .01);
+    for (const s of [-1, 1]) { const p = this.handle(this.root, pedal(s)); p.position.set(s * .15, floor + (f14 ? .30 : .24), this.reach); p.rotation.x = -.35; this.pedals.push(p); this.rod('black', [s * .15, floor + .36, this.reach - .02], [s * .15, floor + .60, this.reach - .12], .012); }
+    this.box('panel', .15, .46, .5, 0, floor + .23, -.88, 0, 0, 0, .01); this.handle(this.root, well(floor, this.reach, sy, sz, !f14), 0, false);
   }
   private hard: THREE.MeshStandardMaterial | null = null;
   /** A handle of hard plastic with all its buttons in one piece. */
-  private handle(to: THREE.Object3D, q: THREE.BufferGeometry, y = 0, shade = true) { const m = new THREE.Mesh(q, this.hard ??= this.matter.coat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .52, envMapIntensity: 1 }), 0, .35, 16)); m.position.y = y; m.castShadow = shade; m.receiveShadow = true; to.add(m); }
+  private handle(to: THREE.Object3D, q: THREE.BufferGeometry, y = 0, shade = true) { const m = new THREE.Mesh(q, this.hard ??= this.matter.coat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .52, envMapIntensity: 1 }), 0, .35, 16)); m.position.y = y; m.castShadow = shade; m.receiveShadow = true; to.add(m); return m; }
 
   private lightning() {
     // one wide touch screen
