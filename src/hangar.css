@@ -192,7 +192,7 @@ h2{font:800 var(--title)/1 var(--head);text-wrap:balance}
 /* Pause and result */
 #body{margin-top:10px}#body>*+*{margin-top:14px}
 #body .score{font-size:76px;line-height:.95;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-#body .score small{font-size:18px;font-weight:400;letter-spacing:0;color:var(--soft)}
+#body .score small{margin-left:.45em;font-size:18px;font-weight:400;letter-spacing:0;color:var(--soft)}
 #body :is(.record,.risen){padding:10px 14px;background:var(--ink);color:var(--paper);font-weight:700}
 #body dl:not(.ways){border-bottom:1px solid var(--rule)}
 .fact{display:flex;justify-content:space-between;gap:14px;padding:8px 0;border-top:1px solid var(--rule)}

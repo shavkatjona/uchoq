@@ -1040,7 +1040,7 @@ function landed() {
   const record = !midway && !taught && s.total > store.best;
   if (record) store.best = s.total;
   const score = el('p', String(s.total), 'score');
-  score.append(el('small', ' / 100 points [ball]'));
+  score.append(el('small', '/ 100 points [ball]'));
   const dl = document.createElement('dl');
   dl.append(meter('Touchdown [Yumshoqlik]', `${Math.abs(t.sinkRate).toFixed(1)} m/s sink rate [${Math.abs(t.sinkRate).toFixed(1)} m/s bilan tegdi]`, s.sink / 50, `${s.sink} / 50`),
     meter("Centerline [O'rta chiziq]", `${Math.abs(t.x).toFixed(1)} m off [${Math.abs(t.x).toFixed(1)} m yonda]`, s.centre / 25, `${s.centre} / 25`),
@@ -1139,7 +1139,7 @@ function practised() {
   const best = Number(saved('best-range')) || 0, record = range.burst > best;
   if (record) save('best-range', String(range.burst));
   const score = el('p', String(range.burst), 'score');
-  score.append(el('small', ' balloons [ ta shar]'));
+  score.append(el('small', 'balloons [ta shar]'));
   const dl = document.createElement('dl');
   dl.append(line('Personal best [Eng yaxshi natija]', `${Math.max(best, range.burst)}`));
   dialog("Time's up [Vaqt tugadi]", [score, graded('range', range.burst, 25, 'balloons [shar]'), ...medals.award({ mode: 'range', burst: range.burst, rockets: RANGE.rockets - range.rockets }), ...(record ? [el('p', 'New personal best [Yangi rekord]', 'record')] : []), ...offer(range.burst < 4), dl], false, undefined, 'Fly again [Yana bir marta]');
@@ -1290,7 +1290,7 @@ function fought() {
   if (record) save('best-duel-points', String(total));
   dl.append(line('Combat score [Jangda olingan ball]', String(duel.points)), line(`Humo's condition ${Math.round(duel.plane.health * 100)}% [Humo holati ${Math.round(duel.plane.health * 100)}%]`, plus(b.plane)), line(`Your jet's condition ${Math.round(duel.health * 100)}% [Samolyotingiz holati ${Math.round(duel.health * 100)}%]`, plus(b.own)), line('Burgut survived [Burgut omon qoldi]', b.mate ? plus(b.mate) : "no [yo'q]"));
   dl.append(line(`Time ${words(time)} [Vaqt ${words(time)}]`, midway ? 'not counted [hisoblanmadi]' : plus(b.time)));
-  const score = el('p', String(total), 'score'); score.append(el('small', ' points [ball]'));
+  const score = el('p', String(total), 'score'); score.append(el('small', 'points [ball]'));
   if (best && !record) dl.append(line('Personal best [Eng yaxshi natija]', `${best} points [${best} ball]`));
   dialog('Humo is safe! [Humo omon qoldi!]', [score, graded('duel', total, 1600, 'points [ball]'), ...honours, el('p', duel.mate.life > 0 ? "160 passengers and your wingman Burgut made it home. [160 yo'lovchi va sherigingiz Burgut uyga qaytdi.]" : "160 passengers made it home. Burgut ejected, and the rescue team picked him up. [160 yo'lovchi uyga qaytdi. Burgut parashyutda tushdi, uni qutqaruvchilar oldi.]"), ...(midway ? [el('p', 'A personal best only counts when you fly it from start to finish. [Rekord faqat boshidan oxirigacha uchilganda yoziladi.]')] : []), ...(record ? [el('p', 'New personal best [Yangi rekord]', 'record')] : []), dl], false, undefined, 'Fly again [Yana bir marta]');
 }
@@ -1320,7 +1320,7 @@ function raced() {
   const dl = document.createElement('dl');
   dl.append(line("Gates flown [O'tilgan halqalar]", `${RACE.rings - missed}/${RACE.rings}`), ...(missed ? [line("Penalty for missed gates [O'tkazib yuborilgani uchun]", `+${missed * RACE.fine} s`)] : []), line('Top speed [Eng katta tezlik]', `${Math.round(race.fast * 3.6)} km/h`));
   if (best) dl.append(line(record ? 'Previous best time [Avvalgi eng yaxshi vaqt]' : 'Best time [Eng yaxshi vaqt]', `${comma(best.time)} s`));
-  const score = el('p', comma(time), 'score'); score.append(el('small', ' seconds [soniya]'));
+  const score = el('p', comma(time), 'score'); score.append(el('small', 'seconds [soniya]'));
   watch(2.2, () => dialog('Finish! [Marra!]', [score, graded('race', Math.round(100 - time), 50, 'seconds [soniya]'), ...honours, ...(record ? [el('p', best ? 'New personal best [Yangi rekord]' : 'First time set [Birinchi natija yozildi]', 'record')] : []), dl, el('p', record ? "Next time this run will fly beside you as a ghost jet. [Keyingi safar shu parvozingiz yoningizda shaffof samolyot bo'lib uchadi.]" : "The ghost jet is your best run. Try to catch it again. [Shaffof samolyot sizning eng tez parvozingiz. Uni yana quvib ko'ring.]"), ...offer(race.missed > 5)], false, undefined, 'Race again [Yana poyga]'));
 }
 
@@ -1341,7 +1341,7 @@ function met() {
   dl.append(line(refuel ? 'Steadiness on the boom [Ulanib turish aniqligi]' : 'Station keeping [Yonida turish aniqligi]', `${s.steady}/50`), line(`Time ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')} [Vaqt ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}]`, `${s.time}/30`), line(refuel ? `Disconnects: ${m.slips} [Uzilishlar: ${m.slips}]` : `Closest distance ${Math.round(m.nearest)} m [Eng yaqin masofa ${Math.round(m.nearest)} m]`, `${s.care}/20`));
   const honours = medals.award({ mode: m.kind, slips: m.slips });
   if (best && !record) dl.append(line('Personal best [Eng yaxshi natija]', `${best} points [${best} ball]`));
-  const score = el('p', String(s.total), 'score'); score.append(el('small', ' points [ball]'));
+  const score = el('p', String(s.total), 'score'); score.append(el('small', 'points [ball]'));
   watch(3, () => dialog(refuel ? "Tanks full! [Bak to'ldi!]" : 'Airliner found! [Samolyot topildi!]', [score, graded(m.kind, s.total, 100, 'points [ball]'), ...honours, el('p', refuel ? `You took on ${pounds(flight.fuel - 900)} lb of fuel in the air, at ${Math.round(MEET.refuel.speed * KNOTS)} kt. [${Math.round(flight.fuel - 900)} kg yoqilg'ini havoda, soatiga ${Math.round(MEET.refuel.speed * 3.6)} km tezlikda oldingiz.]` : "Its radio was dead. Now it's following you back to the airfield. [Radiosi ishdan chiqqan ekan. Endi u sizning orqangizdan aerodromga qaytyapti.]"), ...(record ? [el('p', 'New personal best [Yangi rekord]', 'record')] : []), dl], false, undefined, 'Fly again [Yana bir marta]'));
   // The big one stands behind the jet in this picture.
   ending = Math.atan2(flight.pos.x - m.big.pos.x, flight.pos.z - m.big.pos.z) + (refuel ? 0.5 : -0.35);
@@ -1354,7 +1354,7 @@ function skimmed() {
   if (record) save('best-low', String(low.points));
   dl.append(line('Lowest point [Eng past joyi]', low.lowest < 999 ? `${Math.max(1, Math.round(low.lowest * FEET))} ft` : 'you never got below 400 ft [400 ft (120 metr)dan past tushmadingiz]'), ...(low.mean ? [line("Average height [O'rtacha balandlik]", `${Math.round(low.mean * FEET)} ft`)] : []), line('Longest time down low [Uzluksiz pastda]', `${Math.round(low.longest)} s`));
   if (best && !record) dl.append(line('Personal best [Eng yaxshi natija]', `${best} points [${best} ball]`));
-  const score = el('p', String(low.points), 'score'); score.append(el('small', ' points [ball]'));
+  const score = el('p', String(low.points), 'score'); score.append(el('small', 'points [ball]'));
   const honours = medals.award({ mode: 'low', lowest: low.lowest, longest: low.longest });
   watch(1.8, () => dialog("Time's up [Vaqt tugadi]", [score, graded('low', low.points, 2500, 'points [ball]'), ...honours, ...(record ? [el('p', 'New personal best [Yangi rekord]', 'record')] : []), dl], false, undefined, 'Fly again [Yana bir marta]'));
 }
@@ -1371,7 +1371,7 @@ function praise() {
   const dl = document.createElement('dl');
   dl.append(line('Peak load [Eng katta yuklama]', `${strike.pull.toFixed(1)} G`), line('Personal best [Eng yaxshi natija]', `${Math.max(best, left)} s`));
   const score = el('p', String(left), 'score');
-  score.append(el('small', ' seconds to spare [ soniya ortib qoldi]'));
+  score.append(el('small', 'seconds to spare [soniya ortib qoldi]'));
   dialog('Mission complete! [Missiya bajarildi!]', [score, graded('strike', left, 65, 'seconds [soniya]'), ...medals.award({ mode: 'strike', seen: strike.most, pull: strike.pull }), ...(midway ? [el('p', 'A personal best only counts when you fly it from start to finish. [Rekord faqat boshidan oxirigacha uchilganda yoziladi.]')] : []), ...(record ? [el('p', 'New personal best [Yangi rekord]', 'record')] : []), dl], false, undefined, 'Fly again [Yana bir marta]');
 }
 
