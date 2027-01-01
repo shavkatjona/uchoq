@@ -1511,7 +1511,7 @@ function paintFilm(f: Film, at: number, dt: number, aspect: number, points: numb
   jet.group.position.copy(flight.pos); jet.group.quaternion.copy(flight.quat); jet.group.visible = true;
   jet.update(flight, 1e4 + f.clock); jet.bombs(flight.stores); jet.gun(0, false);
   jet.shadow.render(renderer, jet.group, world, Math.max(0, flight.heightAboveGround), groundHeight);
-  vapour.update(step, flight, eye.position, 1e4 + f.clock);
+  vapour.update(step, flight, eye.position, 1e4 + f.clock, craft.jet.flex());
   land.update(eye.position, renderer.domElement.height / points, 1e4 + f.clock); shine(); rush.group.visible = true; rush.update(eye.position, STILL, points * aspect, points);
   sun.position.copy(SUN_DIR).multiplyScalar(40).add(flight.pos); sun.target.position.copy(flight.pos);
   clouds.sort(eye.position, 0, jump || cutHere);
@@ -1881,7 +1881,7 @@ function frame(now: number) {
   widen(dt);
   placeCamera(dt);
   eye.updateMatrixWorld();
-  if (mode === 'flying') vapour.update(dt, flight, eye.position, clock);
+  if (mode === 'flying') vapour.update(dt, flight, eye.position, clock, craft.jet.flex());
   land.update(eye.position, ratio, clock);
   const flow = entry.on && entry.last ? dt * SLOW : dt;
   if (balloons.group.visible && mode !== 'paused') { balloons.update(dt, range, clock); if (mode !== 'flying') range.firing = false; }

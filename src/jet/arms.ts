@@ -61,7 +61,8 @@ export function createArms(jet: Group, halo: CanvasTexture, sky: Texture) {
     // Pylon and rail under the wing, leaning outwards a little
     const post = new Mesh(new BoxGeometry(0.07, 0.3, 1.5), paint), rail = new Mesh(new BoxGeometry(0.1, 0.07, 2.3), paint), heat = createArm('heat', halo);
     post.position.set(RAIL[0] * side, RAIL[1] + 0.27, RAIL[2] + 0.25); rail.position.set(RAIL[0] * side, RAIL[1] + 0.1, RAIL[2]);
-    heat.position.set(RAIL[0] * side, RAIL[1], RAIL[2]); heat.rotation.y = Math.PI; group.add(post, rail, heat); held.push({ kind: 'heat', side, mesh: heat });
+    heat.position.set(RAIL[0] * side, RAIL[1], RAIL[2]); heat.rotation.y = Math.PI; group.add(post, rail, heat);
+    for (const o of [post, rail, heat]) { o.userData.y = o.position.y; (jet.userData.hung ??= []).push(o); } held.push({ kind: 'heat', side, mesh: heat });
   }
   group.traverse((o) => { o.castShadow = true; o.receiveShadow = true; });
   jet.add(group);

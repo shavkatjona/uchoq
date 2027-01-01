@@ -3,7 +3,7 @@ import {
   Quaternion,
   AdditiveBlending, BufferGeometry, CircleGeometry, Color, CylinderGeometry, DoubleSide, FramebufferTexture, FrontSide, Group, InterleavedBuffer,
   InterleavedBufferAttribute, BufferAttribute, Mesh, MeshBasicMaterial, MeshStandardMaterial, OrthographicCamera, PlaneGeometry,
-  CanvasTexture, Scene, ShaderMaterial, Sprite, SpriteMaterial, Vector2, Vector3, WebGLRenderTarget, type Material, type Object3D, type WebGLRenderer, Vector4,
+  CanvasTexture, MeshDepthMaterial, Scene, ShaderMaterial, Sprite, SpriteMaterial, Vector2, Vector3, WebGLRenderTarget, type Material, type Object3D, type WebGLRenderer, Vector4,
 } from 'three';
 import type { JetFiles } from '../assets';
 import type { LookSpec, Plane } from '../planes';
@@ -223,12 +223,23 @@ function footing(spots: [number, number, number, number, number][]) {
   return m;
 }
 
+/** How far the wing has bent at a place, 0 at the root and 1 at the tip: a beam held at one end */
+export function bentAt(x: number, root: number, tip: number) { const t = Math.max(0, (Math.abs(x) - root) / (tip - root)); return t * t * (1.5 - 0.5 * t); }
+
+/** Lifts every point of the wing by its share. `rise` points up out of the jet, in the world, as long as the tip has risen. */
+function flexible(s: { vertexShader: string; uniforms: Record<string, { value: unknown }> }, rise: { value: Vector3 }) {
+  s.uniforms.uRise = rise;
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float bend; uniform vec3 uRise;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += bend * (uRise * mat3(modelMatrix));');
+}
+
 /**
  * Light from the sky on the skin. Where the jet itself hides the sky, the light that is left has bounced off
  * grey paint and tarmac and is no longer blue; and close to the ground the belly sees mostly its own shadow.
  */
-function shadeSkin(m: MeshStandardMaterial, low: { value: number }, glow: { value: Vector4 }) {
+function shadeSkin(m: MeshStandardMaterial, low: { value: number }, glow: { value: Vector4 }, rise: { value: Vector3 }) {
   m.onBeforeCompile = (s) => {
+    flexible(s, rise);
     s.uniforms.uLow = low; s.uniforms.uGlow = glow; s.uniforms.uFlood = FLOOD; s.fragmentShader = floodlit(s.fragmentShader, 0.3);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float shade; varying float vShade;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = shade;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vShade; uniform float uLow; uniform vec4 uGlow;').replace('#include <aomap_fragment>', `
@@ -363,13 +374,23 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
   });
   const low = { value: 0 };
   const blaze = { value: new Vector4() };
-  shadeSkin(skin, low, blaze);
+  const rise = { value: new Vector3() }, [root] = look.wing, tip = look.lamps.red[0];
+  shadeSkin(skin, low, blaze, rise);
+  const depth = new MeshDepthMaterial(); depth.onBeforeCompile = (s) => flexible(s, rise);
   const glass = new MeshStandardMaterial({ ...look.glass, roughness: 0.04, transparent: true, depthWrite: false });
   polish(glass);
   const parts = new Map<string, { mesh: Mesh; axis: Vector3; home: Vector3 }>();
   for (const p of read(assets.mesh)) {
     const mesh = new Mesh(p.geometry, (p.name === 'glass' ? glass : p.name.startsWith('well') ? wellMaterial(p.geometry) : skin) as Material);
     mesh.position.fromArray(p.pivot);
+    // Wings, their flaps and what hangs on them bend; tail, legs and fins do not. A bomb is stiff and rides on the wing as a whole.
+    const at = p.geometry.getAttribute('position'), bends = /^(body|flap|ail|slat|brake|bomb)/.test(p.name), bend = new Float32Array(at.count);
+    if (bends) for (let i = 0; i < at.count; i++) {
+      const x = p.name.startsWith('bomb') ? p.pivot[0] : p.pivot[0] + at.getX(i), y = p.pivot[1] + at.getY(i), z = p.pivot[2] + at.getZ(i) + look.cg;
+      bend[i] = bentAt(x, root, tip) * clamp((0.9 - y) / 0.3, 0, 1) * clamp((look.wing[2] + 1.2 - z) / 0.6, 0, 1);
+    }
+    p.geometry.setAttribute('bend', new BufferAttribute(bend, 1));
+    mesh.customDepthMaterial = depth;
     mesh.castShadow = p.name !== 'glass';
     mesh.receiveShadow = p.name !== 'glass';
     mesh.renderOrder = p.name === 'glass' ? 4.9 : 4.8;
@@ -437,12 +458,13 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
   };
   const [lx, ly, lz] = look.lamps.red;
   lamp(0xff2a1c, -lx, ly, lz); lamp(0x2aff7a, lx, ly, lz);
+  const tips = [...lamps.children];
   for (const p of look.lamps.white) lamp(0xfff4dd, ...p);
 
   // The nozzle's petals hinge at the root: the further back a point lies, the more it moves in or out.
   const petals = mesh('nozzle').geometry.getAttribute('position') as InterleavedBufferAttribute, rest = petals.data.array.slice() as Float32Array;
   let before = 0;
-  let burns = true, flash = 0;
+  let burns = true, flash = 0, flex = 0, pace = 0;
   const beam = new Vector3();
   let front = Infinity, back = -Infinity, set = 1;
   for (let i = 2; i < rest.length; i += STEP) { front = Math.min(front, rest[i]); back = Math.max(back, rest[i]); }
@@ -463,6 +485,8 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
   const heat = core.material.uniforms.uHeat.value as Color;
   return {
     group, shadow,
+    /** How far the wing tips have risen, m */
+    flex: () => flex,
     /** Opens the lid of the gun while it fires */
     gun(dt: number, firing: boolean) { port?.update(dt, firing); },
     /** How many bombs still hang under the wings: the right one goes first */
@@ -470,6 +494,12 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
     update(f: Flight, time: number) {
       const s = f.surfaces, ab = f.afterburner, dt = clamp(time - before, 0, 0.1);
       before = time;
+      // The wing carries the jet and bends like a spring: about six swings a second, soon at rest. Standing still it hangs unloaded.
+      const bent = look.flex * (f.onGround ? clamp((f.speed / 75) ** 2, 0, 1) * 0.8 : f.load);
+      for (let left = dt; left > 1e-5; left -= 1 / 240) { const h = Math.min(left, 1 / 240); pace += ((bent - flex) * 1400 - pace * 15) * h; flex += pace * h; }
+      rise.value.set(0, flex, 0).applyQuaternion(group.quaternion);
+      tips.forEach((o) => { o.position.y = ly + flex; });
+      for (const o of (group.userData.hung ?? []) as Object3D[]) o.position.y = o.userData.y + flex * bentAt(o.position.x, root, tip);
       // Loaded tyres are pressed flat against the ground for about a hand's length.
       const strut = f.strut - (f.onGround ? 0.012 : 0);
       // When the jet dips its nose or leans on its springs, the legs slide in and out so that every wheel stays on the ground.
