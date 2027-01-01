@@ -447,9 +447,10 @@ function turnHead(dt: number) {
   const above = chase ? Math.max(0, chaseUp - 0.3) * (1 - round_) + round_ * clamp(chaseUp + Math.atan((0.4 * canvasHeight - view.boresight.y) / F), -0.6, 1.25) : free ? (1 - round_) * Math.max(0, want.y - reach.up) / F * 2 + round_ * clamp(want.y / F * 1.5, -0.6, 2) : 0;
   gaze.up += (Math.min(1.25, above) - gaze.up) * k; if (Math.abs(gaze.up) < 1e-4) gaze.up = 0;
   // Upright the picture reaches only a little past the screen: as soon as its edge comes into sight, the cockpit in depth has to stand behind it.
-  const spare = wide ? Infinity : Math.max(4, -ahead.left - 3), slid = Math.abs(head.x);
+  // Sideways the flat struts beside the picture give way to it, little by little.
+  const spare = wide ? 12 : Math.max(4, -ahead.left - 3), slid = Math.abs(head.x);
   if (tall !== (gaze.side !== 0 || gaze.up !== 0 || slid > (tall ? spare - 5 : spare))) stretch(!tall);
-  if (tall) craft.cockpit.blend(Math.max(smooth((slid - spare) / 10), smooth(Math.abs(gaze.side) / 0.12), smooth(Math.abs(gaze.up) / 0.12)));
+  if (tall) craft.cockpit.blend(Math.max(smooth((slid - spare) / (wide ? 60 : 10)), smooth(Math.abs(gaze.side) / 0.12), smooth(Math.abs(gaze.up) / 0.12)));
   // The head sinks under load, nods with the brakes, is pressed back by the burner, and the whole seat trembles.
   const rough = roughness(), dip = Math.max(-11, pilot.sag + pilot.jolt - pull * 0.7 + wobble(clock * 17, 1) * rough * 1.5) * ahead.scale;
   const aside = head.x + (wobble(clock * 14, 2) * rough * 0.9 - pilot.sway) * ahead.scale;
@@ -484,7 +485,7 @@ function drawOwn() {
   under.forEach((o, i) => { kept[i] = o.visible; o.visible = o === jet.group || (o as DirectionalLight).isLight === true; });
   room.visible = true; const feet = room.getObjectByName('feet')!, bow = feet.children[0] as Mesh | undefined; feet.visible = !wide;
   if (bow) bow.morphTargetInfluences![0] = (view.lens / view.focal - 1) * (1 - smooth(Math.abs(gaze.side) / 1.1));
-  if (!wide) CUT.value.fromArray(hidden(craft.plane.id, craft.plane.look.eye)); FLOOD.value = WEATHER.uNight.value * 0.9; eye.near = 0.06; eye.far = 60; eye.updateProjectionMatrix();
+  CUT.value.fromArray(hidden(craft.plane.id, craft.plane.look.eye)); FLOOD.value = WEATHER.uNight.value * 0.9; eye.near = 0.06; eye.far = 60; eye.updateProjectionMatrix();
   renderer.clearDepth(); renderer.render(world, eye);
   eye.near = near; eye.far = far; eye.updateProjectionMatrix(); room.visible = false; FLOOD.value = 0; CUT.value.set(1e3, -1e3, 0);
   under.forEach((o, i) => { o.visible = kept[i]; });

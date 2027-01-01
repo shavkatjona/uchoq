@@ -13,8 +13,8 @@ export const HORNET: PanelSpec = {
   raise: 72,
   symbols: {
     sight: true,
-    outline: [[454, 476], [664, 476], [750, 566], [734, 640], [708, 890], [590, 890], [588, 854], [528, 854], [526, 890], [408, 890], [384, 640], [366, 566]],
-    left: 388, right: 728, top: 470, helmet: false, peak: true, bent: true,
+    outline: [[436, 476], [683, 476], [784, 566], [768, 640], [742, 890], [590, 890], [588, 854], [528, 854], [526, 890], [374, 890], [350, 640], [332, 566]],
+    left: 354, right: 762, top: 470, helmet: false, peak: true, bent: true,
   },
 };
 
@@ -48,9 +48,9 @@ export function hornetPanel(map: HTMLCanvasElement): DrawPanel {
     if (f.controls.gearDown && !f.onGround) {
       const off = (f.alpha - f.spec.approach.angle) * 180 / Math.PI;
       g.lineWidth = 3.5;
-      if (off > 1) { g.strokeStyle = '#46ff7e'; g.beginPath(); g.moveTo(350, 786); g.lineTo(357, 798); g.lineTo(364, 786); g.stroke(); }
-      if (Math.abs(off) < 2) { g.strokeStyle = '#ffb52e'; g.beginPath(); g.arc(357, 817, 6.5, 0, 7); g.stroke(); }
-      if (off < -1) { g.strokeStyle = '#ff4a36'; g.beginPath(); g.moveTo(350, 848); g.lineTo(357, 836); g.lineTo(364, 848); g.stroke(); }
+      if (off > 1) { g.strokeStyle = '#46ff7e'; g.beginPath(); g.moveTo(316, 786); g.lineTo(323, 798); g.lineTo(330, 786); g.stroke(); }
+      if (Math.abs(off) < 2) { g.strokeStyle = '#ffb52e'; g.beginPath(); g.arc(323, 817, 6.5, 0, 7); g.stroke(); }
+      if (off < -1) { g.strokeStyle = '#ff4a36'; g.beginPath(); g.moveTo(316, 848); g.lineTo(323, 836); g.lineTo(330, 848); g.stroke(); }
     }
 
     // Two square lamps on the cowl: red for danger, amber for care
