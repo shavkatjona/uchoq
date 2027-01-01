@@ -15,17 +15,18 @@ UP = {'pelvis': '', 'belly': 'pelvis', 'chest': 'belly', 'neck': 'chest', 'head'
 for s in 'LR': UP |= {'clav' + s: 'chest', 'upper' + s: 'clav' + s, 'fore' + s: 'upper' + s, 'hand' + s: 'fore' + s, 'fist' + s: 'hand' + s, 'tips' + s: 'fist' + s, 'thumb' + s: 'hand' + s, 'thigh' + s: 'pelvis', 'shin' + s: 'thigh' + s, 'foot' + s: 'shin' + s, 'toes' + s: 'foot' + s}
 NAMES = list(BONES)
 def lin(c): return tuple(c) + (1,)
-def mat(name, img=None, col=(1, 1, 1), nrm=None, rough=.8, metal=0., hue=None, alpha=False, paint=None):
+def mat(name, img=None, col=(1, 1, 1), nrm=None, rough=.8, metal=0., hue=None, alpha=False, paint=None, tint=None):
     """Picture from the source, tinted towards `hue` by its own light and dark; `paint` adds nodes."""
     m = bpy.data.materials.new(name); m.use_nodes = True; N = m.node_tree; L = N.links; B = N.nodes['Principled BSDF']; B.inputs['Roughness'].default_value = rough; B.inputs['Metallic'].default_value = metal; c = None
     if img:
         t = N.nodes.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(img, check_existing=True); u = N.nodes.new('ShaderNodeUVMap'); u.uv_map = 'src'; L.new(u.outputs[0], t.inputs[0]); c = t.outputs[0]
         if alpha: m['alpha'] = 1; m['tex'] = t.name
         if hue:
-            b = N.nodes.new('ShaderNodeRGBToBW'); L.new(c, b.inputs[0]); q = N.nodes.new('ShaderNodeMath'); q.operation = 'MULTIPLY_ADD'; q.inputs[1].default_value = hue[1]; q.inputs[2].default_value = hue[2]; L.new(b.outputs[0], q.inputs[0]); x = N.nodes.new('ShaderNodeVectorMath'); x.operation = 'SCALE'; x.inputs[0].default_value = hue[0]; L.new(q.outputs[0], x.inputs[3]); c = x.outputs[0]
+            b = N.nodes.new('ShaderNodeRGBToBW'); L.new(c, b.inputs[0]); w_ = b; q = N.nodes.new('ShaderNodeMath'); q.operation = 'MULTIPLY_ADD'; q.inputs[1].default_value = hue[1]; q.inputs[2].default_value = hue[2]; L.new(b.outputs[0], q.inputs[0]); x = N.nodes.new('ShaderNodeVectorMath'); x.operation = 'SCALE'; x.inputs[0].default_value = hue[0]; L.new(q.outputs[0], x.inputs[3]); c = x.outputs[0]
     else: r = N.nodes.new('ShaderNodeRGB'); r.outputs[0].default_value = lin(col); c = r.outputs[0]
     # wear: faint dirt in large soft patches
     g = N.nodes.new('ShaderNodeTexCoord'); n = N.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 9; n.inputs['Detail'].default_value = 6; L.new(g.outputs['Object'], n.inputs['Vector']); r = N.nodes.new('ShaderNodeMapRange'); r.inputs[1].default_value = .3; r.inputs[2].default_value = .7; r.inputs[3].default_value = .84; r.inputs[4].default_value = 1.08; L.new(n.outputs[0], r.inputs[0]); k = N.nodes.new('ShaderNodeVectorMath'); k.operation = 'SCALE'; L.new(c, k.inputs[0]); L.new(r.outputs[0], k.inputs[3]); c = k.outputs[0]
+    if tint: x = N.nodes.new('ShaderNodeVectorMath'); x.operation = 'MULTIPLY'; L.new(c, x.inputs[0]); x.inputs[1].default_value = tint; c = x.outputs[0]
     if paint: c = paint(N, c, g)
     L.new(c, B.inputs['Base Color'])
     if nrm: q = N.nodes.new('ShaderNodeTexImage'); q.image = bpy.data.images.load(nrm, check_existing=True); q.image.colorspace_settings.name = 'Non-Color'; u = N.nodes.new('ShaderNodeUVMap'); u.uv_map = 'src'; L.new(u.outputs[0], q.inputs[0]); z = N.nodes.new('ShaderNodeNormalMap'); z.uv_map = 'src'; z.inputs[0].default_value = 1.3; L.new(q.outputs[0], z.inputs[1]); L.new(z.outputs[0], B.inputs['Normal'])
@@ -81,7 +82,7 @@ def stand(b, arms=.13):
             for j, k in ((1, .28), (2, .42), (3, .3)): R[f'{n}_0{j}_{a}'] = turn((-.15, 1, 0) if s < 0 else (-.15, -1, 0), (k + .07 * i) * (1 if s < 0 else 1) * 1.) 
         t = between(d('thigh_' + a, 'calf_' + a), np.array([s * .035, .01, -1])); R['thigh_' + a] = t; q = between(t @ d('calf_' + a, 'foot_' + a), np.array([s * .03, -.05, -1])); R['calf_' + a] = q; R['foot_' + a] = np.linalg.inv(q @ t) @ np.eye(3) if False else turn((0, 0, 1), -s * .10) @ np.linalg.inv(q @ t)
     return R
-def finish(name, parts, J, size, faces, lods):
+def finish(name, parts, J, size):
     """One mesh, one atlas: bakes the pictures, thins it, writes the glb."""
     bpy.ops.object.select_all(action='DESELECT')
     for o in parts:
@@ -91,7 +92,7 @@ def finish(name, parts, J, size, faces, lods):
         for p in o.data.polygons: i = list(p.loop_indices); A3 += p.area; q = t[i]; A2 += abs(sum(q[j][0] * q[(j + 1) % len(i)][1] - q[(j + 1) % len(i)][0] * q[j][1] for j in range(len(i)))) / 2
         u.data.foreach_set('uv', (t * math.sqrt(A3 / max(A2, 1e-9)) * k * .25).ravel()); o.data.uv_layers.active = u; u.active_render = True
     bpy.context.view_layer.objects.active = parts[0]; bpy.ops.object.join(); o = bpy.context.view_layer.objects.active; o.name = name; bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(rotate=True, scale=True, margin=.0025, margin_method='ADD', shape_method='CONCAVE'); bpy.ops.object.mode_set(mode='OBJECT'); print('packed', len(o.data.polygons))
-    sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.render.bake.margin = 6; I = {}
+    sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.render.bake.margin = 14; I = {}
     def bake(kind, samples, n=size, before=None, **kw):
         im = bpy.data.images.new(f'{name}-{kind}', n, n, float_buffer=True); im.colorspace_settings.name = 'Non-Color'; N_ = []
         for m in o.data.materials: N = m.node_tree; t = N.nodes.new('ShaderNodeTexImage'); t.image = im; N.nodes.active = t; N_.append((N, t))
@@ -116,8 +117,7 @@ def finish(name, parts, J, size, faces, lods):
     srgb = lambda x: np.where(x <= .0031308, 12.92 * x, 1.055 * np.clip(x, 0, None) ** (1 / 2.4) - .055); px = lambda a: (np.clip(a, 0, 1) * 255 + .5).astype('u1')
     folds = np.clip(.72 + .28 * np.clip(ao * 1.15, 0, 1), 0, 1); Image.fromarray(np.dstack([px(srgb(col * folds[..., None])), px(alpha)])).save(f'{OUT}/{name}-c.webp', quality=88, alpha_quality=80, method=6); rough = np.clip(rough + .05 * (1 - ao), 0, 1); Image.fromarray(px(np.dstack([ao, rough, met]))).resize((size // 2, size // 2), 3).save(f'{OUT}/{name}-r.webp', quality=82, method=6); Image.fromarray(px(nrm)).save(f'{OUT}/{name}-n.webp', quality=84, method=6)
     print({k: os.path.getsize(f'{OUT}/{name}-{k}.webp') // 1024 for k in 'crn'}); o.data.uv_layers.remove(o.data.uv_layers['src'])
-    for i, n in enumerate([faces, *lods]):
-        q = o.copy(); q.data = o.data.copy(); sc.collection.objects.link(q); k = sum(len(p.vertices) - 2 for p in q.data.polygons); m = q.modifiers.new('d', 'DECIMATE'); m.ratio = min(1, n / k); m.use_collapse_triangulate = True; write(f'{OUT}/{name}{i or ""}.glb', q, J); bpy.data.objects.remove(q)
+    write(f'{OUT}/{name}.glb', o, J)
 def write(f, o, J):
     me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()), preserve_all_data_layers=True, depsgraph=bpy.context.evaluated_depsgraph_get()); me.calc_loop_triangles(); uv = me.uv_layers['atlas'].data; n = me.corner_normals; seen = {}; P, N, U, JN, WT_, I = [], [], [], [], [], []
     G = []
@@ -147,7 +147,9 @@ skinpic = lambda n: glob.glob(f'{D}/skins/{n}/textures/*.png')[0]
 MAN = {'macrodetails/caucasian-male-young': .45, 'macrodetails/asian-male-young': .55, 'macrodetails/universal-male-young-averagemuscle-averageweight': 1., 'macrodetails/height/male-young-averagemuscle-averageweight-maxheight': .06}
 def person(kind):
     b = Body(MAN); suit = b.wear('clothes', 'male_casualsuit01'); shoe = b.wear('clothes', 'shoes01'); hair = b.wear('hair', 'short04'); eye = b.wear('eyes', 'Low-Poly'); brow = b.wear('eyebrows', 'eyebrow001'); skin = b.skin([suit.hide, shoe.hide]).tight(); R = stand(b); parts = []
+    un = lambda f: np.mean([suit.uv[t] for _, t in f], 0); suit.F = [f for f in suit.F if not ((un(f)[0] < .31 and un(f)[1] > .69) or (un(f)[0] > .7 and un(f)[1] > .8))]; suit.tight() # the shoes sewn to these clothes
     for m in (suit, shoe, hair, eye, brow, skin): J0 = b.bend(m, R)
+    shoe.F = [f for f in shoe.F if min(shoe.v[i][2] for i, _ in f) < shoe.v[:, 2].min() + .135]; shoe.tight()
     low = shoe.v[:, 2].min(); J = {}
     for m in (suit, shoe, hair, eye, brow, skin): m.v[:, 2] -= low
     for n in NAMES: J[n] = np.mean([J0[x] for x in BONES[n][:4 if n[:4] in ('fist', 'tips') else 1]], 0) - [0, 0, low]
@@ -157,7 +159,7 @@ if __name__ == '__main__':
     b, suit, shoe, hair, eye, brow, skin, J = person(kind)
     cloth = {'chief': ((.055, .075, .13), 3.2, .25), 'man': ((.085, .095, .05), 3.2, .3), 'pilot': ((.10, .115, .065), 3.0, .35)}[kind]
     parts = [obj('suit', suit, mat('suit', tex(suit, 'diffuse.png'), nrm=tex(suit, 'normal.png'), rough=.88, hue=cloth), 1.), obj('shoe', shoe, mat('shoe', tex(shoe, 'diffuse.png'), nrm=tex(shoe, 'normal.png'), rough=.5, hue=((.035, .032, .03), 1.6, .3)), .8), obj('eye', eye, mat('eye', glob.glob(eye.dir + '/brown*')[0], rough=.12, alpha=True), 1.6), obj('brow', brow, mat('brow', tex(brow, '.png'), rough=.7, alpha=True), 1.6)]
-    hands = skin.W[:, [ORDER.index(x) for x in ORDER if x[:4] in ('hand', 'inde', 'midd', 'ring', 'pink', 'thum')]].sum(1); hs = obj('skin', skin, mat('skin', skinpic('middleage_asian_male'), rough=.52), 1.9)
+    hands = skin.W[:, [ORDER.index(x) for x in ORDER if x[:4] in ('hand', 'inde', 'midd', 'ring', 'pink', 'thum')]].sum(1); hs = obj('skin', skin, mat('skin', skinpic('middleage_asian_male'), rough=.55, tint=(.80, .74, .70)), 1.9)
     if kind != 'man': # gloves
         hs.data.materials.append(mat('gloves', col=(.055, .055, .048), rough=.72)); [setattr(p, 'material_index', 1) for p in hs.data.polygons if all(hands[i] > .5 for i in p.vertices)]
     parts.append(hs); E_ = eye.v.mean(0); head = skin.W[:, ORDER.index('head')] > .8; top = skin.v[head][:, 2].max(); ear = skin.v[head & (abs(skin.v[:, 2] - E_[2] + .02) < .02)]; ex = np.abs(ear[:, 0]).max(); ey = ear[np.abs(ear[:, 0]) > ex - .004][:, 1].mean(); face = skin.v[head & (abs(skin.v[:, 2] - E_[2]) < .006) & (abs(skin.v[:, 0]) < .01)][:, 1].max(); print('eye', E_, 'top', top, 'ear', ex, ey, 'face', face)
@@ -172,8 +174,8 @@ if __name__ == '__main__':
     if kind != 'pilot': parts.append(obj('hair', hair, mat('hair', tex(hair, '.png'), rough=.6, alpha=True), 1.1))
     if kind == 'chief':
         arm = suit.W[:, [ORDER.index(x) for x in ORDER if x[:8] in ('upperarm', 'lowerarm')]].sum(1); z = suit.v[:, 2]; waist = J['pelvis'][2] - .03; neck = (np.hypot(suit.v[:, 0], suit.v[:, 1] + .01) < .088) & (z > J['neck'][2] - .075); v_ = (suit.v[:, 1] > .03) & (np.abs(suit.v[:, 0]) < .004 + np.clip(z - J['chest'][2] - .13, 0, 1) * .40)
-        vk = (arm < .42) & (z > waist) & ~neck & ~v_ & (suit.W[:, ORDER.index('thigh_l')] + suit.W[:, ORDER.index('thigh_r')] < .6); vest = shell(suit, vk, .014, 7); inner = vk.copy()
-        for _ in range(3): bad = {i for f in suit.F if not all(inner[i] for i, _ in f) for i, _ in f}; inner[list(bad)] = False
+        vk = (arm < .42) & (z > waist) & ~neck & ~v_ & (suit.W[:, ORDER.index('thigh_l')] + suit.W[:, ORDER.index('thigh_r')] < .6); vest = shell(suit, vk, .017, 7); inner = vk.copy()
+        for _ in range(2): bad = {i for f in suit.F if not all(inner[i] for i, _ in f) for i, _ in f}; inner[list(bad)] = False
         o = parts[0]; B_ = bmesh.new(); B_.from_mesh(o.data); B_.verts.ensure_lookup_table(); bmesh.ops.delete(B_, geom=[x for x in B_.verts if inner[x.index]], context='VERTS'); B_.to_mesh(o.data); B_.free(); zb = J['belly'][2]
         def strips(N, c, g):
             s_ = N.nodes.new('ShaderNodeSeparateXYZ'); N.links.new(g.outputs['Object'], s_.inputs[0]); M = lambda op, *i: (lambda n: (setattr(n, 'operation', op), [N.links.new(x, n.inputs[j]) if not isinstance(x, (int, float)) else setattr(n.inputs[j], 'default_value', x) for j, x in enumerate(i)], n.outputs[0])[2])(N.nodes.new('ShaderNodeMath')); band = lambda v, a, h: M('LESS_THAN', M('ABSOLUTE', M('SUBTRACT', v, a)), h); ax = M('ABSOLUTE', s_.outputs[0]); k = M('MAXIMUM', M('MAXIMUM', band(s_.outputs[2], zb + .02, .025), band(s_.outputs[2], zb + .145, .025)), M('MULTIPLY', band(ax, .105, .025), M('GREATER_THAN', s_.outputs[2], zb + .145))); x = N.nodes.new('ShaderNodeMix'); x.data_type = 'RGBA'; N.links.new(k, x.inputs[0]); N.links.new(c, x.inputs[6]); x.inputs[7].default_value = (.46, .47, .47, 1); return x.outputs[2]
@@ -211,4 +213,4 @@ if __name__ == '__main__':
         for s in (-1, 1): parts += [gear(hose([(s * .038, my - .02, mz + .006), (s * .075, .075, mz + .018), (s * (R_x - .006), .045, mz + .03)], .0055, 'strap', 6, 5), 'head', .6), gear(cyl((s * (R_x - .006), .03, E_[2] - .01), (s * (R_x + .010), .03, E_[2] - .01), .024, 'black', 20), 'head', .7)]
         parts = [p for p in parts if p.name.split('.')[0] not in ('eye', 'brow')] if False else parts
     if 'bake' not in sys.argv: look(kind, [((1.4, 2.9, 1.5), (0, 0, .92), 38), ((.3, .7, 1.78), (0, .02, 1.68), 28), ((-1.6, -2.6, 1.5), (0, 0, .92), 38)])
-    if 'bake' in sys.argv: finish(kind, parts, J, size, 9000 if kind != 'man' else 5200, [2600] if kind != 'man' else [1700])
+    if 'bake' in sys.argv: finish(kind, parts, J, size)

@@ -7,6 +7,13 @@ const az = 128 * D2R, el = 38 * D2R;
 export const SUN = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
 export const SUNLIGHT = 10.5;
 
+/** How light becomes a picture: a film-like curve (AgX) that lets bright things fade to white without turning gaudy, with a little more contrast and colour than its base, as in a printed photograph. */
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', /* glsl */`
+vec3 CustomToneMapping( vec3 color ) {
+  const mat3 IN = mat3(.856627153315983, .137318972929847, .11189821299995, .0951212405381588, .761241990602591, .0767994186031903, .0482516061458583, .101439036467562, .811302368396859);
+  const mat3 OUT = mat3(1.1271005818144368, -.1413297634984383, -.14132976349843826, -.11060664309660323, 1.157823702216272, -.11060664309660294, -.016493938717834573, -.016493938717834257, 1.2519364065950405);
+  color = LINEAR_SRGB_TO_LINEAR_REC2020 * color * toneMappingExposure; color = IN * color; color = clamp((log2(max(color, 1e-10)) + 12.47393) / 16.5, 0., 1.); color = agxDefaultContrastApprox(color);
+  color = pow(max(color, 0.), vec3(1.32)); float l = dot(color, vec3(.2126, .7152, .0722)); color = l + (color - l) * 1.16; color = OUT * color; color = pow(max(color, 0.), vec3(2.2)); return clamp(LINEAR_REC2020_TO_LINEAR_SRGB * color, 0., 1.); }`);
 const SCATTER = /* glsl */`
 const vec3 BR = vec3(5.8e-6, 13.5e-6, 33.1e-6), BO = vec3(.65e-6, 1.88e-6, .085e-6); const float BM = 7.5e-6, HR = 8000., HM = 1400., RE = 6371000.;
 vec2 depths(float h, float mu) { // air between height h and space in the direction with cosine mu

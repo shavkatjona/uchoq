@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import * as Skel from 'three/addons/utils/SkeletonUtils.js';
 import { glb, tex } from '../util';
 import { clamp } from '../maths';
+import { spot } from './contact';
 import type { Spec } from '../jets/specs';
 
 /** People: real bodies, clothes and faces from tools/folk.py, moved by bones whose axes stand straight while the arms hang. Right is +x, ahead is -z. */
@@ -45,9 +46,9 @@ export type Ease = 'down' | 'hips' | 'folded' | 'point' | 'talk';
 
 /** Somebody who walks where he is sent, looks at you, salutes before you roll. */
 export class Chief {
-  root: THREE.Group; goal = new THREE.Vector3(); face = new THREE.Vector3(); private beat = Math.random() * 6; private go = 0; private hand = 0; private till = -1; private yaw = 0; private t = Math.random() * 50; private f: Folk; private tall: number; private look = [0, 0]; private glance = [0, 0, 0]; private pose = [[0, 0, 0, 0], [0, 0, 0, 0]]; private say = 0; private wands: THREE.Mesh[] = []; private legs: [number, number, number];
+  root: THREE.Group; goal = new THREE.Vector3(); face = new THREE.Vector3(); private beat = Math.random() * 6; private go = 0; private hand = 0; private till = -1; private yaw = 0; private t = Math.random() * 50; private f: Folk; private tall: number; private look = [0, 0]; private glance = [0, 0, 0]; private pose = [[0, 0, 0, 0], [0, 0, 0, 0]]; private say = 0; private wands: THREE.Mesh[] = []; private legs: [number, number, number]; private soles: THREE.Mesh[] = [];
   /** Shown to the pilot until it is changed; while he walks, the arms hang. */ sign: Sign = ''; ease: Ease = 'down'; private eased = 0;
-  constructor(f: Folk) { this.f = f; this.root = f.root; const b = f.b; this.tall = b.pelvis.position.y; this.legs = [-b.shinL.position.y, -b.footL.position.y, this.tall + b.thighL.position.y + b.shinL.position.y + b.footL.position.y]; this.stick(); }
+  constructor(f: Folk) { this.f = f; this.root = f.root; const b = f.b; this.tall = b.pelvis.position.y; this.legs = [-b.shinL.position.y, -b.footL.position.y, this.tall + b.thighL.position.y + b.shinL.position.y + b.footL.position.y]; this.stick(); for (const s of ['L', 'R']) { const q = spot(.24, .46, .62); q.name = s; this.soles.push(q); this.root.add(q); } const q = spot(1.05, .95, .30); q.position.y = .011; this.root.add(q); }
   private stick() { const g = new THREE.CylinderGeometry(.021, .017, .34, 12).rotateX(-.35).translate(0, -.26, -.09), m = new THREE.MeshStandardMaterial({ color: 0xd9481a, emissive: 0xff3c08, emissiveIntensity: .5, roughness: .45 }); for (const s of ['L', 'R']) { const q = new THREE.Mesh(g, m); q.visible = false; this.f.b['hand' + s].add(q); this.wands.push(q); } }
   coarse(k: boolean) { this.f.coarse(k); }
   put(at: THREE.Vector3, face: THREE.Vector3) { this.root.position.copy(at); this.goal.copy(at); this.face.copy(face); this.yaw = Math.atan2(at.x - face.x, at.z - face.z); this.till = -1; this.hand = 0; this.next = null; this.sign = ''; this.say = 0; }
@@ -66,6 +67,7 @@ export class Chief {
       const p = this.beat + o, lax = clamp(-rest * m), h = wave(GAIT.hip, p) * k + .20 * lax, n = wave(GAIT.knee, p) * k + .03 * q + .36 * lax, a = wave(GAIT.foot, p) * k + .16 * lax; F.set('thigh' + s, h, -m * .10 * q, m * .035 * q - rest * .045); F.set('shin' + s, -n); const sole = h - n; F.set('foot' + s, a - sole * q); F.set('toes' + s, clamp(-(sole + a) - .12) * .9 * k);
       const [l1, l2, l3] = this.legs, ank = -l1 * Math.cos(h) - l2 * Math.cos(sole), g = sole * k + a; for (const z of [.05, -.13]) low = Math.min(low, ank - l3 * Math.cos(g) - z * Math.sin(g)); }
     b.pelvis.position.y = -low + (b.thighL.position.y * -1); b.pelvis.position.x = rest * .028 + Math.cos(this.beat * Math.PI * 2 - .6) * -.018 * k; F.set('pelvis', -.03 * k, turn * -.07 * k, rest * .05); F.set('belly', .01 + .006 * breath, turn * .05 * k, -rest * .045); F.set('chest', -.02 * k + .008 * breath, turn * .11 * k, -rest * .03);
+    for (const q of this.soles) { const m = q.name === 'L' ? -1 : 1, p = this.beat + (m < 0 ? 0 : .5), h = b['thigh' + q.name].rotation.x + b.pelvis.rotation.x, n = h + b['shin' + q.name].rotation.x, y = b.pelvis.position.y + b.thighL.position.y - this.legs[0] * Math.cos(h) - this.legs[1] * Math.cos(n) - this.legs[2]; q.position.set(m * .135 + b.pelvis.position.x, .012, -this.legs[0] * Math.sin(h) - this.legs[1] * Math.sin(n) - .035); (q.material as THREE.MeshBasicMaterial).opacity = .62 * clamp(1 - y / .14); void p; }
     // where he looks: to the one he faces, now and then past him
     if (t > this.glance[2]) this.glance = Math.random() < .55 ? [0, 0, t + 3 + Math.random() * 5] : [(Math.random() - .5) * 1.1, (Math.random() - .5) * .25, t + .9 + Math.random() * 1.6]; const see = B.copy(left > .6 ? this.goal : this.face).sub(r.position), ly = left > .6 ? this.glance[0] * .6 : clamp(turnTo(this.yaw, Math.atan2(-see.x, -see.z)), -1.15, 1.15) + this.glance[0] * (this.sign ? 0 : .8), lx = left > .6 ? -.08 : clamp((this.face.y > .8 ? this.face.y - 1.6 : 0) / Math.max(1, Math.hypot(see.x, see.z)), -.4, .5) + this.glance[1], w = 1 - Math.exp(-dt * 5); this.look[0] += (ly - this.look[0]) * w; this.look[1] += (lx - this.look[1]) * w; F.set('neck', this.look[1] * .4, this.look[0] * .4 - turn * .04 * k, 0); F.set('head', this.look[1] * .6 + .02 * k, this.look[0] * .6 - turn * .05 * k, rest * .03);
     this.hand += clamp((t < this.till && left < .25 ? 1 : 0) - this.hand, -2.5 * dt, 2.8 * dt); const h = this.hand * this.hand * (3 - 2 * this.hand);
