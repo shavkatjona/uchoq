@@ -95,6 +95,14 @@ export class Flow {
     let moved = false; while (!this.over && this.t > .25 && this.step.done(this)) { if (this.i === this.steps.length - 1) { this.over = true; break; } this.i++; this.still = 0; moved = true; const t = this.t; this.t = .3; void t; if (this.step.id === 'line' || this.step.id === 'run' || this.step.id === 'final') break; }
     if (moved) { this.t = 0; this.onStep(this.step); }
   }
+  /** Which engine has stopped, 0 left, 1 right; -1 while both run. */ lost = -1; /** Too near the field to go straight in: first out to the east, then round on to the line. */ near = false; get round() { return this.near || this.missed > 0; }
+  /** An engine stops in the air: the flight turns for home, whatever it was about. */
+  lose(i: number) {
+    const f = this.f; if (this.lost >= 0 || f.engines.length < 2 || f.onGround) return false; f.lose(i); this.lost = i; const which = i ? 'O‘ng' : 'Chap', foot = i ? 'chap' : 'o‘ng';
+    if (!this.at('down')) { const near = this.near = beam(f).d < 16000; this.steps[this.index('back')] = { id: 'back', part: 'Favqulodda', do: `${which} dvigatel o‘chdi: aerodromga qayting`, why: `Burun ${i ? 'o‘ngga' : 'chapga'} tortadi, uni ${foot} pedal (${i ? 'Q' : 'E'}) yoki "Pedal trimi" tugmasi bilan tekislang. Gazni ko‘proq oching, ${near ? 'aerodromdan sharqqa uzoqlashib, ' : ''}800 metrga pasaying.`, done: (w) => near ? beam(w.f).d > 12500 && w.f.pos.y < 1000 : w.toField < 17500 && w.f.pos.y < 1500 }; }
+    const n = this.index('final'), s = this.steps[n]; this.steps[n] = { ...s, why: `Bitta dvigatel bilan: gazni oldindan oching, tezlikni ${f.s.app} tugundan tushirmang. Chiroqlar ikki oq, ikki qizil bo‘lsin.` };
+    if (this.at('final')) this.onStep(this.step); else if (!this.at('down')) this.go('back'); return true;
+  }
   private around() {
     this.missed++; this.f.touch.n = 0; this.ran = false; this.steps[this.index('back')] = { id: 'back', part: 'Qaytish', do: 'Ikkinchi doira: sharqqa qaytib uching', why: 'Gaz bering, 800 metrga chiqing. Yo‘lakni o‘ng tomonda qoldirib uzoqlashing, 220 tugun yetadi.', done: (w) => beam(w.f).d > 12500 && w.f.pos.y < 1500 }; this.go('back');
   }
@@ -114,7 +122,7 @@ export class Flow {
   }
   /** Where the needles point now. */
   nav() {
-    const f = this.f, home = this.at('back'), fin = this.at('down'), p = !this.at('out') || !home ? WAYPOINT : fin ? { name: 'RWY 25', ...(() => { const q = world(AIM, 0); return { x: q.x, z: q.z }; })(), h: 0 } : this.missed ? ROUND : FAR_FIX; const dx = p.x - f.pos.x, dz = p.z - f.pos.z, b = beam(f);
+    const f = this.f, home = this.at('back'), fin = this.at('down'), p = !this.at('out') || !home ? WAYPOINT : fin ? { name: 'RWY 25', ...(() => { const q = world(AIM, 0); return { x: q.x, z: q.z }; })(), h: 0 } : this.round ? ROUND : FAR_FIX; const dx = p.x - f.pos.x, dz = p.z - f.pos.z, b = beam(f);
     return { brg: (Math.atan2(dx, -dz) / D2R + 360) % 360, nm: Math.hypot(dx, dz) / 1852, name: p.name, course: fin ? 257 : 77, dme: Math.hypot(f.pos.x, f.pos.z) / 1852, loc: b.loc, gs: b.gs, ils: home && b.d > 0 && b.d < 32000 && Math.abs(b.loc) < 12, h: p.h };
   }
   /** What the landing was worth. */

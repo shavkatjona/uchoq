@@ -6,7 +6,7 @@ import { clamp, lerp, smooth, toward, D2R } from '../maths';
 export const wetGrip = (v: number) => { const k = Math.min(1.9, v / 51.44); return -.0401 * k ** 3 + .263 * k * k - .611 * k + .614; };
 /** The jet as a rigid body: air, engines, wheels, and the computer between stick and rudders. World: x east, y up, z south. Body: x right, y up, z aft. */
 export interface Controls { pitch: number; roll: number; yaw: number; throttle: number; brake: number; speedbrake: number; gear: boolean; flap: boolean; park: boolean; /** F-14: the pilot holds the wings back, whatever the speed */ aft: boolean }
-export interface Engine { n: number; on: boolean; crank: boolean; egt: number; burn: number; thrust: number; flow: number; light: number }
+export interface Engine { n: number; on: boolean; crank: boolean; egt: number; burn: number; thrust: number; flow: number; light: number; /** Broken: it will not run again. */ dead?: boolean }
 const G = 9.80665, MSL = 397;
 export const atmosphere = (h: number) => { const a = h + MSL, t = a < 11000 ? 290.5 - .0065 * a : 219; const p = a < 11000 ? 101325 * (t / 290.5) ** 5.2559 : 101325 * (219 / 290.5) ** 5.2559 * Math.exp(-G * (a - 11000) / (287.05 * 219)); return { rho: p / (287.05 * t), a: Math.sqrt(1.4 * 287.05 * t), t, p }; };
 const table = (x: number, X: number[], Y: number[]) => { if (x <= X[0]) return Y[0]; for (let i = 1; i < X.length; i++) if (x < X[i]) return lerp(Y[i - 1], Y[i], (x - X[i - 1]) / (X[i] - X[i - 1])); return Y[Y.length - 1]; };
@@ -39,15 +39,19 @@ export class Flight {
   private angleFor(cl: number) { const c = this.peak, b = .6 * c, n = Math.abs(cl); return ((n < b ? cl : Math.sign(cl) * (b - (c - b) * Math.log(Math.max(.02, 1 - (n - b) / (c - b))))) - this.zero) / this.slope; }
   step(dt: number) { const n = Math.max(1, Math.ceil(dt * 240)); for (let i = 0; i < n && !this.crashed; i++) this.tick(dt / n); }
 
+  /** How far each engine sits from the middle, metres; the jet models' own pipes. */
+  private get arm() { return this.s.id === 'f14' ? 1.4 : .84; } /** What uneven thrust turns the nose with. */ private uneven = 0;
+  /** One engine stops for good; 0 is the left one. */
+  lose(i: number) { const e = this.engines[i]; if (e && this.engines.length > 1) { e.dead = true; e.on = e.crank = false; } }
   private motors(dt: number, rho: number) {
-    const s = this.s, lever = this.c.throttle, M = this.mach; let sum = 0; const sig = rho / 1.225, strain = clamp(1 - (this.qbar - 88000) / 55000);
+    const s = this.s, lever = this.c.throttle, M = this.mach; let sum = 0; this.uneven = 0; const sig = rho / 1.225, strain = clamp(1 - (this.qbar - 88000) / 55000);
     for (const e of this.engines) {
-      const dry = e.on ? s.idle + (1 - s.idle) * clamp(lever / .8) ** .8 : e.crank ? .26 : 0;
+      const dry = e.on ? s.idle + (1 - s.idle) * clamp(lever / .8) ** .8 : e.crank ? .26 : /* the air keeps a dead one turning */ .22 * clamp(this.qbar / 30000);
       const rate = e.on ? (e.n < s.idle - .01 ? .032 : s.spool * (.25 + .75 * smooth(s.idle, 1, e.n)) * (dry < e.n ? 1.1 : 1)) : e.crank ? .024 : .05 * (.15 + e.n); e.n = toward(e.n, dry, rate * dt);
       e.light = toward(e.light, e.on ? 1 : 0, dt * .6); const want = e.on && e.n > .97 && lever > .82 ? clamp((lever - .82) / .18) * .8 + .2 : 0; e.burn = toward(e.burn, want, dt * (want > e.burn ? .9 : 2));
       const p = clamp((e.n - s.idle) / (1 - s.idle)), idle = .05 * clamp(1 - 1.3 * M), f = idle + (1 - idle) * p ** 1.55, mil = s.mil * sig ** .82 * (1 - .32 * M + .36 * M * M) * (M > 1.6 ? 1 - (M - 1.6) * .35 : 1), ab = s.ab * sig ** .9 * (1 - .12 * M + .30 * M * M) * (M > s.mmax ? Math.max(0, 1 - (M - s.mmax) * 2.5) : 1);
       e.thrust = e.on ? lerp(mil * f, Math.max(mil, ab), e.burn) * strain * clamp(e.n / s.idle) ** 2 : 0; e.flow = e.on ? e.thrust / G * lerp(.82, 1.95, e.burn) / 3600 + (e.n > .2 ? .10 : .03) : 0;
-      const t = e.on ? 430 + 350 * p + 90 * e.burn + 260 * smooth(.25, .36, e.n) * (1 - smooth(.42, s.idle, e.n)) : 20 + 60 * e.n; e.egt += (t - e.egt) * (1 - Math.exp(-dt * (t > e.egt ? 1.1 : .25))); this.fuel = Math.max(0, this.fuel - e.flow * dt); if (this.fuel <= 0) e.on = false; sum += e.thrust;
+      const t = e.on ? 430 + 350 * p + 90 * e.burn + 260 * smooth(.25, .36, e.n) * (1 - smooth(.42, s.idle, e.n)) : 20 + 60 * e.n; e.egt += (t - e.egt) * (1 - Math.exp(-dt * (t > e.egt ? 1.1 : .25))); this.fuel = Math.max(0, this.fuel - e.flow * dt); if (this.fuel <= 0) e.on = false; sum += e.thrust; if (s.engines > 1) { const drag = e.on ? 0 : this.qbar * .09; sum -= drag; this.uneven += (e === this.engines[0] ? -1 : 1) * this.arm * (e.thrust - drag); }
     }
     return sum;
   }
@@ -92,7 +96,7 @@ export class Flight {
     }
     if (!powered) { dq += -al * 1.2 * auth; dr += be * 1.5 * auth; dp += -p * auth; }
     this.elev = clamp(dq * s.I[1] / Math.max(4e4, Mq), -1, 1) * .7 + (powered ? f.p * .3 : 0); this.ail = clamp(f.r * .7 + dp * s.I[0] / Math.max(4e4, Ml) * .3, -1, 1); this.rud = clamp(f.y * .8 + dr * s.I[2] / Math.max(4e4, Mn) * .3, -1, 1);
-    const Mo = new Vector3(dq * s.I[1], -dr * s.I[2], -dp * s.I[0]);
+    const Mo = new Vector3(dq * s.I[1], -dr * s.I[2] + this.uneven, -dp * s.I[0]);
     // ---- wheels
     const cg = s.cg, W: [number, number, number, number][] = [[0, s.ground - cg[1], s.nose[0] - cg[0], .14], [-s.main[0], s.ground - cg[1], s.main[1] - cg[0], .43], [s.main[0], s.ground - cg[1], s.main[1] - cg[0], .43]]; const gh = this.ground(this.pos.x, this.pos.z); this.agl = this.pos.y + s.ground - cg[1] - gh; const sp = this.vel.length(); this.steer = toward(this.steer, grd && powered ? c.yaw * lerp(55, 4, clamp((sp - 2) / 38)) : 0, dt * 70);
     { const L = s.main[1] - s.nose[0], most = Math.atan(2.9 * L / Math.max(1, sp * sp)) / D2R; this.steer = clamp(this.steer, -most, most); } // the faster, the less the nose wheel turns: never more than 0.3 g to the side, or the jet would fall over its wheels

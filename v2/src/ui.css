@@ -58,3 +58,9 @@ html.tall { height: auto; overflow-y: auto; } html.tall body { height: calc(100v
 @media (max-height: 380px) { .lever { height: 104px; } }
 /* narrow phones: three buttons of the F-14 side by side, or on two lines below 350 */
 @media (max-width: 385px) { .garage .acts { flex-wrap: wrap; } .garage .acts > * { padding: 0 7px; font-size: 17px; } }
+
+/* the flight seen again */
+.again { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(14px + var(--b)); width: min(660px, calc(100vw - 24px)); pointer-events: auto; background: var(--pan); padding: 6px 12px 12px; } .again div { display: flex; flex-wrap: wrap; gap: 6px; } .again button { flex: 1 1 auto; height: 46px; padding: 0 12px; font-weight: 700; font-size: 18px; white-space: nowrap; box-shadow: inset 0 0 0 1px var(--line); } .again button.on { background: #fff; color: var(--ink); } .again button.end { background: var(--y); color: var(--ink); }
+.two { display: flex; gap: 10px; } .sheet .two > * { flex: 1; padding: 0 8px; }
+@media (max-height: 480px) { .sheet:not(.how) .in { padding: 14px 22px; } .mark { font-size: 50px; } .sheet table { margin: 4px 0; } .sheet td { padding: 2px 0; font-size: 17px; } .again button { height: 40px; } }
+.wx .row.two { grid-template-columns: 1fr 1.6fr; }

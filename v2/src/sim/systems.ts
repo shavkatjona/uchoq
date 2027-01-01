@@ -19,7 +19,7 @@ export class Systems {
     if (k === 'idleR' || k === 'idleL') { const e = this.engine(k === 'idleR' ? 'engR' : 'engL'); if (on[k]) { if (!this.flown || !on.park || f.vel.length() > .5) return no('Dvigatel ishlab tursin: u faqat to‘xtash joyida o‘chiriladi'); on[k] = false; e.on = e.crank = false; return true; } if (!e.crank) return no('Avval shu dvigatelni aylantiring'); if (e.n < .19) return no('Aylanish 20 foizga yetsin. Yoqilg‘i erta berilsa, dvigatel qizib ketadi'); on[k] = true; return true; }
     if (f14 && (k === 'engR' || k === 'engL') && this.engine(k).on) return no('Bu dvigatel allaqachon ishlayapti');
     if (k === 'engR' || k === 'engL') {
-      const e = this.engine(k); if (on[k]) { if (!f.onGround) return no('Havoda dvigatel o‘chirilmaydi'); on[k] = false; e.on = e.crank = false; return true; }
+      const e = this.engine(k); if (e.dead) return no('Bu dvigatel ishdan chiqqan, uni qayta yoqib bo‘lmaydi'); if (on[k]) { if (!f.onGround) return no('Havoda dvigatel o‘chirilmaydi'); on[k] = false; e.on = e.crank = false; return true; }
       if (f14 ? !on.air : this.apu < .95) return no(f14 ? 'Avval havo manbasini yoqing: dvigatelni aynan shu havo aylantiradi' : `Avval ${this.id === 'f35' ? 'IPP' : 'APU'} to‘liq ishga tushsin`);
       if (f.engines.some((x) => x !== e && x.crank)) return no('Avval birinchi dvigatel barqaror ishlasin'); if (f.c.throttle > .05) return no('Gaz dastagini eng pastga tushiring'); on[k] = true; e.crank = true; return true;
     }
