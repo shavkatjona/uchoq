@@ -38,6 +38,7 @@ const START: Record<Flight['s']['id'], Step[]> = {
   ],
   f14: [
     { id: 'gen', part: 'Ishga tushirish', do: 'Asosiy generatorni ulang', why: 'MASTER GEN. Hozircha tokni yerdagi qurilma beradi.', sw: 'gen', done: (w) => w.s.on.gen && w.s.boot >= 1 },
+    { id: 'test', part: 'Ishga tushirish', do: 'Chiroqlarni sinab ko‘ring', why: 'MASTER TEST. Hamma ogohlantirish chiroqlari yonadi, strelkalar sinov joyiga boradi. Kuygani bo‘lsa, shu yerda bilinadi.', sw: 'test', done: (w) => w.s.tested },
     { id: 'air', part: 'Ishga tushirish', do: 'Havo manbasini oching', why: 'AIR SOURCE. Yerdagi qurilmaning siqilgan havosi dvigatelni aylantiradi.', sw: 'air', done: (w) => w.s.on.air },
     { id: 'engR', part: 'Ishga tushirish', do: 'O‘ng dvigatelni aylantiring', why: 'ENG CRANK R. F-14 da avval o‘ng dvigatel yoqiladi.', sw: 'engR', done: spool('engR') },
     { id: 'engL', part: 'Ishga tushirish', do: 'Chap dvigatelni aylantiring', why: 'ENG CRANK L. Aylanish 66 foizga chiqishini kuting.', sw: 'engL', done: spool('engL') },
