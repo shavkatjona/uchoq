@@ -85,12 +85,20 @@ export class Route {
   /** From the parking place until the jet stands on the runway */
   active = false;
   start(on: boolean) { this.at = this.off = 0; this.active = on; }
-  update({ x, z }: { x: number; z: number }, onGround: boolean) {
+  /** On the runway, and not yet pointing down it from its middle: `aim` is how far the nose should still come round, right is more than nothing */
+  get turning() { return this.at > LINED - 4; }
+  aim = 0;
+  /** Which way to turn, 0 for straight on; it changes its mind only at a clear difference, so that the words stay calm */
+  swing = 0;
+  update({ x, z }: { x: number; z: number }, onGround: boolean, heading = 0, speed = 0) {
     if (!this.active) return;
     const { at, off } = follow(x, z, this.at);
     if (Number.isFinite(off)) this.off = off;
     this.at = Math.max(this.at, at);
-    if (!onGround || this.at > LINED - 4) this.active = false;
+    // Back to the middle at a shallow angle, and straight once there
+    const round = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)); this.aim = round(Math.max(-0.5, Math.min(0.5, -x / 40)) - heading);
+    if (Math.abs(this.aim) > 0.35) this.swing = Math.sign(this.aim); else if (Math.abs(this.aim) < 0.08 || this.aim * this.swing < 0) this.swing = 0;
+    if (!onGround || (this.turning && (speed > 35 || (Math.abs(x) < 7 && Math.abs(round(heading)) < 0.17)))) this.active = false;
   }
 }
 

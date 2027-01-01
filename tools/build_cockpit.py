@@ -138,13 +138,13 @@ band = np.zeros((H, W), np.uint8)
 cv2.fillPoly(band, [np.vstack([outer, inner[::-1]])], 48, cv2.LINE_AA)
 cv2.polylines(band, [outer], False, 175, 3, cv2.LINE_AA)
 cv2.polylines(band, [inner], False, 130, 4, cv2.LINE_AA)
-# A real combiner lets 70 to 80% of the light through (dtic.mil ADA047998): 34 of 255 over sRGB colours is 73%.
+# A real combiner lets 70 to 80% of the light through (dtic.mil ADA047998): the rest of the shade is drawn by src/ui/hud.ts, which knows day from night.
 glass = np.zeros((H, W), np.uint8)
-cv2.fillPoly(glass, [P((342, 642), (452, 509), (668, 509), (774, 642), (718, 1046), (398, 1046))], 34, cv2.LINE_AA)
+cv2.fillPoly(glass, [P((342, 642), (452, 509), (668, 509), (774, 642), (718, 1046), (398, 1046))], 14, cv2.LINE_AA)
 band = np.maximum(band, glass)
 use = a8 < band
 tint = np.array([196, 214, 210], np.float32)
-t = (band != 34)[..., None]
+t = (band != 14)[..., None]
 img[use] = np.where(t, tint, np.array([6, 14, 12]))[use].astype(np.uint8)
 a8 = np.maximum(a8, band)
 # The real canopy is one bubble without a bow in front: above the panel only the sight's glass is left.

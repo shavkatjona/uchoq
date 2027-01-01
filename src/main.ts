@@ -29,7 +29,7 @@ import { Tape, createCameras, cut, find, hold, lengthOf, type Pose, type Shot } 
 import { hand, makeMovie } from './movie';
 import { Radio } from './radio';
 import { Route } from './sim/field';
-import { outdated, fileUrl } from './files';
+import { outdated } from './files';
 import { cloud, guide, inTelegram, onBack, startTelegram, tg, tgPhone, thump, weakPhone } from './telegram';
 import { createKeeper } from './keep';
 import { en, join, put, uz } from './words';
@@ -51,6 +51,7 @@ import { createMap, createScreens } from './ui/mfd';
 import { plan } from './ui/plan';
 import { createTrackPage, wayOf } from './ui/track';
 import { Assist, Steady } from './sim/assist';
+import { Guard } from './sim/guard';
 import { Low } from './sim/low';
 import { EARNED, TRIED } from './sim/rank';
 import { CROSS, gliding, isTrial, type Trial } from './sim/trial';
@@ -61,7 +62,6 @@ import { along, grade, type Graded } from './sim/grade';
 import { middle } from './sim/gorge';
 import { Strike, pathHeight, type Lost } from './sim/strike';
 import { MEET, Meet } from './sim/meet';
-import { onward } from './sim/next';
 import { RACE, Race, type Best } from './sim/race';
 import { createBalloons } from './world/balloons';
 import { createBlast } from './world/blast';
@@ -140,7 +140,7 @@ async function load(): Promise<[Assets, JetFiles]> {
     }
   }
 }
-const [assets, firstJet] = await load(), slowNet = performance.now() > 4000;
+const [assets, firstJet] = await load(), slowNet = performance.now() > 2500;
 const lone = setRelief(assets.world);
 /** The game opens with small copies of the big pictures; this is when the real ones are all in their place. On slow internet the menu's pictures go first. */
 const sharp = (slowNet ? menuPictures() : Promise.resolve()).then(() => sharpenAll(assets)), soon = (ms: number) => Promise.race([sharp, new Promise((done) => setTimeout(done, ms))]);
@@ -161,7 +161,7 @@ world.add(sky, land.group, airport.group, clouds.mesh, rush.group, vapour.group)
 const range = new Range(groundHeight), smoke = createSmoke(), gunfire = createGunfire(smoke), balloons = createBalloons(smoke);
 world.add(smoke.points, gunfire.group);
 const strike = new Strike(), ground = createStrikeScene(smoke), decoys = createFlareScene(), duel = new Duel(groundHeight), rivals = createDuelScene(decoys);
-const low = new Low(), assist = new Assist(), steady = new Steady(), apart_ = { right: 0, up: 0 };
+const low = new Low(), assist = new Assist(), steady = new Steady(), guard = new Guard(), apart_ = { right: 0, up: 0 };
 const race = new Race(), course3 = createRaceScene(), meet = new Meet(), big = createMeetScene();
 /** Modes in the winter gorge, and modes beside a big aircraft */
 const canyon = (m: Mission) => m === 'strike' || m === 'race', beside = (m: Mission): m is 'escort' | 'refuel' => m === 'escort' || m === 'refuel';
@@ -506,7 +506,8 @@ function aim() {
   faceFront();
   let h = height;
   if (inside) {
-    ahead = craft.cockpit.layout(width, height, controlsTop(), Math.min(devicePixelRatio || 1, 2.5), wide, $('fire').hidden ? undefined : $('top').offsetTop + 96);
+    stage.classList.toggle('high', craft.cockpit.high);
+    ahead = craft.cockpit.layout(width, height, controlsTop(), Math.min(devicePixelRatio || 1, 2.5), wide, $('fire').hidden && !craft.cockpit.high ? undefined : $('top').offsetTop + 96);
     view = { ...ahead, boresight: { ...ahead.boresight } };
     h = Math.min(height, ahead.bottom + (wide ? 0 : ahead.reach.up));
   } else {
@@ -786,7 +787,7 @@ function start(m: Mission, from = 0, show = false) {
   if (craft.jet.group.parent !== world) roll();
   steps.close(); leaveAce(); entry.seen = from === 2; entry.over = false; slipped = 0; duel.feats.length = praised = 0;
   mission = m; midway = from; taught = show;
-  controls.untrack(); trial = m === 'landing' && !show ? tried() : ''; gain = 0; result = null; outcome.title = outcome.score = ''; assist.reset(); steady.reset(); low.feats.length = range.feats.length = 0;
+  controls.untrack(); trial = m === 'landing' && !show ? tried() : ''; gain = 0; result = null; outcome.title = outcome.score = ''; assist.reset(); steady.reset(); guard.reset(); guard.low = m === 'low'; low.feats.length = range.feats.length = 0;
   change(picked(m)); canopy.clear();
   changeWind(); flight.phase = Math.random() * 900;
   const parked = m === 'takeoff' && !from && cold();
@@ -811,7 +812,7 @@ function start(m: Mission, from = 0, show = false) {
   rivals.group.visible = m === 'duel'; rivals.clear(); contacts.length = 0;
   if (m === 'duel') { rivals.fit(craft.jet.group, reflections); duel.start(flight, craft.plane.gun, from); } else rivals.strip();
   $('fire').hidden = $('rocket').hidden = m !== 'range' && m !== 'strike' && m !== 'duel'; $('decoy').hidden = $('track').hidden = m !== 'duel'; ($('rocket') as HTMLButtonElement).disabled = false;
-  $('menu').hidden = true; $('dialog').hidden = true; $('flight').hidden = false; $('flight').classList.toggle('taught', taught); $('controls').inert = taught; $('spot').hidden = true;
+  $('menu').hidden = true; $('dialog').hidden = true; $('flight').hidden = false; $('flight').classList.toggle('taught', taught); $('seen').hidden = !taught; $('controls').inert = taught; $('spot').hidden = true;
   face();
   sound.start(); void sound.tune(); radio.start(from > 0); said = ''; put($('hint'), '');
   readings.reset(flight); touch.reset(); aim();
@@ -853,8 +854,12 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
     if (task) { body.unshift(task.row); sound.chime(true); }
     if (risen) { body.unshift(el('p', `New rank: ${en(risen)}! [Yangi unvon: ${uz(risen) || risen}!]`, 'risen')); radio.tell('h_rank'); sound.chime(true); }
     if (gain) { body.push(row); fell = 0; }
-    const on = gain && chapter < 0 ? onward(tried_, mission) : null;
-    if (on) body.push(further(on));
+  }
+  // It went well, or was shown: the way on is the first button, and it is the same one as on the first screen.
+  if (mode === 'over' && taught) save('seen-landing-teacher', '1');
+  if (mode === 'over' && !first && chapter < 0 && mission !== 'learn' && (gain || taught)) {
+    const on = steps.ahead();
+    if (on) first = { text: `Next: ${en(on)} [Keyingi: ${uz(on)}]`, go: () => { menu(); steps.proceed(); } };
   }
   $('body').replaceChildren(...body);
   $('resume').hidden = $('tune').hidden = !canResume;
@@ -944,21 +949,11 @@ function goOn() {
   return from ? { text: 'Continue from here [Shu joydan davom etish]', go: () => start(mission, from) } : undefined;
 }
 
-/** Whether a mode has a result, in any jet */
-const tried_ = (m: Graded) => (m === 'landing' ? Object.keys(PLANES).some((id) => Number(saved(`best-landing${id === 'f16' ? '' : `-${id}`}`)) > 0) : !!saved(m === 'duel' ? 'best-duel-points' : `best-${m}`));
-/** After a flight that went well: the next mode that has not been flown, with its picture. It opens the page that explains it. */
-function further(m: Graded) {
-  const card = MISSIONS.find((c) => c.id === m)!, b = el('button', '', 'further') as HTMLButtonElement, words = el('span', '');
-  b.type = 'button'; b.style.backgroundImage = `url(${fileUrl(`mode-${m}.webp`)})`;
-  words.append(el('small', "You haven't flown this one yet [Buni hali uchmagansiz]"), el('b', card.name)); b.append(words);
-  b.addEventListener('click', () => { menu(); steps.take(m, m === 'strike' ? 'f18' : 'f35'); });
-  return b;
-}
 /** The way through the gorge, for the easy controls */
 const GORGE = (z: number): [number, number] => [middle(z), pathHeight(z)];
-/** After a crash: a jet that levels itself, and in the gorge keeps off the walls */
-function offer() {
-  if (fell < 1 || easy() || taught) return [];
+/** After a crash, or a flight in which hardly anything went right: a jet that levels itself, and in the gorge keeps off the walls */
+function offer(hard = fell > 0) {
+  if (!hard || easy() || taught) return [];
   const box = el('div', '', 'offer'), b = el('button', 'Turn on easy controls [Oson boshqaruvni yoqish]', 'plain') as HTMLButtonElement; b.type = 'button';
   b.addEventListener('click', () => { save('easy', '1'); told(); fell = 0; const on = goOn(); if (on) on.go(); else start(mission); });
   box.append(el('p', "Hard to control? With easy controls the jet levels itself, you only point the way. [Boshqarish qiyin bo'lyaptimi? Oson boshqaruvda samolyot o'zi tekislanadi, siz faqat yo'nalishni ko'rsatasiz.]"), b);
@@ -1090,7 +1085,7 @@ function practised() {
   score.append(el('small', ' balloons [ ta shar]'));
   const dl = document.createElement('dl');
   dl.append(line('Personal best [Eng yaxshi natija]', `${Math.max(best, range.burst)}`));
-  dialog("Time's up [Vaqt tugadi]", [score, graded('range', range.burst, 25, 'balloons [shar]'), ...medals.award({ mode: 'range', burst: range.burst, rockets: RANGE.rockets - range.rockets }), ...(record ? [el('p', 'New personal best [Yangi rekord]', 'record')] : []), dl], false, undefined, 'Fly again [Yana bir marta]');
+  dialog("Time's up [Vaqt tugadi]", [score, graded('range', range.burst, 25, 'balloons [shar]'), ...medals.award({ mode: 'range', burst: range.burst, rockets: RANGE.rockets - range.rockets }), ...(record ? [el('p', 'New personal best [Yangi rekord]', 'record')] : []), ...offer(range.burst < 4), dl], false, undefined, 'Fly again [Yana bir marta]');
 }
 
 const LOST: Record<Lost, [string, string]> = {
@@ -1198,10 +1193,22 @@ function filmAce(dt: number) {
   if (entry.t >= ENTRY) entry.on && (entry.t = Infinity);
 }
 const facing = new Matrix4(), ABOUT = new Matrix4().makeRotationY(Math.PI), UP = new Vector3(0, 1, 0);
-// Not in the first moments: a finger that was firing just then does not mean this.
-const skip = () => { if (entry.on && entry.t > 0.5) entry.t = Infinity; };
-$('entry').addEventListener('click', skip);
-addEventListener('keydown', (e) => { if (entry.on && !e.repeat && ['Space', 'Enter', 'Escape'].includes(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); skip(); } }, true);
+/** The moments after a flight that are only looked at: the jet on the ground, the smoke, the hit once more */
+const epilogue = () => mode === 'over' && (!!verdict || replay > 0);
+/** Goes on at once. The button means it from the first moment; elsewhere on the picture a finger that was still flying just then does not. */
+const skip = (sure: boolean) => {
+  if (entry.on) { if (sure || entry.t > 0.5) { entry.t = Infinity; return true; } }
+  else if (epilogue() && (sure || clock - ended > 0.5)) { due = 0; replay = Math.min(replay, 1e-3); return true; }
+  return false;
+};
+// The touch itself counts, not a click: a browser makes no click of a finger that taps while another one still lies on the stick.
+let skipper = -1, skipped = -1e9;
+$('entry').addEventListener('pointerdown', (e) => { if (e.button === 0 && skip(!!(e.target as Element).closest('.skip'))) { skipper = e.pointerId; skipped = Infinity; } });
+for (const n of ['pointerup', 'pointercancel'] as const) addEventListener(n, (e) => { if (e.pointerId === skipper) { skipper = -1; skipped = e.timeStamp; } }, true);
+// Its click comes when the page behind is there already, and must press nothing on it.
+addEventListener('click', (e) => { if (e.isTrusted && e.detail && e.timeStamp - skipped < 400) { skipped = -1e9; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+$('entry').addEventListener('click', (e) => { if (!e.detail) skip(true); });
+addEventListener('keydown', (e) => { if ((entry.on || epilogue()) && !e.repeat && ['Space', 'Enter', 'Escape'].includes(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); skip(false); } }, true);
 
 /** The fight is over, one way or the other */
 function fought() {
@@ -1212,11 +1219,11 @@ function fought() {
     mode = 'over';
     if (duel.why === 'plane') {
       thump('heavy');
-      watch(5, () => dialog("Humo had to make an emergency landing [Humo majburiy qo'nishga ketdi]", [el('p', "Quzg'un damaged it badly. Go for the bandit next to HUMO first: when you get close, he leaves Humo and turns on you. [Quzg'un uni qattiq shikastladi. Avval HUMO yonidagi raqibga uching: siz yaqinlashsangiz, u Humoni qo'yib, sizga buriladi.]"), ...honours], false, goOn()));
+      watch(5, () => dialog("Humo had to make an emergency landing [Humo majburiy qo'nishga ketdi]", [el('p', "Quzg'un damaged it badly. Go for the bandit next to HUMO first: when you get close, he leaves Humo and turns on you. [Quzg'un uni qattiq shikastladi. Avval HUMO yonidagi raqibga uching: siz yaqinlashsangiz, u Humoni qo'yib, sizga buriladi.]"), ...honours, ...offer(duel.downed < 4)], false, goOn()));
       return;
     }
     sound.crash(); thump('heavy'); rivals.show('kill', flight.pos);
-    watch(2.4, () => dialog(duel.why === 'hit' ? 'Missile hit [Raketa tegdi]' : 'You were shot down [Samolyotingiz urib tushirildi]', [el('p', duel.why === 'hit' ? 'When the missile gets close, drop flares and break hard. [Raketa yaqinlashganda tuzoq tashlang va keskin buriling.]' : "The bandit got on your six. When you see him, break hard at once: he can't hold his aim. [Raqib orqangizga o'tib oldi. Uni ko'rsangiz, darhol keskin buriling: u nishonga ololmay qoladi.]"), ...honours], false, goOn()));
+    watch(2.4, () => dialog(duel.why === 'hit' ? 'Missile hit [Raketa tegdi]' : 'You were shot down [Samolyotingiz urib tushirildi]', [el('p', duel.why === 'hit' ? 'When the missile gets close, drop flares and break hard. [Raketa yaqinlashganda tuzoq tashlang va keskin buriling.]' : "The bandit got on your six. When you see him, break hard at once: he can't hold his aim. [Raqib orqangizga o'tib oldi. Uni ko'rsangiz, darhol keskin buriling: u nishonga ololmay qoladi.]"), ...honours, ...offer(duel.downed < 4)], false, goOn()));
     return;
   }
   mode = 'over';
@@ -1238,7 +1245,7 @@ let pressed = false, beep = 0;
 function struck() {
   mode = 'over'; ended = clock;
   if (strike.phase === 'lost') { if (strike.why === 'hit') { sound.crash(); thump('heavy'); outside = snap = true; aim(); } const late = strike.why === 'late' && strike.passed ? 'Line up with the target early: from the ridge there are ten seconds to it. [Nishonga oldindan to\'g\'rilaning: tizmadan unga o\'n soniya qoladi.]' : LOST[strike.why][1];
-    dialog(LOST[strike.why][0], [el('p', late)], false, goOn()); return; }
+    dialog(LOST[strike.why][0], [el('p', late), ...offer(true)], false, goOn()); return; }
   // The hit is shown again, since the pilot had it behind the tail.
   outside = true; aim(); ground.clear(strike); ground.burst(strike.target, 'hit'); sound.blast(true);
   $('flight').hidden = true; hud.clear(); replay = 7.5;
@@ -1254,7 +1261,7 @@ function raced() {
   dl.append(line("Gates flown [O'tilgan halqalar]", `${RACE.rings - missed}/${RACE.rings}`), ...(missed ? [line("Penalty for missed gates [O'tkazib yuborilgani uchun]", `+${missed * RACE.fine} s`)] : []), line('Top speed [Eng katta tezlik]', `${Math.round(race.fast * 3.6)} km/h`));
   if (best) dl.append(line(record ? 'Previous best time [Avvalgi eng yaxshi vaqt]' : 'Best time [Eng yaxshi vaqt]', `${comma(best.time)} s`));
   const score = el('p', comma(time), 'score'); score.append(el('small', ' seconds [soniya]'));
-  watch(2.2, () => dialog('Finish! [Marra!]', [score, graded('race', Math.round(100 - time), 50, 'seconds [soniya]'), ...honours, ...(record ? [el('p', best ? 'New personal best [Yangi rekord]' : 'First time set [Birinchi natija yozildi]', 'record')] : []), dl, el('p', record ? "Next time this run will fly beside you as a ghost jet. [Keyingi safar shu parvozingiz yoningizda shaffof samolyot bo'lib uchadi.]" : "The ghost jet is your best run. Try to catch it again. [Shaffof samolyot sizning eng tez parvozingiz. Uni yana quvib ko'ring.]")], false, undefined, 'Race again [Yana poyga]'));
+  watch(2.2, () => dialog('Finish! [Marra!]', [score, graded('race', Math.round(100 - time), 50, 'seconds [soniya]'), ...honours, ...(record ? [el('p', best ? 'New personal best [Yangi rekord]' : 'First time set [Birinchi natija yozildi]', 'record')] : []), dl, el('p', record ? "Next time this run will fly beside you as a ghost jet. [Keyingi safar shu parvozingiz yoningizda shaffof samolyot bo'lib uchadi.]" : "The ghost jet is your best run. Try to catch it again. [Shaffof samolyot sizning eng tez parvozingiz. Uni yana quvib ko'ring.]"), ...offer(race.missed > 5)], false, undefined, 'Race again [Yana poyga]'));
 }
 
 /** Beside the big aircraft: led home, filled up, or not */
@@ -1285,7 +1292,7 @@ function skimmed() {
   mode = 'over';
   const best = Number(saved('best-low')) || 0, record = low.points > best, dl = document.createElement('dl');
   if (record) save('best-low', String(low.points));
-  dl.append(line('Lowest point [Eng past joyi]', low.lowest < 999 ? `${Math.max(1, Math.round(low.lowest))} m` : 'you never got below 120 m [120 metrdan past tushmadingiz]'), ...(low.mean ? [line("Average height [O'rtacha balandlik]", `${Math.round(low.mean)} m`)] : []), line('Longest time down low [Uzluksiz pastda]', `${Math.round(low.longest)} s`));
+  dl.append(line('Lowest point [Eng past joyi]', low.lowest < 999 ? `${Math.max(1, Math.round(low.lowest * FEET))} ft` : 'you never got below 400 ft [400 ft (120 metr)dan past tushmadingiz]'), ...(low.mean ? [line("Average height [O'rtacha balandlik]", `${Math.round(low.mean * FEET)} ft`)] : []), line('Longest time down low [Uzluksiz pastda]', `${Math.round(low.longest)} s`));
   if (best && !record) dl.append(line('Personal best [Eng yaxshi natija]', `${best} points [${best} ball]`));
   const score = el('p', String(low.points), 'score'); score.append(el('small', ' points [ball]'));
   const honours = medals.award({ mode: 'low', lowest: low.lowest, longest: low.longest });
@@ -1346,11 +1353,11 @@ const lesson = createLesson({
   pushing: () => controls.pushing(),
   finish(part) {
     mode = 'over';
-    const next = PARTS[part + 1], fly = { text: "Take off from the runway [Yo'lakdan uchish]", go: () => start('takeoff', 1) };
+    const next = PARTS[part + 1], off = () => { save('seen-takeoff-runway', '1'); start('takeoff', 1); };
     save('lesson-part', String(next ? part + 1 : 0)); save(`seen-learn-${part}`, '1');
     if (part === 0) {
       lessonAgain = 1;
-      dialog("Well done, you're flying! [Barakalla, siz uchyapsiz!]", [el('p', "You've learned to turn and add power. Now take off from the runway yourself. [Burish va tezlatishni o'rgandingiz. Endi yo'lakdan havoga o'zingiz ko'tariling.]")], false, fly, "Learn the symbols [Belgilarni o'rganish]");
+      dialog("Well done, you're flying! [Barakalla, siz uchyapsiz!]", [el('p', "You've learned to turn and add power. Now take off from the runway yourself. [Burish va tezlatishni o'rgandingiz. Endi yo'lakdan havoga o'zingiz ko'tariling.]")], false, { text: "Take off from the runway [Yo'lakdan uchish]", go: off }, "Learn the symbols [Belgilarni o'rganish]");
       return;
     }
     if (next) {
@@ -1358,7 +1365,7 @@ const lesson = createLesson({
       return;
     }
     save('learnt', '1'); lessonAgain = 0;
-    dialog("You're ready to fly [Endi uchishga tayyorsiz]", [el('p', "You've seen the symbols and the buttons. Now take off from the runway yourself. [Belgilar va tugmalarni ko'rib chiqdingiz. Yo'lakdan o'zingiz uchib ko'ring.]")], false, { text: 'Start flying [Uchishni boshlash]', go: () => start('takeoff', 1) }, "Learn from the start [Boshidan o'rganish]");
+    dialog("You're ready to fly [Endi uchishga tayyorsiz]", [el('p', "You've seen the symbols and the buttons. Now take off from the runway yourself. [Belgilar va tugmalarni ko'rib chiqdingiz. Yo'lakdan o'zingiz uchib ko'ring.]")], false, { text: 'Start flying [Uchishni boshlash]', go: off }, "Learn from the start [Boshidan o'rganish]");
   },
 });
 
@@ -1420,6 +1427,8 @@ function openFilm() {
   $('dialog').hidden = true; craft.cockpit.show(false); hud.clear(); faceFront(); sight.open();
   $('flight').hidden = true;
   if (wreck) wreck.group.visible = false;
+  // A camera at night opens wide: the jet is seen by the moon, not as a black shape.
+  if (weather === 'night') { sun.intensity = 1.5; dome.intensity = 1; }
   radio.hold(); sound.start(); screenFilm(); bar.open(craft.plane.name);
 }
 /** The film fills the screen. */
@@ -1428,6 +1437,7 @@ function screenFilm() {
   eye.clearViewOffset(); renderer.setPixelRatio(ratio); renderer.setSize(width, height, false); renderer.domElement.style.height = `${height}px`;
 }
 function closeFilm() {
+  if (weather === 'night') lightUp(weather, weather, 0);
   film?.back(); film = null; bar.close(); stage.classList.remove('making'); sound.hush(); snap = true;
   $('dialog').hidden = false; aim();
   if (mode === 'over') radio.resume();
@@ -1439,7 +1449,7 @@ const bar = createFilmBar({
   close: closeFilm,
   name: () => `${craft.plane.name.replace(/\W+/g, '-')}-${mission === 'landing' ? 'landing' : 'flight'}.mp4`,
   make: writeFilm,
-});
+}, () => turned);
 
 /** Draws one moment of the film. `high`: the picture's height in points of an ordinary screen, for lamps and streaks. */
 function paintFilm(f: Film, at: number, dt: number, aspect: number, points: number) {
@@ -1552,6 +1562,8 @@ addEventListener('keydown', (e) => { if (e.code === 'KeyC' && !e.repeat && !e.ct
 $('resume').addEventListener('click', resume);
 $('again').addEventListener('click', () => { if (mission === 'learn') learn(lessonAgain); else start(mission, 0, taught); });
 $('mentor').addEventListener('click', () => start('landing', 0, true));
+// Seen enough: the same landing, with the player's own hands.
+$('seen').addEventListener('click', () => start('landing'));
 $('quit').addEventListener('click', () => {
   menu();
   // Asked once, by Telegram's own window, when the player has flown enough to want to come back.
@@ -1721,9 +1733,11 @@ function frame(now: number) {
     if (!taught && easy() && !flight.onGround && pilot.out <= 0) { const { x, y } = controls.hand(); assist.fly(flight, x, y, dt, mission !== 'strike' && mission !== 'race' && mission !== 'low', mission === 'race' || (mission === 'strike' && strike.phase === 'run') ? GORGE : null); } else assist.reset();
     const wide = taught || pilot.out > 0 ? null : mission === 'duel' ? duel.miss(flight, apart_) : mission === 'range' ? range.miss(flight, apart_) : null; if (wide) steady.aim(flight, wide.right, wide.up, dt); else steady.reset();
     if (pilot.out > 0) Object.assign(flight.controls, { pitch: 0, roll: 0, yaw: 0 });
+    // Between rock walls it is switched off, as its pilots may: it only knows the way straight on, and would pull out of every bend.
+    if (taught || mission === 'race' || mission === 'strike') guard.reset(); else if (guard.fly(flight, dt)) assist.reset(); // else the easy controls gather up what they could not do meanwhile, and push the nose down again after it
     stir(dt); flight.recoil = gunner()?.firing ? craft.plane.gun.recoil : 0;
     if (taught) for (let left = dt; left > 1e-4; left -= 1 / 30) { const step = Math.min(left, 1 / 30); teacher.fly(step, flight); flight.update(step); } else flight.update(dt);
-    way.update(flight.pos, flight.onGround);
+    way.update(flight.pos, flight.onGround, flight.attitude().heading, flight.speed);
     if (FILMED.includes(mission) && !flight.crash) record.push(elapsed, flight);
     if (controls.rocket()) {
       if (mission === 'strike') { if (strike.drop(flight)) { sound.eject(); thump('heavy'); shake = Math.max(shake, 0.6); } }
@@ -1773,9 +1787,11 @@ function frame(now: number) {
       if (threat && clock > beep) { sound.lock(); beep = clock + clamp(threat.far / 4000, 0.12, 0.6); }
       else if (!threat && duel.spiked && clock > beep) { sound.spike(); beep = clock + 0.42; }
       contacts.length = 0;
-      for (const e of duel.alive) contacts.push({ at: e.pos, vel: e.vel, kind: e === duel.target ? 'chosen' : 'jet' });
       if (duel.mate.life > 0) contacts.push({ at: duel.mate.pos, vel: duel.mate.vel, kind: 'friend' });
       contacts.push({ at: duel.plane.pos, vel: duel.plane.vel, kind: 'friend' });
+      // Enemies last: they are drawn over friends, and the chosen one over them all.
+      for (const e of duel.alive) if (e !== duel.target) contacts.push({ at: e.pos, vel: e.vel, kind: 'jet' });
+      if (duel.target && duel.alive.includes(duel.target)) contacts.push({ at: duel.target.pos, vel: duel.target.vel, kind: 'chosen' });
       for (const m of duel.missiles) if (!m.foe) contacts.push({ at: m.at, vel: m.way, kind: 'missile' });
     }
     arrive();
@@ -1798,6 +1814,7 @@ function frame(now: number) {
   if (replay > 0 && (replay -= dt) <= 0 && mode === 'over') praise();
   if (mode === 'menu') { watching = false; verdict = null; }
   if (verdict && clock > due) { verdict(); verdict = null; }
+  const after = epilogue(); $('entry').classList.toggle('after', after); $('entry').hidden = !entry.on && !after;
   // A jet that came down wrong ploughs on for a moment before it stands.
   sliding = mode === 'over' && watching && flight.crash ? flight.skate(dt) : 0;
   if (sliding > 4 && (dusty += dt) > 0.05) { dusty = 0; const r = flight.onPavement() ? 0.35 : 1; smoke.puff(v.copy(flight.pos).setY(groundHeight(flight.pos.x, flight.pos.z) + 0.3), push.copy(flight.vel).multiplyScalar(0.25).setY(1.5), 1.6 + r, 2.2, 4 * r + 1.5, 0.42 * r); }
@@ -1916,7 +1933,7 @@ function frame(now: number) {
       ($('rocket') as HTMLButtonElement).disabled = !duel.missilesLeft; ($('decoy') as HTMLButtonElement).disabled = !duel.decoys.left;
     }
     if (clock < slipped) hud.glitch((slipped - clock) / 0.42);
-    const text = worded(taught ? 'The instructor has the controls. Just watch [Ustoz uchyapti, siz qarab turing]' : pilot.out > 0 ? "You're blacking out: let go, it will pass [Ko'z oldingiz qorong'ilashdi: qo'yib yuboring, o'tib ketadi]" : pilot.tired > 0.6 && flight.load > 6 ? "You're graying out: ease off the turn [Ko'zingiz qorong'ilashyapti: burilishni bo'shating]" : flight.drained > FEED - 3.5 && flight.load < (flight.up.y > 0 ? -0.5 : 0.1) && !flight.pullUp ? 'Roll upright! No fuel reaches the engine [Samolyotni to\'g\'rilang! Dvigatelga yoqilg\'i yetmayapti]' : (mission === 'strike' && !flight.stalling && !(flight.pullUp && strike.phase === 'run') && strike.hint(flight, desk, elapsed)) || (mission === 'race' && !flight.stalling && race.hint(desk)) || (trial === 'glide' && !flight.onGround && !flight.pullUp && (flight.stalling ? 'Low speed! Lower the nose [Tezlik kam! Burunni pastga tushiring]' : gliding(flight, (touch, keys) => (desk ? keys : touch), elapsed))) || (mission === 'low' && !flight.stalling && !flight.pullUp && low.hint(flight, desk)) || (beside(mission) && !flight.stalling && !flight.pullUp && meet.hint(desk)) || (mission === 'duel' && !flight.stalling && !flight.pullUp && duel.hint(flight, desk)) || hint(flight, craft.plane, mission, elapsed, desk, way), hands());
+    const text = worded(taught ? 'The instructor has the controls. Just watch [Ustoz uchyapti, siz qarab turing]' : guard.on ? "Auto recovery: the jet pulls up by itself [Avtomat qutqarish: samolyot o'zi ko'tarilyapti]" : guard.since < 2.5 && !flight.pullUp && !flight.stalling ? 'Recovered: you have control [Qutqarildi: boshqaruv sizda]' : pilot.out > 0 ? "You're blacking out: let go, it will pass [Ko'z oldingiz qorong'ilashdi: qo'yib yuboring, o'tib ketadi]" : pilot.tired > 0.6 && flight.load > 6 ? "You're graying out: ease off the turn [Ko'zingiz qorong'ilashyapti: burilishni bo'shating]" : flight.drained > FEED - 3.5 && flight.load < (flight.up.y > 0 ? -0.5 : 0.1) && !flight.pullUp ? (flight.up.y > 0 ? 'Stop pushing! No fuel reaches the engine [Burunni pastga bosmang! Dvigatelga yoqilg\'i yetmayapti]' : 'Roll upright! No fuel reaches the engine [Samolyotni to\'g\'rilang! Dvigatelga yoqilg\'i yetmayapti]') : (mission === 'strike' && !flight.stalling && !(flight.pullUp && strike.phase === 'run') && strike.hint(flight, desk, elapsed)) || (mission === 'race' && !flight.stalling && race.hint(desk)) || (trial === 'glide' && !flight.onGround && !flight.pullUp && (flight.stalling ? 'Low speed! Lower the nose [Tezlik kam! Burunni pastga tushiring]' : gliding(flight, (touch, keys) => (desk ? keys : touch), elapsed))) || (mission === 'low' && !flight.stalling && !flight.pullUp && low.hint(flight, desk)) || (beside(mission) && !flight.stalling && !flight.pullUp && meet.hint(desk)) || (mission === 'duel' && !flight.stalling && !flight.pullUp && duel.hint(flight, desk)) || hint(flight, craft.plane, mission, elapsed, desk, way, easy()), hands());
     if (said !== text) { said = text; put($('hint'), text); hintHigh = $('hint').offsetHeight; }
     placeRadio(inside);
     if (mission === 'learn') lesson.update(dt, flight, controls.look(), true);

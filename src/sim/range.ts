@@ -7,6 +7,8 @@ import type { Feat } from './duel';
 export const RANGE = { seconds: 90, balloons: 6, radius: 11, rockets: 6 };
 /** Metres within which it is worth firing */
 export const REACH = 1100;
+/** What counts is how soon a balloon can be reached: each radian the nose has to come round weighs as many metres (fitted to simulated flights) */
+const TURN = 2000;
 /** A party rocket: this much faster than the jet, and it always gets to its balloon */
 const ROCKET = 260;
 
@@ -24,11 +26,12 @@ export class Range extends Gun {
   left = 0; burst = 0; rockets = 0;
   /** Said aloud on the screen: several in a row, or one from far away */
   readonly feats: Feat[] = [];
+  private kept: Balloon | null = null;
   private row = 0; private since = 99;
   constructor(ground: (x: number, z: number) => number, random: () => number = Math.random) { super(ground, random); }
 
   start(f: Flight, gun: Plane['gun']) {
-    this.arm(gun);
+    this.arm(gun); this.kept = null;
     this.left = RANGE.seconds; this.burst = this.flying.length = 0; this.rockets = RANGE.rockets; this.feats.length = this.row = 0; this.since = 99;
     this.balloons.forEach((b, i) => this.hang(b, f, 900 + i * 420));
   }
@@ -50,11 +53,11 @@ export class Range extends Gun {
     let best = this.balloons[0], least = Infinity;
     for (const b of this.balloons) {
       this.to.copy(b.at).sub(f.pos);
-      const far = this.to.length(), ahead = this.to.dot(this.ahead.set(0, 0, -1).applyQuaternion(f.quat)) > far * 0.5;
-      const rank = far + (ahead ? 0 : 1e4) + (this.flying.some((r) => r.balloon === b) ? 1e5 : 0);
+      const far = this.to.length(), off = Math.acos(Math.max(-1, Math.min(1, this.to.dot(this.ahead.set(0, 0, -1).applyQuaternion(f.quat)) / Math.max(far, 1))));
+      const rank = far + off * TURN - (b === this.kept ? 400 : 0) + (off < Math.PI / 3 ? 0 : 1e4) + (this.flying.some((r) => r.balloon === b) ? 1e5 : 0);
       if (rank < least) { best = b; least = rank; }
     }
-    return best;
+    return (this.kept = best);
   }
 
   /** Lets a rocket go at the marked balloon; false when there are none left */

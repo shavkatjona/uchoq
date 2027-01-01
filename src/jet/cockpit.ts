@@ -29,6 +29,10 @@ export interface PanelSpec {
   few?: Partial<PanelSpec['parts']>;
   /** Held sideways the canopy's bow is left out: above this line only the glass in the middle is shown. */
   sides?: string;
+  /** How far an upright cockpit may move up, in pixels, and that it always does, not only with weapons on board: the F-16's two screens lie lowest of all, behind lever and stick. */
+  raise?: number;
+  /** In the picture, where the head-up display's post stands on a wide screen; what is beside it there is cut off */
+  glass?: string;
   /** How far down the struts sit that carry the picture's sides on to the edge of a wide screen. */
   rails: number;
   /** What is left of the panel at night without the screens' light. Round gauges have lamps of their own, which here light the whole panel a little. */
@@ -38,13 +42,14 @@ export interface PanelSpec {
   /** Its screens, in the order in which they wake */
   screens: Screen[];
   /** The area where the green symbols may appear, and the box they are laid out in. */
-  symbols: { outline: [number, number][]; /** Outer side of the plate's bright cut edge, where the picture has one */ rim?: [number, number][]; left: number; right: number; top: number; helmet: boolean; /** Writes the hardest pull of the flight on the glass */ peak?: boolean; /** Its ladder's lines point at the horizon, the more so the steeper */ bent?: boolean; /** A small sight on the helmet's visor, by day */ sight?: boolean; /** Two arrows run together as the ground comes near */ chevrons?: boolean };
+  symbols: { outline: [number, number][]; /** The edge of the hood from right to left, where the glass goes on below the signs */ foot?: [number, number][]; /** Outer side of the plate's bright cut edge, where the picture has one */ rim?: [number, number][]; left: number; right: number; top: number; helmet: boolean; /** Writes the hardest pull of the flight on the glass */ peak?: boolean; /** Its ladder's lines point at the horizon, the more so the steeper */ bent?: boolean; /** A small sight on the helmet's visor, by day */ sight?: boolean; /** Two arrows run together as the ground comes near */ chevrons?: boolean };
 }
 
 /** Head-up display on a glass plate, round gauges and two small screens. */
 export const CLASSIC: PanelSpec = {
   boresight: { x: 557, y: 700 }, windowBottom: 1235, screensBottom: 1738, focal: 1.2375, wide: { top: 470, bottom: 1432 }, dials: { top: 912, bottom: 1890 }, rails: 0, flood: '#2b3833', lit: 'cockpit-lit.webp', screens: [[106, 1483, 226, 244], [785, 1483, 226, 244]],
   parts: { map: [785, 1483, 226, 244], fuel: [921, 1296, 118, 118], state: [106, 1483, 226, 244] },
+  raise: 80,
   symbols: {
     sight: true, chevrons: true,
     rim: [[316, 645], [427, 485], [687, 485], [802, 645], [774, 645], [668, 509], [452, 509], [342, 645]],
@@ -133,10 +138,10 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
       const scale = wide ? Math.min(height / (spec.wide.bottom - spec.wide.top), width / 800) : width / (GRID.w * 0.915);
       small = scale < 0.55;
       const stand = Math.min(controlsTop - spec.screensBottom * scale + LOWER * scale, 80);
-      const top = wide ? height - spec.wide.bottom * scale : stand - Math.min(64, Math.max(0, stand + spec.symbols.top * scale - clear)), lowered = Math.max(0, top - controlsTop + spec.screensBottom * scale);
+      const top = wide ? height - spec.wide.bottom * scale : stand - Math.min(spec.raise ?? 64, Math.max(0, stand + spec.symbols.top * scale - clear)), lowered = Math.max(0, top - controlsTop + spec.screensBottom * scale);
       const left = (width - GRID.w * scale) / 2;
       root.classList.toggle('wide', wide);
-      root.style.setProperty('--sides', spec.sides ?? '29%');
+      root.style.setProperty('--sides', spec.sides ?? '29%'); root.style.setProperty('--glass', spec.glass ?? '27.5%');
       root.classList.toggle('helmet', spec.symbols.helmet);
       rails.style.display = wide ? 'block' : 'none';
       rails.style.transform = `translateY(${spec.rails * scale}px)`;
@@ -159,6 +164,7 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
     },
 
     get small() { return small; },
+    high: !!spec.raise,
     map: spec.parts.map,
 
     /** Which place of the picture lies under a point of the page, however the head is turned */

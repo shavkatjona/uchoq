@@ -1,7 +1,7 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import type { Plane } from '../planes';
 import { Flares, type Flare } from './flares';
-import { clamp, type Flight } from './flight';
+import { AB_GATE, clamp, type Flight } from './flight';
 import { Gun, type Ball } from './gun';
 
 /** Missiles as a real F-35A carries them: four led by radar in the bays, two that see heat on the wings. Presses of flares, and what is added before each act. */
@@ -106,6 +106,8 @@ export class Duel extends Gun {
   private rest = 0; private news = 0;
   /** Seconds of flying too fast to turn, with a jet far off the nose */
   private wide = 0;
+  /** Seconds it has hung on its nose, too slow for the stick to turn it any better; past 3 it is said, until the speed is back */
+  private hung = 0;
   /** Points of this fight, and what was there when each act began: whoever takes an act up again goes on from there */
   points = 0; private readonly bank = [0, 0, 0];
   /** Fresh deeds, which whoever shows them takes out */
@@ -123,7 +125,7 @@ export class Duel extends Gun {
     f.startInAir(2600, 245, 0.9);
     this.arm(gun);
     this.phase = 'fight'; this.mine = this.gunned = 0; this.mark = from; this.points = from ? this.bank[from] : 0; this.feats.length = 0; this.downed = FIGHTS.slice(0, from).reduce((n, l) => n + l.length, 0);
-    this.wide = 0; this.time = this.lock = this.rest = this.news = this.thrown = 0; this.health = 1; this.torn.fill(0); this.sore.left = 0; this.sore.seen.fill(false); if (!from) this.hits = 0; this.target = null;
+    this.wide = this.hung = 0; this.time = this.lock = this.rest = this.news = this.thrown = 0; this.health = 1; this.torn.fill(0); this.sore.left = 0; this.sore.seen.fill(false); if (!from) this.hits = 0; this.target = null;
     this.left.radar = DUEL.radar; this.left.heat = DUEL.heat; this.bays.fill(0); this.chosen = 'radar'; this.decoys.reset(DUEL.flares);
     this.missiles.length = this.shells.length = this.chutes.length = this.foes.length = this.wrecks.length = 0;
     // The partner stays lost if he was lost before this act.
@@ -131,12 +133,16 @@ export class Duel extends Gun {
     this.told = { awake: false, saved: false, mine: false, luck: false }; this.peril = this.dry = 0; this.role = this.alone ? 'out' : 'wing';
     this.mate = this.jet({ turn: 6, wary: 1, patience: 9, after: 'you' }, this.slot(f, new Vector3()), f.vel.clone()); this.mate.quat.copy(f.quat); this.mate.decoys.reset(9);
     if (this.alone) { this.mate.life = 0; this.mate.gone = true; }
-    // The plane crosses ahead and circles round the place of the fight.
-    const c = this.course(f), right = this.aside.set(-c.z, 0, c.x), at = this.plane.pos.copy(f.pos).addScaledVector(c, 7000).addScaledVector(right, -900);
+    this.plane.health = 1; this.circle(f, 7000);
+    this.enter(f);
+  }
+
+  /** The plane crosses so far ahead and circles round the place of the fight. */
+  private circle(f: Flight, far: number) {
+    const c = this.course(f), right = this.aside.set(-c.z, 0, c.x), at = this.plane.pos.copy(f.pos).addScaledVector(c, far).addScaledVector(right, -900);
     this.centre.copy(at).addScaledVector(c, -ROUND * 0.8).addScaledVector(right, ROUND * 0.6); this.round = Math.atan2(at.z - this.centre.z, at.x - this.centre.x);
     let top = -Infinity; for (let i = 0; i < 24; i++) top = Math.max(top, this.ground(this.centre.x + ROUND * Math.cos(i * Math.PI / 12), this.centre.z + ROUND * Math.sin(i * Math.PI / 12)));
-    this.centre.y = Math.max(top + 700, f.pos.y + 150); this.plane.health = 1; this.cruise(0);
-    this.enter(f);
+    this.centre.y = Math.max(top + 700, f.pos.y + 150); this.cruise(0);
   }
 
   private course(f: Flight) { const c = this.dir.copy(f.vel).setY(0); if (c.lengthSq() < 1) c.set(0, 0, -1); return c.normalize(); }
@@ -166,6 +172,9 @@ export class Duel extends Gun {
   /** The first one flies beside the plane, the others come from ahead, seven kilometres away; the ace starts beyond the plane. */
   private enter(f: Flight) {
     this.wrecks.push(...this.foes.filter((e) => !e.gone)); this.foes.length = 0; this.act = 0;
+    // A chase may have drawn the fight thirty kilometres away from the plane, and nobody would be back in time to save it. Too far off to be seen,
+    // it is brought closer: ten kilometres are left to fly.
+    if (this.mark && this.plane.pos.distanceTo(f.pos) > 13000) this.circle(f, 10000);
     const c = this.course(f).clone();
     FIGHTS[this.mark].forEach((kind, i) => {
       const side = (i ? -1 : 1) * (900 + this.random() * 500), far = 6800 + i * 600;
@@ -270,6 +279,7 @@ export class Duel extends Gun {
     this.time += dt; this.news = Math.max(0, this.news - dt); this.sore.left = Math.max(0, this.sore.left - dt);
     // Above about 450 knots the circle only grows. Said after three seconds, and until the jet is slower than 390 or points at the other one.
     const e = this.target, off = e ? this.to.copy(e.pos).sub(f.pos).angleTo(f.vel) : 0;
+    this.hung = f.indicated < 130 && f.alpha > 0.35 || this.hung >= 3 && f.indicated < 155 ? Math.min(this.hung + dt, 6) : Math.max(0, this.hung >= 3 ? 0 : this.hung - dt);
     this.wide = !e || this.waiting || off < 0.35 || f.indicated < 200 ? 0 : f.indicated > 231 && off > 0.5 || this.wide >= 3 ? this.wide + dt : Math.max(0, this.wide - dt);
     this.shoot(dt, f, fire, onShot);
     this.thrown = this.decoys.update(dt, f);
@@ -607,14 +617,18 @@ export class Duel extends Gun {
     if (threat) return threat.far > LURE ? 'Missile launch! Let it come closer, get ready [Raketa uchdi! Yaqinlashsin, tayyor turing]' : this.decoys.left ? (desk ? 'Now! Press T: flares [Hozir! T ni bosing: tuzoq]' : 'Now! Tap Flares [Hozir! Tuzoqni bosing]') : 'Missile close! Break hard [Raketa yaqin! Keskin buriling]';
     const slow = this.wide >= 3;
     if (this.sore.left) return SORE[this.sore.part];
-    if (this.behind(f)) return slow ? 'Behind you! Reduce power and pull [Orqangizda! Tortqini kamaytirib, keskin buriling]' : 'Behind you! Break hard [Orqangizda! Keskin buriling]';
+    if (this.behind(f)) return this.hung >= 3 ? 'Behind you! Too slow: nose down for speed [Orqangizda! Juda sekin: tezlik uchun burunni pastga tushiring]' : slow ? 'Behind you! Reduce power and pull [Orqangizda! Tortqini kamaytirib, keskin buriling]' : 'Behind you! Break hard [Orqangizda! Keskin buriling]';
     if (this.news) return 'Checkpoint: if you go down, you continue from here [Nuqta saqlandi: xato qilsangiz, shu yerdan davom etasiz]';
-    if (!e) return this.lastAct ? "Victory! Humo is on its way to a safe landing [G'alaba! Humo xavfsiz qo'nishga ketyapti]" : 'Splash! Stay sharp, there may be more [Urildi! Hushyor turing, yana kelishi mumkin]';
+    if (!e) return this.lastAct && !this.alive.length ? "Victory! Humo is on its way to a safe landing [G'alaba! Humo xavfsiz qo'nishga ketyapti]" : 'Splash! Stay sharp, there may be more [Urildi! Hushyor turing, yana kelishi mumkin]';
     const z = this.zone(f, e), far = z.far, [who, whom] = this.role === 'chased' && e.after === 'mate' ? ["the one on Burgut's tail", 'Burgutning orqasidagini'] : e.after === 'plane' ? (e.ace ? ["Quzg'un", "Quzg'unni"] : ['the bogey', 'Begona samolyotni']) : ['the bandit', 'Raqibni'];
     if (this.waiting) return "Get closer: who is that next to the airliner? [Yaqinlashing: yo'lovchi samolyoti yonidagi kim?]";
     if (this.missiles.some((m) => m.own && m.foe === e && !m.after)) return 'Missile away! Wait for the hit [Uchdi! Tegishini kuting]';
     if (this.ready(f)) return z.far < z.sure ? (desk ? 'Now! Press R: missile [Hozir! R ni bosing: raketa]' : 'Now! Tap Missile [Hozir! Raketani bosing]') : 'In range, but closer is surer [Yetadi, lekin yaqinroqdan aniqroq tegadi]';
     if (this.onTarget(f)) return desk ? 'Hold Space: fire [Probelni bosib turing: oting]' : 'Hold Fire [Otishni bosib turing]';
+    // Every fight is flown with the burner; without it a hard turn eats the speed and it does not come back.
+    if (f.controls.throttle <= AB_GATE && f.fuel > 800 && (this.hung >= 3 || (f.indicated < 160 && f.controls.pitch > 0.45))) return desk ? (this.hung >= 3 ? "Too slow to turn: hold Shift for the burner, let go of S [Burilish uchun juda sekin: Shift ni bosib turing, S ni qo'yib yuboring]" : 'Losing speed: hold Shift for the burner [Tezlik tushyapti: Shift ni bosib turing, tortqi oxirigacha chiqsin]')
+      : this.hung >= 3 ? "Too slow to turn: throttle all the way up, ease the stick [Burilish uchun juda sekin: tortqini oxirigacha suring, dastakni bo'shating]" : 'Losing speed: throttle all the way up [Tezlik tushyapti: tortqini oxirigacha suring]';
+    if (this.hung >= 3) return 'Too slow to turn: ease the stick, let the speed build [Burilish uchun juda sekin: dastakni bo\'shating, tezlik yig\'ilsin]';
     if (far < REACH && (!this.missilesLeft || far < z.least)) return 'Put the circle on the jet [Doirachani samolyot ustiga keltiring]';
     if (this.lock >= 1) return far > z.most ? 'Locked. Get closer [Ushlandi. Yaqinroq boring]' : 'Locked [Ushlandi]';
     if (this.lock > 0) return 'Keep your nose on him: the missile is locking on [Burunni unga qaratib turing: raketa nishonni ushlayapti]';

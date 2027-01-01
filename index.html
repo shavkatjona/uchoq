@@ -53,6 +53,7 @@
       <button id="full" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
       <button id="camera" aria-label="Camera"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
     </div>
+    <button type="button" id="seen" class="skip" hidden>Skip <i class="uz" lang="uz">[O'tkazib yuborish]</i></button>
     <button id="nvc" hidden aria-pressed="false" aria-label="Night vision"><svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg><span>Night vision <i class="uz" lang="uz">[Tungi ko'rish]</i></span><kbd>N</kbd></button>
     <button id="fire" hidden><span>Fire</span><svg class="gun" viewBox="0 0 24 24"><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="6.5"/></svg><svg class="flare" viewBox="0 0 24 24"><path d="M12 5v14M6 8.5l12 7M6 15.5l12-7M12 1.5v0M12 22.5v0M3 6.5v0M21 6.5v0M3 17.5v0M21 17.5v0"/></svg><b id="fire-count"></b><kbd>Space</kbd></button>
     <button id="rocket" hidden><span>Missile</span><svg class="missile" viewBox="0 0 24 24"><path d="M12 1.5c2 2 2.5 4 2.5 6V18h-5V7.5c0-2 .5-4 2.5-6zM9.5 13l-4 4v3l4-2M14.5 13l4 4v3l-4-2M12 20.5v2"/></svg><svg class="bomb" viewBox="0 0 24 24"><path d="M12 22c-3-2.5-4-5.5-4-8.5S9.5 8 10 6.5h4c.5 1.5 2 4 2 7s-1 6-4 8.5zM10 6.5L7.5 2h9L14 6.5M12 2v4.5"/></svg><b id="rocket-count"></b><kbd>R</kbd></button>
@@ -75,7 +76,7 @@
 
   <p id="feat" role="status" hidden><b></b><span></span></p>
 
-  <button type="button" id="entry" hidden><span><b>Quzg'un</b><em></em></span><small>Tap to skip <i class="uz" lang="uz">[O'tkazib yuborish uchun bosing]</i></small></button>
+  <button type="button" id="entry" hidden><span><b>Quzg'un</b><em></em></span><small class="skip">Skip <i class="uz" lang="uz">[O'tkazib yuborish]</i></small></button>
 
   <p id="prey" hidden></p>
   <div id="visor" aria-hidden="true" hidden><em></em><small></small><i></i><b></b><b></b><span></span><span></span></div>
@@ -103,15 +104,16 @@
   <main id="menu" hidden>
     <header>
       <h1>Lochin Air</h1>
-      <button type="button" id="sky" aria-label="Weather" aria-haspopup="true"><svg viewBox="0 0 24 24" aria-hidden="true"></svg></button>
+      <button type="button" id="sky" aria-haspopup="true"><svg viewBox="0 0 24 24" aria-hidden="true"></svg><span></span></button>
       <button type="button" id="open-medals" aria-label="Rank and medals"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h8v6l-4 3-4-3zM12 11l1.500 3.300 3.500.4-2.600 2.400.7 3.600L12 18.900 8.900 20.700l.7-3.600L7 14.700l3.500-.4z"/></svg></button>
       <button type="button" class="open-settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="2.700"/><circle cx="9" cy="17" r="2.700"/></svg></button>
     </header>
     <div id="space"></div>
     <section id="home">
       <button type="button" id="jet-open" aria-haspopup="dialog"><b class="jet-name"></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l8 8-8 8"/></svg></button>
-      <button type="button" id="mission" aria-haspopup="dialog"><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l8 8-8 8"/></svg></button>
+      <p id="goal"><small></small><b></b></p>
       <button type="button" id="next" class="sign"><span></span></button>
+      <button type="button" id="mission" class="plain" aria-haspopup="dialog"><span>Missions <i class="uz" lang="uz">[Topshiriqlar]</i></span></button>
     </section>
     <section id="yard" role="dialog" aria-label="Jets" hidden>
       <button type="button" id="yard-close" class="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg><span>Jets <i class="uz" lang="uz">[Samolyotlar]</i></span></button>
@@ -128,7 +130,7 @@
     <header><button type="button" id="pick-close" class="back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg><h2 id="pick-title"></h2></button><button type="button" id="pick-find" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500 21 21"/></svg></button></header>
     <div id="pick-now"><i></i><div><p id="pick-next">Next <i class="uz" lang="uz">[Keyingi]</i></p><h3 id="pick-name"></h3><p id="pick-facts"></p><p id="pick-about"></p></div></div>
     <button type="button" id="pick-fly" class="sign"><span></span></button>
-    <div id="pick-side" class="scroll"><button type="button" id="daily" hidden><b></b><small></small><em></em></button><div id="pick-cats"></div></div>
+    <div id="pick-side" class="scroll"><div id="pick-cats"></div><button type="button" id="daily" hidden><b></b><small></small><em></em></button></div>
     <div id="pick-list" class="scroll" role="radiogroup" aria-label="Missions"></div>
     <form id="pick-search"><input id="pick-text" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false" placeholder="Name of a mission" aria-label="Name of a mission"><div id="pick-chips"></div><p id="pick-count" role="status"></p><div id="pick-found" class="scroll" role="radiogroup" aria-label="Found missions"></div></form>
   </section>
@@ -147,10 +149,10 @@
   <section id="film" aria-label="Flight video" hidden>
     <div id="film-dark"></div>
     <p id="film-name"><b></b><span></span></p>
-    <button type="button" id="film-close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <button type="button" id="film-close" class="skip">Skip <i class="uz" lang="uz">[O'tkazib yuborish]</i></button>
     <div id="film-bar">
       <button type="button" id="film-play" aria-label="Pause"><svg viewBox="0 0 24 24"><path class="on" d="M8 5v14M16 5v14"/><path class="off" d="M8 5l11 7-11 7z"/></svg></button>
-      <input id="film-at" type="range" min="0" max="1000" value="0" aria-label="Position in the video">
+      <span id="film-line"><input id="film-at" type="range" min="0" max="1000" value="0" aria-label="Position in the video"></span>
       <button type="button" id="film-save" class="sign">Save <i class="uz" lang="uz">[Saqlash]</i></button>
     </div>
     <div id="film-ask" hidden>

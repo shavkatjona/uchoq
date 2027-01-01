@@ -1,6 +1,7 @@
 import { miles, pounds, pph } from '../ui/units';
 import { FEET, KNOTS, clamp, type Flight } from '../sim/flight';
 import { readings } from './readings';
+import { messages } from './messages';
 import { BEARING } from '../world/air';
 import type { DrawPanel, PanelSpec } from './cockpit';
 import { fuelFlow, horizon } from './panorama';
@@ -9,6 +10,7 @@ import { fuelFlow, horizon } from './panorama';
 export const HORNET: PanelSpec = {
   boresight: { x: 557, y: 625 }, windowBottom: 1150, screensBottom: 1738, focal: 1.2375, wide: { top: 425, bottom: 1425 }, dials: { top: 775, bottom: 1705 }, rails: 0, lit: 'f18-lit.webp', screens: [[437, 1032, 244, 205], [139, 1117, 214, 213], [764, 1117, 220, 213], [205, 1444, 166, 139], [442, 1461, 235, 233]], sides: '44%',
   parts: { map: [442, 1461, 235, 233], fuel: [205, 1444, 166, 139], state: [139, 1117, 214, 213] },
+  raise: 72,
   symbols: {
     sight: true,
     outline: [[454, 476], [664, 476], [750, 566], [734, 640], [708, 890], [590, 890], [588, 854], [528, 854], [526, 890], [408, 890], [384, 640], [366, 566]],
@@ -76,10 +78,14 @@ export function hornetPanel(map: HTMLCanvasElement): DrawPanel {
     // Left: the jet from above with its bombs, wheels and flaps
     screen(139, 1117, 214, 213, 12, () => {
       outline(g, 246, 1188, f);
-      text('GEAR', 151, 1272, 19, DIM, 'left'); text(moving ? '...' : f.gear > 0.5 ? 'DOWN' : 'UP', 151, 1301, 27, moving ? AMBER : f.gear > 0.5 ? GREEN : DIM, 'left');
-      text('FLAPS', 341, 1272, 19, DIM, 'right'); text(`${Math.round(f.flaps * 100)}%`, 341, 1301, 27, f.flaps > 0.01 ? GREEN : DIM, 'right');
-      if (f.controls.brake) text('SPD BRK', 246, 1138, 20, AMBER);
-      if (f.afterburner > 0.05) text('AB', 246, f.controls.brake ? 1160 : 1138, 20, AMBER);
+      text('GEAR', 151, 1262, 19, DIM, 'left'); text(moving ? '...' : f.gear > 0.5 ? 'DOWN' : 'UP', 151, 1290, 27, moving ? AMBER : f.gear > 0.5 ? GREEN : DIM, 'left');
+      text('FLAPS', 341, 1262, 19, DIM, 'right'); text(`${Math.round(f.flaps * 100)}%`, 341, 1290, 27, f.flaps > 0.01 ? GREEN : DIM, 'right');
+      // Cautions in large letters and one line of advisories cover the lower part of this screen, whatever it shows (forum.dcs.world/topic/208521); size and words by judgement.
+      // What is dangerous at once has the red lamps and the head-up display instead.
+      const cautions = messages(f).filter(([name, kind]) => kind === 'caution' || name === 'ENG FAIL').map(([name]) => name).slice(0, 3);
+      const advisories = [f.controls.brake ? 'SPD BRK' : '', f.afterburner > 0.05 ? 'AB' : ''].filter(Boolean).join(',');
+      if (advisories) { g.fillStyle = '#040a07'; g.fillRect(139, 1311, 214, 19); text(`ADV-${advisories}`, 149, 1320, 19, GREEN, 'left'); }
+      cautions.forEach((name, i) => { const y = 1278 - 33 * (cautions.length - 1 - i); g.fillStyle = '#040a07'; g.fillRect(139, y, 214, 33); text(name, 149, y + 17, 31, AMBER, 'left'); });
     });
 
     // Right: where the runway lies. The rose turns, up is where the nose points.

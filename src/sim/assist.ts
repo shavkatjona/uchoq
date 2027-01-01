@@ -1,9 +1,11 @@
-import { clamp, type Flight } from './flight';
+import { FEED, clamp, type Flight } from './flight';
 
 /** In a gorge: how far ahead the walls are felt, in seconds, and metres to each side of the middle that are the player's own */
 const SOON = 1.2, FREE = 34;
 /** The strongest push to the side there, in m/s2: about 5 g on the wings */
 const HARD = 50;
+/** The hardest push, in g: the jets stand -3, but that drives the blood to the head, and a pilot who wants to go down hard rolls over instead. By judgement */
+const PUSH = -1.5;
 /** Seconds that the load is asked for ahead of the bank */
 const LEAD = 0.3;
 
@@ -15,7 +17,11 @@ export class Assist {
   /** The path to be kept, in radians above the horizon; null while the hand decides */
   private path: number | null = null;
   private trim = 0;
-  reset() { this.path = null; this.trim = 0; }
+  /** How fast the speed changes, m/s2, and the speed a step before */
+  private gain = 0; private was = 0;
+  /** Seconds since the hand let go, and whether the jet is on its way out of a dive */
+  private free = 0; private out = false;
+  reset() { this.path = null; this.out = false; this.free = this.trim = this.gain = this.was = 0; }
 
   /**
    * `x`, `y`: the hand, -1 to 1, right and pull. `save`: pulls away from the ground by itself.
@@ -31,29 +37,53 @@ export class Assist {
       x = clamp(x * (1 - out) + back * out, -1, 1);
       const under = clamp((-high - 28) / 50, 0, 1), over = clamp((high - 62) / 60, 0, 1); y = clamp(y * (1 - Math.max(under, over)) + under - over, -1, 1);
     }
+    // The stick is round, so a corner gives only 0.7 of each: pushed there, both are meant in full.
+    if (!line) { const full = Math.min(Math.hypot(x, y) / Math.max(Math.abs(x), Math.abs(y), 0.01), 1 / Math.max(Math.abs(x), Math.abs(y), 0.01)); x *= Math.max(full, 1); y *= Math.max(full, 1); }
+    // A thumb that pushes aside is never quite level: what it is off by is not meant, and in a steep bank it would throw the jet up or down.
+    if (!line) y = Math.sign(y) * Math.max(0, Math.abs(y) - 0.2 * Math.abs(x)) / (1 - 0.2 * Math.min(Math.abs(x), 1));
+    // A climb costs speed. As it runs out the way up is made flatter, until what the engine gives is enough to hold it: the jet never hangs on its nose.
+    const top = line || c.gearDown ? 0.95 : 0.02 + 0.93 * clamp((f.indicated - f.spec.approach.speed * 1.15 + this.gain * 2.5) / 60, 0, 1);
+    if (this.was) this.gain += ((V - this.was) / Math.max(dt, 0.001) - this.gain) * Math.min(1, dt * 2); this.was = V;
     const danger = save && f.pullUp && !c.gearDown;
     // In the gorge the hand asks for a push to the side and one up or down; bank and load follow from both, so that neither spoils the other.
     const across = line ? clamp(x, -1, 1) * HARD * quick : 0;
-    let tilt = danger ? 0 : clamp(x, -1, 1) * (0.42 + 0.72 * quick);
+    let tilt = danger ? 0 : clamp(x, -1, 1) * (0.42 + 0.72 * quick + (0.17 * quick + 0.065 * clamp((f.indicated - 215) / 55, 0, 1)) * Math.abs(x) ** 3);
     // Let go under load, the path goes on bending while the load runs out: it is kept where it comes to rest, not where the hand left it.
     const ease = f.spec.ride && !line ? (f.load * Math.cos(bank) - Math.cos(now)) * 9.81 / V * 0.5 * (1 - f.gear) : 0;
-    const want = danger ? 0.5 : Math.abs(y) > 0.04 ? null : (this.path ??= Math.abs(now) < 0.05 && !c.gearDown ? 0 : clamp(now + ease, -1.1, 1.1));
-    if (want === null || danger) this.path = null;
+    const want = danger ? 0.5 : Math.abs(y) > 0.04 ? null : Math.min(top, (this.path ??= Math.abs(now) < 0.05 && !c.gearDown ? 0 : clamp(now + ease, -1.1, 1.1)));
+    if (want === null || danger) this.path = want === null || Math.abs(y) > 0.04 ? null : 0; // saved from the ground it flies on level, not down the old way again
+    // Let go in a steep dive it comes level by itself, after a moment in which a short pause of the thumb changes nothing. A gentle way down is kept: it is meant.
+    this.free = Math.hypot(x, y) > 0.04 ? 0 : this.free + dt; if (!this.free) this.out = false;
+    if (this.free > 1 && this.path !== null && !line && !c.gearDown && (this.path < -0.17 || this.out)) { this.path = Math.min(0, this.path + 0.11 * dt); this.out = this.path < 0; }
     // With the hand on the stick the path bends as fast as it asks, but never over the top.
-    const top = 0.95, room = y > 0 ? clamp((top - now) * 3, 0, 1) : clamp((top + now) * 3, 0, 1); let turn = want === null ? y * Math.abs(y) ** 0.4 * (0.10 + 0.20 * quick) * room : clamp((want - now) * 1.4, -0.12, danger ? 0.45 : 0.16);
+    const room = y > 0 ? clamp((top - now) * 3, -0.5, 1) : clamp((0.95 + now) * 3, 0, 1); let turn = want === null ? y * Math.abs(y) ** 0.4 * (0.10 + 0.20 * quick) * room * (y < 0 && !line ? Math.max(Math.cos(bank), 0.35) : 1) : clamp((want - now) * (danger || line || c.gearDown ? 1.4 : 0.8), -0.12, danger ? 0.45 : 0.16);
     // Wheels out and the ground close: the lower, the slower it may sink, down to a soft touch. A hand that rounds out more than that still decides.
     // Both are taken a second ahead, since the wing needs that long to answer.
     const h = f.heightAboveGround, soon = now + (f.load - Math.cos(now)) * 9.81 / V * 0.7, floor = save && c.gearDown && h < 45 ? Math.asin(clamp(-(1 + Math.max(0, h + f.vel.y * 1.1) * 0.2) / V, -1, 0)) : -2;
     if (floor > -2) { turn = Math.max(turn, clamp((floor - soon) * 1.6, -0.12, 0.2)); if (this.path !== null) this.path = Math.max(this.path, floor); }
+    // Wheels in and the nose held down: the nearer the ground, the flatter the way, so that it ends level some 60 m up instead of in leaps
+    // between the hand that pushes and the rescue that pulls. Hills ahead are still the rescue's.
+    if (save && !danger && !c.gearDown && !line) {
+      const least = Math.asin(clamp(-Math.max(0, h + f.vel.y * 0.8 - 80) / 7 / V, -1, 0));
+      if (least > now - 0.35) turn = Math.max(turn, clamp((least - soon) * 1.3, -0.12, 0.25));
+      if (this.path !== null) this.path = Math.max(this.path, least);
+    }
     // What the wing must carry: the turn of the path, and the weight, more of it in a bank.
-    const g = 9.81, lift = V * turn / g + Math.cos(now);
+    // Pushed for seconds on end the engine would run dry (`drained`): before it does, the push eases until the fuel lies in its tank again.
+    const least = PUSH * clamp((FEED * 0.6 - f.drained) / (FEED * 0.12), 0, 1);
+    const g = 9.81, lift = line ? V * turn / g + Math.cos(now) : Math.max(V * turn / g + Math.cos(now), least);
     if (line) tilt = Math.atan2(across, Math.max(lift * g, 3));
-    const need = line ? (lift < 0.3 && Math.abs(across) < 12 ? Math.max(lift, -1.4) : Math.hypot(across / g, Math.max(lift, 0.3)) * clamp(Math.cos(tilt - bank), 0.2, 1)) : lift / Math.max(Math.cos(bank), 0.35), miss = need - f.load;
+    // Aside and down at once is a turn that goes down: the wing keeps pulling to the side and the bank grows past the vertical, instead of a push that stops the turn.
+    const side = Math.tan(Math.abs(tilt)), slice = !line && !danger && y < 0 ? clamp((side - 0.2) * 2.5, 0, 1) : 0, down = Math.max(lift, side < 1.5 ? 0.45 - 0.5 * side : -0.2 * side);
+    if (slice) tilt = Math.sign(tilt) * (Math.abs(tilt) + (Math.max(Math.atan2(side, down), Math.abs(tilt)) - Math.abs(tilt)) * slice);
+    const need = line ? (lift < 0.3 && Math.abs(across) < 12 ? Math.max(lift, -1.4) : Math.hypot(across / g, Math.max(lift, 0.3)) * clamp(Math.cos(tilt - bank), 0.2, 1)) : Math.max(lift, slice ? down : least) / Math.max(Math.cos(bank), 0.18) * (1 - slice) + Math.hypot(side, down) * clamp(Math.cos(tilt - bank), 0, 1) * slice, miss = need - f.load;
     c.roll = clamp((tilt - bank) * (line ? 2.2 : 1.5) - f.rates.roll * 0.22, -1, 1);
     // A jet whose stick asks for load is asked for it outright; only what is left over has to be found by trying. Else it nods when let go.
-    const wheels = line ? 0 : f.gear, asks = f.spec.ride && !line ? 1 - f.gear : 0, level = 1 / Math.max(Math.cos(bank), 0.42);
+    const wheels = line ? 0 : f.gear, asks = f.spec.ride && !line ? 1 - f.gear : 0;
+    // What the jet carries with the stick let go: it holds a level turn by itself up to 66 degrees of bank, and less of it beyond (`rotate` in flight.ts).
+    const helped = clamp((1.75 - Math.abs(bank)) / 0.5, 0, 1), level = Math.cos(f.attitude().pitch) * (Math.cos(bank) + Math.tan(clamp(Math.abs(bank), 0, 1.15)) * Math.abs(Math.sin(bank)) * helped);
     // While the wings still roll the load is asked for the bank that is coming, as a pilot pulls into a turn: else the nose sinks first and nods after.
-    const soonBank = clamp(bank + f.rates.roll * LEAD, Math.min(bank, tilt), Math.max(bank, tilt)), ahead = asks * (lift / Math.max(Math.cos(soonBank), 0.35) - lift / Math.max(Math.cos(bank), 0.35)),
+    const soonBank = clamp(bank + f.rates.roll * LEAD, Math.min(bank, tilt), Math.max(bank, tilt)), ahead = (1 - slice) * asks * (lift / Math.max(Math.cos(soonBank), 0.18) - lift / Math.max(Math.cos(bank), 0.18)),
       ask = (need + ahead - level) / Math.max(need + ahead > level ? f.most - level : level - f.spec.minLoad, 1);
     this.trim = clamp(this.trim + miss * dt * ((line ? 0.6 : 0.35) - (0.35 - 0.2 * clamp(1 - Math.abs(miss), 0, 1)) * asks) * (1 - 0.7 * wheels), -0.5 + 0.35 * asks, (line ? 0.9 : 0.7) - 0.5 * asks);
     // Never further than the wing still lifts, even in a jet that can go on: there the nose would stand upright and the jet fall over.

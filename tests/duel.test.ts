@@ -88,6 +88,12 @@ describe('the fight in the air', () => {
     expect(fast).toBeLessThan(290); expect(slow).toBeGreaterThan(130);
   });
 
+  it('a jet that hangs on its nose is told to gather speed, until it has', () => {
+    const f = new Flight(), d = new Duel(() => -1e5, dice(3)); f.spec = PLANES.f35.flight; d.start(f, PLANES.f35.gun); (d as any).told.awake = true;
+    const said = (kt: number, alpha: number, s: number) => { for (let t = 0; t < s; t += 0.1) { f.indicated = kt / 1.944; f.alpha = alpha; d.health = 1; d.update(0.1, f, false, () => {}, () => {}); } return (d as any).hung >= 3; };
+    expect(said(225, 0.54, 2)).toBe(false); expect(said(225, 0.54, 2)).toBe(true); expect(said(270, 0.1, 1)).toBe(true); expect(said(320, 0.1, 0.5)).toBe(false); expect(said(225, 0.1, 9)).toBe(false);
+  });
+
   it('a round fired with the ring on a jet that pulls 6 g meets it', () => {
     const f = new Flight(), d = new Duel(() => -1e5, dice(3)); f.spec = PLANES.f35.flight; d.start(f, PLANES.f35.gun);
     const e = d.foes[0], up = new Vector3(0.6, 0.8, 0), nose = new Vector3(0, 0, -1).applyQuaternion(f.quat);
@@ -100,6 +106,12 @@ describe('the fight in the air', () => {
     }
   });
 
+  it('victory is called only when the last jet has fallen', () => {
+    const f = new Flight(), d = new Duel(groundHeight, dice(3)); f.spec = PLANES.f35.flight; d.start(f, PLANES.f35.gun, 2);
+    expect(d.lastAct).toBe(true); d.update(1 / 30, f, false, () => {}, () => {}); (d as unknown as { news: number }).news = 0;
+    d.foes[0].life = 0; d.target = null; expect(d.alive.length).toBeGreaterThan(0); expect(d.hint(f, false)).not.toMatch(/Victory/);
+    for (const e of d.foes) e.life = 0; d.target = null; expect(d.hint(f, false)).toMatch(/Victory/);
+  });
   it('a hit is counted for the whole fight and its part named once', () => {
     const f = new Flight(), d = new Duel(() => 0, dice(3)); d.start(f, PLANES.f35.gun);
     const wing = new Vector3(4, 0, 0).applyQuaternion(f.quat).add(f.pos); (d as any).tear(wing, f);
@@ -144,4 +156,18 @@ it('the partner flies on his own wings: no jerks in his roll, near his leader in
     const gap = d.mate.pos.distanceTo(f.pos); near = Math.min(near, gap); far = Math.max(far, gap); jerk = Math.max(jerk, Math.abs(d.mate.spin - last)); last = d.mate.spin; tilt = Math.max(tilt, d.mate.tilt);
   }
   expect(near).toBeGreaterThan(25); expect(far).toBeLessThan(120); expect(jerk).toBeLessThan(0.5); expect(tilt).toBeGreaterThan(0.12);
+});
+
+it('the airliner is never out of reach when new jets come, however far the chase went', () => {
+  const f = new Flight(), d = new Duel(groundHeight, dice(3)); f.spec = PLANES.f35.flight; d.start(f, PLANES.f35.gun, 0);
+  f.pos.x += 30000; d.mark = 2; (d as unknown as { enter(f: Flight): void }).enter(f);
+  const away = d.plane.pos.distanceTo(f.pos); expect(away).toBeGreaterThan(8000); expect(away).toBeLessThan(13000);
+  expect(d.plane.pos.y).toBeGreaterThan(groundHeight(d.plane.pos.x, d.plane.pos.z) + 300);
+});
+
+it('asks for the burner when a hard turn without it has eaten the speed, and not with it', () => {
+  const f = new Flight(), d = new Duel(groundHeight, dice(3)); f.spec = PLANES.f35.flight; d.start(f, PLANES.f35.gun, 2);
+  (d as unknown as { news: number }).news = 0; d.target = d.foes[0]; d.target.pos.copy(f.pos).addScaledVector(f.vel, 12); d.target.vel.copy(f.vel);
+  f.indicated = 140; f.controls.pitch = 0.9; f.controls.throttle = 0.9; expect(d.hint(f, false)).toContain('Losing speed');
+  f.controls.throttle = 1; expect(d.hint(f, false)).not.toContain('Losing speed'); f.controls.throttle = 0.9; f.indicated = 220; expect(d.hint(f, false)).not.toContain('Losing speed');
 });
