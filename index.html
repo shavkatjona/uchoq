@@ -1,26 +1,27 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="uz">
 <head>
 <meta charset="utf-8">
 <title>Lochin Air</title>
-<meta name="claude:search" content="A realistic jet flight simulator game played in the browser on a phone, in English with Uzbek translations. The player sits in a 3D fighter cockpit with a head-up display, takes off, flies over a photographic satellite landscape of the Shahrisabz valley in Uzbekistan and lands on a runway for a score. Similar to a small mobile flight simulator.">
-<meta name="description" content="Fighter jet simulator: take off, land and dogfight over the Shahrisabz valley. Opens on your phone, nothing to install. [Qiruvchi samolyot simulyatori. Telefonda, o'rnatmasdan ochiladi.]">
+<meta name="claude:search" content="A realistic jet flight simulator game played in the browser on a phone, in Uzbek or English. The player sits in a 3D fighter cockpit with a head-up display, takes off, flies over a photographic satellite landscape of the Shahrisabz valley in Uzbekistan and lands on a runway for a score. Similar to a small mobile flight simulator.">
+<meta name="description" content="Qiruvchi samolyot simulyatori: uching, qo'ning va Shahrisabz vodiysi ustida jang qiling. Telefonda, o'rnatmasdan ochiladi.">
 <!-- What a chat shows when the address is sent; chats want whole addresses, and vite.config.ts puts the picture's kept name in -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Lochin Air">
-<meta property="og:title" content="Lochin Air: fighter jet simulator [qiruvchi samolyot simulyatori]">
-<meta property="og:description" content="Fly over the Shahrisabz valley, land and dogfight. Opens on your phone, nothing to install. [Telefonda, o'rnatmasdan ochiladi.]">
+<meta property="og:title" content="Lochin Air: qiruvchi samolyot simulyatori">
+<meta property="og:description" content="Shahrisabz vodiysi ustida uching, qo'ning va jang qiling. Telefonda, o'rnatmasdan ochiladi.">
 <meta property="og:url" content="https://lochinair.com/">
 <meta property="og:image" content="https://lochinair.com/share.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:locale" content="en_US">
+<meta property="og:locale" content="uz_UZ">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0b0f13">
 <link rel="icon" href="data:,">
 </head>
 <body>
+<script>try{if(localStorage.getItem('lang')==='en')document.documentElement.lang='en'}catch(e){}</script>
 <div id="stage">
   <canvas id="view"></canvas>
   <div id="tubes" hidden></div>
@@ -47,36 +48,36 @@
 
   <div id="flight" hidden>
     <div id="top">
-      <button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5v14M17 5v14"/></svg></button>
+      <button id="pause" aria-label="Pause [Pauza]"><svg viewBox="0 0 24 24"><path d="M7 5v14M17 5v14"/></svg></button>
       <p id="hint" role="status"></p>
-      <button class="turn" aria-label="Landscape or portrait"><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M8 7a7 7 0 0 1 8-3M16 1v3.4h-3.4"/></svg></button>
-      <button id="full" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
-      <button id="camera" aria-label="Camera"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+      <button class="turn" aria-label="Landscape or portrait [Yonlama yoki tik]"><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M8 7a7 7 0 0 1 8-3M16 1v3.4h-3.4"/></svg></button>
+      <button id="full" aria-label="Full screen [Butun ekran]"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+      <button id="camera" aria-label="Camera [Kamera]"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
     </div>
-    <button type="button" id="seen" class="skip" hidden>Skip <i class="uz" lang="uz">[O'tkazib yuborish]</i></button>
-    <button id="nvc" hidden aria-pressed="false" aria-label="Night vision"><svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg><span>Night vision <i class="uz" lang="uz">[Tungi ko'rish]</i></span><kbd>N</kbd></button>
-    <button id="fire" hidden><span>Fire</span><svg class="gun" viewBox="0 0 24 24"><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="6.5"/></svg><svg class="flare" viewBox="0 0 24 24"><path d="M12 5v14M6 8.5l12 7M6 15.5l12-7M12 1.5v0M12 22.5v0M3 6.5v0M21 6.5v0M3 17.5v0M21 17.5v0"/></svg><b id="fire-count"></b><kbd>Space</kbd></button>
-    <button id="rocket" hidden><span>Missile</span><svg class="missile" viewBox="0 0 24 24"><path d="M12 1.5c2 2 2.5 4 2.5 6V18h-5V7.5c0-2 .5-4 2.5-6zM9.5 13l-4 4v3l4-2M14.5 13l4 4v3l-4-2M12 20.5v2"/></svg><svg class="bomb" viewBox="0 0 24 24"><path d="M12 22c-3-2.5-4-5.5-4-8.5S9.5 8 10 6.5h4c.5 1.5 2 4 2 7s-1 6-4 8.5zM10 6.5L7.5 2h9L14 6.5M12 2v4.5"/></svg><b id="rocket-count"></b><kbd>R</kbd></button>
-    <button id="decoy" hidden><span>Flares <i class="uz" lang="uz">[Tuzoq]</i></span><svg viewBox="0 0 24 24"><path d="M12 5v14M6 8.5l12 7M6 15.5l12-7M12 1.5v0M12 22.5v0M3 6.5v0M21 6.5v0M3 17.5v0M21 17.5v0"/></svg><b id="decoy-count"></b><kbd>T</kbd></button>
-    <button id="track" hidden><span>Track <i class="uz" lang="uz">[Kuzat]</i></span><svg viewBox="0 0 24 24"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><kbd>K</kbd></button>
-    <button id="engine" hidden><svg viewBox="0 0 24 24"><path d="M12 3v8M7 6.2a7.5 7.5 0 1 0 10 0"/></svg><span>Start engine <i class="uz" lang="uz">[Dvigatelni yoqish]</i></span><kbd>Enter</kbd></button>
+    <button type="button" id="seen" class="skip" hidden><in-en lang="en">Skip</in-en><in-uz lang="uz">O'tkazib yuborish</in-uz></button>
+    <button id="nvc" hidden aria-pressed="false" aria-label="Night vision [Tungi ko'rish]"><svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg><span><in-en lang="en">Night vision</in-en><in-uz lang="uz">Tungi ko'rish</in-uz></span><kbd>N</kbd></button>
+    <button id="fire" hidden><span></span><svg class="gun" viewBox="0 0 24 24"><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="6.5"/></svg><svg class="flare" viewBox="0 0 24 24"><path d="M12 5v14M6 8.5l12 7M6 15.5l12-7M12 1.5v0M12 22.5v0M3 6.5v0M21 6.5v0M3 17.5v0M21 17.5v0"/></svg><b id="fire-count"></b><kbd>Space</kbd></button>
+    <button id="rocket" hidden><span></span><svg class="missile" viewBox="0 0 24 24"><path d="M12 1.5c2 2 2.5 4 2.5 6V18h-5V7.5c0-2 .5-4 2.5-6zM9.5 13l-4 4v3l4-2M14.5 13l4 4v3l-4-2M12 20.5v2"/></svg><svg class="bomb" viewBox="0 0 24 24"><path d="M12 22c-3-2.5-4-5.5-4-8.5S9.5 8 10 6.5h4c.5 1.5 2 4 2 7s-1 6-4 8.5zM10 6.5L7.5 2h9L14 6.5M12 2v4.5"/></svg><b id="rocket-count"></b><kbd>R</kbd></button>
+    <button id="decoy" hidden><span><in-en lang="en">Flares</in-en><in-uz lang="uz">Tuzoq</in-uz></span><svg viewBox="0 0 24 24"><path d="M12 5v14M6 8.5l12 7M6 15.5l12-7M12 1.5v0M12 22.5v0M3 6.5v0M21 6.5v0M3 17.5v0M21 17.5v0"/></svg><b id="decoy-count"></b><kbd>T</kbd></button>
+    <button id="track" hidden><span><in-en lang="en">Track</in-en><in-uz lang="uz">Kuzat</in-uz></span><svg viewBox="0 0 24 24"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><kbd>K</kbd></button>
+    <button id="engine" hidden><svg viewBox="0 0 24 24"><path d="M12 3v8M7 6.2a7.5 7.5 0 1 0 10 0"/></svg><span><in-en lang="en">Start engine</in-en><in-uz lang="uz">Dvigatelni yoqish</in-uz></span><kbd>Enter</kbd></button>
     <div id="controls">
-      <div id="throttle" role="slider" tabindex="0" aria-label="Throttle" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-        <i id="ab">AB</i><b id="lever">Throttle<i class="uz" lang="uz">[Tortqi]</i><small>0%</small></b>
+      <div id="throttle" role="slider" tabindex="0" aria-label="Throttle [Tortqi]" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <i id="ab">AB</i><b id="lever"><in-en lang="en">Throttle</in-en><in-uz lang="uz">Tortqi</in-uz><small>0%</small></b>
       </div>
       <div id="keys">
         <button id="gear"><span></span><small></small><kbd>G</kbd></button>
         <button id="flaps"><span></span><small></small><kbd>F</kbd></button>
         <button id="brake"><span></span><small></small><kbd>B</kbd></button>
       </div>
-      <div id="pedals" aria-label="Rudder"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg><b id="bar"><span>Rudder<i class="uz" lang="uz">[Pedal]</i></span></b></div>
-      <div id="stick" aria-label="Stick"><b id="knob"></b><span>Stick<i class="uz" lang="uz">[Dastak]</i></span></div>
+      <div id="pedals" aria-label="Rudder [Pedal]"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg><b id="bar"><span><in-en lang="en">Rudder</in-en><in-uz lang="uz">Pedal</in-uz></span></b></div>
+      <div id="stick" aria-label="Stick [Dastak]"><b id="knob"></b><span><in-en lang="en">Stick</in-en><in-uz lang="uz">Dastak</in-uz></span></div>
     </div>
   </div>
 
   <p id="feat" role="status" hidden><b></b><span></span></p>
 
-  <button type="button" id="entry" hidden><span><b>Quzg'un</b><em></em></span><small class="skip">Skip <i class="uz" lang="uz">[O'tkazib yuborish]</i></small></button>
+  <button type="button" id="entry" hidden><span><b>Quzg'un</b><em></em></span><small class="skip"><in-en lang="en">Skip</in-en><in-uz lang="uz">O'tkazib yuborish</in-uz></small></button>
 
   <p id="prey" hidden></p>
   <div id="visor" aria-hidden="true" hidden><em></em><small></small><i></i><b></b><b></b><span></span><span></span></div>
@@ -89,50 +90,50 @@
     <h2></h2>
     <canvas id="zoom" hidden></canvas>
     <p class="say"></p>
-    <div class="pair"><button type="button" id="lesson-back" class="plain">Back <i class="uz" lang="uz">[Orqaga]</i></button><button type="button" id="lesson-next" class="sign"><span></span></button></div>
+    <div class="pair"><button type="button" id="lesson-back" class="plain"><in-en lang="en">Back</in-en><in-uz lang="uz">Orqaga</in-uz></button><button type="button" id="lesson-next" class="sign"><span></span></button></div>
   </section>
 
-  <div id="loading"><i class="day"></i><i class="floor"></i><i class="door"></i><i class="door right"></i><svg viewBox="-100 0 200 118" aria-hidden="true"><ellipse class="shade" cy="71.4" rx="74" ry="3.4"/><path id="front" d="M90.3 50.8 61.7 47.8 58.3 47.8 53.1 46.9 46.9 46.7 38.6 45.6 26.1 45 25.6 46.1 24.4 46.1 22.5 45.3 22.2 43.3 39.7 8.9 39.4 8.1 30.6 23.6 30.6 24.2 29.4 25.6 27.8 29.2 26.9 30 26.7 31.1 21.4 40 21.4 40.6 19.4 43.3 18.3 43.3 16.9 42.5 16.1 42.5 15.6 41.7 15.3 41.9 11.4 41.7 8.1 40.3 5.8 38.1 5.6 36.1 3.6 33.1 2.5 31.9 0 31.1 0 71.1 0.3 71.4 1.1 70.6 1.1 67.8 2.2 67.5 2.2 61.9 2.5 61.7 3.9 61.9 4.7 63.9 5.8 65.3 6.1 65.3 5 63.3 5.3 61.7 16.9 61.7 18.3 65.6 19.2 66.1 19.2 67.2 19.7 67.8 20 71.1 20.8 71.4 22.8 71.1 23.3 70.6 23.3 59.4 22.8 58.9 20.3 58.9 20 57.5 26.4 49.7 32.2 49.7 34.2 50.3 33.1 59.4 33.3 59.4 34.4 51.4 35 50 39.7 50.3 40 50.8 40.8 51.1 55.6 51.7 55.8 51.9 60 51.9 61.9 50.8 73.3 51.1 78.6 51.7 78.9 51.4 90.3 51.4ZM-90.3 50.8 -61.7 47.8 -58.3 47.8 -53.1 46.9 -46.9 46.7 -38.6 45.6 -26.1 45 -25.6 46.1 -24.4 46.1 -22.5 45.3 -22.2 43.3 -39.7 8.9 -39.4 8.1 -30.6 23.6 -30.6 24.2 -29.4 25.6 -27.8 29.2 -26.9 30 -26.7 31.1 -21.4 40 -21.4 40.6 -19.4 43.3 -18.3 43.3 -16.9 42.5 -16.1 42.5 -15.6 41.7 -15.3 41.9 -11.4 41.7 -8.1 40.3 -5.8 38.1 -5.6 36.1 -3.6 33.1 -2.5 31.9 -0 31.1 -0 71.1 -0.3 71.4 -1.1 70.6 -1.1 67.8 -2.2 67.5 -2.2 61.9 -2.5 61.7 -3.9 61.9 -4.7 63.9 -5.8 65.3 -6.1 65.3 -5 63.3 -5.3 61.7 -16.9 61.7 -18.3 65.6 -19.2 66.1 -19.2 67.2 -19.7 67.8 -20 71.1 -20.8 71.4 -22.8 71.1 -23.3 70.6 -23.3 59.4 -22.8 58.9 -20.3 58.9 -20 57.5 -26.4 49.7 -32.2 49.7 -34.2 50.3 -33.1 59.4 -33.3 59.4 -34.4 51.4 -35 50 -39.7 50.3 -40 50.8 -40.8 51.1 -55.6 51.7 -55.8 51.9 -60 51.9 -61.9 50.8 -73.3 51.1 -78.6 51.7 -78.9 51.4 -90.3 51.4Z"/><use class="low" href="#front" transform="matrix(1 0 0 -1 0 143)"/></svg><h1>Lochin Air</h1><p id="load-text" role="status" hidden></p><button id="retry" class="sign" hidden><span>Try again <i class="uz" lang="uz">[Qayta urinish]</i></span></button></div>
+  <div id="loading"><i class="day"></i><i class="floor"></i><i class="door"></i><i class="door right"></i><svg viewBox="-100 0 200 118" aria-hidden="true"><ellipse class="shade" cy="71.4" rx="74" ry="3.4"/><path id="front" d="M90.3 50.8 61.7 47.8 58.3 47.8 53.1 46.9 46.9 46.7 38.6 45.6 26.1 45 25.6 46.1 24.4 46.1 22.5 45.3 22.2 43.3 39.7 8.9 39.4 8.1 30.6 23.6 30.6 24.2 29.4 25.6 27.8 29.2 26.9 30 26.7 31.1 21.4 40 21.4 40.6 19.4 43.3 18.3 43.3 16.9 42.5 16.1 42.5 15.6 41.7 15.3 41.9 11.4 41.7 8.1 40.3 5.8 38.1 5.6 36.1 3.6 33.1 2.5 31.9 0 31.1 0 71.1 0.3 71.4 1.1 70.6 1.1 67.8 2.2 67.5 2.2 61.9 2.5 61.7 3.9 61.9 4.7 63.9 5.8 65.3 6.1 65.3 5 63.3 5.3 61.7 16.9 61.7 18.3 65.6 19.2 66.1 19.2 67.2 19.7 67.8 20 71.1 20.8 71.4 22.8 71.1 23.3 70.6 23.3 59.4 22.8 58.9 20.3 58.9 20 57.5 26.4 49.7 32.2 49.7 34.2 50.3 33.1 59.4 33.3 59.4 34.4 51.4 35 50 39.7 50.3 40 50.8 40.8 51.1 55.6 51.7 55.8 51.9 60 51.9 61.9 50.8 73.3 51.1 78.6 51.7 78.9 51.4 90.3 51.4ZM-90.3 50.8 -61.7 47.8 -58.3 47.8 -53.1 46.9 -46.9 46.7 -38.6 45.6 -26.1 45 -25.6 46.1 -24.4 46.1 -22.5 45.3 -22.2 43.3 -39.7 8.9 -39.4 8.1 -30.6 23.6 -30.6 24.2 -29.4 25.6 -27.8 29.2 -26.9 30 -26.7 31.1 -21.4 40 -21.4 40.6 -19.4 43.3 -18.3 43.3 -16.9 42.5 -16.1 42.5 -15.6 41.7 -15.3 41.9 -11.4 41.7 -8.1 40.3 -5.8 38.1 -5.6 36.1 -3.6 33.1 -2.5 31.9 -0 31.1 -0 71.1 -0.3 71.4 -1.1 70.6 -1.1 67.8 -2.2 67.5 -2.2 61.9 -2.5 61.7 -3.9 61.9 -4.7 63.9 -5.8 65.3 -6.1 65.3 -5 63.3 -5.3 61.7 -16.9 61.7 -18.3 65.6 -19.2 66.1 -19.2 67.2 -19.7 67.8 -20 71.1 -20.8 71.4 -22.8 71.1 -23.3 70.6 -23.3 59.4 -22.8 58.9 -20.3 58.9 -20 57.5 -26.4 49.7 -32.2 49.7 -34.2 50.3 -33.1 59.4 -33.3 59.4 -34.4 51.4 -35 50 -39.7 50.3 -40 50.8 -40.8 51.1 -55.6 51.7 -55.8 51.9 -60 51.9 -61.9 50.8 -73.3 51.1 -78.6 51.7 -78.9 51.4 -90.3 51.4Z"/><use class="low" href="#front" transform="matrix(1 0 0 -1 0 143)"/></svg><h1>Lochin Air</h1><p id="load-text" role="status" hidden></p><button id="retry" class="sign" hidden><span><in-en lang="en">Try again</in-en><in-uz lang="uz">Qayta urinish</in-uz></span></button></div>
 
   <section id="broken" role="alertdialog" aria-labelledby="broken-title" hidden>
     <h2 id="broken-title"></h2>
     <p id="broken-say"></p>
-    <button type="button" id="broken-again" class="sign"><span>Reopen <i class="uz" lang="uz">[Qayta ochish]</i></span></button>
-    <button type="button" id="broken-copy" class="plain" hidden>Copy the link <i class="uz" lang="uz">[Havolani nusxalash]</i></button>
+    <button type="button" id="broken-again" class="sign"><span><in-en lang="en">Reopen</in-en><in-uz lang="uz">Qayta ochish</in-uz></span></button>
+    <button type="button" id="broken-copy" class="plain" hidden><in-en lang="en">Copy the link</in-en><in-uz lang="uz">Havolani nusxalash</in-uz></button>
   </section>
 
   <main id="menu" hidden>
     <header>
       <h1>Lochin Air</h1>
       <button type="button" id="sky" aria-haspopup="true"><svg viewBox="0 0 24 24" aria-hidden="true"></svg><span></span></button>
-      <button type="button" id="open-medals" aria-label="Rank and medals"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h8v6l-4 3-4-3zM12 11l1.500 3.300 3.500.4-2.600 2.400.7 3.600L12 18.900 8.900 20.700l.7-3.600L7 14.700l3.500-.4z"/></svg></button>
-      <button type="button" class="open-settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="2.700"/><circle cx="9" cy="17" r="2.700"/></svg></button>
+      <button type="button" id="open-medals" aria-label="Rank and medals [Unvon va medallar]"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h8v6l-4 3-4-3zM12 11l1.500 3.300 3.500.4-2.600 2.400.7 3.600L12 18.900 8.900 20.700l.7-3.600L7 14.700l3.500-.4z"/></svg></button>
+      <button type="button" class="open-settings" aria-label="Settings [Sozlamalar]"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="2.700"/><circle cx="9" cy="17" r="2.700"/></svg></button>
     </header>
     <div id="space"></div>
     <section id="home">
       <button type="button" id="jet-open" aria-haspopup="dialog"><b class="jet-name"></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l8 8-8 8"/></svg></button>
       <p id="goal"><small></small><b></b></p>
       <button type="button" id="next" class="sign"><span></span></button>
-      <button type="button" id="mission" class="plain" aria-haspopup="dialog"><span>Missions <i class="uz" lang="uz">[Topshiriqlar]</i></span></button>
+      <button type="button" id="mission" class="plain" aria-haspopup="dialog"><span><in-en lang="en">Missions</in-en><in-uz lang="uz">Topshiriqlar</in-uz></span></button>
     </section>
-    <section id="yard" role="dialog" aria-label="Jets" hidden>
-      <button type="button" id="yard-close" class="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg><span>Jets <i class="uz" lang="uz">[Samolyotlar]</i></span></button>
+    <section id="yard" role="dialog" aria-label="Jets [Samolyotlar]" hidden>
+      <button type="button" id="yard-close" class="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg><span><in-en lang="en">Jets</in-en><in-uz lang="uz">Samolyotlar</in-uz></span></button>
       <h2 class="jet-name"></h2>
       <dl id="figures"></dl>
       <p id="jet-only" hidden></p>
-      <div id="jets" role="radiogroup" aria-label="Jet"></div>
-      <button type="button" id="yard-done" class="sign"><span>Choose <i class="uz" lang="uz">[Tanlash]</i></span></button>
+      <div id="jets" role="radiogroup" aria-label="Jet [Samolyot]"></div>
+      <button type="button" id="yard-done" class="sign"><span><in-en lang="en">Choose</in-en><in-uz lang="uz">Tanlash</in-uz></span></button>
     </section>
-    <section id="skies" role="dialog" aria-label="Weather" hidden><button type="button" id="sky-close" aria-label="Close"></button><div role="radiogroup" aria-label="Weather"></div></section>
+    <section id="skies" role="dialog" aria-label="Weather [Ob-havo]" hidden><button type="button" id="sky-close" aria-label="Close [Yopish]"></button><div role="radiogroup" aria-label="Weather [Ob-havo]"></div></section>
   </main>
 
   <section id="pick" class="paper" role="dialog" aria-labelledby="pick-title" data-view="cats" hidden>
-    <header><button type="button" id="pick-close" class="back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg><h2 id="pick-title"></h2></button><button type="button" id="pick-find" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500 21 21"/></svg></button></header>
-    <div id="pick-now"><i></i><div><p id="pick-next">Next <i class="uz" lang="uz">[Keyingi]</i></p><h3 id="pick-name"></h3><p id="pick-facts"></p><p id="pick-about"></p></div></div>
+    <header><button type="button" id="pick-close" class="back" aria-label="Back [Orqaga]"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg><h2 id="pick-title"></h2></button><button type="button" id="pick-find" aria-label="Search [Qidirish]"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500 21 21"/></svg></button></header>
+    <div id="pick-now"><i></i><div><p id="pick-next"><in-en lang="en">Next</in-en><in-uz lang="uz">Keyingi</in-uz></p><h3 id="pick-name"></h3><p id="pick-facts"></p><p id="pick-about"></p></div></div>
     <button type="button" id="pick-fly" class="sign"><span></span></button>
     <div id="pick-side" class="scroll"><div id="pick-cats"></div><button type="button" id="daily" hidden><b></b><small></small><em></em></button></div>
-    <div id="pick-list" class="scroll" role="radiogroup" aria-label="Missions"></div>
-    <form id="pick-search"><input id="pick-text" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false" placeholder="Name of a mission" aria-label="Name of a mission"><div id="pick-chips"></div><p id="pick-count" role="status"></p><div id="pick-found" class="scroll" role="radiogroup" aria-label="Found missions"></div></form>
+    <div id="pick-list" class="scroll" role="radiogroup" aria-label="Missions [Topshiriqlar]"></div>
+    <form id="pick-search"><input id="pick-text" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false" placeholder="Name of a mission [Topshiriq nomi]" aria-label="Name of a mission [Topshiriq nomi]"><div id="pick-chips"></div><p id="pick-count" role="status"></p><div id="pick-found" class="scroll" role="radiogroup" aria-label="Found missions [Topilgan topshiriqlar]"></div></form>
   </section>
 
   <section id="brief" class="paper" role="dialog" aria-labelledby="brief-title" hidden>
@@ -141,27 +142,27 @@
       <div id="brief-body"></div>
     </div>
     <div class="pair">
-      <button type="button" id="brief-close" class="plain">Back <i class="uz" lang="uz">[Orqaga]</i></button>
-      <button type="button" id="brief-go" class="sign"><span>Fly <i class="uz" lang="uz">[Boshlash]</i></span></button>
+      <button type="button" id="brief-close" class="plain"><in-en lang="en">Back</in-en><in-uz lang="uz">Orqaga</in-uz></button>
+      <button type="button" id="brief-go" class="sign"><span><in-en lang="en">Fly</in-en><in-uz lang="uz">Boshlash</in-uz></span></button>
     </div>
   </section>
 
-  <section id="film" aria-label="Flight video" hidden>
+  <section id="film" aria-label="Flight video [Parvoz videosi]" hidden>
     <div id="film-dark"></div>
     <p id="film-name"><b></b><span></span></p>
-    <button type="button" id="film-close" class="skip">Skip <i class="uz" lang="uz">[O'tkazib yuborish]</i></button>
+    <button type="button" id="film-close" class="skip"><in-en lang="en">Skip</in-en><in-uz lang="uz">O'tkazib yuborish</in-uz></button>
     <div id="film-bar">
-      <button type="button" id="film-play" aria-label="Pause"><svg viewBox="0 0 24 24"><path class="on" d="M8 5v14M16 5v14"/><path class="off" d="M8 5l11 7-11 7z"/></svg></button>
-      <span id="film-line"><input id="film-at" type="range" min="0" max="1000" value="0" aria-label="Position in the video"></span>
-      <button type="button" id="film-save" class="sign">Save <i class="uz" lang="uz">[Saqlash]</i></button>
+      <button type="button" id="film-play" aria-label="Pause [Pauza]"><svg viewBox="0 0 24 24"><path class="on" d="M8 5v14M16 5v14"/><path class="off" d="M8 5l11 7-11 7z"/></svg></button>
+      <span id="film-line"><input id="film-at" type="range" min="0" max="1000" value="0" aria-label="Position in the video [Videodagi joy]"></span>
+      <button type="button" id="film-save" class="sign"><in-en lang="en">Save</in-en><in-uz lang="uz">Saqlash</in-uz></button>
     </div>
     <div id="film-ask" hidden>
-      <h2>Save the video <i class="uz" lang="uz">[Videoni saqlash]</i></h2>
+      <h2><in-en lang="en">Save the video</in-en><in-uz lang="uz">Videoni saqlash</in-uz></h2>
       <p id="film-say"></p>
       <div id="film-share" role="progressbar" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
-      <div class="pair" id="film-ways"><button type="button" class="plain" data-way="wide"><i></i><span>Wide <i class="uz" lang="uz">[Yotiq]</i></span><small>Computer, YouTube <i class="uz" lang="uz">[Kompyuter]</i></small></button><button type="button" class="plain" data-way="tall"><i></i><span>Tall <i class="uz" lang="uz">[Tik]</i></span><small>Phone, Reels <i class="uz" lang="uz">[Telefon]</i></small></button></div>
-      <button type="button" id="film-take" class="sign" hidden>Save the file <i class="uz" lang="uz">[Faylni saqlab olish]</i></button>
-      <button type="button" id="film-back" class="plain">Back <i class="uz" lang="uz">[Orqaga]</i></button>
+      <div class="pair" id="film-ways"><button type="button" class="plain" data-way="wide"><i></i><span><in-en lang="en">Wide</in-en><in-uz lang="uz">Yotiq</in-uz></span><small><in-en lang="en">Computer, YouTube</in-en><in-uz lang="uz">Kompyuter</in-uz></small></button><button type="button" class="plain" data-way="tall"><i></i><span><in-en lang="en">Tall</in-en><in-uz lang="uz">Tik</in-uz></span><small><in-en lang="en">Phone, Reels</in-en><in-uz lang="uz">Telefon</in-uz></small></button></div>
+      <button type="button" id="film-take" class="sign" hidden><in-en lang="en">Save the file</in-en><in-uz lang="uz">Faylni saqlab olish</in-uz></button>
+      <button type="button" id="film-back" class="plain"><in-en lang="en">Back</in-en><in-uz lang="uz">Orqaga</in-uz></button>
     </div>
   </section>
 
@@ -172,57 +173,59 @@
     </div>
     <div id="actions">
       <button type="button" id="extra" hidden></button>
-      <button type="button" id="resume">Resume <i class="uz" lang="uz">[Davom etish]</i></button>
-      <button type="button" id="again">Restart <i class="uz" lang="uz">[Boshidan boshlash]</i></button>
-      <button type="button" id="mentor" hidden>Watch the instructor <i class="uz" lang="uz">[Ustoz ko'rsatsin]</i></button>
-      <button type="button" id="path" hidden>Flight path <i class="uz" lang="uz">[Yo'l rasmi]</i></button>
-      <button type="button" id="watch" hidden>Watch the video <i class="uz" lang="uz">[Videoni ko'rish]</i></button>
-      <button type="button" id="tune" class="open-settings">Settings <i class="uz" lang="uz">[Sozlamalar]</i></button>
-      <button type="button" id="quit">Main menu <i class="uz" lang="uz">[Bosh menyu]</i></button>
+      <button type="button" id="resume"><in-en lang="en">Resume</in-en><in-uz lang="uz">Davom etish</in-uz></button>
+      <button type="button" id="again"><in-en lang="en">Restart</in-en><in-uz lang="uz">Boshidan boshlash</in-uz></button>
+      <button type="button" id="mentor" hidden><in-en lang="en">Watch the instructor</in-en><in-uz lang="uz">Ustoz ko'rsatsin</in-uz></button>
+      <button type="button" id="path" hidden><in-en lang="en">Flight path</in-en><in-uz lang="uz">Yo'l rasmi</in-uz></button>
+      <button type="button" id="watch" hidden><in-en lang="en">Watch the video</in-en><in-uz lang="uz">Videoni ko'rish</in-uz></button>
+      <button type="button" id="tune" class="open-settings"><in-en lang="en">Settings</in-en><in-uz lang="uz">Sozlamalar</in-uz></button>
+      <button type="button" id="quit"><in-en lang="en">Main menu</in-en><in-uz lang="uz">Bosh menyu</in-uz></button>
     </div>
   </section>
 
-  <section id="shot" role="dialog" aria-label="Your flight path" hidden>
+  <section id="shot" role="dialog" aria-label="Your flight path [Parvoz yo'li]" hidden>
     <canvas></canvas>
-    <div class="pair"><button type="button" id="shot-close" class="plain">Back <i class="uz" lang="uz">[Orqaga]</i></button><button type="button" id="shot-save" class="sign"><span>Save <i class="uz" lang="uz">[Saqlash]</i></span></button></div>
+    <div class="pair"><button type="button" id="shot-close" class="plain"><in-en lang="en">Back</in-en><in-uz lang="uz">Orqaga</in-uz></button><button type="button" id="shot-save" class="sign"><span><in-en lang="en">Save</in-en><in-uz lang="uz">Saqlash</in-uz></span></button></div>
   </section>
 
-  <section id="settings" class="paper" role="dialog" aria-label="Settings" hidden>
+  <section id="settings" class="paper" role="dialog" aria-label="Settings [Sozlamalar]" hidden>
     <div class="scroll">
-      <h2>Settings <i class="uz" lang="uz">[Sozlamalar]</i></h2>
-      <button type="button" id="sound" class="switch" role="switch"><span>Sound <i class="uz" lang="uz">[Ovoz]</i></span><i></i></button>
-      <button type="button" class="switch turn" role="switch"><span>Fly sideways <i class="uz" lang="uz">[Yonlama uchish]</i><small>The flight turns. Hold your phone on its side <i class="uz" lang="uz">[Parvoz ekrani buriladi. Telefonni yonlama ushlang]</i></small></span><i></i></button>
-      <button type="button" id="screen" class="switch" role="switch"><span>Full screen <i class="uz" lang="uz">[Butun ekran]</i></span><i></i></button>
-      <button type="button" id="hands" class="switch" role="switch"><span>Stick up raises the nose <i class="uz" lang="uz">[Dastak tepaga surilsa, burun ko'tariladi]</i></span><i></i></button>
-      <button type="button" id="easy" class="switch" role="switch"><span>Easy controls <i class="uz" lang="uz">[Oson boshqaruv]</i><small>The jet levels itself and keeps off the ground <i class="uz" lang="uz">[Samolyot o'zi tekislanadi va yerdan qochadi]</i></small></span><i></i></button>
-      <button type="button" id="flash" class="switch" role="switch"><span>Lightning in the rain <i class="uz" lang="uz">[Yomg'irda chaqmoq]</i></span><i></i></button>
-      <button type="button" id="pin" class="plain" hidden>Add the game to your home screen <i class="uz" lang="uz">[O'yinni bosh ekranga qo'shish]</i></button>
-      <h3>Controls <i class="uz" lang="uz">[Boshqaruv]</i></h3>
+      <h2><in-en lang="en">Settings</in-en><in-uz lang="uz">Sozlamalar</in-uz></h2>
+      <p id="tongue-name">Til · Language</p>
+      <div id="tongue" class="from" role="radiogroup" aria-labelledby="tongue-name"><button type="button" role="radio" lang="uz">O'zbekcha</button><button type="button" role="radio" lang="en">English</button></div>
+      <button type="button" id="sound" class="switch" role="switch"><span><in-en lang="en">Sound</in-en><in-uz lang="uz">Ovoz</in-uz></span><i></i></button>
+      <button type="button" class="switch turn" role="switch"><span><in-en lang="en">Fly sideways</in-en><in-uz lang="uz">Yonlama uchish</in-uz><small><in-en lang="en">The flight turns. Hold your phone on its side</in-en><in-uz lang="uz">Parvoz ekrani buriladi. Telefonni yonlama ushlang</in-uz></small></span><i></i></button>
+      <button type="button" id="screen" class="switch" role="switch"><span><in-en lang="en">Full screen</in-en><in-uz lang="uz">Butun ekran</in-uz></span><i></i></button>
+      <button type="button" id="hands" class="switch" role="switch"><span><in-en lang="en">Stick up raises the nose</in-en><in-uz lang="uz">Dastak tepaga surilsa, burun ko'tariladi</in-uz></span><i></i></button>
+      <button type="button" id="easy" class="switch" role="switch"><span><in-en lang="en">Easy controls</in-en><in-uz lang="uz">Oson boshqaruv</in-uz><small><in-en lang="en">The jet levels itself and keeps off the ground</in-en><in-uz lang="uz">Samolyot o'zi tekislanadi va yerdan qochadi</in-uz></small></span><i></i></button>
+      <button type="button" id="flash" class="switch" role="switch"><span><in-en lang="en">Lightning in the rain</in-en><in-uz lang="uz">Yomg'irda chaqmoq</in-uz></span><i></i></button>
+      <button type="button" id="pin" class="plain" hidden><in-en lang="en">Add the game to your home screen</in-en><in-uz lang="uz">O'yinni bosh ekranga qo'shish</in-uz></button>
+      <h3><in-en lang="en">Controls</in-en><in-uz lang="uz">Boshqaruv</in-uz></h3>
       <div id="help"></div>
-      <h3>Sources <i class="uz" lang="uz">[Manbalar]</i></h3>
+      <h3><in-en lang="en">Sources</in-en><in-uz lang="uz">Manbalar</in-uz></h3>
       <p id="credit">Shahrisabz valley. Ground imagery: Copernicus Sentinel-2, 2025 (modified). Relief: AWS Terrain Tiles.</p>
     </div>
-    <button type="button" id="settings-close" class="done"><span>Done <i class="uz" lang="uz">[Tayyor]</i></span></button>
+    <button type="button" id="settings-close" class="done"><span><in-en lang="en">Done</in-en><in-uz lang="uz">Tayyor</in-uz></span></button>
   </section>
 
   <section id="story" class="paper" role="dialog" aria-labelledby="story-title" hidden>
     <div id="story-picture"></div>
-    <button type="button" id="story-sound" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="on" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
+    <button type="button" id="story-sound" aria-label="Sound [Ovoz]"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="on" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
     <div class="scroll">
       <p id="story-small"></p>
       <h2 id="story-title"></h2>
       <div id="story-body"></div>
     </div>
-    <div class="pair"><button type="button" id="story-back" class="plain">Back <i class="uz" lang="uz">[Orqaga]</i></button><button type="button" id="story-list" class="plain">Chapters <i class="uz" lang="uz">[Boblar]</i></button><button type="button" id="story-go" class="sign"><span>Fly <i class="uz" lang="uz">[Boshlash]</i></span></button></div>
+    <div class="pair"><button type="button" id="story-back" class="plain"><in-en lang="en">Back</in-en><in-uz lang="uz">Orqaga</in-uz></button><button type="button" id="story-list" class="plain"><in-en lang="en">Chapters</in-en><in-uz lang="uz">Boblar</in-uz></button><button type="button" id="story-go" class="sign"><span><in-en lang="en">Fly</in-en><in-uz lang="uz">Boshlash</in-uz></span></button></div>
   </section>
 
-  <section id="medals" class="paper" role="dialog" aria-label="Medals" hidden>
+  <section id="medals" class="paper" role="dialog" aria-label="Medals [Medallar]" hidden>
     <div class="scroll">
-      <h2>Rank and medals <i class="uz" lang="uz">[Unvon va medallar]</i></h2>
+      <h2><in-en lang="en">Rank and medals</in-en><in-uz lang="uz">Unvon va medallar</in-uz></h2>
       <div id="my-rank"></div>
       <ul id="medal-list" class="medals"></ul>
     </div>
-    <button type="button" id="medals-close" class="done"><span>Done <i class="uz" lang="uz">[Tayyor]</i></span></button>
+    <button type="button" id="medals-close" class="done"><span><in-en lang="en">Done</in-en><in-uz lang="uz">Tayyor</in-uz></span></button>
   </section>
 </div>
 <script>
@@ -234,10 +237,10 @@
   if (matchMedia('(hover:hover) and (pointer:fine)').matches && innerWidth >= 560 && innerWidth > innerHeight * 0.7) $('stage').classList.add('wide', 'desk');
   /* The doors of the hangar stand as far open as the game has arrived. */
   function at(p) { if (p < shown || !$('loading')) return; shown = p; $('loading').style.setProperty('--open', p); }
-  /* English, and the Uzbek after it smaller, as in src/words.ts */
+  /* Both languages, one is seen, as in src/words.ts */
   function said(e, text) {
-    var m = /^([^[]*?) *\[([^\]]*)\]$/.exec(text), i = document.createElement('i');
-    e.textContent = m ? m[1] + ' ' : text; if (m) { i.className = 'uz'; i.lang = 'uz'; i.textContent = '[' + m[2] + ']'; e.appendChild(i); }
+    var m = /^([^[]*?) *\[([^\]]*)\]$/.exec(text), put = function (tag, t) { var i = document.createElement(tag); i.textContent = t; e.appendChild(i); };
+    e.textContent = m ? '' : text; if (m) { put('in-en', m[1]); put('in-uz', m[2]); }
   }
   function broken(title, say, copy) {
     said($('broken-title'), title); said($('broken-say'), say); $('broken-copy').hidden = !copy; $('broken').hidden = false;

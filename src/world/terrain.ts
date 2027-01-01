@@ -1076,7 +1076,7 @@ export function createTerrain(a: Assets, lone: Trees) {
     /** Lamps in the streets and windows, made when the first night falls */
     night(on: boolean) { if (on && !lamps) group.add(lamps = streetLamps(townAt, mapped.near)); if (lamps) lamps.visible = on; },
     /** `scale`: pixels of the picture for a point of the screen */
-    update(eye: Vector3, scale = 1, time = 0) { for (const g of land) g.userData.update(eye, winter); cast.update(); cars.update(eye, time); spans.update(eye); spans.group.visible = !winter; if (winter) cars.mesh.visible = false; if (lamps) (lamps.material as ShaderMaterial).uniforms.scale.value = scale; kept.update(eye, THRIFT.value); for (const l of [close, homes, rocks, masts, ...low]) l.update(eye); if (winter) rocks.group.visible = false; // the gorge has crags of its own
+    update(eye: Vector3, scale = 1, time = 0) { for (const g of land) g.userData.update(eye, winter); cast.update(); cars.update(eye, time); spans.update(eye); spans.group.visible = !winter; if (winter) cars.mesh.visible = false; if (lamps) (lamps.material as ShaderMaterial).uniforms.scale.value = scale; kept.update(eye, THRIFT.value, time); for (const l of [close, homes, rocks, masts, ...low]) l.update(eye); if (winter) rocks.group.visible = false; // the gorge has crags of its own
       if (winter) wood?.update(eye); if (winter) { for (const l of [close, ...low]) l.mesh.visible = false; } },
   };
 }

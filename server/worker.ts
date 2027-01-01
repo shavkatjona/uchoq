@@ -7,11 +7,8 @@
 const GAME = 'https://lochinair.com/';
 interface Update { message?: { chat?: { id?: number; type?: string }; text?: string } }
 
-const TEXT = `Welcome to Lochin Air, pilot.
-Take off, land and fly your missions right here in Telegram.
-
-[Lochin Air'ga xush kelibsiz, uchuvchi.
-Shu yerda, Telegram ichida uchib ko'ring, qo'ning va missiyalarni bajaring.]`;
+const TEXT = `Lochin Air'ga xush kelibsiz, uchuvchi!
+Shu yerda, Telegram ichida uchib ko'ring, qo'ning va missiyalarni bajaring.`;
 
 export async function answer(request: Request): Promise<Response> {
   if (new URL(request.url).pathname !== '/telegram') return new Response('Not found', { status: 404 });
@@ -21,7 +18,7 @@ export async function answer(request: Request): Promise<Response> {
   if (m?.chat?.type !== 'private' || typeof m.chat.id !== 'number' || typeof m.text !== 'string') return new Response();
   return Response.json({
     method: 'sendMessage', chat_id: m.chat.id, text: TEXT,
-    reply_markup: { inline_keyboard: [[{ text: "Play [O'ynash]", web_app: { url: GAME } }]] },
+    reply_markup: { inline_keyboard: [[{ text: "O'ynash", web_app: { url: GAME } }]] },
   });
 }
 export default { fetch: answer };

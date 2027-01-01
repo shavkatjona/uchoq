@@ -3,7 +3,7 @@ import { worded, type Hands } from './hands';
 import { PLANES, type Plane, type PlaneId } from '../planes';
 import type { Mission } from './coach';
 import { isTrial, type Trial } from '../sim/trial';
-import { both, en, put } from '../words';
+import { both, en, label as called, put } from '../words';
 import { ALL, SECTIONS, current, entriesOf, find, nextOf, reached, sectionOf, type Entry, type Filter, type Section } from './catalog';
 import { OUTLINES } from './outlines';
 
@@ -285,7 +285,7 @@ export function createMenu(hooks: Hooks) {
     return box;
   }
   function row(e: Entry, n: number, long = false) {
-    const locked = at(e).locked, b = radio(() => { select(e); if (view === 'find' && !hooks.desk()) reveal(e); }, ...(n ? [el('small', '', String(n))] : []), text('b', '', locked ? 'Locked [Hali yopiq]' : e.name), ...(long ? [text('small', 'of', en(sectionOf(e).name))] : []), mark(e));
+    const locked = at(e).locked, b = radio(() => { select(e); if (view === 'find' && !hooks.desk()) reveal(e); }, ...(n ? [el('small', '', String(n))] : []), text('b', '', locked ? 'Locked [Hali yopiq]' : e.name), ...(long ? [text('small', 'of', sectionOf(e).name)] : []), mark(e));
     b.className = `row${long ? ' long' : ''}`; b.disabled = locked; b.setAttribute('aria-checked', String(e === chosen));
     return b;
   }
@@ -380,7 +380,7 @@ export function createMenu(hooks: Hooks) {
 
   /** Two or more words side by side, one of them chosen */
   function either(label: string, key: string, ways_: [name: string, value: string, on: boolean][], then: () => void) {
-    const box = el('div', 'from'); box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', label);
+    const box = el('div', 'from'); box.setAttribute('role', 'radiogroup'); called(box, label);
     for (const [name, value, on] of ways_) { const b = radio(() => { hooks.save(key, value); then(); }, document.createTextNode(name)); b.setAttribute('aria-checked', String(on)); box.append(b); }
     return box;
   }

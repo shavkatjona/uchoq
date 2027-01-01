@@ -1,4 +1,5 @@
 import { loud } from './sim/reach';
+import { spokenIn } from './words';
 import { fetchFile } from './files';
 import type { Plane } from './planes';
 import type { Flight } from './sim/flight';
@@ -79,7 +80,7 @@ export class Sound {
   private ctx?: AudioContext;
   /** The voices on the radio, and the one that is speaking */
   private voices?: AudioBuffer;
-  private asked = false;
+  private asked = '';
   private speaker?: AudioBufferSourceNode;
   private clip?: HTMLAudioElement;
   private out!: GainNode;
@@ -151,16 +152,20 @@ export class Sound {
 
   /** Brings the voices of the radio, once the flight is under way. Until they arrive only the words are shown. */
   async tune() {
-    if (this.asked) return;
-    this.asked = true;
-    try { this.voices = await spoken('radio'); } catch (e) { console.error(e); this.asked = false; }
+    const file = spokenIn() === 'uz' ? 'radio-uz' : 'radio';
+    if (this.asked === file) return;
+    this.asked = file; this.voices = undefined;
+    try { const b = await spoken(file); if (this.asked === file) this.voices = b; } catch (e) { console.error(e); if (this.asked === file) this.asked = ''; }
   }
 
   /** Brings the voices of the story's scenes. Resolves once they are there or cannot be had. */
   private scenes?: AudioBuffer;
   private bringing?: Promise<void>;
+  private tales = '';
   async recite() {
-    await (this.bringing ??= spoken('story').then((b) => { this.scenes = b; }, (e) => { console.error(e); this.bringing = undefined; }));
+    const file = spokenIn() === 'uz' ? 'story-uz' : 'story';
+    if (this.tales !== file) { this.tales = file; this.scenes = this.bringing = undefined; }
+    await (this.bringing ??= spoken(file).then((b) => { if (this.tales === file) this.scenes = b; }, (e) => { console.error(e); if (this.tales === file) this.bringing = undefined; }));
     // A page opened from a link has not been touched yet: the phone lets no sound out, and the words go on without it.
     if (this.ctx && this.ctx.state !== 'running') await Promise.race([this.ctx.resume().catch(() => {}), new Promise((done) => setTimeout(done, 400))]);
   }
@@ -192,7 +197,7 @@ export class Sound {
   static async film(live: Sound, seconds: number, step: (s: Sound, at: number, dt: number) => void): Promise<AudioBuffer | null> {
     if (typeof OfflineAudioContext === 'undefined' || !OfflineAudioContext.prototype.suspend) return null;
     const hz = 48_000, ctx = new OfflineAudioContext(2, Math.ceil(seconds * hz), hz), s = new Sound(), dt = 1 / 30;
-    s.words = live.words; s.voices = live.voices; s.asked = true;
+    s.words = live.words; s.voices = live.voices; s.asked = live.asked;
     s.build(ctx as unknown as AudioContext);
     step(s, 0, dt);
     for (let i = 1; i * dt < seconds - 0.05; i++) void ctx.suspend(i * dt).then(() => { try { step(s, i * dt, dt); } finally { void ctx.resume(); } });
