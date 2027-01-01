@@ -73,8 +73,8 @@ function plan(id: Flight['s']['id']): Step[] {
     { id: 'home', part: 'Yerda yurish', do: 'Sariq chiziq bo‘ylab angarga qayting', why: 'Tezlik 20 tugun atrofida, burilishda 10 tugun.', done: (w) => w.left() < 14 },
     { id: 'stand', part: 'Yerda yurish', do: 'Angar oldida to‘xtang', why: 'Gaz eng pastda, tormozni bosing. Ichkariga samolyotni texniklar kiritadi.', key: 'brake', done: (w) => w.still > .8 },
     { id: 'parkin', part: 'O‘chirish', do: 'To‘xtash tormozini qo‘ying', why: 'PARK BRAKE. Dvigatel o‘chgach ham samolyot joyida qoladi.', sw: 'park', done: (w) => w.s.on.park },
-    ...(id === 'f35' ? [] : [{ id: 'offL', part: 'O‘chirish', do: 'Chap dvigatelni o‘chiring', why: 'ENG L. Gaz dastagi eng pastda bo‘lsin.', sw: 'engL' as Switch, done: (w: Flow) => !w.s.on.engL }]),
-    { id: 'offR', part: 'O‘chirish', do: id === 'f35' ? 'Dvigatelni o‘chiring' : 'O‘ng dvigatelni o‘chiring', why: 'Yoqilg‘i to‘xtaydi, turbina sekin aylanib to‘xtaydi.', sw: 'engR', done: (w) => !w.s.on.engR && w.f.engines.every((e) => e.n < .25) },
+    ...(id === 'f35' ? [] : [{ id: 'offL', part: 'O‘chirish', do: 'Chap dvigatelni o‘chiring', why: id === 'f14' ? 'Chap gaz dastagi IDLE dan OFF ga: yoqilg‘i to‘xtaydi.' : 'ENG L. Gaz dastagi eng pastda bo‘lsin.', sw: (id === 'f14' ? 'idleL' : 'engL') as Switch, done: (w: Flow) => !w.s.engine('engL').on }]),
+    { id: 'offR', part: 'O‘chirish', do: id === 'f35' ? 'Dvigatelni o‘chiring' : 'O‘ng dvigatelni o‘chiring', why: id === 'f14' ? 'O‘ng gaz dastagi OFF ga. Turbina sekin aylanib to‘xtaydi.' : 'Yoqilg‘i to‘xtaydi, turbina sekin aylanib to‘xtaydi.', sw: id === 'f14' ? 'idleR' : 'engR', done: (w) => !w.s.engine('engR').on && w.f.engines.every((e) => e.n < .25) },
     { id: 'open', part: 'O‘chirish', do: 'Fonarni oching', why: 'CANOPY. Parvoz tugadi, texnik narvonni keltiradi.', sw: 'canopy', done: (w) => w.s.canopy > .98 },
   ];
 }
