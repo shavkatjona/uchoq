@@ -120,7 +120,7 @@ function material(wire: boolean, far: number, share: { value: number }) {
           float h = fract(own * 17.3 + floor(q.x * 0.9 + 3.0) * 0.37); vec3 k = 0.5 + 0.5 * cos(6.2831 * (h + vec3(0.0, 0.33, 0.67)));
           c *= dye.a > 3.5 ? mix(vec3(1.0), k, 0.14) : mix(vec3(0.05), vec3(0.34, 0.23, 0.25), k * k * 0.8 + 0.1) * (0.5 + 0.7 * fract(own * 5.1 + h * 3.0));
         }`}
-        gl_FragColor = vec4(air(lit(c, n, 1.0), ray, cameraPosition.y), 1.0);
+        gl_FragColor = vec4(air(lit(soaked(c, 0.68), n, 1.0), ray, cameraPosition.y), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

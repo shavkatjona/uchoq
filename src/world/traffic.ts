@@ -54,14 +54,20 @@ export function createTraffic(townAt: (x: number, z: number) => number, wet: (x:
   });
   const m = new ShaderMaterial({
     side: DoubleSide, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, uniforms: { ...WEATHER },
-    vertexShader: `attribute vec4 at, face; attribute vec4 size; attribute vec3 tint, van, lorry; uniform float uNight; varying vec3 w, c, m, s; varying vec4 f; varying vec2 turn; varying float lit;
+    vertexShader: `attribute vec4 at, face; attribute vec4 size; attribute vec3 tint, van, lorry; uniform float uNight, uRain; varying vec3 w, c, m, s; varying vec4 f; varying vec2 turn; varying float lit;
       void main(){
         vec3 q = size.y > 2.4 ? lorry : size.y > 1.6 ? van : position; f = face; c = tint; s = size.xyz; lit = step(5.0, size.w); vec3 p = m = q * s; p.y += 0.02;
         // At night a lamp dazzles: from far off it looks larger than it is.
         if (face.z > 2.5 && face.z < 4.5 && uNight * lit > 0.0) { vec3 lamp = vec3(q.x, size.y > 2.4 ? 0.28 : size.y > 1.6 ? 0.38 : 0.43, sign(q.z) * 0.38) * s; p = lamp + (p - lamp) * (1.0 + clamp(distance(cameraPosition, at.xyz) / 70.0, 0.0, 7.0)) + vec3(sign(q.x) * 0.1, 0.0, 0.0); } if (face.z > 4.5) p = m = vec3(mix(-0.5 * s.x - 5.0, 0.5 * s.x + 34.0, face.x), 0.12, 18.0 * (0.5 - face.y));
+        // In rain the same sheet stands up behind the car instead, as the water that its tyres throw: turned about the road's own line towards the eye
+        bool spray = face.z > 4.5 && uRain > 0.5 && lit > 0.0; if (spray) m = vec3(face.x, face.y, face.x * 9.0);
         p.y += p.x * (size.w - 10.0 * lit);
         float a = cos(at.w), b = sin(at.w); turn = vec2(a, b);
         w = at.xyz + vec3(a * p.x + b * p.z, p.y, a * p.z - b * p.x);
+        if (spray) {
+          vec3 axis = vec3(a, size.w - 10.0, -b), at2 = at.xyz + axis * (-0.42 * s.x - face.x * 9.0) + vec3(0.0, 0.30 + 0.55 * face.x, 0.0), up = normalize(cross(axis, at2 - cameraPosition)); up *= sign(up.y + 1e-4);
+          w = at2 + up * (face.y - 0.5) * mix(0.55, 2.0, face.x) * (size.y > 2.4 ? 1.7 : 1.0); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); return;
+        }
         // The light on the road is drawn a little nearer than the road, where no slope can hide it; by day there is none.
         gl_Position = face.z > 4.5 && uNight * lit == 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(face.z > 4.5 ? mix(w, cameraPosition, 0.02) : w, 1.0);
       }`,
@@ -71,6 +77,13 @@ export function createTraffic(townAt: (x: number, z: number) => number, wet: (x:
       float within(float a, float half_, float px){ return clamp((half_ - abs(a)) / px + 0.5, 0.0, 1.0); }
       void main(){
         vec3 ray = w - cameraPosition;
+        if (f.z > 4.5 && uRain > 0.5) {
+          float a = 0.55 * smoothstep(0.0, 0.10, m.x) * pow(1.0 - m.x, 1.6) * smoothstep(0.0, 0.3, m.y) * smoothstep(1.0, 0.45, m.y) * (0.75 + 0.25 * sin(w.x * 3.1 + w.z * 2.3) * sin(w.x * 1.3 - w.z * 4.1));
+          gl_FragColor = vec4(air(vec3(0.62, 0.65, 0.68), ray, cameraPosition.y), 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          gl_FragColor *= a; return;
+        }
         if (f.z > 4.5) {
           // Two cones that run into one, and a little red behind
           float x = m.x - 0.5 * s.x, back = -m.x - 0.5 * s.x, wide = 0.9 + 0.17 * max(x, 0.0);
