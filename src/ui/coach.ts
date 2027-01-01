@@ -42,6 +42,9 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   }
   if (mission === 'range' && elapsed < 9) return by('Put the ring on the balloon and tap Fire [Halqani shar ustiga keltirib, Otishni bosing]', 'Put the ring on the balloon and press Space [Halqani shar ustiga keltirib, Probelni bosing]');
   if (mission === 'range' && elapsed < 18) return by("Tap Missile: it finds the balloon by itself [Raketani bosing: sharga o'zi boradi]", "Press R: the missile finds the marked balloon by itself [R ni bosing: raketa belgilangan sharga o'zi boradi]");
+  // Fast, a balloon goes by before the ring is on it; slow, the nose no longer comes round.
+  if (mission === 'range' && kt > 440 && c.throttle > 0.3) return by('Too fast to aim: throttle back [Nishonga olish uchun tezsiz: tortqini tushiring]', 'Too fast to aim: hold Q [Nishonga olish uchun tezsiz: Q ni bosing]');
+  if (mission === 'range' && kt < 210 && c.throttle < 0.8) return by('Getting slow: add throttle [Tezlik kamayyapti: tortqini oshiring]', 'Getting slow: hold Shift [Tezlik kamayyapti: Shift ni bosing]');
   if (mission !== 'strike' && mission !== 'race' && Math.hypot(f.pos.x, f.pos.z) > 38_000) return 'The airfield is far behind. Turn back [Aerodrom uzoqda qoldi. Orqaga buriling]';
 
   if (f.fuel <= 0 && !f.onGround) return "Out of fuel: keep the nose a little low and glide to flat ground [Yoqilg'i tugadi: burunni pastroq tutib, tekis joyga sirpanib boring]";

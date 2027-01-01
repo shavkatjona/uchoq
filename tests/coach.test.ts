@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { Flight } from '../src/sim/flight';
 import { hint } from '../src/ui/coach';
 import { PLANES } from '../src/planes';
+import { PACE } from '../src/sim/range';
 import { Assist } from '../src/sim/assist';
 
 test('upside down near the ground the way out is to roll level, not to pull', () => {
@@ -68,5 +69,15 @@ test('with easy controls the first turn is one hold of the stick, then letting g
       a.fly(f, /sideways|Hold it there/.test(text) ? 0.6 : 0, 0, 1 / 60); f.update(1 / 60);
     }
     expect(said.map((s) => s.slice(0, 9)), id).toEqual(['Nice! To ', 'Hold it t', 'Good turn', '']); expect(Math.abs(f.attitude().bank), id).toBeLessThan(0.1);
+  }
+});
+
+test('target practice begins at a speed a thumb can aim at, and the words keep it there', () => {
+  for (const id of ['f16', 'f35', 'f18', 'f22'] as const) {
+    const f = new Flight(), a = new Assist(); f.spec = PLANES[id].flight; f.startInAir(900, 185, PACE[id]);
+    for (let t = 0; t < 60; t += 1 / 60) { a.fly(f, 0, 0, 1 / 60); f.update(1 / 60); }
+    expect(f.indicated * 1.944, id).toBeGreaterThan(350); expect(f.indicated * 1.944, id).toBeLessThan(480);
+    f.startInAir(900, 260, 0.9); expect(hint(f, PLANES[id], 'range', 30)).toContain('throttle back');
+    f.startInAir(900, 100, 0.5); expect(hint(f, PLANES[id], 'range', 30)).toContain('add throttle');
   }
 });
