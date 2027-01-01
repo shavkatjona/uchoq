@@ -12,6 +12,7 @@ export const PANORAMA: PanelSpec = {
   parts: { map: [202, 1030, 356, 279], fuel: [409, 990, 96, 40], state: [559, 1229, 89, 80] },
   few: { state: [559, 1229, 237, 80] },
   symbols: {
+    chevrons: true,
     outline: [[-900, 0], [2016, 0], [2016, 1060], [1046, 1060], [1017, 915], [785, 800], [334, 800], [109, 915], [70, 1060], [-900, 1060]],
     left: 280, right: 834, top: 362, helmet: true,
   },

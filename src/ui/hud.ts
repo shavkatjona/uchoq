@@ -39,6 +39,18 @@ function warning(f: Flight): [string, number] {
 }
 
 /**
+ * How far apart the two arrows of the ground warning stand, 1 to 0; null: none to be seen. They run towards each other as the ground comes near
+ * and meet, a big X, when it is time to pull (airandspaceforces.com, "The Science of Avoidance"; for the X github.com/NikolaiVChr/f16/wiki/HUD).
+ * On final the ground is meant to come near. From how many seconds on they show, and that the F-35's look the same, is by judgement.
+ */
+export function closing(f: Pick<Flight, 'pullUp' | 'onGround' | 'vel' | 'heightAboveGround'> & { controls: { gearDown: boolean } }): number | null {
+  if (f.onGround || f.controls.gearDown) return null;
+  if (f.pullUp) return 0;
+  const left = f.vel.y < -12 ? f.heightAboveGround / -f.vel.y : 99;
+  return left < 9 ? Math.max(0.04, (left - 5) / 4) : null;
+}
+
+/**
  * Symbols are conformal: the horizon line lies on the real horizon and the flight path marker
  * shows where the jet is actually going, because both are projected through the pilot's camera.
  */
@@ -743,6 +755,14 @@ export function createHud(canvas: HTMLCanvasElement) {
 
       last();
       // Below the heading tape, even when the nose points at it
+      const gap = glass.chevrons ? closing(f) : null;
+      if (gap !== null) {
+        const k = (tight ? 0.7 : 1) * u, far = cx - gap * 40 * k, y = Math.max(nose.y, tl.y + 74 * u), a = 30 * k, b = 24 * k;
+        g.save(); g.lineWidth = (gap ? 2 : 3.2) * u; g.beginPath();
+        for (const s of [1, -1]) { const tip = cx - (cx - far) * s; g.moveTo(tip - a * s, y - b); g.lineTo(tip, y); g.lineTo(tip - a * s, y + b); }
+        if (gap || Math.floor(performance.now() / 140) % 3) g.stroke();
+        g.restore();
+      }
       const [alarm, size] = warning(f);
       if (alarm) {
         font(size, 700);
