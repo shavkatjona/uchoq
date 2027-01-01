@@ -216,7 +216,7 @@ export class Flight {
 
   private reset(controls: Controls, fuel = this.spec.startFuel) {
     this.controls = controls;
-    this.rates = { pitch: 0, yaw: 0, roll: 0 }; this.recoil = this.lurch = this.rolled = this.dump = this.cone = this.pulled = this.eased = 0;
+    this.rates = { pitch: 0, yaw: 0, roll: 0 }; this.slope.up = this.slope.torn = this.recoil = this.lurch = this.rolled = this.dump = this.cone = this.pulled = this.eased = 0;
     this.gear = controls.gearDown ? 1 : 0;
     this.flaps = controls.flaps;
     this.airbrake = 0;
@@ -505,11 +505,34 @@ export class Flight {
     ).multiplyScalar(strength);
     // A breeze hardly breaks up, a strong wind does. Up and down it is weaker than sideways, and weaker still close to the runway.
     const wind = Math.hypot(this.breeze.x, this.breeze.z), blow = this.rough = this.onGround ? 0 : wind * clamp(wind / 8, 0, 1) * clamp(1.4 - clearance / 350, 0, 1);
+    this.hills(clearance);
     this.gust.y += this.wash * 7 * (Math.sin(this.time * 11) + 0.6 * Math.sin(this.time * 17.3 + 1));
     if (!blow) return;
     this.gust.x += blow * 0.2 * (Math.sin(t * 1.13 + 2) + 0.7 * Math.sin(t * 2.9 + 1) * Math.sin(t * 0.37));
     this.gust.y += blow * 0.12 * clamp(clearance / 25, 0.15, 1) * (Math.sin(t * 1.77 + 4) + 0.7 * Math.sin(t * 4.3) * Math.sin(t * 0.53 + 1));
     this.gust.z += blow * 0.18 * (Math.sin(t * 0.91) + 0.6 * Math.sin(t * 2.3 + 3));
+  }
+
+  /** What the slopes below do to the wind: how fast it goes up, m/s, and how broken it is behind a ridge, 0 to 1 */
+  private slope = { up: 0, torn: 0 };
+  /**
+   * Wind that meets a mountain has to go up along it, and comes down behind it, torn: close to the ground its rise is the wind times the slope.
+   * It fades with height. Over a crest it blows up to twice as strong as on the plain. How quickly it fades and how torn it is, is by judgement.
+   */
+  private hills(clearance: number) {
+    const s = this.slope, near = this.onGround ? 0 : Math.exp(-clearance / 350) * clamp((clearance - 15) / 40, 0, 1), { x, z } = this.pos;
+    let up = 0, torn = 0;
+    if (near > 0.03) {
+      const d = 110, sx = (groundHeight(x + d, z) - groundHeight(x - d, z)) / (2 * d), sz = (groundHeight(x, z + d) - groundHeight(x, z - d)) / (2 * d), steep = Math.hypot(sx, sz);
+      // Gentle fields leave the wind alone.
+      const k = clamp((steep - 0.06) / 0.12, 0, 1) * Math.min(1, 0.7 / Math.max(steep, 0.01));
+      up = (this.breeze.x * sx + this.breeze.z * sz) * 2 * k * near; torn = clamp(-up / 3, 0, 1);
+    }
+    // The jet meets it over some tens of metres, not at one blow.
+    const soon = 1 - Math.exp(-this.speed * 0.016 / 70);
+    s.up += (up - s.up) * soon; s.torn += (torn - s.torn) * soon;
+    const t = this.through;
+    this.gust.y += s.up + s.torn * 1.6 * (Math.sin(t * 2.3) + 0.7 * Math.sin(t * 5.1 + 1)); this.gust.x += s.torn * 1.3 * Math.sin(t * 1.9 + 2);
   }
 
   /** The flight computer moves the surfaces at the speed of real hydraulics. */
@@ -563,7 +586,7 @@ export class Flight {
   }
   /** Uneven air also turns the jet a little, quicker the faster it flies through it. Without this it runs as if on rails. */
   private jostle(clearance: number, dt: number) {
-    const t = this.time * clamp(this.speed / 160, 0.6, 1.9), k = this.spec.ride!.chop * (this.patch * clamp(clearance / 60, 0, 1) * clamp(1.2 - clearance / 5500, 0.3, 1) + 0.6 * this.cloud + this.rough * 0.2 * clamp(clearance / 30, 0.1, 1) + this.dragged);
+    const t = this.time * clamp(this.speed / 160, 0.6, 1.9), k = this.spec.ride!.chop * (this.patch * clamp(clearance / 60, 0, 1) * clamp(1.2 - clearance / 5500, 0.3, 1) + 0.6 * this.cloud + this.rough * 0.2 * clamp(clearance / 30, 0.1, 1) + this.slope.torn + this.dragged);
     this.jolt.pitch = k * 0.011 * (Math.sin(t * 5.3 + 1) + 0.7 * Math.sin(t * 8.9) * Math.sin(t * 0.71) + 0.5 * Math.sin(t * 2.3 + 2));
     this.jolt.roll = k * 0.022 * (Math.sin(t * 3.1) + 0.8 * Math.sin(t * 6.7 + 1) * Math.sin(t * 0.47 + 1) + 0.5 * Math.sin(t * 1.3 + 4));
     this.jolt.yaw = k * 0.004 * (Math.sin(t * 2.7 + 3) + 0.6 * Math.sin(t * 6.1));
