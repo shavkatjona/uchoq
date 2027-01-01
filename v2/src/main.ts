@@ -169,7 +169,7 @@ function flyPage() {
 }
 let braking = false;
 const smoke = new Smoke();
-const tower = () => new Tower((s, l) => { const b = box.radio; if (!b) return; b.innerHTML = `<b>${esc(s.who)}:</b> ${esc(s.text)}`; b.classList.remove('off'); sound.radio(l * .8); }, () => box.radio?.classList.add('off'));
+const tower = () => new Tower((s, l) => { const b = box.radio; if (!b) return; b.innerHTML = `<span><b>${esc(s.who)}:</b> ${esc(s.text)}</span>`; b.classList.remove('off'); sound.radio(l * .8); }, () => box.radio?.classList.add('off'));
 function step(s: Flow['step']) {
   if (!play) return; play.talk.step(play.w, s.id, t); if (play.w.i) sound.good(); look.aim = null; look.zoom = 0; look.rest = look.turned = 0; if (!s.sw) look.idle = 99; if (s.id === 'final') { if (play.auto) auto(); } chiefStep(s.id); if (s.sw && play.f.onGround) setTimeout(() => { if (play?.w.step === s && !chase) aim(); }, 900); liveText = ''; told = '';
   const c = box.card; c.classList.remove('bad'); c.innerHTML = `<small>${s.part}<span>${play.w.i + 1}/${play.w.steps.length}</span></small><h3>${s.do}</h3><p>${s.why}</p><p class="live"></p>`; if (s.sw) c.append(el('button', '', 'Qayerda?', () => { if (chase) swap(); aim(); })); if (['vacate', 'home', 'stand'].includes(s.id)) c.append(el('button', '', 'Shu yerda tugatish', () => { play!.w.over = true; })); keysFor(s); keysOff = t + 9; }
@@ -251,11 +251,11 @@ if (snap) outside.reset(); snap = false; outside.update(paused ? 0 : dt, f.pos, 
   trails.group.visible = mode === 'fly' || mode === 'end'; if (play && trails.group.visible && !paused) { trails.update(mode === 'end' ? dt : flew, t, play.f, j.m.root, cam.position, bent); }
   const focus = mode === 'fly' || mode === 'end' ? (chase || mode === 'end' ? play!.f.pos : cam.position) : mode === 'garage' || mode === 'deco' ? j.g.position : mode === 'field' ? world(-900, 380) : cam.position; sky.follow(focus); sky.update(cam.position.y, scene); land.update(cam.position, cam); base.update(cam.position, t); clouds.update(cam, t);
 }
-let before = 0, slow = 0, count = 0; const meter = { ms: 16, hold: false };
+let before = 0, slow = 0, count = 0, easy = 0, top = ratio, raised = false; const meter = { ms: 16, hold: false };
 function frame(now: number) {
   if (!meter.hold) requestAnimationFrame(frame); const raw = (now - before) / 1000, dt = clamp(raw, 0, .05); before = now; tick(dt); gl.render(scene, cam);
   // a slow phone gets fewer pixels
-  if (raw < .2 && mode !== 'load') { meter.ms += (raw * 1000 - meter.ms) * .05; count++; if (count > 90) { if (meter.ms > 27 && ratio > .75) { if (++slow > 1) { ratio = Math.max(.75, ratio * .85); size(); slow = 0; } } else slow = 0; count = 0; } }
+  if (raw < .2 && mode !== 'load') { meter.ms += (raw * 1000 - meter.ms) * .05; count++; if (count > 90) { if (meter.ms > 27 && ratio > .75) { easy = 0; if (++slow > 1) { /* a step up that did not hold is not tried again */ if (raised) top = ratio * .9; raised = false; ratio = Math.max(.75, ratio * .85); size(); slow = 0; } } else { slow = 0; /* sharp again when the slow stretch is over: about 12 s without trouble */ if (meter.ms < 18.5 && ratio < top - .01) { if (++easy > 7) { ratio = Math.min(top, ratio / .85); size(); easy = 0; raised = true; } } else { if (meter.ms >= 18.5) easy = 0; else raised = false; } } count = 0; } }
 }
 function tick(dt: number) {
   if (!paused) t += dt; if (dirty && chosen) { dirty = false; const s = chosen; void jets[id].paint.build(s).then(() => { jets[id].paint.save(); }); }
