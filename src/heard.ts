@@ -8,6 +8,8 @@ export const SOUND = 340;
 export class Heard {
   private readonly way: { t: number; pos: Vector3; vel: Vector3 }[] = [];
   private readonly v = new Vector3();
+  /** The place it is heard from */
+  readonly at = new Vector3();
   /** Metres to where it is heard, and how fast it came nearer then, in m/s */
   far = 0; coming = 0; silent = false;
   /** True for one call when the sound of a jet faster than sound arrives */
@@ -32,7 +34,7 @@ export class Heard {
     // Nothing on record is old enough: a new flight is heard from its first moment, a jet faster than sound not yet.
     const fast = now.vel.length() > SOUND, a = way[i], b = way[Math.min(i + 1, way.length - 1)];
     this.silent = g > 0 && fast; if (this.silent) return this;
-    v.lerpVectors(a.pos, b.pos, 1 - k); this.far = v.distanceTo(ear); v.sub(ear).negate();
+    v.lerpVectors(a.pos, b.pos, 1 - k); this.at.copy(v); this.far = v.distanceTo(ear); v.sub(ear).negate();
     this.coming = v.dot(b.vel) / Math.max(this.far, 1);
     this.boom = was && fast && way.length > 20;
     return this;
