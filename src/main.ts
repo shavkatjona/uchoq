@@ -220,7 +220,7 @@ let leader: ReturnType<typeof createJet> | null = null;
 const leading = new Flight(); leading.startInAir(1000, 230, 0.8); leading.gear = 0; leading.rpm = 0.85;
 function bringLeader() {
   if (!leader) {
-    leader = createJet(craft.files, craft.plane.look);
+    leader = createJet(craft.files, craft.plane.look); leading.spec = craft.plane.flight;
     leader.group.traverse((o) => { const m = (o as Mesh).material as MeshStandardMaterial | undefined; if (m?.isMeshStandardMaterial) { m.envMap = reflections; m.envMapIntensity = 0.8; } });
     world.add(leader.group);
   }
@@ -1894,7 +1894,7 @@ function frame(now: number) {
     if (leader) {
       if (replay > 0) leader.group.visible = false;
       leader.group.position.copy(strike.lead.pos); leader.group.scale.setScalar(larger(strike.lead.pos.distanceTo(eye.position), eye.projectionMatrix.elements[5] * renderer.domElement.height / 2)); leader.group.quaternion.copy(strike.lead.quat);
-      leader.update(leading, clock); leader.bombs(strike.lead.dropped ? 1 : 2);
+      leading.mime(strike.lead.quat, null, 0, strike.lead.speed, dt); leader.update(leading, clock); leader.bombs(strike.lead.dropped ? 1 : 2);
     }
   }
   if (course3.group.visible && mode !== 'paused') course3.update(dt, race, eye.position, clock);

@@ -26,12 +26,12 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>) {
   const own = (['radar', 'heat'] as const).map((kind) => Array.from({ length: 3 }, () => { const m = createArm(kind, halo); m.visible = false; group.add(m); return m; }));
   const chutes = Array.from({ length: CHUTES }, () => { const c = parachute(); c.visible = false; group.add(c); return c; });
   let mate: ReturnType<typeof createJet> | null = null, liner: Group | null = null, arms: ReturnType<typeof createArms> | null = null;
-  const friend = new Flight(); friend.startInAir(3000, 240, 1); friend.gear = 0; friend.rpm = 0.85;
+  const friend = new Flight(); friend.startInAir(3000, 240, 1); friend.gear = 0; friend.rpm = 0.85; friend.spec = PLANES.f35.flight;
   const wing = new Vector3(), smoke = {}, trail = {};
   let jets: ReturnType<typeof createJet>[] = [];
   const coatOf = new WeakMap<Foe, string>();
   const skins: MeshStandardMaterial[][] = [], coats: string[] = [];
-  const pose = new Flight(); pose.startInAir(3000, 240, 1); pose.gear = 0; pose.rpm = 0.95;
+  const poses = Array.from({ length: JETS }, () => { const p = new Flight(); p.startInAir(3000, 240, 1); p.gear = 0; p.rpm = 0.95; return p; });
   const forward = new Vector3(0, 0, 1);
   // Fire where the rounds struck: a small one beside the wing's root, which every hit makes larger, and a flash with each hit
   const fires = Array.from({ length: JETS }, () => ({ parts: Array.from({ length: 3 }, (_, i) => { const s = new Sprite(new SpriteMaterial({ map: halo, color: i ? '#ff8a35' : '#ffd08a', blending: AdditiveBlending, depthWrite: false, transparent: true })); s.visible = false; group.add(s); return s; }), life: 1, flash: 0, side: 1, tips: [{}, {}], foe: null as Foe | null }));
@@ -76,8 +76,8 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>) {
         // The ace wears black; the others of his squadron are brown and blue-grey.
         const coat = coatOf.get(e) ?? (e.ace ? '#23211f' : i ? '#4a3f3a' : '#6f7f93'); coatOf.set(e, coat);
         if (coats[i] !== coat) { coats[i] = coat; for (const m of skins[i]) (m.color as Color).set(coat); }
-        // The burner while it pulls hard, and wing flaps that follow the pull
-        pose.rpm = e.life > 0 && e.load > 2.5 ? 1 : 0.7; pose.surfaces.elevator = -0.05 * Math.min(e.load, 6);
+        // The burner while it pulls hard; tail, ailerons and wings work as its turn asks
+        const pose = poses[i]; pose.rpm = e.life > 0 && e.load > 2.5 ? 1 : 0.7; pose.mime(e.quat, e.load, e.tilt, e.vel.length(), dt);
         j.update(pose, clock);
         const k = fires[i], hurt = 1 - e.life;
         if (k.foe !== e) { Object.assign(k, { foe: e, life: e.life, flash: 0, side: Math.random() < 0.5 ? -1 : 1 }); for (const t of k.tips) ribbons.cut(t); }
@@ -104,7 +104,7 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>) {
       if (mate) {
         const m = d.mate; mate.group.visible = !m.gone;
         if (!m.gone) {
-          mate.group.position.copy(m.pos); mate.group.quaternion.copy(m.quat); mate.group.scale.setScalar(size_(m.pos)); friend.rpm = m.load > 3 ? 1 : 0.8; friend.surfaces.elevator = -0.04 * Math.min(m.load, 6); mate.update(friend, clock);
+          mate.group.position.copy(m.pos); mate.group.quaternion.copy(m.quat); mate.group.scale.setScalar(size_(m.pos)); friend.rpm = m.load > 3 ? 1 : 0.8; friend.mime(m.quat, m.load, m.tilt, m.vel.length(), dt); mate.update(friend, clock);
           if (m.life <= 0) ribbons.ribbon(m.quat, m.pos, dt, 1.8, 7, true); else if (d.peril > 0.55) ribbons.ribbon(m, m.pos, dt, 3, 1.8);
         }
       }
