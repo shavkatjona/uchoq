@@ -1,0 +1,36 @@
+import * as THREE from 'three';
+import { raw, tex } from '../util';
+import { inAir } from './sky';
+
+/** The trees of tools/trees.py seen from the side: nine pictures on one sheet, each turned to the eye and leaning back under it, lit by the way each tuft faces. */
+const CELLS = ['poplar', 'poplar2', 'elm', 'elm2', 'mulberry', 'apricot', 'willow', 'young', 'juniper'];
+/** One upright leaf, a metre high and wide. Without `cell` each tree picks a picture by where it stands: see `tall`. */
+export function card(cell = -1) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-.5, 0, 0, .5, 0, 0, .5, 1, 0, -.5, 1, 0], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setAttribute('cell', new THREE.Float32BufferAttribute([cell, cell, cell, cell], 1)); g.setIndex([0, 1, 2, 0, 2, 3]); return g; }
+/** Whether the tree standing at x is a poplar; its width is then POPLAR of its height. The shader reckons the same. */
+export const tall = (x: number) => Math.floor((((x * .137) % 1) + 1) % 1 * 8) < 2;
+export const POPLAR = .27;
+/** Light that comes through leaves when the sun is behind them; `q` is the colour. */
+const THROUGH = 'outgoingLight += diffuseColor.rgb * uDay.x * (vec3(.05, .06, .02) + vec3(.40, .44, .14) * pow(clamp(dot(normalize(vAir - cameraPosition), uSun), 0., 1.), 3.));';
+let mat: Promise<THREE.Material> | undefined;
+export const treeMat = () => mat ??= (async () => {
+  const [map, n] = await Promise.all([tex('tex/trees.webp', { srgb: true, flip: true }), tex('tex/trees-n.webp', { flip: true })]);
+  return inAir(new THREE.MeshStandardMaterial({ map, alphaTest: .42, side: THREE.DoubleSide, roughness: 1, color: new THREE.Color(1.85, 1.58, 2.2) }), (s) => {
+    s.uniforms.tuft = { value: n };
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float cell; varying vec3 vSide, vFace;').replace('#include <uv_vertex>', `#include <uv_vertex>
+      float pick = cell < 0. ? floor(fract(instanceMatrix[3].x * .137) * 8.) : cell, flip = fract(instanceMatrix[3].x * .731) < .5 ? -1. : 1.; vMapUv = (vec2(mod(pick, 3.), 2. - floor(pick / 3.)) + vec2(.5 + (uv.x - .5) * flip, uv.y)) / 3.;`).replace('#include <begin_vertex>', `#include <begin_vertex>
+      { vec3 foot = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.)).xyz; vec2 sz = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz)); vec3 to = cameraPosition - foot - vec3(0., sz.y * .5, 0.); float l = max(length(to.xz), .01), e = clamp(atan(to.y, l), -.2, 1.25) * .62; vec3 f = vec3(to.x / l, 0., to.z / l), x = vec3(f.z, 0., -f.x), y = vec3(-f.x * sin(e), cos(e), -f.z * sin(e));
+      vSide = x * flip; vFace = f; vec3 w = transpose(mat3(modelMatrix)) * (x * position.x * sz.x + y * position.y * sz.y + f * sin(e) * sz.y * .3);
+      transformed = vec3(dot(instanceMatrix[0].xyz, w) / dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, w) / dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, w) / dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz)); }`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tuft; varying vec3 vSide, vFace;').replace('#include <map_fragment>', '{ vec4 m = texture2D(map, vMapUv); m.a *= 1. + .11 * log2(max(fwidth(vMapUv.y) * 768., 1.)); diffuseColor *= m; }')
+      .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 q_ = texture2D(tuft, vMapUv).xyz * 2. - 1.; vec3 normal = normalize((viewMatrix * vec4(normalize(vSide * q_.x + vec3(0., q_.y * .8 + .42, 0.) + vFace * max(q_.z * .8, .05)), 0.)).xyz); vec3 nonPerturbedNormal = normal;')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= .2; material.specularF90 = .1;').replace('#include <opaque_fragment>', THROUGH + '\n#include <opaque_fragment>');
+  }, 'tree');
+})();
+/** Bodies for close by, one metre high and wide: the first with all its limbs, the second from some way off. */
+export interface Body { name: string; cell: number; h: number; w: number; near: THREE.BufferGeometry; mid: THREE.BufferGeometry }
+export async function bodies(): Promise<Body[]> {
+  type L = { p: number[]; n: number[]; u: number[]; c: number[]; i: number[] }; const l = JSON.parse(new TextDecoder().decode(await raw('land/trees.json'))) as { name: string; cell: number; h: number; w: number; l: L[] }[];
+  const make = (o: L) => { const g = new THREE.BufferGeometry(), f = (n: string, a: number[], k: number, q: number) => g.setAttribute(n, new THREE.Float32BufferAttribute(a.map((e) => e / q), k)); f('position', o.p, 3, 2000); f('normal', o.n, 3, 100); f('uv', o.u, 2, 2000); f('color', o.c.flatMap((e) => [e, e, e]), 3, 200); g.setIndex(o.i); return g; };
+  return l.map(({ name, cell, h, w, l: [a, b] }) => ({ name, cell, h, w, near: make(a), mid: make(b) }));
+}
+export const LEAFLIGHT = THROUGH; export const cellOf = (n: string) => CELLS.indexOf(n);
