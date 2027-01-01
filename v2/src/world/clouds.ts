@@ -8,21 +8,21 @@ interface Puff { x: number; y: number; z: number; r: number; turn: number; tile:
 interface Cloud { x: number; z: number; w: number; base: number; top: number; all: Puff[]; main: number }
 const BASE = 2050, far = PHONE ? 52000 : 64000;
 function grow(r: () => number, x: number, z: number, w: number): Cloud {
-  const base = BASE + (r() - .5) * 90, H = Math.min(w, 700 + w * .2) * (.42 + r() * .5) + 60, yaw = .5 + (r() - .5) * .7, c = Math.cos(yaw), s = Math.sin(yaw), all: Puff[] = [], add = (a: number, y: number, b: number, q: number) => all.push({ x: x + a * c + b * s, y: base + y, z: z - a * s + b * c, r: q, turn: r() * 6.283, tile: Math.floor(r() * 4), sun: 1, n: [0, 1, 0] });
+  const base = BASE + (r() - .5) * 90, H = Math.min(w * .8, 420 + w * .24) * (.45 + r() * .5) + 50, yaw = .5 + (r() - .5) * .7, c = Math.cos(yaw), s = Math.sin(yaw), all: Puff[] = [], add = (a: number, y: number, b: number, q: number) => all.push({ x: x + a * c + b * s, y: base + y, z: z - a * s + b * c, r: q, turn: (r() - .5) * 1.1, tile: Math.floor(r() * 4), sun: 1, n: [0, 1, 0] });
   // towers, the highest near the middle, each a pile that gets narrower
-  const towers = 2 + Math.round(w / 190 + r() * 2); const T: [number, number, number, number][] = []; for (let i = 0; i < towers; i++) { const a = r() * 6.283, q = i ? Math.sqrt(r()) * .78 : .1, h = H * (1 - .75 * q * q) * (.55 + .45 * r()), t = Math.min(w * (.27 + .16 * r()), h * .55 + 60); T.push([Math.cos(a) * q * w, Math.sin(a) * q * w * .62, h, t]); }
+  const towers = w < 260 ? 1 + Math.round(r() * 1.4) : 3 + Math.round(w / 230 + r() * 2); const T: [number, number, number, number][] = []; for (let i = 0; i < towers; i++) { const a = r() * 6.283, q = i ? Math.sqrt(r()) * .78 : .1, h = H * (1 - .75 * q * q) * (.55 + .45 * r()), t = Math.min(w * (.34 + .2 * r()), h * .7 + 70); T.push([Math.cos(a) * q * w, Math.sin(a) * q * w * .62, h, t]); }
   for (const [a, b, h, t] of T) { const k = Math.max(1, Math.round(h / (t * .75))); for (let i = 0; i < k; i++) { const f = k === 1 ? .35 : i / (k - 1), q = t * (1.1 - .42 * f); add(a + (r() - .5) * t * .4, Math.max(q * .28, h * f - q * .35), b + (r() - .5) * t * .4, q); } }
-  const main = all.length; for (let i = 0; i < main * (PHONE ? 1.6 : 2.6); i++) { const p = all[Math.floor(r() * main)], e = Math.acos(1 - r() * 1.15), g = r() * 6.283, q = p.r * (.28 + .3 * r()), d = p.r * .74, y = p.y - base + Math.cos(e) * d; if (y < q * .15) continue; all.push({ x: p.x + Math.sin(e) * Math.cos(g) * d, y: base + y, z: p.z + Math.sin(e) * Math.sin(g) * d, r: q, turn: r() * 6.283, tile: Math.floor(r() * 4), sun: 1, n: [0, 1, 0] }); }
+  const main = all.length; for (let i = 0; i < main * (PHONE ? .7 : 1.1); i++) { const p = all[Math.floor(r() * main)], e = Math.acos(1 - r() * 1.15), g = r() * 6.283, q = p.r * (.4 + .3 * r()), d = p.r * .74, y = p.y - base + Math.cos(e) * d; if (y < q * .15) continue; all.push({ x: p.x + Math.sin(e) * Math.cos(g) * d, y: base + y, z: p.z + Math.sin(e) * Math.sin(g) * d, r: q, turn: r() * 6.283, tile: Math.floor(r() * 4), sun: 1, n: [0, 1, 0] }); }
   const top = Math.max(...all.map((p) => p.y + p.r)) - base, my = base + top * .3;
-  for (const p of all) { let way = 0; for (let i = 0; i < main; i++) { const o = all[i]; if (o === p) continue; const a = o.x - p.x, b = o.y - p.y, d = o.z - p.z, l = a * SUN.x + b * SUN.y + d * SUN.z; if (l < 0) continue; const m = a * a + b * b + d * d - l * l, R = o.r * .72; if (m < R * R) way += Math.min(l + R * .5, 2 * Math.sqrt(R * R - m)); } p.sun = .16 + .84 * Math.exp(-way / 210); const v = new THREE.Vector3((p.x - x) / w, (p.y - my) / (top * .6), (p.z - z) / w).normalize(); p.n = [v.x, v.y, v.z]; }
+  for (const p of all) { let way = 0; for (let i = 0; i < main; i++) { const o = all[i]; if (o === p) continue; const a = o.x - p.x, b = o.y - p.y, d = o.z - p.z, l = a * SUN.x + b * SUN.y + d * SUN.z; if (l < 0) continue; const m = a * a + b * b + d * d - l * l, R = o.r * .72; if (m < R * R) way += Math.min(l + R * .5, 2 * Math.sqrt(R * R - m)); } p.sun = .34 + .66 * Math.exp(-way / 420); const v = new THREE.Vector3((p.x - x) / w, (p.y - my) / (top * .6), (p.z - z) / w).normalize(); p.n = [v.x, v.y, v.z]; }
   return { x, z, w, base, top, all, main };
 }
 /** The sky of the day. The airfield itself stays in the sun: its light is baked for it. */
 const sky: Cloud[] = (() => {
-  const r = rng(23), l: Cloud[] = [], dir = 1.02, c = Math.cos(dir), s = Math.sin(dir), want = PHONE ? 300 : 520, hash = (i: number, j: number) => { const v = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return v - Math.floor(v); }, patch = (x: number, z: number) => { const i = Math.floor(x), j = Math.floor(z), f = smooth(0, 1, x - i), g = smooth(0, 1, z - j); return (hash(i, j) * (1 - f) + hash(i + 1, j) * f) * (1 - g) + (hash(i, j + 1) * (1 - f) + hash(i + 1, j + 1) * f) * g; };
+  const r = rng(23), l: Cloud[] = [], dir = 1.02, c = Math.cos(dir), s = Math.sin(dir), want = PHONE ? 380 : 600, hash = (i: number, j: number) => { const v = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return v - Math.floor(v); }, patch = (x: number, z: number) => { const i = Math.floor(x), j = Math.floor(z), f = smooth(0, 1, x - i), g = smooth(0, 1, z - j); return (hash(i, j) * (1 - f) + hash(i + 1, j) * f) * (1 - g) + (hash(i, j + 1) * (1 - f) + hash(i + 1, j + 1) * f) * g; };
   for (let n = 0; l.length < want && n < want * 30; n++) {
     const along = (r() - .5) * 150000, row = Math.round((r() - .5) * 30) * 4600 + (r() - .5) * 1500, x = 18000 + along * c - row * s, z = -6000 + along * s + row * c, m = patch(x / 13000, z / 13000); if (r() > smooth(.25, .62, m)) continue;
-    const w = 210 + 1500 * r() ** 2.3 * (.35 + .65 * m), k = BASE / SUN.y, sx = x - SUN.x * k, sz = z - SUN.z * k; if (Math.hypot(x, z) < 5200 + w || Math.hypot(sx, sz) < 3600 + w || l.some((o) => Math.hypot(o.x - x, o.z - z) < (o.w + w) * .95)) continue;
+    const w = 230 + 2500 * r() ** 2.3 * (.3 + .7 * m), k = BASE / SUN.y, sx = x - SUN.x * k, sz = z - SUN.z * k; if (Math.hypot(x, z) < 5200 + w || Math.hypot(sx, sz) < 3600 + w || l.some((o) => Math.hypot(o.x - x, o.z - z) < (o.w + w) * .8)) continue;
     l.push(grow(r, x, z, w));
   }
   return l;
@@ -48,12 +48,13 @@ export class Clouds {
       }`,
       fragmentShader: `varying vec2 v; flat varying vec2 tile; varying vec3 w, X, Y, Z, out_; varying vec4 k; uniform sampler2D map;\n${AIR}
       void main() {
-        vec2 f = clamp(v, .01, .99); vec4 t = texture2D(map, (vec2(f.x, 1. - f.y) + tile) * .5); float l = distance(w, cameraPosition), h = (w.y - k.x) / k.z, by = l / k.w, under = smoothstep(.2, .85, -Z.y), sun = mix(k.y, .22 + .12 * k.y, under), det = (.25 + .75 * smoothstep(1.5, 9., by)) * (1. - .35 * under), a = mix(smoothstep(.0, 1.6, t.a) * .9, t.a, smoothstep(1., 7., by)); // close by it is mist, not rock
-        a *= smoothstep(-.02, .07, h + (t.b - .5) * .05) * smoothstep(.15, 1.1, by) * (1. - smoothstep(${(far * .72).toFixed(0)}., ${far}., l)); if (a < .012) discard;
-        vec2 e = (t.rg * 2. - 1.) * det; t.b = mix(.55, t.b, det); vec3 n = normalize(X * e.x + Y * e.y + Z * sqrt(max(0., 1. - dot(e, e))) + out_ * .7), d = normalize(w - cameraPosition); float mu = dot(d, uSun);
-        float lit = sun * smoothstep(-.35, .95, dot(n, uSun)) * (.72 + .28 * t.b); vec3 c = vec3(1., .955, .89) * ${(S * .30).toFixed(2)} * lit;
-        c += vec3(.50, .60, .78) * ${(S * .115).toFixed(2)} * (.42 + .58 * clamp(n.y * .5 + .5, 0., 1.)) * (.6 + .4 * t.b) * (.62 + .38 * smoothstep(0., .55, h)) + vec3(.40, .37, .29) * ${(S * .05).toFixed(2)} * clamp(.5 - n.y * .5, 0., 1.);
-        c += vec3(1., .95, .86) * ${(S * .16).toFixed(2)} * pow(max(mu, 0.), 10.) * sun * .6 * (1. - .7 * a); // sun through the thin rim
+        vec2 f = clamp(v, .006, .994); vec4 t = texture2D(map, (vec2(f.x, 1. - f.y) + tile) * .5); float l = distance(w, cameraPosition), h = (w.y - k.x) / k.z, by = l / k.w, under = smoothstep(.25, .9, -Z.y), a = mix(t.a * .55, t.a, smoothstep(.8, 4., by)); // close by it is mist, not rock
+        a *= smoothstep(-.03, .13, h + (t.b - .5) * .10) * smoothstep(.15, 1.1, by) * (1. - smoothstep(${(far * .72).toFixed(0)}., ${far}., l)); if (a < .006) discard;
+        // the picture knows from which side light gets in: right and top, left and bottom, and how much in all
+        vec2 e = (t.rg - .5) / .6; vec3 s = vec3(dot(uSun, X), dot(uSun, Y), dot(uSun, Z)), d = normalize(w - cameraPosition); float mu = dot(d, uSun), sun = mix(k.y, .30 + .2 * k.y, under), heap = smoothstep(-.7, .8, dot(normalize(out_ + Z * .35), uSun));
+        float lit = clamp(t.b * (.80 + .42 * s.z) + .46 * (e.x * s.x + e.y * s.y), .02, 1.15) * mix(.45, 1., heap) * mix(.58, 1., smoothstep(-.02, .42, h)) * sun; vec3 c = vec3(1., .96, .90) * ${(S * .40).toFixed(2)} * lit;
+        c += vec3(.56, .65, .80) * ${(S * .125).toFixed(2)} * (.35 + .75 * t.b) * (.72 + .28 * e.y) * (.55 + .45 * smoothstep(0., .5, h)) + vec3(.42, .38, .30) * ${(S * .035).toFixed(2)} * (1. - .5 * e.y) * (1. - smoothstep(0., .5, h));
+        c += vec3(1., .95, .86) * ${(S * .20).toFixed(2)} * pow(max(mu, 0.), 7.) * (.35 + .65 * sun) * (1. - .75 * a); // sun through the thin rim
         gl_FragColor = vec4(hazed(c, cameraPosition, w), a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -98,6 +99,6 @@ export class Clouds {
     const v = this.inside(e), o = this.veil; o.visible = v > .01; if (o.visible) { const q = o.material as THREE.MeshBasicMaterial, b = lid && e.y < lid[1] + 60 ? now.day.grey * .8 + (1 - now.day.grey * .8) * smooth(lid[0], lid[1], e.y) : 1; q.opacity = v * (lid ? 1 : .97); q.color.setRGB(1.75 * b, 1.82 * b, 1.95 * b); cam.getWorldDirection(this.q); o.position.copy(e).addScaledVector(this.q, 5); o.quaternion.copy(cam.quaternion); }
     if (e.distanceToSquared(this.last) < 200 * 200) return; this.last.copy(e);
     const l: { p: Puff; c: Cloud; d: number }[] = []; for (const c of sky) { const d = Math.hypot(c.x - e.x, c.z - e.z); if (d > far) continue; const n = d < (PHONE ? 11000 : 18000) ? c.all.length : c.main; for (let i = 0; i < n; i++) { const p = c.all[i]; l.push({ p, c, d: (p.x - e.x) ** 2 + (p.y + this.lift - e.y) ** 2 + (p.z - e.z) ** 2 }); } }
-    l.sort((a, b) => b.d - a.d); const [A, B, C] = this.a; l.forEach(({ p, c }, i) => { A.setXYZW(i, p.x, p.y + this.lift, p.z, p.r * 1.12); B.setXYZW(i, p.turn, p.tile, c.base + this.lift, p.sun); C.setXYZW(i, p.n[0], p.n[1], p.n[2], c.top); }); this.g.instanceCount = l.length; for (const b of this.a) { b.clearUpdateRanges(); b.addUpdateRange(0, l.length * 4); b.needsUpdate = true; }
+    l.sort((a, b) => b.d - a.d); const [A, B, C] = this.a; l.forEach(({ p, c }, i) => { A.setXYZW(i, p.x, p.y + this.lift, p.z, p.r * 1.62); B.setXYZW(i, p.turn, p.tile, c.base + this.lift, p.sun); C.setXYZW(i, p.n[0], p.n[1], p.n[2], c.top); }); this.g.instanceCount = l.length; for (const b of this.a) { b.clearUpdateRanges(); b.addUpdateRange(0, l.length * 4); b.needsUpdate = true; }
   }
 }
