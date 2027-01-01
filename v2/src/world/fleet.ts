@@ -11,7 +11,7 @@ export const SIZE: Record<Kind, [number, number, number]> = { van: [4.4, 2.1, 1.
 /** Measured paints, linear: olive .06 to .10, white not above .8. */
 export const PAINT = { olive: [.068, .078, .044], sage: [.15, .165, .115], grey: [.30, .31, .30], red: [.36, .022, .014], yellow: [.56, .31, .016], blue: [.045, .12, .21], white: [.70, .70, .68], sand: [.33, .27, .17], sky: [.27, .315, .33], slate: [.25, .28, .29] } as const;
 export interface Ride { k: Kind; m: THREE.Matrix4; c: readonly number[]; on: boolean }
-const NEAR = PHONE ? [14, 60] : [26, 120], FAR = PHONE ? 1100 : 1600;
+const NEAR = PHONE ? [14, 60] : [26, 120], FAR = 3200;
 
 /** Packed numbers become plain ones and the shape is turned so that x points ahead. */
 function plain(o: THREE.Mesh) {
