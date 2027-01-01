@@ -16,6 +16,7 @@ import { climb, Parked, Walk } from './walk';
 import { ART, FONTS, Livery, paint, PAINTS, shrink, type Sticker } from './stickers';
 import { Sound } from './sound';
 import { Clouds } from './world/clouds';
+import { Trails } from './jets/trails';
 import { WAYPOINT } from './plan';
 import { UZ } from './uz';
 
@@ -33,12 +34,12 @@ sky.shadows(PHONE ? 1536 : 2048, 40); let wide = true;
 const size = () => { gl.setPixelRatio(ratio); gl.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; wide = cam.aspect > 1; cam.updateProjectionMatrix(); }; addEventListener('resize', size); size();
 
 // ---------------------------------------------------------------- what stands in the world
-const land = new Land(), base = new Base(), clouds = new Clouds(); interface Own { id: JetId; bay: number; m: JetModel; g: THREE.Group; paint: Livery; parked: Parked; home: THREE.Vector3; yaw: number; cock: Cockpit | null }
+const land = new Land(), base = new Base(), clouds = new Clouds(), trails = new Trails(); interface Own { id: JetId; bay: number; m: JetModel; g: THREE.Group; paint: Livery; parked: Parked; home: THREE.Vector3; yaw: number; cock: Cockpit | null }
 const jets = {} as Record<JetId, Own>; let id: JetId = (localStorage.getItem('v2-jet') as JetId) || 'f35'; if (!IDS.includes(id)) id = 'f35'; let mode: Mode = 'load', t = 0, chart: ImageBitmap | null = null;
 async function build() {
   load.tell = () => { ($('#loadb') as HTMLElement).style.width = `${Math.round(load.done / Math.max(18, load.all) * 92)}%`; };
   const [, , far] = await Promise.all([land.load(), base.load(), tex('land/far.webp', { srgb: true }), clouds.load(), ...IDS.map(async (k, bay) => { const m = await new JetModel(k).load(); jets[k] = { id: k, bay, m, g: new THREE.Group(), home: new THREE.Vector3(), yaw: YAW + Math.PI, cock: null } as unknown as Own; })]); chart = far.image as ImageBitmap; $('#loadt').textContent = 'Samolyotlar joyiga qo‘yilmoqda'; await wait(20);
-  scene.add(land.group, base.group, clouds.group); sky.update(2, scene); base.update(new THREE.Vector3(), 0);
+  scene.add(land.group, base.group, clouds.group, trails.group); sky.update(2, scene); base.update(new THREE.Vector3(), 0);
   for (const k of IDS) { const j = jets[k], s = SPECS[k]; j.paint = new Livery(j.m); j.home.copy(world(HANGAR.u - HANGAR.bays[j.bay], HANGAR.v + s.cg[0] - 9.5)); j.parked = new Parked(s, j.m.root); j.g.add(j.m.root); scene.add(j.g); park(j); void j.paint.restore(); }
   const vis = IDS.map((k) => jets[k].m.root.visible); base.look(gl, scene); void vis; for (const k of IDS) { jets[k].m.surroundings(base.probe, HALL); jets[k].paint.surroundings(base.probe, HALL); }
   garage(); view(0); await gl.compileAsync(scene, cam).catch(() => 0); ($('#loadb') as HTMLElement).style.width = '100%'; frame(performance.now()); $('#load').classList.add('off');
@@ -119,7 +120,7 @@ function cockpit(j: Own) { if (!j.cock) { j.cock = new Cockpit(j.id); const e = 
 function start(at: 'seat' | 'runway' | 'final') {
   const j = jets[id], sp = SPECS[id], f = at === 'seat' ? park(j) : new Flight(sp, (x, z) => land.height(x, z)); f.onRunway = (x, z) => { const [u, v] = field({ x, z }); return Math.abs(v) < 21 && Math.abs(u) < 1245 || (u < -700 && v > -10) || (v > 60 && v < 330); }; const s = new Systems(id, f), w = new Flow(s, f), c = cockpit(j); play = { j, f, s, w, cock: c, ap: new Autopilot(), hands: new Hands(), auto: false, gas: false, fast: false, robot: null, lever: 0 }; for (const k of IDS) { const q = jets[k]; if (k !== id) { q.parked.show(false); } } for (const g of j.parked.tags) { g.off = true; g.m.visible = false; } j.m.root.visible = true;
   if (at !== 'seat') { j.parked.show(false); s.ready(); f.c.park = false; s.on.park = false; if (at === 'runway') { const p = world(-1150, 0); f.c.flap = s.on.flap; f.flap = 1; f.park(p.x, p.z, 76.6); } else { const p = world(1240 + 13600, 260); s.on.gear = false; s.on.flap = false; f.fly(p.x, 760, p.z, 256.6, 235, .35); f.fuel = sp.fuel * .7; play.lever = .35; } for (const a of Object.values(c.acts)) { a.v = a.want = s.on[a.id as Switch] ? 1 : 0; a.set(a.v); } }
-  chase = false; paused = false; ends = 0; look.yaw = look.pitch = 0; look.aim = null; look.zoom = 0; c.root.add(ring); ring.visible = false; mode = 'fly'; flyPage(); w.onStep = step; w.go(at === 'seat' ? w.steps[0].id : at === 'runway' ? 'roll' : 'down');
+  chase = false; paused = false; ends = 0; look.yaw = look.pitch = 0; look.aim = null; look.zoom = 0; trails.clear(); c.root.add(ring); ring.visible = false; mode = 'fly'; flyPage(); w.onStep = step; w.go(at === 'seat' ? w.steps[0].id : at === 'runway' ? 'roll' : 'down');
 }
 function flyPage() {
   const p = show('flyp'); for (const k in box) delete box[k]; const add = (k: string, e: HTMLElement) => { box[k] = e; p.append(e); return e; }; add('card', el('div', 'card')); add('radio', el('div', 'radio off')); add('warn', el('div', 'warnb hide')); add('strip', el('div', 'strip hide')); p.append(corner(true, Object.assign(el('button', 'ico', ICON.menu, pause), { ariaLabel: 'To‘xtatish' }), Object.assign(el('button', 'ico', ICON.cam, swap), { ariaLabel: 'Kamera' })));
@@ -154,7 +155,7 @@ function finish() {
 }
 
 // ---------------------------------------------------------------- every frame
-const P: Pose = { ...REST }, sys = { power: false, apu: 0, canopy: 1, warn: [] as string[], t: 0, map: null as ImageBitmap | null, route: [{ x: 0, z: 0 }, WAYPOINT], leg: 1, boot: 0 }, eye = new THREE.Vector3(), q0 = new THREE.Quaternion(), e0 = new THREE.Euler(0, 0, 0, 'YXZ'), v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), lag = new THREE.Vector3(), heave = new THREE.Vector3(); let shake = 0;
+const P: Pose = { ...REST }, sys = { power: false, apu: 0, canopy: 1, warn: [] as string[], t: 0, map: null as ImageBitmap | null, route: [{ x: 0, z: 0 }, WAYPOINT], leg: 1, boot: 0 }, eye = new THREE.Vector3(), q0 = new THREE.Quaternion(), e0 = new THREE.Euler(0, 0, 0, 'YXZ'), v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), lag = new THREE.Vector3(), heave = new THREE.Vector3(); let shake = 0, flew = 0;
 function fly(dt: number) {
   const p = play!, { f, s, w, hands } = p, c = f.c, g = f.onGround, K = (a: string, b = '') => (keys.has(a) || keys.has(b) ? 1 : 0); const want = { p: clamp(K('KeyS', 'ArrowDown') - K('KeyW', 'ArrowUp') + pad.y, -1, 1), r: clamp(K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft') + pad.x, -1, 1), y: K('KeyE') - K('KeyQ') };
   if (p.auto && (Math.abs(want.p) > .25 || Math.abs(want.r) > .25)) auto(); const gas = K('ShiftLeft', 'ShiftRight') - K('ControlLeft', 'ControlRight') + K('Equal') - K('Minus'); if (gas) { p.lever = clamp(p.lever + gas * dt * .42); p.gas = false; if (p.auto) auto(); }
@@ -166,6 +167,7 @@ function fly(dt: number) {
   // the jet as seen
   const j = p.j; j.g.position.copy(f.pos); j.g.quaternion.copy(f.q); const f14 = id === 'f14', fl = f.flap * (f14 ? 35 : 20); Object.assign(P, { gear: f.gear, canopy: s.canopy, flap: fl, slat: f.slat, stabL: -f.elev * 20 + f.ail * (f14 ? 9 : 4), stabR: -f.elev * 20 - f.ail * (f14 ? 9 : 4), ailL: f.ail * 20, ailR: -f.ail * 20, rud: f.rud * 22, noz: f.engines[0].burn > .05 ? 1 : lerp(.9, 0, smooth(f.s.idle, 1, f.engines[0].n)), vane: id === 'f22' ? -f.elev * 18 * clamp(1 - f.qbar / 25000) : 0, sweep: f.sweep, spin: f.spin, steer: f.steer, lamps: s.power, burn: f.engines[0].burn, brake: f.sb }); j.m.set(P, t);
   Object.assign(sys, { power: s.power, apu: s.apu, canopy: s.canopy, warn: s.warn, t: f.time + 1800, map: chart, leg: w.at('back') ? 0 : 1, boot: s.boot }); const nav = w.nav();
+  flew = dt;
   // head
   look.idle += dt; if (look.aim) { const a = p.cock.acts[look.aim]; a.g.getWorldPosition(v0); p.cock.root.worldToLocal(v0); const y = Math.atan2(-v0.x, -v0.z), x = Math.atan2(v0.y, Math.hypot(v0.x, v0.z)); look.yaw += (y - look.yaw) * (1 - Math.exp(-dt * 5)); look.pitch += (x + .06 - look.pitch) * (1 - Math.exp(-dt * 5)); look.zoom += ((wide ? .45 : .7) - look.zoom) * (1 - Math.exp(-dt * 4)); } else if (!chase) { const back = f.onGround && f.vel.length() < 1 ? 9 : 1.6; if (look.idle > back && !fingers.size) { const k = 1 - Math.exp(-dt * 3); look.yaw -= look.yaw * k; look.pitch -= look.pitch * k; } look.zoom -= look.zoom * (1 - Math.exp(-dt * 3)); }
   const st = w.step, m = st.sw ? p.cock.acts[st.sw] : null; ring.visible = !!m && !chase && !p.robot; if (m) { m.g.getWorldPosition(ring.position); p.cock.root.worldToLocal(ring.position); ring.position.multiplyScalar(.93); ring.scale.setScalar(.062 + .009 * Math.sin(t * 6)); }
@@ -199,6 +201,7 @@ function view(dt: number) {
   j.m.cut(mode === 'fly' && !chase, j.g.quaternion);
   const glass = j.m.glass, inn = !chase && (mode === 'fly' || mode === 'climb' && rise.k > .8); glass.opacity = inn ? (id === 'f14' ? .07 : .10) : id === 'f14' ? .2 : .36; glass.envMapIntensity = inn ? .35 : 1.5;
   if (mode !== 'climb') look.fov = fov; if (cam.near !== near || Math.abs(cam.fov - fov) > .01) { cam.near = near; cam.fov = fov; cam.updateProjectionMatrix(); } cam.updateMatrixWorld(); const sc = sky.sun.shadow.camera; if (sc.right !== span) { Object.assign(sc, { left: -span, right: span, top: span, bottom: -span }); sc.updateProjectionMatrix(); sky.sun.shadow.normalBias = span < 15 ? .01 : .035; }
+  trails.group.visible = mode === 'fly' || mode === 'end'; if (play && trails.group.visible && !paused) { trails.update(mode === 'end' ? dt : flew, t, play.f, j.m.root, cam.position); }
   const focus = mode === 'fly' || mode === 'end' ? (chase || mode === 'end' ? play!.f.pos : cam.position) : mode === 'garage' || mode === 'deco' ? j.g.position : mode === 'field' ? world(-900, 380) : cam.position; sky.follow(focus); sky.update(cam.position.y, scene); land.update(cam.position); base.update(cam.position, t); clouds.update(cam, t);
 }
 let before = 0, slow = 0, count = 0; const meter = { ms: 16, hold: false };
