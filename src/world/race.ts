@@ -31,7 +31,7 @@ export function createRaceScene() {
       r.rings.forEach((g, i) => {
         const next = i === r.next && r.phase !== 'done';
         // The next one beats slowly; those that lie behind shrink away.
-        one.setScalar(next ? 1 + 0.03 * Math.sin(clock * 5) : 1);
+        one.setScalar((next ? 1 + 0.03 * Math.sin(clock * 5) : 1) * g.wide / RACE.radius);
         rings.setMatrixAt(i, m.compose(g.at, q.setFromUnitVectors(front, g.way), one));
         rings.setColorAt(i, g.state === 1 ? GOOD : g.state === 2 ? BAD : next ? NEXT : LATER);
       });
