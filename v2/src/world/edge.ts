@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { LAID } from './order';
 import type { Flat } from './blades';
 import { inAir } from './sky';
 
 type P2 = readonly [number, number];
-const inside = (f: Flat, u: number, v: number) => {
+export const inside = (f: Flat, u: number, v: number) => {
   const p = f.p; if (f.w) { for (let i = 1; i < p.length; i++) { const [a, b] = p[i - 1], x = p[i][0] - a, y = p[i][1] - b, t = Math.min(1, Math.max(0, ((u - a) * x + (v - b) * y) / (x * x + y * y))); if (Math.hypot(u - a - x * t, v - b - y * t) < f.w / 2) return true; } return false; }
   let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > v !== p[j][1] > v && u < (p[j][0] - p[i][0]) * (v - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c;
 };
@@ -21,7 +22,7 @@ export function edges(flats: Flat[]) {
     for (let j = 0; j < n; j++) { const q = (j + .5) * L / n, t = (o: number) => flats.some((g) => inside(g, a + dx * q + nx * o, b + dy * q + ny * o)), l = t(.12), r = t(-.12), now = l === r ? 0 : l ? -1 : 1; if (now !== side) { end(j * L / n); side = now; } if (now && from < 0) from = j * L / n; } end(L); run += L;
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('way', new THREE.Float32BufferAttribute(W, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => +(i % 3 === 1)), 3)); g.setIndex(I);
-  const m = new THREE.Mesh(g, inAir(new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide, blending: THREE.CustomBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -10 }), (s) => {
+  const m = new THREE.Mesh(g, inAir(new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide, blending: THREE.CustomBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -10, ...LAID }), (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 way; varying vec2 vE, vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvE = way; vG = position.xz; transformed.y += distance(cameraPosition, (modelMatrix * vec4(position, 1.)).xyz) * .0012;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       varying vec2 vE, vG; float h41(vec2 p) { p = fract(mod(p, 509.) * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); } float n41(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h41(i), h41(i + vec2(1, 0)), f.x), mix(h41(i + vec2(0, 1)), h41(i + vec2(1, 1)), f.x), f.y); }`).replace('#include <color_fragment>', `{ float x = vE.x, f = max(fwidth(vG.x), fwidth(vG.y)), fine = 1. - smoothstep(.02, .12, f), big = n41(vG * .28), mid = n41(vG * 1.5 + 9.), small = n41(vG * 6.3), dot_ = n41(vG * 31.);
