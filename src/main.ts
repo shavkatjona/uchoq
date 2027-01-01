@@ -33,7 +33,7 @@ import { outdated } from './files';
 import { cloud, guide, inTelegram, onBack, startTelegram, tg, tgPhone, thump, weakPhone } from './telegram';
 import { createKeeper } from './keep';
 import { en, join, put, uz } from './words';
-import { hint, type Mission } from './ui/coach';
+import { hint, turned as hasTurned, type Mission } from './ui/coach';
 import { createCanopy } from './ui/canopy';
 import { createGlass } from './ui/glass';
 import { createControls } from './ui/controls';
@@ -1299,10 +1299,10 @@ function skimmed() {
   watch(1.8, () => dialog("Time's up [Vaqt tugadi]", [score, graded('low', low.points, 2500, 'points [ball]'), ...honours, ...(record ? [el('p', 'New personal best [Yangi rekord]', 'record')] : []), dl], false, undefined, 'Fly again [Yana bir marta]'));
 }
 
-/** The first chapter is over once the jet climbs away with its wheels in; outside the story a take-off has no end. */
+/** The first chapter is over once the jet climbs away with its wheels in; outside the story once the first turn is flown. */
 function departed() {
   mode = 'over'; gain = EARNED.B;
-  watch(2.4, () => dialog("You're airborne! [Havodasiz!]", [el('p', chapter ? 'The jet is climbing, everything looks good. [Samolyot balandlik olyapti, hammasi joyida.]' : "Your first solo flight went well. [Birinchi yolg'iz uchishingiz muvaffaqiyatli bo'ldi.]")], false));
+  watch(2.4, () => dialog("You're airborne! [Havodasiz!]", [el('p', chapter < 0 ? 'Take-off, climb and the first turn: done. [Uchish, balandlik va birinchi burilish: bajarildi.]' : chapter ? 'The jet is climbing, everything looks good. [Samolyot balandlik olyapti, hammasi joyida.]' : "Your first solo flight went well. [Birinchi yolg'iz uchishingiz muvaffaqiyatli bo'ldi.]")], false));
 }
 
 function praise() {
@@ -1949,6 +1949,8 @@ function frame(now: number) {
     else if (mission === 'strike' && (strike.phase === 'done' || strike.phase === 'lost')) struck();
     else if (stopped > 0.6 && mission !== 'learn') landed();
     else if (chapter >= 0 && mission === 'takeoff' && (risen_ = flight.heightAboveGround > 450 && flight.gear < 0.02 ? risen_ + dt : 0) > 3 && !radio.text) departed();
+    // Outside the story the lesson goes on to the first turn. Whoever does not turn has seen enough after a while, too.
+    else if (chapter < 0 && mission === 'takeoff' && (risen_ = !flight.onGround && (hasTurned(flight) || elapsed > 150) && flight.heightAboveGround > 150 && Math.abs(flight.attitude().bank) < 0.3 ? risen_ + dt : 0) > 4 && !radio.text) departed();
   }
   else if (mission === 'learn') lesson.update(dt, flight, controls.look(), false);
   else if (taught) $('spot').hidden = true;

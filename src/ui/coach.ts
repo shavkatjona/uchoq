@@ -52,6 +52,7 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
 
   // A jet that has just touched down often skips a few centimetres up again: for a second the words stay those of a jet on the ground.
   if (f.onGround || (f.touchdown && f.airTime < 1)) {
+    turns.delete(f);
     // (Held gently, the nose stays at twelve degrees by itself, clear of the tail.)
     if (f.attitude().pitch > f.spec.tail - (f.touchdown && c.pitch <= 0.7 ? 0.015 : 0.04) && kt > 50) return f.scraping ? by("Tail strike! Ease off the stick [Dum yerga tegdi! Dastakni bo'shating]", "Tail strike! Let go of S [Dum yerga tegdi! S ni qo'yib yuboring]") : by("Nose too high: ease off the stick a little [Burun juda baland: dastakni biroz bo'shating]", "Nose too high: ease off S a little [Burun juda baland: S ni biroz qo'yib yuboring]");
     if (f.touchdown && c.throttle > 0.8 && kt > 80) return by('Going around: gently pull the stick down [Qayta uchyapsiz: dastakni ohista pastga torting]', 'Going around: gently press S [Qayta uchyapsiz: S ni ohista bosing]');
@@ -161,6 +162,9 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
 
 /** How far each flight is in its first turn: 0 bank, 1 pull, 2 level out, 3 done */
 const turns = new WeakMap<Flight, { at: number; stage: number; from: number }>();
+
+/** Has the first turn been flown and levelled out? */
+export const turned = (f: Flight) => turns.get(f)?.stage === 3;
 
 /** The first turn, one step after the other: a stick only held sideways rolls the jet onto its back, and a pull held on leads straight up. */
 function firstTurn(f: Flight, elapsed: number, by: (touch: string, keys: string) => string, easy: boolean): string {
