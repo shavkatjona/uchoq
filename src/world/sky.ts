@@ -95,7 +95,9 @@ export function inCloud(p: Vector3) {
   for (const c of CLOUDS) {
     const x = p.x - c.p.x, z = p.z - c.p.z, y = (p.y - c.p.y - c.size * 0.19) * 2;
     if (Math.abs(y) > c.size * 0.5) continue;
-    most = Math.max(most, Math.min(1, Math.max(0, (0.46 - Math.sqrt(x * x + y * y + z * z) / c.size) / 0.16)));
+    // Its side is ragged: one flies through a few shreds first.
+    const torn = 0.016 * (Math.sin(p.x / 83 + p.y / 41) + Math.sin(p.z / 67 - p.y / 53) + Math.sin((p.x - p.z) / 29));
+    most = Math.max(most, Math.min(1, Math.max(0, (0.47 + torn - Math.sqrt(x * x + y * y + z * z) / c.size) / 0.08)));
   }
   return most;
 }
@@ -148,7 +150,7 @@ export function createClouds(sheet: Texture) {
         low = position.y; u = vec2((mod(k, 4.0) + x * 0.496 + 0.5) * 0.25, (floor(k / 4.0) + 1.0 - (0.006 + position.y * 0.988)) * 0.5);
         w = at.xyz + (r * position.x + up * position.y) * at.w * 0.5;
         // It stays whole until the white of its inside takes over, see inCloud.
-        fade = smoothstep(0.34, 0.55, distance(cameraPosition, at.xyz + vec3(0.0, at.w * 0.15, 0.0)) / at.w);
+vec3 far = cameraPosition - at.xyz - vec3(0.0, at.w * 0.19, 0.0); fade = smoothstep(0.36, 0.47, length(far * vec3(1.0, 2.0, 1.0)) / at.w);
         under = vec4(0.0);
         if (position.z > 0.5) {
           vec3 near = normalize(vec3(to.x, 0.0, to.z) + vec3(1e-4, 0.0, 0.0));
