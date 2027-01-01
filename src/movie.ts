@@ -1,10 +1,12 @@
-import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
 import { tgPhone } from './telegram';
 
 // Writes pictures and sound into an MP4 file on the player's own device. Every picture is drawn for the file, however long it takes,
 // so the film is smooth even where the game itself is not.
 
 export interface Wish { width: number; height: number; rate: number }
+
+/** What packs the file comes after the menu stands: few save a film, and it would only hold up the start. Called early, so that a release in between cannot take it away. */
+export const muxing = () => import('mp4-muxer');
 
 /** The best codecs first: H.264 opens everywhere, VP9 where a browser has no H.264 */
 const VIDEO = [['avc', 'avc1.64002a'], ['avc', 'avc1.640028'], ['avc', 'avc1.4d0028'], ['avc', 'avc1.42e028'], ['vp9', 'vp09.00.41.08'], ['vp9', 'vp09.00.40.08']] as const;
@@ -34,6 +36,7 @@ async function audioPlan(sound: AudioBuffer) {
  * Gives null if `stopped` turns true meanwhile.
  */
 export async function makeMovie(wish: Wish, seconds: number, sound: AudioBuffer | null, draw: (at: number, step: number) => HTMLCanvasElement, progress: (k: number) => void, stopped: () => boolean) {
+  const { ArrayBufferTarget, Muxer } = await muxing();
   const { kind, config, rate } = await videoPlan(wish), voice = sound && await audioPlan(sound);
   const target = new ArrayBufferTarget();
   const muxer = new Muxer({

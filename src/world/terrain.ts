@@ -19,6 +19,7 @@ import { onLake } from '../sim/lakes';
 import { RIVERS } from '../sim/rivers';
 import { createRocks } from './rocks';
 import { yards } from './yards';
+import { createCity, lamps as mainLamps } from './city';
 import { BLOCK, COS, SIN, LANES, TURN, GRID, houses, local, straight, world } from './village';
 
 /** Pixels across detail.webp */
@@ -771,7 +772,7 @@ function bushes(a: Assets, townAt: (x: number, z: number) => number, bridge: (u:
 }
 
 /** Trees in the yards and gardens of a village and in the orchards round it, never on a roof or in a street */
-function gardens(a: Assets, townAt: (x: number, z: number) => number) {
+function gardens(a: Assets, townAt: (x: number, z: number) => number, grows: (x: number, z: number) => boolean) {
   const side = 7, wide = side * BLOCK, list: number[] = [], home: number[][] = [];
   // Only the bigger crowns get a tree.
   for (let i = 0; i < town.crowns.length; i += 3) if (town.crowns[i + 2] > 1.7) list.push(town.crowns[i], town.crowns[i + 1]);
@@ -785,6 +786,7 @@ function gardens(a: Assets, townAt: (x: number, z: number) => number) {
   return scattered(a, home, wide, wide, wide / 2, 1100, (i) => (home[i][2] ? 5 : [0, 1, 4, 2, 6, 1, 4][i % 7]), (x, z, i) => {
     // The way in to the runway stays clear.
     if (underLights(x, z, 110) || (Math.abs(x) < 280 && Math.abs(z) < 2150) || (Math.abs(x) < 500 && Math.abs(z) < 1750) || inGorge(x, z) || onLake(x, z, 20) || inRiver(x, z, 10)) return 0;
+    if (!grows(x, z)) return 0;
     const lived = townAt(x, z); if (lived < 0.34 && (lived + townAt(x + 110, z) + townAt(x - 110, z) + townAt(x, z + 110) + townAt(x, z - 110)) / 5 < 0.08 + 0.1 * (i % 7) / 7) return 0;
     return (home[i][2] ? 9 : 3.5) + (i * 7919 % 100) / 100 * (home[i][2] ? 6 : 4);
   });
@@ -1051,6 +1053,7 @@ function streetLamps(townAt: (x: number, z: number) => number, near: (x: number,
     } else if (rnd() < (here > 0.04 ? 0.05 : 0.002)) farm(x, z, 60);
     }
   }
+  for (const [x, z] of mainLamps()) put(x, z, 9, 0.95, 0.88, 0.76);
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3)); g.setAttribute('tint', new BufferAttribute(new Float32Array(tint), 3));
   const p = new Points(g, new ShaderMaterial({
@@ -1072,9 +1075,9 @@ export function createTerrain(a: Assets, lone: Trees) {
   const group = new Group();
   const material = groundMaterial(a), cast = villageShade(); material.uniforms.thrown.value = cast.texture;
   const mapped = townMap(a); material.uniforms.land.value = mapped.texture;
-  const townAt = (x: number, z: number) => { const t = mapped.at(x, z); return t && (onLake(x, z, 70) || inRiver(x, z, 25)) ? 0 : t; }, crossed = crossings(townAt, (x, z) => inRiver(x, z, 20)), road = bridged(crossed), close = bushes(a, townAt, road.near), homes = houses(townAt), kept = yards(townAt), rocks = createRocks((x, z) => !onLake(x, z, 10) && !inRiver(x, z) && !inGorge(x, z)), low = [...scrub(a, townAt), gardens(a, townAt)], masts = powerLines(townAt), cars = createTraffic(townAt, (x, z) => inRiver(x, z, 10) || onLake(x, z, 15), road.at), spans = createSpans(crossed);
+  const townAt = (x: number, z: number) => { const t = mapped.at(x, z); return t && (onLake(x, z, 70) || inRiver(x, z, 25)) ? 0 : t; }, city = createCity(townAt), yardsAt = (x: number, z: number) => { const t = townAt(x, z); return t > 0 && city.inCity(x, z) ? 0 : t; }, crossed = crossings(townAt, (x, z) => inRiver(x, z, 20)), road = bridged(crossed), close = bushes(a, townAt, road.near), homes = houses(yardsAt), kept = yards(yardsAt), rocks = createRocks((x, z) => !onLake(x, z, 10) && !inRiver(x, z) && !inGorge(x, z)), low = [...scrub(a, townAt), gardens(a, townAt, city.grows)], masts = powerLines(townAt), cars = createTraffic(townAt, (x, z) => inRiver(x, z, 10) || onLake(x, z, 15), road.at), spans = createSpans(crossed);
   const land = [ground(FAR, FAR / CELLS.outer, 16, NEAR / 2, material), ground(NEAR, NEAR / CELLS.inner, 8, 0, material)];
-  group.add(cars.mesh, ...land, trees(a, lone.filter(([x, z]) => !inRiver(x, z) && !onLake(x, z, 10))), ...homes.meshes, ...kept.meshes, rocks.group, close.mesh, ...low.map((l) => l.mesh), masts.group, spans.group);
+  group.add(cars.mesh, ...land, trees(a, lone.filter(([x, z]) => !inRiver(x, z) && !onLake(x, z, 10))), ...homes.meshes, ...kept.meshes, city.group, rocks.group, close.mesh, ...low.map((l) => l.mesh), masts.group, spans.group);
   let lamps: Points | null = null;
   const finer = material.clone(); let patch: Group | null = null, wood: ReturnType<typeof spruces> | null = null, winter = false;
   // The clone reads the same pictures, not copies of them.
@@ -1094,9 +1097,9 @@ export function createTerrain(a: Assets, lone: Trees) {
       if (p) material.uniforms.cut.value.set(p.x0 + 100, p.z0 + 100, p.x0 + (p.nx - 1) * p.step - 100, p.z0 + (p.nz - 1) * p.step - 100); else material.uniforms.cut.value.set(0, 0, 0, 0);
     },
     /** Lamps in the streets and windows, made when the first night falls */
-    night(on: boolean) { if (on && !lamps) group.add(lamps = streetLamps(townAt, mapped.near)); if (lamps) lamps.visible = on; },
+    night(on: boolean) { if (on && !lamps) group.add(lamps = streetLamps(yardsAt, mapped.near)); if (lamps) lamps.visible = on; },
     /** `scale`: pixels of the picture for a point of the screen */
-    update(eye: Vector3, scale = 1, time = 0, to?: Vector3) { for (const g of land) g.userData.update(eye, winter); cast.update(); cars.update(eye, time); spans.update(eye); spans.group.visible = !winter; if (winter) cars.mesh.visible = false; if (lamps) (lamps.material as ShaderMaterial).uniforms.scale.value = scale; kept.update(eye, THRIFT.value, time); homes.update(eye, to); for (const l of [close, rocks, masts, ...low]) l.update(eye); if (winter) rocks.group.visible = false; // the gorge has crags of its own
+    update(eye: Vector3, scale = 1, time = 0, to?: Vector3) { for (const g of land) g.userData.update(eye, winter); cast.update(); cars.update(eye, time); spans.update(eye); spans.group.visible = !winter; if (winter) cars.mesh.visible = false; if (lamps) (lamps.material as ShaderMaterial).uniforms.scale.value = scale; kept.update(eye, THRIFT.value, time); homes.update(eye, to); city.update(eye); city.group.visible = !winter; for (const l of [close, rocks, masts, ...low]) l.update(eye); if (winter) rocks.group.visible = false; // the gorge has crags of its own
       if (winter) wood?.update(eye); if (winter) { for (const l of [close, ...low]) l.mesh.visible = false; } },
   };
 }
