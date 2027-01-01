@@ -42,7 +42,7 @@ test('whoever only does what the words say gets down on the runway most of the t
   const down: string[] = []; let all = 0;
   for (const id of ['f16', 'f35', 'f18', 'f22'] as const) for (const far of [3000, 7000]) for (let run = 1; run <= 4; run++) { all++; if (land(id, far, run)) down.push(`${id} ${far} ${run}`); }
   // One in ten before the words looked ahead
-  expect(down.length / all, down.join()).toBeGreaterThan(0.7);
+  expect(down.length / all, down.join()).toBeGreaterThan(0.75);
   // And stops near the middle of it
   expect(offs.reduce((a, b) => a + b, 0) / offs.length).toBeLessThan(8);
 }, 60_000);

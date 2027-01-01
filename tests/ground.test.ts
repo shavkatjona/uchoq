@@ -77,7 +77,7 @@ it('the coach speaks up when a gust makes the jet sink close to the ground', () 
 
 it('the coach never takes power away from a jet that falls because it is slow', () => {
   const f = new Flight(); f.spec = PLANES.f35.flight; f.startOnFinal(300); f.controls.flaps = 1; f.controls.gearDown = true; f.update(1 / 60);
-  f.pos.x = 0; f.pos.y = 12; f.indicated = 107 / KNOTS; f.vel.y = -7; expect(hint(f, PLANES.f35, 'landing', 30)).toMatch(/throttle up/); f.vel.y = -2; expect(hint(f, PLANES.f35, 'landing', 30)).toMatch(/throttle back/);
+  f.pos.x = 0; f.pos.y = 12; f.indicated = 107 / KNOTS; f.vel.y = -7; expect(hint(f, PLANES.f35, 'landing', 30)).toMatch(/throttle up/); f.vel.y = -2; f.pos.y = 8; expect(hint(f, PLANES.f35, 'landing', 30)).toMatch(/throttle back/);
 });
 
 it('the coach stands by a pilot who goes around', () => {
