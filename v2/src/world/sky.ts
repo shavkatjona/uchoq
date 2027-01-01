@@ -1,0 +1,94 @@
+import * as THREE from 'three';
+import { D2R } from '../util';
+
+/** Where the sun stands: a spring morning, 128 degrees on the compass, 38 above the horizon (the hangar's light is baked for it). */
+const az = 128 * D2R, el = 38 * D2R;
+export const SUN = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
+export const SUNLIGHT = 10.5;
+
+const SCATTER = /* glsl */`
+const vec3 BR = vec3(5.8e-6, 13.5e-6, 33.1e-6), BO = vec3(.65e-6, 1.88e-6, .085e-6); const float BM = 7.5e-6, HR = 8000., HM = 1400., RE = 6371000.;
+vec2 depths(float h, float mu) { // air between height h and space in the direction with cosine mu
+  float c = max(mu, -.02); vec2 H = vec2(HR, HM); float ch = 1. / (c + .15 * pow(93.885 - degrees(acos(clamp(c, 0., 1.))), -1.253)); return H * exp(-h / H) * min(vec2(ch), vec2(38., 90.));
+}
+vec3 thin(vec2 d) { return exp(-(BR * d.x + BO * d.x + BM * 1.1 * d.y)); }
+`;
+/** Shared by everything that stands outside: the haze between the eye and a thing takes the colour of the sky behind it. */
+export const air = { uSky: { value: null as THREE.Texture | null }, uSun: { value: SUN }, uHaze: { value: 1 } };
+export const AIR = /* glsl */`
+uniform sampler2D uSky; uniform vec3 uSun; uniform float uHaze;
+vec2 skyUV(vec3 d) { float e = asin(clamp(d.y, -1., 1.)) / 1.5707963; return vec2(atan(d.x, -d.z) / 6.2831853 + .5, .5 + .5 * sign(e) * sqrt(abs(e))); }
+vec3 skyAt(vec3 d) { return texture2D(uSky, skyUV(d)).rgb; }
+float column(float a, float b, float H, float l) { float k = (b - a) / H; return l * exp(-max(a, 0.) / H) * (abs(k) < .001 ? 1. : (1. - exp(-clamp(k, -30., 30.))) / k); }
+vec3 through(vec3 eye, vec3 p) { float l = length(p - eye); return exp(-uHaze * (vec3(6.4e-6, 15.4e-6, 33.2e-6) * column(eye.y, p.y, 8000., l) + 8.5e-6 * column(eye.y, p.y, 1400., l))); }
+vec3 hazed(vec3 c, vec3 eye, vec3 p) { vec3 t = through(eye, p), d = normalize(p - eye); d.y = max(d.y, .012); return c * t + skyAt(normalize(d)) * (1. - t); }
+`;
+/** Puts a ready-made material into the air. */
+export function inAir<T extends THREE.Material>(m: T, more?: (s: THREE.WebGLProgramParametersWithUniforms) => void, key = ''): T {
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, air);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAir;').replace('#include <project_vertex>', `#include <project_vertex>
+      { vec4 w_ = vec4(transformed, 1.);
+      #ifdef USE_INSTANCING
+        w_ = instanceMatrix * w_;
+      #endif
+      vAir = (modelMatrix * w_).xyz; }`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vAir;\n${AIR}`).replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb = hazed(gl_FragColor.rgb, cameraPosition, vAir);');
+    more?.(s);
+  };
+  m.customProgramCacheKey = () => 'air' + key; return m;
+}
+
+export class Sky {
+  dome: THREE.Mesh; sun: THREE.DirectionalLight; env: THREE.Texture | null = null;
+  private rt = new THREE.WebGLRenderTarget(256, 192, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
+  private paint: THREE.Mesh; private last = -1e9; private cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); private scene = new THREE.Scene();
+  constructor(private gl: THREE.WebGLRenderer, scene: THREE.Scene) {
+    this.paint = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+      uniforms: { uSun: { value: SUN }, h: { value: 400 } }, depthTest: false, depthWrite: false, toneMapped: false,
+      vertexShader: 'varying vec2 v; void main() { v = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+      fragmentShader: `varying vec2 v; uniform vec3 uSun; uniform float h;\n${SCATTER}
+      void main() {
+        float a = (v.x - .5) * 6.2831853, s = (v.y - .5) * 2., e = sign(s) * s * s * 1.5707963; vec3 d = vec3(sin(a) * cos(e), sin(e), -cos(a) * cos(e));
+        float r = RE + h, b = r * d.y, top = sqrt(max(0., b * b - r * r + (RE + 60000.) * (RE + 60000.))) - b, disc = b * b - r * r + RE * RE; bool low = d.y < 0. && disc > 0.; float L = low ? -b - sqrt(disc) : top;
+        float mu = dot(d, uSun), pr = .0596831 * (1. + mu * mu), g = .76, pm = .1193662 * (1. - g * g) * (1. + mu * mu) / ((2. + g * g) * pow(1. + g * g - 2. * g * mu, 1.5));
+        vec2 od = vec2(0.); vec3 sum = vec3(0.); const int N = 28; float t0 = 0.;
+        for (int i = 0; i < N; i++) { // short steps near the eye
+          float q = (float(i) + 1.) / float(N), t1 = L * q * q * q, dt = t1 - t0, t = .5 * (t0 + t1); t0 = t1; float y = sqrt(r * r + t * t + 2. * r * t * d.y) - RE; vec2 m = exp(-max(y, 0.) / vec2(HR, HM));
+          vec2 o = od + m * dt * .5; od += m * dt; float up = (uSun.y * r + t * mu) / (RE + y); vec3 T = thin(o) * dt; vec3 S = thin(depths(y, up));
+          sum += T * (S * (BR * m.x * pr + BM * m.y * pm) + (BR * m.x + BM * m.y) * vec3(.020, .026, .034) * 1.6); }
+        vec3 c = sum; if (low) c += thin(od) * vec3(.17, .165, .12) * (thin(depths(0., uSun.y)) * uSun.y / 3.14159 + .05);
+        gl_FragColor = vec4(c * ${SUNLIGHT.toFixed(1)} * 1.15, 1.);
+      }` }));
+    this.scene.add(this.paint); air.uSky.value = this.rt.texture;
+    this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.ShaderMaterial({
+      uniforms: { ...air, disc: { value: 1 }, time: { value: 0 } }, side: THREE.BackSide, depthWrite: false,
+      vertexShader: 'varying vec3 d; void main() { d = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position * 100., 1.); gl_Position = p.xyww; }',
+      fragmentShader: `varying vec3 d; uniform float disc, time;\n${AIR}
+      float h2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
+      float fbm(vec2 p) { float s = 0., a = .5; for (int i = 0; i < 5; i++) { s += a * n2(p); p = p * 2.13 + vec2(3.1, 7.7); a *= .5; } return s; }
+      void main() {
+        vec3 r = normalize(d), c = skyAt(r); float mu = dot(r, uSun);
+        if (r.y > .01) { // high ice cloud, combed by the wind
+          vec2 p = r.xz / (r.y + .06) * 1.15 + time * .00006; float w = fbm(p * vec2(.55, .6) + 3.); vec2 q = vec2(p.x * .8 + p.y * .6, p.y * .8 - p.x * .6); float s = fbm(q * vec2(.9, 5.) + w * 2.4);
+          float k = smoothstep(.42, .95, s * .75 + w * .5) * smoothstep(.01, .16, r.y); c = mix(c, vec3(1.9, 1.95, 2.05) * (1. + .9 * pow(max(mu, 0.), 12.)), k * .42); }
+        float s = acos(clamp(mu, -1., 1.)); c += disc * vec3(1., .94, .84) * (smoothstep(.0062, .0046, s) * 60. + .9 * exp(-s * 42.) + .22 * exp(-s * 9.));
+        gl_FragColor = vec4(c, 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }` }));
+    this.dome.frustumCulled = false; this.dome.renderOrder = -10; scene.add(this.dome);
+    this.sun = new THREE.DirectionalLight(new THREE.Color(1, .93, .82), SUNLIGHT * .86); this.sun.position.copy(SUN).multiplyScalar(200); scene.add(this.sun, this.sun.target);
+  }
+  shadows(size: number, span: number) { const s = this.sun.shadow; this.sun.castShadow = true; s.mapSize.set(size, size); Object.assign(s.camera, { left: -span, right: span, top: span, bottom: -span, near: 10, far: 700 }); s.camera.updateProjectionMatrix(); s.bias = -.00025; s.normalBias = .035; }
+  /** Keeps the sharp shadows round p. */
+  follow(p: THREE.Vector3) { const k = this.sun.shadow.camera.right * 2 / this.sun.shadow.mapSize.x * 4; const q = new THREE.Vector3(Math.round(p.x / k) * k, Math.round(p.y / k) * k, Math.round(p.z / k) * k); this.sun.target.position.copy(q); this.sun.position.copy(q).addScaledVector(SUN, 300); }
+  update(h: number, scene: THREE.Scene) {
+    if (Math.abs(h - this.last) < 60 + Math.abs(h) * .06) return;
+    this.last = h; (this.paint.material as THREE.ShaderMaterial).uniforms.h.value = Math.max(2, h) + 400; const t = this.gl.getRenderTarget(), a = this.gl.autoClear; this.gl.setRenderTarget(this.rt); this.gl.render(this.scene, this.cam); this.gl.setRenderTarget(t); this.gl.autoClear = a;
+    if (this.env) return;
+    const s = new THREE.Scene(), d = this.dome.clone(), m = (this.dome.material as THREE.ShaderMaterial).clone(); m.uniforms.uSky = air.uSky; m.uniforms.disc.value = 0; m.toneMapped = false; d.material = m; s.add(d);
+    const g = new THREE.PMREMGenerator(this.gl), tm = this.gl.toneMapping; this.gl.toneMapping = THREE.NoToneMapping; this.env = g.fromScene(s, 0, .1, 200).texture; this.gl.toneMapping = tm; scene.environment = this.env; g.dispose();
+  }
+}

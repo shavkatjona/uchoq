@@ -1,0 +1,12 @@
+import { expect, test } from 'vitest';
+import { Flight } from '../src/sim/flight'; import { Hands, Systems } from '../src/sim/systems'; import { Flow, beam } from '../src/flow'; import { SPECS } from '../src/jets/specs'; import { world } from '../src/world/field'; import { clamp, turn } from '../src/maths'; import type { JetId } from '../src/jets/model';
+// a beginner at the keyboard: keys are only on or off, looks at the signs four times a second and acts 0.3 s late
+test.each(['f14', 'f35', 'f22'] as JetId[])('%s can be landed with keys alone', (id) => {
+  const s0 = SPECS[id], f = new Flight(s0, () => 0), s = new Systems(id, f), w = new Flow(s, f), h = new Hands(), p = world(1240 + 13600, 260); s.ready(); s.on.park = f.c.park = false; s.on.gear = s.on.flap = false; f.fly(p.x, 760, p.z, 256.6, 235, .35); f.fuel = s0.fuel * .7; w.go('down'); let last = 0, lever = .35, keys = { p: 0, r: 0, t: 0, b: 0 }; const queue: [number, typeof keys][] = [];
+  for (let i = 0; i < 60 * 420 && !w.over && !f.crashed; i++) {
+    const t = i / 60; if (i === 60) s.press('gear'); if (i === 400 && id === 'f14') s.press('flap');
+    if (i % 15 === 0) { const b = beam(f), kt = w.kt, g = f.gamma * 57.3, hi = f.agl, want = f.onGround ? 0 : hi < 16 ? -.8 : hi < 70 ? -3 : clamp(-3 + b.gs * 2, -5, -1), hd = 256.6 + clamp(b.loc * 6 - (b.d < 3000 ? b.v * .1 : 0), -20, 20), bank = clamp(turn(f.heading, hd) * 1.5, -25, 25) - f.bank * 57.3, v = f.onGround ? 0 : want - g - (g - last) * 1.6; last = g; if (i % 600 === 0 && process.env.LOG) console.log('F', id, t.toFixed(0), kt.toFixed(0), 'h', hi.toFixed(0), 'loc', b.loc.toFixed(1), 'gs', b.gs.toFixed(1), 'bk', (f.bank * 57).toFixed(0), 'g', g.toFixed(1), 'lev', lever.toFixed(2)); queue.push([t + .3, { p: v > .8 ? 1 : v < -.8 ? -1 : 0, r: f.onGround ? 0 : bank > 5 ? 1 : bank < -5 ? -1 : 0, t: f.onGround || hi < 5 ? -1 : kt < s0.app + 2 ? 1 : kt > s0.app + 10 ? -1 : 0, b: f.onGround ? 1 : 0 }]); }
+    while (queue.length && queue[0][0] <= t) keys = queue.shift()![1]; h.step(1 / 60, { p: keys.p, r: keys.r, y: 0 }, false, !f.onGround && f.gear > .5); f.c.pitch = h.p; f.c.roll = h.r; f.c.yaw = f.onGround ? h.r : 0; lever = clamp(lever + keys.t * .42 / 60); f.c.throttle = lever; f.c.brake = keys.b * .9; f.c.speedbrake = !f.onGround && w.kt > s0.app + 25 ? 1 : 0; s.step(1 / 60); f.step(1 / 60); w.update(1 / 60);
+  }
+  const r = w.result(); console.log(id, f.crashed, JSON.stringify(r), w.step.id); expect(f.crashed).toBe(''); expect(w.over).toBe(true);
+});

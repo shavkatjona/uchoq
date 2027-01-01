@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
-    "build:server": "tsc --noEmit && vite build --mode server",
+    "build:server": "tsc --noEmit && vite build --mode server && tsc --noEmit -p v2 && vite build --config v2/vite.config.ts",
     "preview": "vite preview --host",
     "test": "vitest run"
   },
