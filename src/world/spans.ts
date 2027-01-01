@@ -1,7 +1,7 @@
-import { BufferAttribute, BufferGeometry, Group, Mesh, MeshLambertMaterial, type Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshLambertMaterial, ShaderMaterial, type Vector3 } from 'three';
 import { RIVERS } from '../sim/rivers';
 import { groundHeight } from '../sim/terrain-height';
-import { withAir } from './air';
+import { WEATHER, withAir } from './air';
 import { Builder, M } from './solid';
 import { BLOCK, LANES, local, world } from './village';
 
@@ -76,6 +76,29 @@ function build(b: Builder, span: Span) {
   for (let i = 0; i <= piers; i++) { const t = -top + i / piers * top * 2; b.box(t, y(t) - 2, 0, i % piers ? 1.3 : 2.4, HIGH + 1, WIDE - (i % piers ? 2.2 : 0.2), old); }
 }
 
+/** What keeps the sun from the river: a dark strip under every deck, pushed aside as far as the sun stands low */
+function shadows(list: Span[]) {
+  const p: number[] = [], edge: number[] = [], index: number[] = [];
+  for (const s of list) {
+    const { x, z, turn, half, road } = lie(s), n = Math.ceil(half / 6), c = Math.cos(turn), k = Math.sin(turn);
+    for (let i = 0; i <= n; i++) for (const e of [-1, 1]) {
+      const t = (i / n * 2 - 1) * (half - 6), wide = e * (WIDE / 2 + 1.5), gx = x + c * t + k * wide, gz = z - k * t + c * wide, g = groundHeight(gx, gz), at = p.length / 3;
+      p.push(gx, g, gz); edge.push(e * (WIDE / 2 + 1.5), Math.max(road(t) + 0.4 - g, 0));
+      if (i && e > 0) index.push(at - 3, at - 2, at, at - 3, at, at - 1);
+    }
+  }
+  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('edge', new BufferAttribute(new Float32Array(edge), 2)); g.setIndex(index);
+  const mesh = new Mesh(g, new ShaderMaterial({
+    transparent: true, depthWrite: false, side: DoubleSide, uniforms: { ...WEATHER },
+    vertexShader: `attribute vec2 edge; uniform vec3 uSun; varying vec2 vEdge; varying vec3 w;
+      void main(){ vEdge = edge; w = position; vec2 off = -uSun.xz / max(uSun.y, 0.05) * edge.y; w.xz += off * min(1.0, 60.0 / max(length(off), 0.1)); gl_Position = projectionMatrix * viewMatrix * vec4(mix(w, cameraPosition, 0.006), 1.0); }`,
+    fragmentShader: `varying vec2 vEdge; varying vec3 w; uniform float uRain, uNight, uFog, uDawn;
+      void main(){ float d = distance(w, cameraPosition); gl_FragColor = vec4(0.03, 0.04, 0.055, (1.0 - smoothstep(3.9, 5.2, abs(vEdge.x))) * smoothstep(0.0, 1.5, vEdge.y) * mix(0.55, 0.42, uDawn) * (1.0 - max(uRain, max(uNight, uFog))) * exp(-d / 9000.0)); }`,
+  }));
+  mesh.frustumCulled = false; mesh.renderOrder = 1;
+  return mesh;
+}
+
 /** All bridges of the plain. Each patch of land is one mesh, drawn only from closer than `reach`. */
 export function createSpans(list: Span[]) {
   const group = new Group(), CELL = 6000, reach = 7000, cells = new Map<string, Span[]>();
@@ -110,5 +133,6 @@ export function createSpans(list: Span[]) {
     const g: BufferGeometry = b.geometry(); g.setAttribute('color', g.getAttribute('tint')); { const uv = g.getAttribute('uv'), kind = g.getAttribute('kind'), spot = new Float32Array(uv.count * 3); for (let i = 0; i < uv.count; i++) spot.set([uv.getX(i), uv.getY(i), kind.getY(i)], i * 3); g.setAttribute('spot', new BufferAttribute(spot, 3)); } for (const k of ['tint', 'kind', 'uv']) g.deleteAttribute(k); g.computeBoundingSphere();
     group.add(new Mesh(g, material));
   }
-  return { group, update(eye: Vector3) { for (const m of group.children as Mesh[]) { const s = m.geometry.boundingSphere!; m.visible = s.center.distanceTo(eye) < reach + s.radius; } } };
+  const bridges = [...group.children] as Mesh[], shade = shadows(list); group.add(shade);
+  return { group, update(eye: Vector3) { shade.visible = eye.y < 3500 && Math.max(WEATHER.uRain.value, WEATHER.uNight.value, WEATHER.uFog.value) < 1; for (const m of bridges) { const s = m.geometry.boundingSphere!; m.visible = s.center.distanceTo(eye) < reach + s.radius; } } };
 }

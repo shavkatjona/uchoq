@@ -851,35 +851,38 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, 
   g.instanceCount = count;
   const m = new ShaderMaterial({
     uniforms: { ...WEATHER, sheet: { value: a.trees }, reach: { value: reach } },
-    vertexShader: `attribute vec4 at, look; uniform float reach; varying vec2 u; varying vec3 tint, w, side; varying float dry; uniform vec3 uSun;
+    vertexShader: `attribute vec4 at, look; uniform float reach; varying vec2 u; varying vec3 tint, w, side; varying vec2 tuft; uniform vec3 uSun;
       void main(){
         vec2 to = normalize(cameraPosition.xz - at.xz);
         side = vec3(position.x * 2.0, dot(to, uSun.xz), dot(vec2(to.y, -to.x), uSun.xz));
         float kind = mod(look.w, 10.0), x = look.w >= 10.0 ? -position.x : position.x;
         u = vec2((mod(kind, 4.0) + x * 0.985 + 0.5) * 0.25, (floor(kind / 4.0) + 0.995 - position.y * 0.985) * 0.5);
-        tint = look.rgb; dry = step(6.5, kind) * step(kind, 7.5);
+        tint = look.rgb; tuft = vec2(step(6.5, kind) * step(kind, 7.5), position.y);
         float away = distance(cameraPosition, at.xyz), size = at.w * (1.0 - smoothstep(reach * 0.8, reach, away));
         w = at.xyz + vec3(to.y, 0.0, -to.x) * position.x * size + vec3(0.0, position.y * size, 0.0);
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         if (away > reach) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }`,
-    fragmentShader: `varying vec2 u; varying vec3 tint, w, side; varying float dry; uniform sampler2D sheet;
-      ${AIR}
+    fragmentShader: `varying vec2 u; varying vec3 tint, w, side; varying vec2 tuft; uniform sampler2D sheet;
+      ${AIR} ${SPILL}
       void main(){
-        vec4 t = texture2D(sheet, u);
+        vec4 t = texture2D(sheet, u); float dry = tuft.x, from = distance(w, cameraPosition);
+        // A tuft of a few pixels is a small round clump, not a square one.
+        if (dry > 0.5 && tuft.y > mix(1.0, 0.95 - 0.8 * side.x * side.x, smoothstep(8.0, 30.0, from))) discard;
         // Shrunken copies of a tree get thinner; a lower bar far away keeps the crowns full.
         if (t.a < mix(0.45, 0.22, smoothstep(150.0, 1500.0, distance(w, cameraPosition)))) discard;
         vec3 c = t.rgb * tint * 0.80 * vec3(0.90, 1.0, 0.78); float lit = dot(c, vec3(0.3, 0.6, 0.1));
         // The pictures' lime green and white stems turn to the duller green of leaves in the sun.
         c = mix(c, lit * vec3(0.88, 1.10, 0.52), 0.35) / (1.0 + 2.2 * max(lit - 0.10, 0.0));
         // Grass beside the runway is as dry as the ground it grows from.
-        c = mix(c, (0.35 + 6.0 * dot(t.rgb, vec3(0.3, 0.6, 0.1))) * mix(vec3(0.125, 0.128, 0.040), vec3(0.200, 0.170, 0.080), fract(tint.r * 37.0)), dry);
+        c = mix(c, mix(0.35 + 6.0 * dot(t.rgb, vec3(0.3, 0.6, 0.1)), 0.85 + 0.35 * tuft.y, smoothstep(10.0, 50.0, from)) * mix(vec3(0.125, 0.128, 0.040), vec3(0.200, 0.170, 0.080), fract(tint.r * 37.0)), dry);
         c = mix(c, vec3(0.075, 0.095, 0.045), smoothstep(1500.0, 4500.0, distance(w, cameraPosition)) * 0.8);
         // A crown is round: the half towards the sun is bright, and against a low sun it stands dark.
         float facing = clamp(side.y * sqrt(max(1.0 - side.x * side.x, 0.0)) + side.z * side.x + 0.55 * SUN.y, 0.0, 1.0);
         c *= mix(vec3(1.0), vec3(0.70, 0.74, 0.78), uRain); // wet leaves, no sun on them
         c *= mix(vec3(1.0), mix(vec3(0.42, 0.45, 0.50), vec3(1.34, 1.30, 1.20), facing), (0.5 + 0.5 * uDawn) * (1.0 - uRain) * (1.0 - uNight) * (1.0 - uFog) * (1.0 - 0.6 * dry));
-        gl_FragColor = vec4(air(c, w - cameraPosition, cameraPosition.y), 1.0);
+        vec3 near = uNight > 0.0 && abs(w.x) < 200.0 && abs(w.z) < 2400.0 ? veil(c * spill(w.xz), w - cameraPosition, cameraPosition.y) * uNight : vec3(0.0);
+        gl_FragColor = vec4(air(c, w - cameraPosition, cameraPosition.y) + near, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
