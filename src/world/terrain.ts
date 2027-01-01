@@ -632,7 +632,14 @@ function groundMaterial(a: Assets) {
           vec3 water = mix(lake * vec3(1.0, 0.72, 0.85) * mix(0.9, 0.55, max(uRain, uDawn)), skyColor(up) / max(uLit, 0.004), min(flat2, 0.75)) + vec3(1.0, 0.86, 0.66) * 1.6 * pow(max(dot(up, SUN), 0.0), 260.0) * (1.0 - uRain) * (1.0 - uNight);
           c = mix(c, water, wet);
         }
-        gl_FragColor = vec4(air(c, ray, cameraPosition.y) + veil(pool, ray, cameraPosition.y) * uNight, 1.0);
+        c = air(c, ray, cameraPosition.y) + veil(pool, ray, cameraPosition.y) * uNight;
+        if (uDawn > 0.0 && d < 30000.0) {
+          // At dawn a thin white mist lies in the low meadows and along the rivers, a few metres deep: trees and roofs stand out of it. Seen flat it is dense, from above hardly there.
+          float lies = smoothstep(-0.02, 0.42, 1.3 * (textureLod(detail, p / 2600.0 + 0.3, 4.5).g - 0.5) + 0.7 * (textureLod(detail, p.yx / 830.0, 4.0).b - 0.5) + 0.35 * a3.g + 0.20 * smoothstep(-170.0, 20.0, inside)) * (1.0 - lawn) * smoothstep(0.035, 0.0, slope);
+          vec3 look = normalize(ray); float thick = 9.0 / max(abs(look.y), 0.004);
+          c = mix(c, skyColor(normalize(vec3(look.x, 0.05, look.z))) * 0.92, uDawn * 0.74 * (1.0 - exp(-lies * min(thick, 0.7 * d) / 330.0)) * smoothstep(30000.0, 15000.0, d));
+        }
+        gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
