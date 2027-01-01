@@ -366,7 +366,7 @@ export function createHud(canvas: HTMLCanvasElement) {
         if (p.behind || p.x < m || p.x > w - m || p.y < top + 20 || p.y > low) { const c = place(dir.copy(f.vel).multiplyScalar(20).add(f.pos)); pointer(r.ring.at, f, { x: clamp(c.x, 130, w - 130), y: clamp(c.y, top + (w > h ? 60 : 170), low - 120) }, view ? view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale - 42 : high); }
         else if (far > 260) {
           g.globalAlpha = Math.min(1, (far - 260) / 200); g.lineWidth = 2;
-          const s = Math.max(13, RACE.radius / far * high / 2 * eye.projectionMatrix.elements[5] + 9);
+          const s = Math.max(13, r.ring.wide / far * high / 2 * eye.projectionMatrix.elements[5] + 9);
           g.beginPath(); for (const a of [-1, 1]) { g.moveTo(p.x + a * s, p.y - 7); g.lineTo(p.x + a * (s + 9), p.y); g.lineTo(p.x + a * s, p.y + 7); } g.stroke();
           g.font = '700 14px Arial, sans-serif'; distance(far, p.x, p.y - s - 8); g.globalAlpha = 1;
         }

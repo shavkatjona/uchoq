@@ -12,7 +12,9 @@ const HASTY = 200;
 const EVERY = 0.2, PER = 7;
 /** The fastest flight: its time, what the clock said at each ring, and its way */
 export interface Best { time: number; at: number[]; way: number[] }
-export interface Ring { at: Vector3; way: Vector3; /** 0 ahead, 1 flown through, 2 missed */ state: 0 | 1 | 2 }
+export interface Ring { at: Vector3; way: Vector3; /** 0 ahead, 1 flown through, 2 missed */ state: 0 | 1 | 2; /** Half its width, metres */ wide: number }
+/** The first bends are learnt on larger rings: a late thumb passes 50 to 65 m beside their middle */
+const EARLY = 7, LARGE = 64;
 
 /** In the bends the rings lie where a jet at full speed really comes round, metres from the middle of the gorge */
 const BENDS: Partial<Record<number, number>> = { 2: -36, 4: 8, 6: -48, 8: -8 };
@@ -26,7 +28,7 @@ export class Race {
     // To the left and to the right of the middle in turn, but straight on where a bridge is near and at the two ends
     const aside = near < 700 || !i || i === RACE.rings - 1 || Math.abs(z - RUN.target) < 1200 ? 0 : BENDS[i] ?? (i % 2 ? 1 : -1) * 24;
     const way = new Vector3(middle(z + 40) - middle(z - 40), pathHeight(z + 40) - pathHeight(z - 40), 80).normalize();
-    return { at: new Vector3(middle(z) + aside, pathHeight(z), z), way, state: 0 as const };
+    return { at: new Vector3(middle(z) + aside, pathHeight(z), z), way, state: 0 as const, wide: i && i < EARLY ? LARGE : RACE.radius };
   });
   next = 0;
   /** Seconds since the first ring, with the fines */
@@ -47,8 +49,8 @@ export class Race {
     for (const r of this.rings) r.state = 0;
     // The nose already points at the first ring, so that the race begins well even for somebody who is still looking for the stick.
     const z = RUN.start, first = this.rings[0].at, x = middle(z), way = new Vector3(first.x - x, 0, first.z - z).normalize();
-    f.startInAir(0, 235, 0.85);
-    f.pos.set(x, Math.max(floor(z) + 120, first.y + 6), z); f.vel.copy(way).multiplyScalar(235); f.quat.setFromAxisAngle(UP, Math.atan2(-way.x, -way.z));
+    f.startInAir(0, 185, 0.6);
+    f.pos.set(x, Math.max(floor(z) + 120, first.y + 6), z); f.vel.copy(way).multiplyScalar(185); f.quat.setFromAxisAngle(UP, Math.atan2(-way.x, -way.z));
     this.was.copy(f.pos);
   }
 
@@ -63,7 +65,7 @@ export class Race {
     const r = this.ring, a = this.to.copy(this.was).sub(r.at).dot(r.way), b = this.to.copy(f.pos).sub(r.at).dot(r.way);
     if (a < 0 && b >= 0) {
       // The moment of the crossing lies between two frames.
-      const k = a / (a - b), through = this.to.copy(this.was).lerp(f.pos, k).distanceTo(r.at) < RACE.radius;
+      const k = a / (a - b), through = this.to.copy(this.was).lerp(f.pos, k).distanceTo(r.at) < r.wide;
       if (this.phase === 'run') { this.time += dt * k; this.raw += dt * k; }
       if (this.phase === 'run' || through) {
         r.state = through ? 1 : 2; left = dt * (1 - k);
