@@ -16,6 +16,11 @@ describe('the pilot', () => {
     expect(p.grey).toBeGreaterThan(0.85);
     expect(under(1, 3, p).grey).toBeLessThan(0.05);
   });
+  it('loses sight sooner when a hard pull follows a push, and not in an ordinary turn', () => {
+    const after = under(6.5, 2, under(-1.5, 5)).grey;
+    expect(after).toBeGreaterThan(under(6.5, 2).grey + 0.15); expect(under(6.5, 2, under(1, 30, under(-1.5, 5))).grey).toBeLessThan(under(6.5, 2).grey + 0.06);
+    expect(under(3, 3, under(-1, 3)).grey).toBe(0);
+  });
   it('nods at touchdown and comes to rest, in slow frames too', () => {
     for (const dt of [1 / 60, 0.5]) {
       const p = new Pilot(), f = new Flight(); f.startInAir(); f.load = 1;

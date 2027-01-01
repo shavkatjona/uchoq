@@ -18,6 +18,15 @@ describe('the air behind a jet', () => {
     expect(behind(0, 0, -50)).toBe(0);
   });
 
+  it('is choppy far behind a tanker, light in the place under its tail, and still beside it', () => {
+    const wakes = new Wakes(), up = new Vector3(0, 1, 0), big = { pos: new Vector3(0, 5000, 0), vel: new Vector3(0, 0, -172), load: 1 };
+    for (let t = 0; t < 8; t += DT) { big.pos.addScaledVector(big.vel, DT); wakes.leave(DT, big, up, true); }
+    const at = (x: number, y: number, z: number) => wakes.felt({ pos: big.pos.clone().add(new Vector3(x, y, z)) });
+    expect(at(0, -4, 700)).toBeGreaterThan(0.3);
+    const place = at(0, -11.5, 38); expect(place).toBeGreaterThan(0.03); expect(place).toBeLessThan(0.2);
+    expect(at(-46, 4, 32)).toBe(0);
+  });
+
   it('is not felt by the jet that makes it, flying straight or turning', () => {
     const f = jet(), wakes = new Wakes();
     for (let t = 0; t < 12; t += DT) { hold(f, t > 5 ? 1.3 : 0, t > 5 ? 0.6 : 0); f.update(DT); wakes.leave(DT, f, f.up); expect(wakes.felt(f)).toBe(0); }

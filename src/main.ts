@@ -464,15 +464,16 @@ function drawOwn() {
   under.forEach((o, i) => { o.visible = kept[i]; });
 }
 
-const wakes = new Wakes();
+const wakes = new Wakes(), ABOVE = new Vector3(0, 1, 0), large = { pos: meet.big.pos, vel: meet.big.vel, load: 1 };
 /** The stirred air behind the jets, and how much of it this one flies through now */
 function stir(dt: number) {
   const was = flight.wash;
   if (!flight.onGround) wakes.leave(dt, flight, flight.up);
   if (mission === 'duel') { for (const e of duel.foes) if (e.life > 0) wakes.leave(dt, e, e.up); if (duel.mate?.life > 0) wakes.leave(dt, duel.mate, duel.mate.up); }
+  if (beside(mission)) wakes.leave(dt, large, ABOVE, true);
   // Crossed at speed it is over in a tenth of a second; the jet needs a little longer to lie still again.
   flight.wash = flight.onGround ? 0 : Math.max(wakes.felt(flight), was * Math.exp(-dt / 0.3));
-  if (flight.wash > 0.15 && was <= 0.15) thump(flight.wash > 0.4 ? 'heavy' : 'medium');
+  if (flight.wash > 0.22 && was <= 0.22) thump(flight.wash > 0.4 ? 'heavy' : 'medium');
 }
 
 /** How hard the jet shakes: on the wheels, with the burner lit, fast and low, and when the air breaks away from the wing. */
