@@ -16,6 +16,7 @@ export function asks(n: Now, was: Ask | null = null): Ask {
   else if (s === 'hold') { if (n.line > 45 && n.gs < 3 && n.lever < .1) a.gas = 1; else if (n.line < 45) { if (open) a.gas = -1; a.brake = true; } }
   else if (s === 'run') { a.brake = !n.braking; if (n.lever < .4) a.gas = 1; }
   else if (s === 'roll') { if (n.lever < .95) a.gas = 1; }
+  else if (s === 'late') { if (n.lever < .95) a.gas = 1; a.stick = 2; }
   else if (s === 'rotate') a.stick = 2;
   else if (s === 'slow' || s === 'stand' || s === 'off') { if (open) a.gas = -1; a.brake = !n.braking; }
   else if (!n.ground && !n.held) {
