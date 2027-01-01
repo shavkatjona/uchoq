@@ -105,7 +105,8 @@ export interface Plane {
    * extra roar when idling, loudness of the whine */
   sound: { whine: number; tone: number; roar: number; idle: number; fan: number; /** Whose tone for the angle of attack it has */ horn?: 'f16' | 'f18' };
   /** Rounds a second, how many it holds, their speed in m/s, and where they leave the jet, in its own axes */
-  gun: { rate: number; rounds: number; speed: number; port: [number, number, number]; door?: boolean };
+  /** `recoil`: mean push backwards while it fires, N: M61A1 3,200 lb at 6,000 a minute, GAU-22/A 3,700 lb (General Dynamics data sheets) */
+  gun: { rate: number; recoil: number; rounds: number; speed: number; port: [number, number, number]; door?: boolean };
   flight: FlightSpec;
   look: LookSpec;
 }
@@ -113,7 +114,7 @@ export interface Plane {
 export const PLANES: Record<PlaneId, Plane> = {
   f16: {
     // 6,000 a minute and 511 rounds (General Dynamics)
-    gun: { rate: 100, rounds: 511, speed: 1050, port: [-1.05, 0.38, -2.9] },
+    gun: { rate: 100, recoil: 14_200, rounds: 511, speed: 1050, port: [-1.05, 0.38, -2.9] },
     id: 'f16', name: 'F-16', approach: [148, 174], rotate: 135, sound: { whine: 1, tone: 1, roar: 1, idle: 0, fan: 1, horn: 'f16' },
     flight: {
       dryMass: 9200, fuel: 3000, startFuel: 3000, wingArea: 28, wingSpan: 9.6, dryThrust: 76_000, burnerThrust: 125_000, burn: [0.12, 1.71, 5.3],
@@ -138,7 +139,7 @@ export const PLANES: Record<PlaneId, Plane> = {
   // About 152 kt at 13 degrees on approach (Air & Space Forces, on the 2020 Eglin accident); 50 degrees angle limit (Edwards AFB).
   f35: {
     // 3,300 a minute and 180 rounds (The War Zone, 2024)
-    gun: { rate: 55, rounds: 180, speed: 1040, port: [-1.12, 0.5, -3.8], door: true },
+    gun: { rate: 55, recoil: 16_500, rounds: 180, speed: 1040, port: [-1.12, 0.5, -3.8], door: true },
     id: 'f35', name: 'F-35A', approach: [141, 163], rotate: 150, sound: { whine: 0.72, tone: 0.75, roar: 1.45, idle: 0.14, fan: 0.6 },
     flight: {
       dryMass: 13_290, fuel: 8278, startFuel: 4200, wingArea: 42.7, wingSpan: 10.7, dryThrust: 105_000, burnerThrust: 168_000, burn: [0.15, 2.64, 7.05],
@@ -167,7 +168,7 @@ export const PLANES: Record<PlaneId, Plane> = {
   // 65 s at 35,000 ft and 50 s at 20,000, 0.8 to 1.08 in 53 s at 5,000, 0.8 to 1.6 in 184 s, 648 ft/s to spare at Mach 0.9 and 10,000 ft.
   f18: {
     // 6,000 a minute and 412 rounds (General Dynamics)
-    gun: { rate: 100, rounds: 412, speed: 1050, port: [0, 0.34, -9.1] },
+    gun: { rate: 100, recoil: 14_200, rounds: 412, speed: 1050, port: [0, 0.34, -9.1] },
     id: 'f18', name: 'F/A-18E', approach: [113, 127], rotate: 122, sound: { whine: 0.9, tone: 0.88, roar: 1.35, idle: 0.1, fan: 0.9, horn: 'f18' },
     flight: {
       engines: 2, dryMass: 14_552, fuel: 6668, startFuel: 4500, wingArea: 46.5, wingSpan: 13.6, dryThrust: 116_000, burnerThrust: 196_000, burn: [0.2, 2.45, 7.1],
@@ -192,7 +193,7 @@ export const PLANES: Record<PlaneId, Plane> = {
   // Not published, so chosen: fuel burn, roll rate, speed on approach, limits of wheels and flaps.
   f22: {
     // 6,000 a minute and 480 rounds
-    gun: { rate: 100, rounds: 480, speed: 1050, port: [1.5, 0.24, -3.9] },
+    gun: { rate: 100, recoil: 14_200, rounds: 480, speed: 1050, port: [1.5, 0.24, -3.9] },
     id: 'f22', name: 'F-22A', approach: [126, 146], rotate: 128, sound: { whine: 0.78, tone: 0.72, roar: 1.6, idle: 0.14, fan: 0.65 },
     flight: {
       engines: 2, dryMass: 19_660, fuel: 8165, startFuel: 5400, wingArea: 78, wingSpan: 13.56, dryThrust: 231_000, burnerThrust: 311_000, burn: [0.22, 4.6, 11.5],

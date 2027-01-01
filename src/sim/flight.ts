@@ -140,7 +140,7 @@ export class Flight {
   private readonly gust = new Vector3();
   private readonly wind = new Vector3();
   private readonly fwd = new Vector3();
-  private readonly up = new Vector3();
+  readonly up = new Vector3();
   private readonly right = new Vector3();
   private readonly euler = new Euler();
   private readonly inv = new Quaternion();
@@ -216,7 +216,7 @@ export class Flight {
 
   private reset(controls: Controls, fuel = this.spec.startFuel) {
     this.controls = controls;
-    this.rates = { pitch: 0, yaw: 0, roll: 0 }; this.rolled = this.dump = this.cone = this.pulled = this.eased = 0;
+    this.rates = { pitch: 0, yaw: 0, roll: 0 }; this.slope.up = this.slope.torn = this.recoil = this.lurch = this.rolled = this.dump = this.cone = this.pulled = this.eased = 0;
     this.gear = controls.gearDown ? 1 : 0;
     this.flaps = controls.flaps;
     this.airbrake = 0;
@@ -433,6 +433,8 @@ export class Flight {
     const military = ((this.fuel > 0 ? 2500 * lit : 0) + (jet.dryThrust - 2500) * Math.pow(dry, 1.4)) * dryLapse;
     this.force.addScaledVector(this.fwd, military + (jet.burnerThrust * wetLapse - military) * this.afterburner);
 
+    if (this.recoil) this.force.addScaledVector(this.fwd, -this.recoil);
+
     // Wheels
     const ground = groundHeight(this.pos.x, this.pos.z);
     const press = ground + this.reach() - this.pos.y, squash = Math.max(press, ground + this.reach(true) + 0.12 - this.pos.y);
@@ -492,8 +494,10 @@ export class Flight {
     // All of it stays within what forecasters call light, 1.5 to 6 m/s (Bureau of Meteorology); how much for each weather is a guess.
     const t = this.through, k = t * 0.06, p = 0.5 + 0.28 * Math.sin(k + 1) + 0.22 * Math.sin(k * 2.7 + 3);
     this.patch = 1 + (1.5 * p * p - 0.6) * clamp((clearance - 30) / 90, 0, 1); // the last metres before the runway stay as they were
-    this.patch *= 1 + (this.unrest - 1) * clamp((clearance - 30) / 90, 0, 1);
-    const strength = 0.9 * this.patch * clamp(clearance / 120, 0, 1) * clamp(1.25 - clearance / (2600 * Math.max(1, this.unrest)), 0.12, 1) + 0.9 * this.cloud;
+    // Over the roof of the rain, 3,300 m up, the air lies still in the sun.
+    const unrest = this.wet ? this.unrest + (0.5 - this.unrest) * clamp((this.pos.y - 3300) / 200, 0, 1) : this.unrest;
+    this.patch *= 1 + (unrest - 1) * clamp((clearance - 30) / 90, 0, 1);
+    const strength = 0.9 * this.patch * clamp(clearance / 120, 0, 1) * clamp(1.25 - clearance / (2600 * Math.max(1, unrest)), 0.12, 1) + 0.9 * this.cloud;
     this.gust.set(
       Math.sin(t * 0.83 + 1) + 0.5 * Math.sin(t * 2.17),
       Math.sin(t * 1.31) + 0.55 * Math.sin(t * 3.7 + 2) + 0.3 * Math.sin(t * 7.9),
@@ -501,10 +505,34 @@ export class Flight {
     ).multiplyScalar(strength);
     // A breeze hardly breaks up, a strong wind does. Up and down it is weaker than sideways, and weaker still close to the runway.
     const wind = Math.hypot(this.breeze.x, this.breeze.z), blow = this.rough = this.onGround ? 0 : wind * clamp(wind / 8, 0, 1) * clamp(1.4 - clearance / 350, 0, 1);
+    this.hills(clearance);
+    this.gust.y += this.wash * 7 * (Math.sin(this.time * 11) + 0.6 * Math.sin(this.time * 17.3 + 1));
     if (!blow) return;
     this.gust.x += blow * 0.2 * (Math.sin(t * 1.13 + 2) + 0.7 * Math.sin(t * 2.9 + 1) * Math.sin(t * 0.37));
     this.gust.y += blow * 0.12 * clamp(clearance / 25, 0.15, 1) * (Math.sin(t * 1.77 + 4) + 0.7 * Math.sin(t * 4.3) * Math.sin(t * 0.53 + 1));
     this.gust.z += blow * 0.18 * (Math.sin(t * 0.91) + 0.6 * Math.sin(t * 2.3 + 3));
+  }
+
+  /** What the slopes below do to the wind: how fast it goes up, m/s, and how broken it is behind a ridge, 0 to 1 */
+  private slope = { up: 0, torn: 0 };
+  /**
+   * Wind that meets a mountain has to go up along it, and comes down behind it, torn: close to the ground its rise is the wind times the slope.
+   * It fades with height. Over a crest it blows up to twice as strong as on the plain. How quickly it fades and how torn it is, is by judgement.
+   */
+  private hills(clearance: number) {
+    const s = this.slope, near = this.onGround ? 0 : Math.exp(-clearance / 350) * clamp((clearance - 15) / 40, 0, 1), { x, z } = this.pos;
+    let up = 0, torn = 0;
+    if (near > 0.03) {
+      const d = 110, sx = (groundHeight(x + d, z) - groundHeight(x - d, z)) / (2 * d), sz = (groundHeight(x, z + d) - groundHeight(x, z - d)) / (2 * d), steep = Math.hypot(sx, sz);
+      // Gentle fields leave the wind alone.
+      const k = clamp((steep - 0.06) / 0.12, 0, 1) * Math.min(1, 0.7 / Math.max(steep, 0.01));
+      up = (this.breeze.x * sx + this.breeze.z * sz) * 2 * k * near; torn = clamp(-up / 3, 0, 1);
+    }
+    // The jet meets it over some tens of metres, not at one blow.
+    const soon = 1 - Math.exp(-this.speed * 0.016 / 70);
+    s.up += (up - s.up) * soon; s.torn += (torn - s.torn) * soon;
+    const t = this.through;
+    this.gust.y += s.up + s.torn * 1.6 * (Math.sin(t * 2.3) + 0.7 * Math.sin(t * 5.1 + 1)); this.gust.x += s.torn * 1.3 * Math.sin(t * 1.9 + 2);
   }
 
   /** The flight computer moves the surfaces at the speed of real hydraulics. */
@@ -557,8 +585,8 @@ export class Flight {
     return 0.9 * swing * Math.min(this.indicated / 130, 1.2) ** 2 + 0.8 * this.airbrake * Math.min(this.indicated / 220, 1.2) ** 2;
   }
   /** Uneven air also turns the jet a little, quicker the faster it flies through it. Without this it runs as if on rails. */
-  private jostle(clearance: number) {
-    const t = this.time * clamp(this.speed / 160, 0.6, 1.9), k = this.spec.ride!.chop * (this.patch * clamp(clearance / 60, 0, 1) * clamp(1.2 - clearance / 5500, 0.3, 1) + 0.6 * this.cloud + this.rough * 0.2 * clamp(clearance / 30, 0.1, 1) + this.dragged);
+  private jostle(clearance: number, dt: number) {
+    const t = this.time * clamp(this.speed / 160, 0.6, 1.9), k = this.spec.ride!.chop * (this.patch * clamp(clearance / 60, 0, 1) * clamp(1.2 - clearance / 5500, 0.3, 1) + 0.6 * this.cloud + this.rough * 0.2 * clamp(clearance / 30, 0.1, 1) + this.slope.torn + this.dragged);
     this.jolt.pitch = k * 0.011 * (Math.sin(t * 5.3 + 1) + 0.7 * Math.sin(t * 8.9) * Math.sin(t * 0.71) + 0.5 * Math.sin(t * 2.3 + 2));
     this.jolt.roll = k * 0.022 * (Math.sin(t * 3.1) + 0.8 * Math.sin(t * 6.7 + 1) * Math.sin(t * 0.47 + 1) + 0.5 * Math.sin(t * 1.3 + 4));
     this.jolt.yaw = k * 0.004 * (Math.sin(t * 2.7 + 3) + 0.6 * Math.sin(t * 6.1));
@@ -567,7 +595,25 @@ export class Flight {
     this.jolt.roll += w * 0.075 * (Math.sin(s * 2.6) + 0.7 * Math.sin(s * 4.3 + 2) * Math.sin(s * 0.6));
     this.jolt.pitch += w * 0.024 * (Math.sin(s * 3.3 + 1) + 0.6 * Math.sin(s * 5.9));
     this.jolt.yaw += w * 0.02 * Math.sin(s * 2.1 + 2);
+    // The whirls behind a jet grip one wing and then the other; the computer holds against it. Strength by judgement.
+    this.jolt.roll += this.lurch; this.lurch *= Math.exp(-dt / 0.3);
+    this.jolt.roll += this.wash * 0.6 * (Math.sin(s * 7.3) + 0.6 * Math.sin(s * 12.1 + 1));
+    this.jolt.pitch += this.wash * 0.05 * Math.sin(s * 9.7 + 2);
   }
+
+  /** Stirred air behind another jet, or the jet's own after a full circle, 0 to 1: the game says it from outside */
+  wash = 0;
+  /** What the gun pushes back with at this moment, N */
+  recoil = 0;
+  /** How fast the jet is rolled by a bomb that has just left one wing, radians a second */
+  private lurch = 0;
+  /**
+   * A bomb leaves the right (1) or the left (-1) wing: the jet rolls at once towards the one still hanging on the other side. A pilot who let go
+   * one of a pair of 2,000 lb bombs found it more violent than expected (Land, Fly or Die, "Bullets, bombs and rockets"); how much the
+   * computer of this jet leaves of it is a guess.
+   */
+  shed(side: number) { this.stores--; this.lurch = -0.95 * side; }
+
 
   /** The easy controls work the stick in this moment: they know themselves how to let go of a load */
   guided = false;
@@ -678,7 +724,7 @@ export class Flight {
       if (this.alpha > jet.maxAlpha - 0.04) qc -= (this.alpha - jet.maxAlpha + 0.04) * 3;
       if (this.alpha < -0.26) qc += Math.min(1, (-0.26 - this.alpha) * 3);
       qc -= (1 - authority) * 0.3 * this.up.y;
-      if (jet.ride) this.jostle(this.heightAboveGround);
+      if (jet.ride) this.jostle(this.heightAboveGround, dt);
       pc += this.jolt.roll; qc += this.jolt.pitch; rc += this.jolt.yaw;
       rc -= (1 - authority) * 0.3 * this.right.y;
     }

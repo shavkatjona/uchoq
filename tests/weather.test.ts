@@ -4,8 +4,8 @@ import { PLANES } from '../src/planes';
 import { Flight } from '../src/sim/flight';
 
 /** How much the load wanders in half a minute of level flight, in G */
-function shaken(unrest: number, cloud: number, height: number) {
-  const f = new Flight(); f.spec = PLANES.f35.flight; f.startInAir(height, 210, 0.75); f.unrest = unrest; f.cloud = cloud;
+function shaken(unrest: number, cloud: number, height: number, wet = false) {
+  const f = new Flight(); f.spec = PLANES.f35.flight; f.startInAir(height, 210, 0.75); f.unrest = unrest; f.cloud = cloud; f.wet = wet;
   let n = 0, sum = 0, squares = 0;
   for (let i = 0; i < 40 * 60; i++) {
     f.controls.roll = -f.attitude().bank * 2; f.controls.pitch = Math.max(-1, Math.min(1, -f.vel.y * 0.02)); f.update(1 / 60);
@@ -19,6 +19,11 @@ it('fog lies still, rain is rough and a cloud is rougher, yet none of it throws 
   const fog = shaken(0.35, 0, 1500), clear = shaken(1, 0, 1500), rain = shaken(1.45, 0, 1500), cloud = shaken(1, 1, 2200);
   expect(fog).toBeLessThan(clear * 0.6); expect(rain).toBeGreaterThan(clear * 1.3);
   expect(cloud).toBeGreaterThan(shaken(1, 0, 2200) * 2); expect(Math.max(rain, cloud)).toBeLessThan(0.3);
+});
+
+it('over the roof of the rain the air is still', () => {
+  const inside = shaken(1.45, 0.5, 2900, true), above = shaken(1.45, 0, 3700, true);
+  expect(above).toBeLessThan(inside * 0.3); expect(above).toBeLessThan(shaken(1.45, 0, 3700) * 0.7);
 });
 
 it('rain on the canopy is single taps with quiet between them', () => {

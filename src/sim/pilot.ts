@@ -28,12 +28,14 @@ export class Pilot {
   bump = 0;
   /** Less for those whose device asks for a still picture */
   nods = 1;
+  /** G that the eyes bear less after a push */
+  private light = 0;
   private used = 1; private sink = 0; private knocked = 0; private slow = 0;
   private front = 0; private main = 0; private raised = false;
 
   reset(f: Flight) {
     this.bump = 0; this.used = f.load;
-    this.tired = this.out = this.grey = this.red = this.strain = this.sag = this.jolt = this.sway = this.sink = this.knocked = this.slow = 0;
+    this.light = this.tired = this.out = this.grey = this.red = this.strain = this.sag = this.jolt = this.sway = this.sink = this.knocked = this.slow = 0;
     this.front = piece(f.pos.z - NOSE); this.main = piece(f.pos.z); this.raised = false;
   }
 
@@ -45,7 +47,12 @@ export class Pilot {
     // The suit and the straining hold about six G. After that the eyes last a few seconds: the edges
     // go first. It never gets quite dark, so that the player always knows where the jet is going.
     // Who keeps pulling near nine G for about a quarter of a minute faints, and flies on without hands for some seconds.
-    const loss = clamp((f.load - 5.9) / 3.1, 0, 1), push = clamp((-f.load - 0.8) / 2, 0, 1);
+    // Blood that has gone to the head under a push makes the heart slow down; pulled hard right after it, a pilot loses sight sooner. Ten seconds
+    // at 0, -1 and -3 G each cost more, and some were close to fainting at 2.8 G after the last (T-7 flights, in the Indian Journal of Aerospace
+    // Medicine). Nothing says how much by G: the share here is a guess, and so are its ten seconds to pass.
+    const light = clamp(1 - f.load, 0, 4) * 0.75;
+    this.light += (light - this.light) * (1 - Math.exp(-dt / (light > this.light ? 4 : 10)));
+    const loss = clamp((f.load - 5.9 + this.light) / 3.1, 0, 1), push = clamp((-f.load - 0.8) / 2, 0, 1);
     this.grey += (loss - this.grey) * (1 - Math.exp(-dt / (loss > this.grey ? 1.9 : 0.8)));
     this.red += (push - this.red) * (1 - Math.exp(-dt / (push > this.red ? 1.2 : 0.7)));
     if (this.out > 0) this.out = Math.max(0, this.out - dt);

@@ -22,6 +22,21 @@ describe('easy flying', () => {
     run(4, 0, 0); expect(Math.abs(f.attitude().bank)).toBeLessThan(0.05); expect(Math.abs(f.vel.y)).toBeLessThan(6);
     run(5, 0, 1); expect(f.vel.y).toBeGreaterThan(40); run(11, 0, -1); expect(f.vel.y).toBeLessThan(0); expect(f.crash).toBe(null);
   });
+  it.each(all)('%s goes into a turn without a sag first and a nod after', (id) => {
+    const f = new Flight(), a = new Assist(); f.spec = PLANES[id].flight; f.startInAir(2500, 220, 0.8); f.unrest = 0;
+    let low = 0, most = 0;
+    for (let t = 0; t < 6; t += 1 / 60) { a.fly(f, t > 1 ? 1 : 0, 0, 1 / 60); f.update(1 / 60); if (t > 1) { low = Math.min(low, f.vel.y); most = Math.max(most, f.load); } }
+    expect(low).toBeGreaterThan(-0.6); expect(most).toBeLessThan(f.load * 1.08);
+  });
+  it.each(all)('%s lies still with the wheels out, also in a gentle turn', (id) => {
+    const f = new Flight(), a = new Assist(); f.spec = PLANES[id].flight; f.startOnFinal(5200); f.pos.y = 1500; f.unrest = 0;
+    let low = 9, most = 0;
+    for (let t = 0; t < 16; t += 1 / 60) {
+      f.controls.throttle = Math.max(0.1, Math.min(0.95, f.spec.approach.throttle + 0.15 + (f.spec.approach.speed - f.indicated) * 0.05));
+      a.fly(f, t > 8 && t < 12 ? 0.6 : 0, 0, 1 / 60); f.update(1 / 60); if (t > 4) { low = Math.min(low, f.load); most = Math.max(most, f.load); }
+    }
+    expect(low).toBeGreaterThan(0.85); expect(most).toBeLessThan(1.2);
+  });
   it.each(all)('%s pulls away from the ground by itself', (id) => {
     const f = new Flight(), a = new Assist(); f.spec = PLANES[id].flight; f.startInAir(1500, 200, 0.7);
     for (let t = 0; t < 40; t += dt) { a.fly(f, 0.2, -1, dt); f.update(dt); }

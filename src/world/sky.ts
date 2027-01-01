@@ -51,11 +51,10 @@ export function createSky(detail: Texture, far: Texture) {
             c = mix(skyColor(v), veil(g * uLit, v * away, cameraPosition.y), smoothstep(0.0, -0.075, v.y));
           }
         }
-        if (uFog > 0.0) c = mix(mist(v, cameraPosition.y), c, cameraPosition.y > ${FOG_TOP.toFixed(1)} ? smoothstep(-0.03, 0.02, v.y) : exp(-(${FOG_TOP.toFixed(1)} - cameraPosition.y) / max(v.y, 0.0005) / ${FOG_THICK.toFixed(1)}));
-        if (uDeck > 0.0 && cameraPosition.y > ${LID.toFixed(1)}) {
-          float y = cameraPosition.y, deep = v.y > 0.0 ? max(${ROOF.toFixed(1)} - y, 0.0) : min(y, ${ROOF.toFixed(1)}) - ${LID.toFixed(1)};
-          c = mix(murk(v, y), c, exp(-deep / max(abs(v.y), 0.0005) / 130.0));
-        }
+        float y = cameraPosition.y, open = 1.0;
+        if (uFog > 0.0) open = y > ${FOG_TOP.toFixed(1)} ? smoothstep(-0.03, 0.02, v.y) : exp(-(${FOG_TOP.toFixed(1)} - y) / max(v.y, 0.0005) / ${FOG_THICK.toFixed(1)});
+        else if (uDeck > 0.0 && y > ${LID.toFixed(1)}) open = exp(-(v.y > 0.0 ? max(${ROOF.toFixed(1)} - y, 0.0) : min(y, ${ROOF.toFixed(1)}) - ${LID.toFixed(1)}) / max(abs(v.y), 0.0005) / 130.0);
+        if (open < 1.0) c = mix(shroud(v, y), c, open);
         // Over the snow of the mission the sky is paler and colder.
         c = mix(c, dot(c, vec3(0.25, 0.55, 0.20)) * vec3(0.84, 1.10, 1.17) + vec3(0.0, 0.012, 0.014), 0.62 * winter);
         gl_FragColor = vec4(c, 1.0);

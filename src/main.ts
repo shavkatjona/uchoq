@@ -68,6 +68,7 @@ import { CLOUDS, createClouds, createSky, inCloud } from './world/sky';
 import { createMeetScene } from './world/meet';
 import { createRaceScene } from './world/race';
 import { createStrikeScene } from './world/strike';
+import { Wakes } from './sim/wake';
 import { DUEL, Duel, type Foe } from './sim/duel';
 import { createDuelScene } from './world/duel';
 import { contacts, createTactical } from './ui/tactical';
@@ -463,11 +464,23 @@ function drawOwn() {
   under.forEach((o, i) => { o.visible = kept[i]; });
 }
 
+const wakes = new Wakes(), ABOVE = new Vector3(0, 1, 0), large = { pos: meet.big.pos, vel: meet.big.vel, load: 1 };
+/** The stirred air behind the jets, and how much of it this one flies through now */
+function stir(dt: number) {
+  const was = flight.wash;
+  if (!flight.onGround) wakes.leave(dt, flight, flight.up);
+  if (mission === 'duel') { for (const e of duel.foes) if (e.life > 0) wakes.leave(dt, e, e.up); if (duel.mate?.life > 0) wakes.leave(dt, duel.mate, duel.mate.up); }
+  if (beside(mission)) wakes.leave(dt, large, ABOVE, true);
+  // Crossed at speed it is over in a tenth of a second; the jet needs a little longer to lie still again.
+  flight.wash = flight.onGround ? 0 : Math.max(wakes.felt(flight), was * Math.exp(-dt / 0.3));
+  if (flight.wash > 0.22 && was <= 0.22) thump(flight.wash > 0.4 ? 'heavy' : 'medium');
+}
+
 /** How hard the jet shakes: on the wheels, with the burner lit, fast and low, and when the air breaks away from the wing. */
 function roughness() {
   const air = flight.onGround ? 0 : 1, [from, hard] = craft.plane.flight.ride?.buffet ?? [0.2, 1], buffet = hard * clamp((flight.alpha - from) / 0.12, 0, 1) * clamp((flight.speed / 120) ** 2, 0.3, 1);
   return calm * (shake + (1 - air) * Math.min(flight.speed / 90, 1) * (flight.onPavement() ? 0.22 : 1.2) + flight.afterburner * 0.15
-    + canopy.white * 0.45 + air * (buffet * 0.9 + flight.dragged * 0.3 + (flight.stalling ? 0.4 : 0) + (flight.tooFast ? 1.1 : 0) + Math.max(0, flight.load - 5) * 0.1 * hard + haste() ** 2 * (0.25 + 0.5 * clamp(1 - flight.heightAboveGround / 500, 0, 1))));
+    + canopy.white * 0.45 + air * (buffet * 0.9 + flight.wash * 1.3 + (flight.recoil ? 0.4 : 0) + flight.dragged * 0.3 + (flight.stalling ? 0.4 : 0) + (flight.tooFast ? 1.1 : 0) + Math.max(0, flight.load - 5) * 0.1 * hard + haste() ** 2 * (0.25 + 0.5 * clamp(1 - flight.heightAboveGround / 500, 0, 1))));
 }
 /** Some people feel sick from a shaking picture and have told their device so. */
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.3 : 1;
@@ -768,7 +781,7 @@ function start(m: Mission, from = 0, show = false) {
   mode = 'flying'; replay = 0; record.clear();
   elapsed = risen_ = 0; shake = 0; snap = true; outside = false;
   wasOnGround = flight.onGround;
-  vapour.clear(); target.group.visible = m === 'landing';
+  vapour.clear(); wakes.clear(); flight.wash = 0; target.group.visible = m === 'landing';
   balloons.clear(); smoke.clear(); decoys.clear(); balloons.group.visible = m === 'range';
   land.gorge(canyon(m)); hud.snow(canyon(m) || picked(m) === 'fog' || picked(m) === 'dawn'); sky.material.uniforms.winter.value = canyon(m) ? 1 : 0; ground.group.visible = canyon(m);
   // The race runs through the same gorge, with the same bridges in it.
@@ -1533,7 +1546,9 @@ stage.addEventListener('pointerdown', (e) => { tap = !e.button && !(e.target as 
 stage.addEventListener('pointerup', (e) => {
   if (tap?.id !== e.pointerId) return;
   const quick = e.timeStamp - tap.at < 350 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12; tap = null;
-  if (quick && mode === 'flying' && !outside && !taught && flight.power > 0.9 && touch.press(...craft.cockpit.under(e.clientX, e.clientY), performance.now(), craft.plane.id === 'f35' ? undefined : craft.cockpit.map)) nextPanel = nextDials = 0;
+  // In a fight the thumb comes down in a hurry: beside a weapon's button it meant the button.
+  const missed = ['fire', 'rocket', 'decoy', 'track'].some((b) => { const r = $(b).getBoundingClientRect(); return r.width > 0 && Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2) < r.width / 2 + 18; });
+  if (quick && !missed && mode === 'flying' && !outside && !taught && flight.power > 0.9 && touch.press(...craft.cockpit.under(e.clientX, e.clientY), performance.now(), craft.plane.id === 'f35' ? undefined : craft.cockpit.map)) nextPanel = nextDials = 0;
 });
 
 // Slow phones get fewer pixels instead of fewer frames, and with them fine ground only from closer by: more than half of the drawing time goes there.
@@ -1624,11 +1639,12 @@ function frame(now: number) {
     if (!taught) controls.update(dt);
     if (!taught && easy() && !flight.onGround && pilot.out <= 0) { const { x, y } = controls.hand(); assist.fly(flight, x, y, dt, mission !== 'strike' && mission !== 'race' && mission !== 'low', mission === 'race' || (mission === 'strike' && strike.phase === 'run') ? GORGE : null); } else assist.reset();
     if (pilot.out > 0) Object.assign(flight.controls, { pitch: 0, roll: 0, yaw: 0 });
+    stir(dt); flight.recoil = gunner()?.firing ? craft.plane.gun.recoil : 0;
     if (taught) for (let left = dt; left > 1e-4; left -= 1 / 30) { const step = Math.min(left, 1 / 30); teacher.fly(step, flight); flight.update(step); } else flight.update(dt);
     way.update(flight.pos, flight.onGround);
     if (FILMED.includes(mission) && !flight.crash) record.push(elapsed, flight);
     if (controls.rocket()) {
-      if (mission === 'strike') { if (strike.drop(flight)) { sound.clunk(); thump('medium'); } }
+      if (mission === 'strike') { if (strike.drop(flight)) { sound.eject(); thump('heavy'); shake = Math.max(shake, 0.6); } }
       else if (mission === 'duel') { duel.launch(flight); }
       else if (range.launch(flight)) { sound.whoosh(); thump('light'); }
     }
