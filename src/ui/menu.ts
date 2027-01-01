@@ -490,6 +490,8 @@ export function createMenu(hooks: Hooks) {
       setTimeout(() => { hooks.fetchJets(); void menuPictures(); }, 1500);
     },
     refresh: draw,
+    /** A flight begins, from here or from a chapter of the story: no page of the menu may stay over it. */
+    close() { brief.hidden = pick.hidden = yard.hidden = skies.hidden = true; root.classList.remove('yard'); },
     /** The task of the day: its mode and jet are chosen, and the card says how it is flown. */
     take(m: Mission, id: PlaneId) { mission = m; plane = id; wrong = ''; hooks.save('mission', m); hooks.save('plane', id); void fetchPick(); pick.hidden = true; explain(); },
   };
