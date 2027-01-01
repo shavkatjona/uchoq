@@ -34,7 +34,7 @@ export class Matter {
         .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         { vec3 nr = normalize(mat3(uBack) * normal), rr = normalize(mat3(uBack) * reflect(-normalize(vViewPosition), normal));
           vec4 o = texture(uOpen, clamp((vRoom + nr * .05 - uLo) / uSize, .012, .988)); float a = seen(o, nr), b = seen(o, rr);
-          reflectedLight.indirectDiffuse *= vec3(1.12, 1., .88) * (.5 + 2.5 * a); /* the eye gets used to the shade, and light comes back from the pilot and the sunny side */ reflectedLight.indirectSpecular *= .05 + 1.05 * b * b; }`);
+          vec3 sky = reflectedLight.indirectDiffuse; /* white balance: the eye takes the blue out of the shade */ reflectedLight.indirectDiffuse = mix(sky, vec3(dot(sky / max(diffuseColor.rgb, .002), vec3(.25, .6, .15))) * diffuseColor.rgb, .6) * vec3(1.10, 1., .90) * (1.1 + 3.9 * a); /* the eye gets used to the shade, and light comes back from the pilot and the sunny side */ reflectedLight.indirectSpecular *= .05 + 1.05 * b * b; }`);
     };
     m.customProgramCacheKey = () => 'matter'; return m;
   }
