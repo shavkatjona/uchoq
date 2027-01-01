@@ -3,6 +3,7 @@ import { clamp, type Flight } from '../sim/flight';
 import { BEARING } from '../world/air';
 import type { DrawPanel } from './cockpit';
 import { readings } from './readings';
+import { touch } from './touch';
 
 /** Round gauges, horizon ball and two small screens. */
 export function classicPanel(left: HTMLCanvasElement, right: HTMLCanvasElement): DrawPanel {
@@ -122,7 +123,7 @@ export function classicPanel(left: HTMLCanvasElement, right: HTMLCanvasElement):
     compass(555, 1807, 75, heading + BEARING);
 
     g.fillStyle = '#050708'; g.fillRect(106, 1483, 226, 244); g.fillRect(785, 1483, 226, 244);
-    g.globalAlpha = f.power; g.drawImage(left, 106, 1483, 226, 244); g.drawImage(right, 785, 1483, 226, 244); g.globalAlpha = 1;
+    g.globalAlpha = f.power; g.drawImage(touch.swapped ? right : left, 106, 1483, 226, 244); g.drawImage(touch.swapped ? left : right, 785, 1483, 226, 244); g.globalAlpha = 1;
     for (const x of [105, 784]) {
       const s = g.createLinearGradient(x, 1481, x + 230, 1729);
       s.addColorStop(0, 'rgba(200,220,255,.10)'); s.addColorStop(0.35, 'rgba(200,220,255,.03)'); s.addColorStop(0.36, 'rgba(0,0,0,0)');
