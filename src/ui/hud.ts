@@ -171,8 +171,9 @@ export function createHud(canvas: HTMLCanvasElement) {
     x = clamp(x, half + 4, w - half - 4);
     // Beside speed and height it moves down a little, and where that does not help either it stays away.
     const taken = (at: number) => boxes.some(([l, t, wide, tall]) => x + half > l && x - half < l + wide && at + 4 > t && at - 13 < t + tall);
-    if (taken(y)) y += 30; if (taken(y)) return;
-    g.clearRect(x - half, y - 13, half * 2, 17); darken(x - half, y - 13, half * 2, 17); text(word, x, y);
+    if (taken(y)) y += 30; if (taken(y)) return false;
+    /* over snow the visor is dark: a cleared spot would be a bright box */ if (!(snowy && outlined)) g.clearRect(x - half, y - 13, half * 2, 17); darken(x - half, y - 13, half * 2, 17); text(word, x, y);
+    return true;
   };
 
   /** Two squares, the outer one dashed, and the distance */
@@ -388,7 +389,13 @@ export function createHud(canvas: HTMLCanvasElement) {
           g.globalAlpha = Math.min(1, (far - 260) / 200); g.lineWidth = 2;
           const s = Math.max(13, r.ring.wide / far * high / 2 * eye.projectionMatrix.elements[5] + 9);
           g.beginPath(); for (const a of [-1, 1]) { g.moveTo(p.x + a * s, p.y - 7); g.lineTo(p.x + a * (s + 9), p.y); g.lineTo(p.x + a * s, p.y + 7); } g.stroke();
-          g.font = '700 14px Arial, sans-serif'; /* sideways the words of the coach and the radio stand at the upper left: there the distance goes below the ring */ distance(far, p.x, w > h && p.x < 340 && p.y - s < 190 ? p.y + s + 20 : p.y - s - 8); g.globalAlpha = 1;
+          g.font = '700 14px Arial, sans-serif'; 
+          // Above the ring, or below it where the coach's and the radio's words, the heading scale or the edge of the screen are in the way.
+          const over = p.y - s - 8, blocked = over < Math.max(30, view ? scale + 16 : 0) || w > h && p.x < 340 && over < 182;
+          const under = p.y + s + 20, out = p.x < w / 2 ? -1 : 1;
+          // Where the hood or the figures take the place below as well, it stands beside the ring, on the side away from the figures.
+          if ((blocked || !distance(far, p.x, over)) && !(under < (view ? sill(view) : high) - 4 && distance(far, p.x, under))) distance(far, p.x + out * (s + 42), p.y + 5);
+          g.globalAlpha = 1;
         }
       }
       const across = 246, [x, y] = corner(across, top, view);
