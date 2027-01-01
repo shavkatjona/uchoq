@@ -1,0 +1,5 @@
+import { expect, test } from 'vitest'; import { Flight } from '../src/sim/flight'; import { SPECS } from '../src/jets/specs'; import { clamp } from '../src/maths';
+test('F-14 wings: back with speed, 15 degrees a second, held back by the pilot, out for wheels and flaps', () => {
+  const f = new Flight(SPECS.f14, () => 0); const run = (s: number) => { for (let i = 0; i < s * 60; i++) { f.c.pitch = clamp((3000 - f.pos.y) * .0006 - f.vs * .006, -.3, .4); f.c.roll = clamp(-f.bank, -1, 1); f.step(1 / 60); } };
+  f.fly(0, 3000, 0, 90, 300, .5); run(4); expect(f.sweep).toBeLessThan(25); f.c.aft = true; run(1); expect(f.sweep).toBeGreaterThan(32); expect(f.sweep).toBeLessThan(40); run(4); expect(f.sweep).toBe(68); f.c.throttle = .8; run(15); expect(Math.abs(f.pos.y - 3000)).toBeLessThan(250); f.c.flap = true; run(4); expect(f.sweep).toBe(20); f.c.flap = f.c.aft = false;
+  f.fly(0, 3000, 0, 90, 500, .8); run(5); console.log('500 kt: M', f.mach.toFixed(2), f.sweep.toFixed(0)); expect(f.sweep).toBeGreaterThan(50); f.fly(0, 3000, 0, 90, 620, 1); run(8); console.log('M', f.mach.toFixed(2), f.sweep.toFixed(0)); expect(f.sweep).toBe(68); });

@@ -87,7 +87,7 @@ side = np.abs(nz) < .5; top = nz >= .5; skin = K('skin', 'nose')
 TEX = 1 / max(1, N) ; px = np.sqrt(np.abs(np.gradient(pos[..., 1], axis=0)) ** 2 + np.abs(np.gradient(pos[..., 0], axis=0)) ** 2 + np.abs(np.gradient(pos[..., 2], axis=0)) ** 2); px = float(np.median(px[skin])); print('texel mm', round(px * 1000, 1))
 line = np.zeros((N, N), np.float32); tape = np.zeros((N, N), np.float32); cell = np.zeros((N, N), np.int64); rivet = np.zeros((N, N), np.float32)
 LW = max(px * .9, .004)
-def mark(d, w=LW, a=1., on=True): global line; line = np.maximum(line, np.where(on, np.clip(1.5 - np.abs(d) / w, 0, 1) * a, 0))
+def mark(d, w=LW, a=1., on=True): global line; line = np.maximum(line, np.where(on, np.clip(1.2 - np.abs(d) / w, 0, 1) * a, 0))
 def rivets(d, along, on, pitch=.05, off=.02):
     global rivet; u = (along / pitch) % 1 - .5; r = np.hypot(u * pitch, np.abs(d) - off); rivet = np.maximum(rivet, np.where(on, np.clip(1.4 - r / (px * .8), 0, 1), 0))
 def saw(v, pitch, depth): return depth * np.abs(((v / pitch) % 1) * 2 - 1)
@@ -142,7 +142,7 @@ elif name == 'f35':
     lt = isp('slat'); put(lt & skin, '6f757a', .5, .2)
 else:
     w_ = srgb('e4e4df'); g_ = srgb('a9adab'); s_ = np.clip((z - .17 + .03 * np.sin(y * 1.3)) * 14, 0, 1); s_ = np.where(isp('wing', 'slat', 'flap'), nz > 0, s_); s_ = np.where(isp('flap', 'stab', 'rud'), 0, s_)[..., None]; base[:] = w_ * (1 - s_) + g_ * s_; rough[:] = .33
-    f = body & (ax > 1.35) & (z > .75) & (y > 12.5); put(f, 'a9adab', .33); put(body & (y < 2.25), 'd9d6c8', .35); put(body & (y > 2.25) & (y < 4.0) & (ax < .42) & (nz > .25) & (z > .3), '15171a', .6)
+    f = body & (ax > 1.35) & (z > .75) & (y > 12.5); put(f, 'a9adab', .33); put(body & (y < 2.25), 'd9d6c8', .35); gl = (body & (y > 2.25) & (y < 4.0)) * np.clip(np.minimum(.42 - ax, z - .33) / px + .5, 0, 1); base = base * (1 - gl[..., None]) + srgb('15171a') * gl[..., None]; rough = rough * (1 - gl) + .6 * gl
     put(isp('canopy') & skin, 'a9adab', .33); put(body & (ax > .9) & (y > 6) & (y < 7.9) & (np.abs(nx) < .9) & (nz < -2), 'e4e4df', .3)
     put(skin & (isp('slat') | (isp('stab') & (y < 14.2 + (ax - 1.95) * 1.235))), 'b9bdbd', .35, .2)
 if STEALTH:  # sealing tape along the joints is lighter

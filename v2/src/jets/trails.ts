@@ -69,7 +69,7 @@ export class Trails {
     // Near the speed of sound: a smooth bell behind the thickest part, cut off sharply at its back, where the shock dries the air at once.
     const pts: THREE.Vector2[] = []; for (let i = 0; i <= 14; i++) { const u = i / 14; pts.push(new THREE.Vector2(.40 + .60 * Math.sqrt(u), u - 1)); } for (let i = 1; i <= 10; i++) pts.push(new THREE.Vector2(1 - .94 * i / 10, 0));
     this.bell = new THREE.Mesh(new THREE.LatheGeometry(pts, 48).rotateX(Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...lit, ...air, ...this.own }, vertexShader: 'varying vec3 w, n, o; uniform mat4 body; uniform vec3 ring; void main() { o = position; w = (body * vec4(position * vec3(ring.y, ring.y * .82, ring.y * .95) + vec3(0., .1, ring.x), 1.)).xyz; n = mat3(body) * normal; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }',
-      fragmentShader: `varying vec3 w, n, o; uniform float shock, t;
+      fragmentShader: `uniform vec3 uLit; varying vec3 w, n, o; uniform float shock, t;
 ${AIR}
 void main() { float R = length(o.xy), g = atan(o.y, o.x), back = step(-.001, o.z), slant = abs(dot(normalize(n), normalize(w - cameraPosition))); float l = .5 + .28 * sin(g * 3. + t * 7.) * sin(g * 5. - t * 11.) + .22 * sin(g * 11. + o.z * 5. + t * 23.); float m = back > .5 ? smoothstep(.10, .34, R) * (1. - smoothstep(.30, .92, R + .34 * (l - .5))) * .8 : smoothstep(-1., -.45, o.z + .3 * (l - .5)) * (1. - smoothstep(-.30, -.02, o.z + .12 * (l - .5))) * smoothstep(.08, .75, slant) * .7; gl_FragColor = vec4(hazed(mix(${SHADE}, ${WHITE}, .62 + .3 * dot(normalize(vec3(0., o.y, 0.) + .001), uSun)), cameraPosition, w), m * mix(.65, 1., l) * shock);
 #include <tonemapping_fragment>
@@ -81,6 +81,7 @@ void main() { float R = length(o.xy), g = atan(o.y, o.x), back = step(-.001, o.z
   /** `root`: the jet as it stands in the world, zero at its nose. */
   update(dt: number, t: number, f: Flight, root: THREE.Object3D, eye: THREE.Vector3, bent = 0) {
     const L = LOOKS[f.s.id], o = this.own; if (this.id !== f.s.id) { this.id = f.s.id; this.clear(); const [x0, f0, b0, x1, f1, b1, y] = L.wing; o.edge.value[0].set(x0, f0, b0, y); o.edge.value[1].set(x1, f1, b1, y); o.root.value.fromArray(L.root); o.end.value.fromArray(L.end); }
+    if (f.s.id === 'f14') { const a = (f.sweep - 20) / 57.3, [, , , x, z0, z1, y] = L.wing, at = (z: number) => [2.72 + (x - 2.72) * Math.cos(a) - (z - 10.55) * Math.sin(a), 10.55 + (x - 2.72) * Math.sin(a) + (z - 10.55) * Math.cos(a)], m = at(z0), n = at(z1); o.edge.value[1].set((m[0] + n[0]) / 2, m[1], Math.max(n[1], m[1] + 1), y); }
     root.updateWorldMatrix(true, false); const M = o.body.value.copy(root.matrixWorld), high = f.pos.y + 397, D = this.damp, damp = Math.max(clamp(1.25 - high / 4600), D), al = f.alpha * 57.3, live = !f.crashed;
     o.t.value = t % 300; o.wing.value = live ? clamp((f.nz - 4 + 1.7 * D) / 3.4) * damp * smooth(4.5, 8, al) : 0; o.whirl.value = live ? clamp((al - 9) / 9) * clamp((f.nz - 2.4 + .9 * D) / 2.6) * damp : 0;
     { const g = (.30 + .70 * now.sun) * now.day.grey ** (1 - now.sun), c = 1 - now.sun; lit.uLit.value.set(g * (1 - .06 * c), g, g * (1 + .06 * c)); }
