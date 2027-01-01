@@ -281,13 +281,16 @@ function firstTurn(f: Flight, elapsed: number, by: (touch: string, keys: string)
 /** From the parking place to the runway: one thing at a time */
 function rolling(f: Flight, way: Route, by: (touch: string, keys: string) => string): string {
   const c = f.controls, V = f.speed;
+  if (way.home && !f.running) return 'Engine off: it is running down [Dvigatel o\'chirildi: aylanishi sekinlayapti]';
   if (f.cold) return by('Tap the engine start button [Dvigatelni yoqish tugmasini bosing]', 'Press Enter to start the engine [Enter ni bosing: dvigatel yonadi]');
   if (!f.running) {
     const i = f.spec.engines === 2 && f.spool[0] === 1 ? 1 : 0, two = f.spec.engines === 2, name = two ? (i ? 'Ikkinchi dvigatel' : 'Birinchi dvigatel') : 'Dvigatel', turning = f.spool[i] < 0.3, share = Math.round(f.turns(i as 0 | 1) / 5) * 5;
     return `${two ? (i ? 'Engine two' : 'Engine one') : 'Engine'} ${turning ? 'turning, about to light' : 'lit, spooling up'}: ${share}% [${name} ${turning ? "aylanyapti, hozir o't oladi" : "yondi, kuch to'playapti"}: ${share}%]`;
   }
-  const bend = bendAhead(way.at), right = !!bend && bend.way > 0, side = right ? "o'ngga" : 'chapga', turn = right ? 'right' : 'left';
+  const bend = bendAhead(way.at, way.path), right = !!bend && bend.way > 0, side = right ? "o'ngga" : 'chapga', turn = right ? 'right' : 'left';
   if (V > 15) return by('Too fast: throttle down, tap Brake [Juda tez: tortqini tushiring, tormozni bosing]', 'Too fast: hold Q, brake with B [Juda tez: Q ni bosib turing, B bilan tormozlang]');
+  if (way.home && way.left < 45 && way.left >= 10 && V > 5) return by('Your stand is ahead: throttle down, tap Brake [Joyingiz oldinda: tortqini tushirib, tormozni bosing]', 'Your stand is ahead: hold Q, brake with B [Joyingiz oldinda: Q ni bosib turing, B bilan tormozlang]');
+  if (way.home && way.left < 10) return V > 1 && c.brake ? 'Your stand: stop here [Joyingiz shu: shu yerda to\'xtang]' : by('Your stand: tap Brake and stop [Joyingiz shu: tormozni bosib to\'xtang]', 'Your stand: stop with B [Joyingiz shu: B bilan to\'xtang]');
   if (c.brake) return V > 1 && ((bend && bend.far < 60 && V > 8) || V > 13) ? 'Slowing down. Keep the brake on [Sekinlayapti. Tormozni ushlab turing]' : by("Release the brake and the jet will roll [Tormozni o'chiring: samolyot yuradi]", "Press B to release the brake [B ni bosing: tormoz o'chadi]");
   // Soft ground holds the wheels: idle power, or the little that the taxiway needs, does not move it.
   if (!f.onPavement() && V < 4) return by("The wheels sink in the grass: throttle up to 60% [O'tda g'ildiraklar botadi: tortqini 60% gacha suring]", "The wheels sink in the grass: throttle up to 60% with Shift [O'tda g'ildiraklar botadi: Shift bilan tortqini 60% ga oshiring]");
@@ -300,6 +303,7 @@ function rolling(f: Flight, way: Route, by: (touch: string, keys: string) => str
   if (Math.abs(way.off) > 5) return `The green lights are to the ${way.off > 0 ? 'left: turn left' : 'right: turn right'} [Yashil chiroqlar ${way.off > 0 ? 'chapda: chapga' : "o'ngda: o'ngga"} buriling]`;
   if (bend && bend.far < 60 && V > 8.5) return 'Turn ahead: throttle down, slow down [Oldinda burilish: tortqini tushirib, sekinlang]';
   if (bend && bend.far < 14) return by(`Follow the green lights, turn ${turn} [Yashil chiroqlar bo'ylab ${side} buriling]`, `Follow the green lights, turn ${turn}: ${bend.way > 0 ? 'D' : 'A'} [Yashil chiroqlar bo'ylab ${side} buriling: ${bend.way > 0 ? 'D' : 'A'}]`);
+  if (way.home) { const step = way.left > 250 ? 50 : 10, m = Math.max(10, Math.round(way.left / step) * step); return `Follow the green lights to parking, ${m} m to go [Yashil chiroqlar bo'ylab to'xtash joyiga yuring, yana ${m} m]`; }
   if (way.at > STOP - 40 && way.at < LINED) return "Runway is clear: line up [Yo'lak bo'sh: yo'lakka chiqing]";
   return `Follow the green lights, ${Math.max(10, Math.round((LINED - way.at) / 10) * 10)} m to the runway [Yashil chiroqlar bo'ylab yuring, yo'lakkacha ${Math.max(10, Math.round((LINED - way.at) / 10) * 10)} m]`;
 }
