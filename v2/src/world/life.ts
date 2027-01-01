@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LAID } from './order';
 import { Laid, POPLAR, tall } from './trees';
 import { clamp, PHONE, rng } from '../util';
 import { AIR, air, inAir } from './sky';
@@ -70,7 +71,7 @@ export class Life {
   }
   /** Asphalt, worn and patched, earth at its sides, the painted line, and the trees that are planted along roads here. */
   private lay() {
-    const L = this.land, r = rng(31), mat = inAir(new THREE.MeshStandardMaterial({ roughness: .92, blending: THREE.CustomBlending, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -16 }), (s) => {
+    const L = this.land, r = rng(31), mat = inAir(new THREE.MeshStandardMaterial({ roughness: .92, blending: THREE.CustomBlending, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -16, ...LAID }), (s) => {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 way; varying vec4 vWay;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWay = way; transformed.y += .05 + distance(cameraPosition, position) * .0011;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
         varying vec4 vWay; float h21(vec2 p) { p = fract(mod(p, 289.) * vec2(.12334, .45621)); p += dot(p, p + 45.32); return fract(p.x * p.y); } float n21(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }`).replace('#include <map_fragment>', `{

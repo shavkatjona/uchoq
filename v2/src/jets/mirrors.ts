@@ -12,7 +12,7 @@ export class Mirrors {
   constructor(list: Glass[], private m: JetModel) {
     this.all = list.map((g) => {
       // drawn with the very programs of the screen: three.js gives those to a target that calls itself a headset's, so no shader is built twice
-      const rt = new THREE.WebGLRenderTarget(W, H, { colorSpace: THREE.SRGBColorSpace, internalFormat: 'RGBA8', samples: 4 }); (rt as unknown as { isXRRenderTarget: boolean }).isXRRenderTarget = true;
+      const rt = new THREE.WebGLRenderTarget(W, H, { colorSpace: THREE.SRGBColorSpace, internalFormat: 'RGBA8', samples: 4, stencilBuffer: true }); (rt as unknown as { isXRRenderTarget: boolean }).isXRRenderTarget = true;
       g.face.material = new THREE.ShaderMaterial({ uniforms: { t: { value: rt.texture }, on: { value: 0 } }, toneMapped: false,
         vertexShader: 'varying vec2 v; void main() { v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
         fragmentShader: 'varying vec2 v; uniform sampler2D t; uniform float on; void main() { vec2 e = min(v, 1. - v) * vec2(3., 1.); float rim = smoothstep(0., .05, min(e.x, e.y)); vec3 c = mix(vec3(.30, .34, .37), texture2D(t, vec2(1. - v.x, v.y)).rgb, on); gl_FragColor = vec4(c * vec3(.90, .93, .92) * mix(.45, 1., rim), 1.); }' });
