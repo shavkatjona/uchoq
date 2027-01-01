@@ -217,3 +217,20 @@ it('an enemy in a long turn does not circle flat and even: pull, height and spee
   expect(spread).toBeGreaterThan(0.3);
   expect(Math.max(...high) - Math.min(...high)).toBeGreaterThan(80);
 });
+
+it('an enemy with a jet on its tail breaks away to a side, and later to the other', () => {
+  const f = new Flight(), d = new Duel(groundHeight, dice(5));
+  f.spec = PLANES.f35.flight; d.start(f, PLANES.f35.gun, 0);
+  const e = d.alive[0], ways: number[] = [];
+  let was = 0, turned = 0;
+  for (let n = 0; n < 30 * 60 && e.life > 0; n++) {
+    f.fuel = 4000; f.update(1 / 30);
+    if (n > 300) { f.pos.copy(e.pos).addScaledVector(e.vel.clone().normalize(), -300); f.vel.copy(e.vel); f.quat.copy(e.quat); }
+    d.update(1 / 30, f, false, () => {}, () => {});
+    const now = Math.atan2(e.vel.x, -e.vel.z), step = Math.atan2(Math.sin(now - was), Math.cos(now - was)); was = now;
+    if (n > 300) turned += step;
+    if (n > 300 && n % 90 === 0) { ways.push(turned); turned = 0; }
+  }
+  expect(Math.max(...ways)).toBeGreaterThan(0.2);
+  expect(Math.min(...ways)).toBeLessThan(-0.2);
+});
