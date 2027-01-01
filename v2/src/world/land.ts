@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { bin, canvas, clamp, rng, tex, PHONE } from '../util';
 import { overcast } from './clouds';
-import { POPLAR, card, tall, treeMat } from './trees';
+import { Laid, POPLAR, card, tall, treeMat, treeShade } from './trees';
 import { inAir } from './sky';
 import { hull, shade, SX, SZ } from './kit';
 import { Life } from './life';
@@ -136,7 +136,7 @@ export class Land {
     await this.homes.load();
     const r = rng(5), M = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), C = new THREE.Color(), SIDE = 2500;
     // everything is kept in squares of 2.5 km, so that what lies behind the eye or far away is not drawn
-    interface Plot { h: { m: THREE.Matrix4; c: number[] }[]; t: { m: THREE.Matrix4; c: number[] }[]; P: number[]; I: number[] } const plots = new Map<string, Plot>(), plot = (x: number, z: number) => { const k = Math.floor(x / SIDE) + ',' + Math.floor(z / SIDE); let p = plots.get(k); if (!p) plots.set(k, p = { h: [], t: [], P: [], I: [] }); return p; };
+    interface Plot { h: { m: THREE.Matrix4; c: number[] }[]; t: { m: THREE.Matrix4; c: number[] }[]; P: number[]; I: number[]; leaf: Laid } const plots = new Map<string, Plot>(), plot = (x: number, z: number) => { const k = Math.floor(x / SIDE) + ',' + Math.floor(z / SIDE); let p = plots.get(k); if (!p) plots.set(k, p = { h: [], t: [], P: [], I: [], leaf: new Laid() }); return p; };
     const cast = (p: { P: number[]; I: number[] }, pts: [number, number][]) => { const h = hull(pts), i = p.P.length / 3; for (const [x, z] of h) p.P.push(x, this.height(x, z) + .1, z); for (let k = 1; k + 1 < h.length; k++) p.I.push(i, i + k + 1, i + k); };
     const throws = (p: { P: number[]; I: number[] }, x: number, z: number, yaw: number, l: number, h: number, w: number) => { const s: [number, number][] = [], ca = Math.cos(yaw), sa = Math.sin(yaw); for (const [a, d, e] of [[-.5, -.5, 0], [.5, -.5, 0], [.5, .5, 0], [-.5, .5, 0], [-.56, -.56, .96], [.56, -.56, .96], [.56, .56, .96], [-.56, .56, .96], [-.56, 0, 1.42], [.56, 0, 1.42]]) s.push([x + a * l * ca + d * w * sa + SX * e * h, z - a * l * sa + d * w * ca + SZ * e * h]);cast(p, s); };
     const g = new THREE.BufferGeometry(), P: number[] = [], U: number[] = [], K: number[] = [], f = (a: number[][], uv: number[][], k: number) => { for (const i of [0, 1, 2, 0, 2, 3]) { const p = a[i % a.length]; P.push(...p); U.push(...uv[i % a.length]); K.push(k, k, k); } };
@@ -164,13 +164,13 @@ export class Land {
       for (let i = 0; i < nh; i++) { const [x, z] = at(i), turn = r() < .5, yaw = .23 + (turn ? Math.PI / 2 : 0) + (r() - .5) * .16 + (r() < .5 ? Math.PI : 0), near = room(x, z), e = Math.min(1, near / 34), { h: kind, s: size, c } = this.homes.pick(x, z, near < 17), l = kind.dim[0] * size, w = kind.dim[1] * size, h = kind.dim[2] * size, p = plot(x, z), y = this.height(x, z); q.setFromAxisAngle(Y, yaw); M.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(l, h, w)); p.h.push({ m: M.clone(), c }); { this.life.taken(x, z); this.life.give(x, z, yaw, near > 15 && !this.life.onRoad(x, z, 21) ? [l + 15 * e, w + 17 * e] : null, near < 17); }
         throws(p, x, z, yaw, l, h, w); }
       for (let i = 0; i < nt; i++) { const [x, z] = at(nh + i); if (this.life.onRoad(x, z, 7)) continue; const t = tall(x), h = (t ? 12 : 6) + r() * 5, w = t ? h * POPLAR : h * .95, p = plot(x, z); q.setFromAxisAngle(Y, r() * 3); M.compose(new THREE.Vector3(x, this.height(x, z) - .2, z), q, new THREE.Vector3(w, h, w)); p.t.push({ m: M.clone(), c: [.75 + r() * .4, .8 + r() * .35, .7 + r() * .3] });
-        const s: [number, number][] = [[x, z]]; for (let k = 0; k < 5; k++) { const a = k / 5 * 6.283 + i, e = .62 + .30 * Math.sin(a * 1.7); s.push([x + Math.cos(a) * w * .36 + SX * e * h, z + Math.sin(a) * w * .36 + SZ * e * h]); } cast(p, s); } }
-    const tg = card(), tmat = await treeMat();
+        p.leaf.add(x, z, w, h, (a, b) => this.height(a, b)); } }
+    const tg = card(), tmat = await treeMat(), leafy = await treeShade(true);
     const dim = shade(.58); for (const p of plots.values()) {
-      const put = (g: THREE.BufferGeometry, m: THREE.Material, l: { m: THREE.Matrix4; c: number[] }[], far: number) => { if (!l.length) return; const o = new THREE.InstancedMesh(g, m, l.length); l.forEach((e, i) => { o.setMatrixAt(i, e.m); const s = this.sunAt(e.m.elements[12], e.m.elements[14]), f = g === tg ? .4 + .6 * s : 1; if (g !== tg) { e.m.elements[4] = (1 - s) * .01; o.setMatrixAt(i, e.m); } o.setColorAt(i, C.setRGB(e.c[0] * f, e.c[1] * f, e.c[2] * f)); }); o.computeBoundingSphere(); this.plots.push({ at: o.boundingSphere!.center, m: o, far }); this.group.add(o); }; put(g, hmat, p.h, PHONE ? 9000 : 12000); put(tg, tmat, p.t, PHONE ? 6000 : 9000);
+      const put = (g: THREE.BufferGeometry, m: THREE.Material, l: { m: THREE.Matrix4; c: number[] }[], far: number) => { if (!l.length) return; const o = new THREE.InstancedMesh(g, m, l.length); l.forEach((e, i) => { o.setMatrixAt(i, e.m); const s = this.sunAt(e.m.elements[12], e.m.elements[14]), f = g === tg ? .4 + .6 * s : 1; if (g !== tg) { e.m.elements[4] = (1 - s) * .01; o.setMatrixAt(i, e.m); } o.setColorAt(i, C.setRGB(e.c[0] * f, e.c[1] * f, e.c[2] * f)); }); o.computeBoundingSphere(); this.plots.push({ at: o.boundingSphere!.center, m: o, far }); this.group.add(o); }; put(g, hmat, p.h, PHONE ? 9000 : 12000); put(tg, tmat, p.t, PHONE ? 6000 : 9000); { const o = p.leaf.mesh(leafy); if (o) { this.plots.push({ at: o.geometry.boundingSphere!.center, m: o, far: PHONE ? 3500 : 5500 }); this.group.add(o); } }
       if (p.I.length) { const s = new THREE.BufferGeometry(); s.setAttribute('position', new THREE.Float32BufferAttribute(p.P, 3)); s.setIndex(p.I); s.computeBoundingSphere(); const o = new THREE.Mesh(s, dim); o.renderOrder = -.5; this.plots.push({ at: s.boundingSphere!.center, m: o, far: PHONE ? 5000 : 7000 }); this.group.add(o); } }
     // further on, round the eye only
     const k = (await tex('land/kinds.webp')).image as ImageBitmap, [, c2] = canvas(2048, 640); c2.drawImage(k, 0, -1024); const d = c2.getImageData(0, 0, 2048, 640).data, town = new Uint8ClampedArray(2048 * 640); for (let i = 0; i < town.length; i++) town[i] = d[i * 4 + 1];
-    this.life.start({ height: (x, z) => this.height(x, z), sunAt: (x, z) => this.sunAt(x, z), homes: this.homes, near: this.nearHomes.value, tree: tg, treeM: tmat, dim, cast: throws }, town); this.group.add(this.life.group);
+    this.life.start({ height: (x, z) => this.height(x, z), sunAt: (x, z) => this.sunAt(x, z), homes: this.homes, near: this.nearHomes.value, tree: tg, treeM: tmat, dim, leafy, cast: throws }, town); this.group.add(this.life.group);
   }
 }
