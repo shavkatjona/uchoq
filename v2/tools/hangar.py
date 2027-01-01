@@ -119,7 +119,7 @@ sc = bpy.context.scene; w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes 
 # the front looks to 166.6 degrees, the sun stands at 128 degrees, 38 high
 rel = math.radians(166.6 - 128); el = math.radians(38); d = Vector((math.sin(rel) * -1 * math.cos(el), math.cos(rel) * math.cos(el), math.sin(el))); d.x = -d.x if '--flip' in sys.argv else d.x
 sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN')); sun.data.energy = 3.6; sun.data.angle = .009; sun.data.color = (1, .95, .87); sun.rotation_euler = d.to_track_quat('Z', 'Y').to_euler(); sc.collection.objects.link(sun)
-S = 1024 if '--fast' in sys.argv or '--night' in sys.argv else 2048; img = bpy.data.images.new('lm', S, S, float_buffer=True); sc.render.engine = 'CYCLES'; sc.cycles.samples = 24 if S == 1024 else 40; sc.cycles.max_bounces = 6; sc.cycles.diffuse_bounces = 5; sc.cycles.use_denoising = False
+S = 1024 if '--fast' in sys.argv else 2048; img = bpy.data.images.new('lm', S, S, float_buffer=True); sc.render.engine = 'CYCLES'; sc.cycles.samples = 24 if S == 1024 else 40; sc.cycles.max_bounces = 6; sc.cycles.diffuse_bounces = 5; sc.cycles.use_denoising = False
 from scipy.ndimage import median_filter, gaussian_filter
 bk = sc.render.bake; bk.use_pass_direct = bk.use_pass_indirect = True; bk.use_pass_color = False; bg = w.node_tree.nodes['Background'].inputs[1]; lamp = bpy.data.materials['lamp'].node_tree.nodes['Principled BSDF'].inputs['Emission Strength']; lit = lamp.default_value
 NIGHT = '--night' in sys.argv  # the lamps alone, six times as strong so that the picture uses its range; the corners' places in the picture stay as they are, so the glb need not be made again
@@ -137,7 +137,7 @@ def light(group, X, Y, samples, soft, name):
     bk.use_pass_indirect = True; bg.default_value = .55; lamp.default_value = lit; a = np.maximum(0, got[0] - got[1]); a = np.stack([median_filter(a[..., c], 3) for c in range(3)], 2)
     if soft: a = np.stack([gaussian_filter(a[..., c], soft, mode='nearest') for c in range(3)], 2)
     a = np.sqrt(np.clip(a / 4, 0, 1)); Image.fromarray((a * 255 + .5).astype('u1')[::-1]).save(f'{OUT}/{name}.webp', quality=90 if soft else 86, method=6); print(name, os.path.getsize(f'{OUT}/{name}.webp') // 1024)  # the game squares it and multiplies by four
-k_ = .25 if '--fast' in sys.argv else 1; n_ = '-night' if NIGHT else ''; light([FL], 1024, 420, int(900 * k_), 2.2, 'hangar-floor' + n_); light(rest, S, S, int((120 if NIGHT else 130) * k_), 0, 'hangar-light' + n_)
+k_ = .25 if '--fast' in sys.argv else 1; n_ = '-night' if NIGHT else ''; light([FL], 1024, 420, int(900 * k_), 2.2, 'hangar-floor' + n_); light(rest, S, S, int((36 if NIGHT else 130) * k_), 0, 'hangar-light' + n_)
 if NIGHT: sys.exit()
 for o in (g, sun): bpy.data.objects.remove(o)
 for m in bpy.data.materials:
