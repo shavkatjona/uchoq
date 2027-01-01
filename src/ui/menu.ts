@@ -37,7 +37,7 @@ export const MISSIONS: Card[] = [
     keys: [POWER, NOSE, TURN, [['G'], "gear up [shassini yig'ish]"]], touch: [POWER_T, STICK_T, [['key'], "Gear button: brings the wheels up [Shassi tugmasi: g'ildiraklarni yig'adi]"]],
   },
   {
-    id: 'landing', name: "Landing [Qo'nish]", about: "You're in the air, 7 km from the runway. The softer and more precise the landing, the higher your score. [Yo'lakkacha 7 km qolgan, havodasiz. Qancha yumshoq va aniq qo'nsangiz, shuncha ko'p ball.]", level: 2, time: 'About 2 minutes [2 daqiqa atrofida]',
+    id: 'landing', name: "Landing [Qo'nish]", about: "You're in the air, 4 miles from the runway. The softer and more precise the landing, the higher your score. [Yo'lakkacha 7 km qolgan, havodasiz. Qancha yumshoq va aniq qo'nsangiz, shuncha ko'p ball.]", level: 2, time: 'About 2 minutes [2 daqiqa atrofida]',
     goal: "Land softly and precisely. [Yo'lakka yumshoq va aniq qo'ning.]",
     tasks: ["Line up with the runway and descend slowly [Yo'lakka to'g'rilanib, asta pasaying]", "Close to the ground, raise the nose a little [Yerga yaqin burunni biroz ko'taring]", "Brake on the runway and stop [Yo'lakda tormoz bosib, to'xtang]"],
     keys: [NOSE, TURN, POWER, [['B'], 'brakes [tormoz]']], touch: [STICK_T, POWER_T, [['key'], "Brake button: stops you on the runway [Tormoz tugmasi: yo'lakda to'xtatadi]"]],
@@ -408,7 +408,7 @@ export function createMenu(hooks: Hooks) {
     const c = card(), desk = hooks.desk(), dead = mission === 'landing' && !shown() && trial() === 'glide';
     put($('brief-title'), dead ? "Land on the runway with no engine. [Dvigatelsiz yo'lakka qo'ning.]" : c.goal);
     const cold = mission === 'takeoff' && parked();
-    const tasks = cold ? ['Start the engine [Dvigatelni yoqing]', "Taxi slowly along the green lights to the runway [Yashil chiroqlar bo'ylab, sekin yurib, yo'lakka chiqing]", ...c.tasks] : dead ? ['Hold about 240 kt: that glides the farthest [Tezlikni 240 kt atrofida ushlang: shunda eng uzoqqa sirpanasiz]', "Put the gear down 1.5 km from the runway [Yo'lakka 1,5 km qolganda shassini oching]", "Close to the ground, gently raise the nose [Yerga yaqin burunni ohista ko'taring]"] : c.tasks;
+    const tasks = cold ? ['Start the engine [Dvigatelni yoqing]', "Taxi slowly along the green lights to the runway [Yashil chiroqlar bo'ylab, sekin yurib, yo'lakka chiqing]", ...c.tasks] : dead ? ['Hold about 240 kt: that glides the farthest [Tezlikni 240 kt atrofida ushlang: shunda eng uzoqqa sirpanasiz]', "Put the gear down a mile from the runway [Yo'lakka 1,5 km qolganda shassini oching]", "Close to the ground, gently raise the nose [Yerga yaqin burunni ohista ko'taring]"] : c.tasks;
     $('brief-body').replaceChildren(el('ol', '', ...tasks.map((t) => el('li', '', el('span', '', t)))), el('h3', '', desk ? 'Main keys [Asosiy tugmalar]' : 'Controls [Boshqaruv]'), ways([...(cold && desk ? [[['Enter'], 'start the engine [dvigatelni yoqish]'], [['B'], 'brakes [tormoz]']] as Way[] : []), ...(desk ? c.keys : c.touch)], desk, hands()), ...(asked ? [el('h3', '', "To raise the nose, the stick goes [Burunni ko'tarish uchun dastakni]"), stick()] : []));
     brief.hidden = false; brief.querySelector('.scroll')!.scrollTop = 0;
     if (desk) go.focus({ preventScroll: true });

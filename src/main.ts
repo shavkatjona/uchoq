@@ -1,3 +1,4 @@
+import { pounds, range as apart } from './ui/units';
 import { Others } from './others';
 import { reach } from './sim/reach';
 import './style.css';
@@ -1013,7 +1014,7 @@ function quarry(turned_: boolean) {
   box.hidden = !at; if (!at) return;
   v.copy(at).applyMatrix4(eye.matrixWorldInverse); if (v.z > -1) { box.hidden = true; return; }
   v.applyMatrix4(eye.projectionMatrix); box.style.transform = `translate(${((v.x + 1) / 2 * width).toFixed(1)}px,${((1 - v.y) / 2 * canvasHeight).toFixed(1)}px)`;
-  const far = `${(at.distanceTo(flight.pos) / 1000).toFixed(1)} km`; if (box.dataset.far !== far) box.dataset.far = far;
+  const far = apart(at.distanceTo(flight.pos)); if (box.dataset.far !== far) box.dataset.far = far;
 }
 
 /** The F-35's figures are in the helmet: when the head leaves the nose, and its symbols with it, the ones that matter stay before the eyes. */
@@ -1256,7 +1257,7 @@ function met() {
   if (m.phase === 'lost') {
     if (m.why === 'touch') { sound.crash(); thump('heavy'); radio.over('h_lost'); }
     const words: [string, string] = m.why === 'touch' ? [refuel ? 'You hit the tanker [Tankerga urildingiz]' : "You hit the airliner [Yo'lovchi samolyotiga urildingiz]", refuel ? "Come in slowly and from below. Once you're close, let go of the stick and the jet lines itself up. [Ohista va pastdan yaqinlashing. Yaqin qolganda dastakni qo'yib yuborsangiz, samolyot o'zi to'g'rilanadi.]" : "Come alongside gently and keep at least 40 meters between you. [Yoniga ohista keling: orada kamida 40 metr bo'lsin.]"]
-      : [refuel ? "Out of fuel [Yoqilg'i tugadi]" : "Time's up [Vaqt tugadi]", refuel ? "Match the tanker's speed first, then ease up to the marker. [Avval tezlikni tankernikiga tenglang, keyin belgiga ohista yaqinlashing.]" : "Fly straight at the marker and slow down at 1 km. [Belgi yo'nalishida to'g'ri uching va 1 km qolganda sekinlang.]"];
+      : [refuel ? "Out of fuel [Yoqilg'i tugadi]" : "Time's up [Vaqt tugadi]", refuel ? "Match the tanker's speed first, then ease up to the marker. [Avval tezlikni tankernikiga tenglang, keyin belgiga ohista yaqinlashing.]" : "Fly straight at the marker and slow down at 0.5 NM. [Belgi yo'nalishida to'g'ri uching va 0.5 NM (1 km) qolganda sekinlang.]"];
     watch(2.4, () => dialog(words[0], [el('p', words[1])], false));
     return;
   }
@@ -1267,7 +1268,7 @@ function met() {
   const honours = medals.award({ mode: m.kind, slips: m.slips });
   if (best && !record) dl.append(line('Personal best [Eng yaxshi natija]', `${best} points [${best} ball]`));
   const score = el('p', String(s.total), 'score'); score.append(el('small', ' points [ball]'));
-  watch(3, () => dialog(refuel ? "Tanks full! [Bak to'ldi!]" : 'Airliner found! [Samolyot topildi!]', [score, graded(m.kind, s.total, 100, 'points [ball]'), ...honours, el('p', refuel ? `You took on ${Math.round(flight.fuel - 900)} kg of fuel in the air, at ${Math.round(MEET.refuel.speed * 3.6)} km/h. [${Math.round(flight.fuel - 900)} kg yoqilg'ini havoda, soatiga ${Math.round(MEET.refuel.speed * 3.6)} km tezlikda oldingiz.]` : "Its radio was dead. Now it's following you back to the airfield. [Radiosi ishdan chiqqan ekan. Endi u sizning orqangizdan aerodromga qaytyapti.]"), ...(record ? [el('p', 'New personal best [Yangi rekord]', 'record')] : []), dl], false, undefined, 'Fly again [Yana bir marta]'));
+  watch(3, () => dialog(refuel ? "Tanks full! [Bak to'ldi!]" : 'Airliner found! [Samolyot topildi!]', [score, graded(m.kind, s.total, 100, 'points [ball]'), ...honours, el('p', refuel ? `You took on ${pounds(flight.fuel - 900)} lb of fuel in the air, at ${Math.round(MEET.refuel.speed * KNOTS)} kt. [${Math.round(flight.fuel - 900)} kg yoqilg'ini havoda, soatiga ${Math.round(MEET.refuel.speed * 3.6)} km tezlikda oldingiz.]` : "Its radio was dead. Now it's following you back to the airfield. [Radiosi ishdan chiqqan ekan. Endi u sizning orqangizdan aerodromga qaytyapti.]"), ...(record ? [el('p', 'New personal best [Yangi rekord]', 'record')] : []), dl], false, undefined, 'Fly again [Yana bir marta]'));
   // The big one stands behind the jet in this picture.
   ending = Math.atan2(flight.pos.x - m.big.pos.x, flight.pos.z - m.big.pos.z) + (refuel ? 0.5 : -0.35);
 }

@@ -1,3 +1,4 @@
+import { pounds, pph } from '../ui/units';
 import { FEET, KNOTS, clamp } from '../sim/flight';
 import { readings } from './readings';
 import type { DrawPanel, PanelSpec } from './cockpit';
@@ -92,10 +93,10 @@ export function raptorPanel(map: HTMLCanvasElement): DrawPanel {
         text(String(rpm), cx, 1541, 23, lit ? AMBER : WHITE);
       }
       text('RPM', 558, 1564, 14, DIM);
-      text('FUEL', 479, 1590, 15, DIM, 'left'); text(`${Math.round(f.fuel)} kg`, 637, 1590, 23, low ? RED : WHITE, 'right');
+      text('FUEL', 479, 1590, 15, DIM, 'left'); text(`${pounds(f.fuel)} lb`, 637, 1590, 23, low ? RED : WHITE, 'right');
       g.fillStyle = LINE; g.fillRect(479, 1606, 158, 9); g.fillStyle = low ? RED : GREEN; g.fillRect(479, 1606, 158 * clamp(f.fuel / f.spec.fuel, 0, 1), 9);
       const left = flow > 1 ? f.fuel / flow : 0;
-      text('kg/min', 479, 1633, 15, DIM, 'left'); text(String(Math.round(flow)), 637, 1633, 20, WHITE, 'right');
+      text('PPH', 479, 1633, 15, DIM, 'left'); text(pph(flow), 637, 1633, 20, WHITE, 'right');
       text('min', 479, 1658, 15, DIM, 'left'); text(left > 0 && left < 100 ? String(Math.round(left)) : '--', 637, 1658, 20, low ? RED : WHITE, 'right');
     });
   };
