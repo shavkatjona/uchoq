@@ -1,7 +1,7 @@
 import './style.css';
 import './hangar.css';
 import {
-  ACESFilmicToneMapping, CircleGeometry, DirectionalLight, HemisphereLight, Mesh, MeshBasicMaterial, PCFShadowMap, PMREMGenerator, PerspectiveCamera, Quaternion,
+  ACESFilmicToneMapping, CircleGeometry, Color, DirectionalLight, HemisphereLight, Mesh, MeshBasicMaterial, PCFShadowMap, PMREMGenerator, PerspectiveCamera, Quaternion,
   Matrix4, Scene, Vector3, WebGLRenderer, type MeshStandardMaterial,
 } from 'three';
 import { loadAssets, loadJet, loadWinter, sharpenAll, type Assets, type JetFiles } from './assets';
@@ -62,12 +62,13 @@ import { createBalloons } from './world/balloons';
 import { createBlast } from './world/blast';
 import { createGunfire, createSmoke } from './world/gunfire';
 import { createAirport } from './world/airport';
-import { BEARING, SUN_COLOR, SUN_DIR, WEATHER, WEATHERS, setWeather, type Weather } from './world/air';
+import { BEARING, LID, SUN_COLOR, SUN_DIR, WEATHER, WEATHERS, emerge, inDeck, setWeather, type Weather } from './world/air';
 import { createHangar } from './world/hangar';
 import { CLOUDS, createClouds, createSky, inCloud } from './world/sky';
 import { createMeetScene } from './world/meet';
 import { createRaceScene } from './world/race';
 import { createStrikeScene } from './world/strike';
+import { Wakes } from './sim/wake';
 import { DUEL, Duel, type Foe } from './sim/duel';
 import { createDuelScene } from './world/duel';
 import { contacts, createTactical } from './ui/tactical';
@@ -145,7 +146,7 @@ Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near:
 sun.shadow.normalBias = 0.04;
 const dome = new HemisphereLight(0xa9c6ee, 0x68655c, 1.0);
 world.add(sun, sun.target, dome);
-const sky = createSky(assets.detail), clouds = createClouds(assets.clouds), rush = createSpeed(), land = createTerrain(assets, lone), airport = createAirport(assets, renderer);
+const sky = createSky(assets.detail, assets.far), clouds = createClouds(assets.clouds), rush = createSpeed(), land = createTerrain(assets, lone), airport = createAirport(assets, renderer);
 const vapour = createVapour(assets.detail, assets.clouds), target = createTarget();
 world.add(target.group);
 world.add(sky, land.group, airport.group, clouds.mesh, rush.group, vapour.group);
@@ -165,7 +166,7 @@ world.add(course3.group, big.group, balloons.group, ground.group, decoys.group, 
 const mirror = new PMREMGenerator(renderer), skyOnly = new Scene();
 const floor = new Mesh(new CircleGeometry(4000, 32).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x9a947c }));
 floor.position.y = -60;
-skyOnly.add(createSky(assets.detail), floor);
+skyOnly.add(createSky(assets.detail, assets.far), floor);
 let reflections = mirror.fromScene(skyOnly, 0, 0.1, 5000).texture;
 /** One mirrored sky for each kind of weather, made when it is first needed */
 const mirrored = new Map<Weather, typeof reflections>([['clear', reflections]]);
@@ -226,16 +227,33 @@ const LIGHT: Record<Weather, [number, number, number, number, number]> = {
   clear: [3.1, 0xa9c6ee, 0x68655c, 1, 0x9a947c], dawn: [2.3, 0x8f8fb4, 0x5c463c, 0.72, 0x55463c], rain: [0.25, 0x9aa6b2, 0x4c4f50, 0.85, 0x4a4b45],
   night: [0.17, 0x4a5f92, 0x2a241c, 0.10, 0x050506], fog: [0.7, 0xc6ced6, 0x8a8c8a, 1.05, 0x8d9296],
 };
+/** Light on the jet, some of the way from one weather's to another's */
+const tint = new Color();
+function lightUp(w: Weather, to: Weather, k: number) {
+  const a = LIGHT[w], b = LIGHT[to];
+  sun.color.copy(SUN_COLOR); sun.intensity = a[0] + (b[0] - a[0]) * k; sun.shadow.intensity = w === 'rain' ? k : 1;
+  dome.color.set(a[1]).lerp(tint.set(b[1]), k); dome.groundColor.set(a[2]).lerp(tint.set(b[2]), k); dome.intensity = a[3] + (b[3] - a[3]) * k;
+}
+/** Out of the rain into the sun: above the cloud the light, the metal and the sky are those of a clear day. */
+let risen = 0;
+function rise() {
+  const k = emerge(eye.position.y);
+  if (weather !== 'rain' || k === risen) return;
+  lightUp('rain', 'clear', k); if (k > 0.5 !== risen > 0.5) reflect(k > 0.5 ? 'clear' : 'rain');
+  risen = k;
+}
 function change(w: Weather) {
   if (w === weather) return;
   unseen = true; weather = w; setWeather(w);
-  const [power, above, below, glow, ground_] = LIGHT[w];
-  sun.color.copy(SUN_COLOR); sun.intensity = power; sun.castShadow = w !== 'rain' && w !== 'fog';
-  dome.color.set(above); dome.groundColor.set(below); dome.intensity = glow; floor.material.color.set(ground_);
+  floor.material.color.set(LIGHT[w][4]); lightUp(w, w, 0); sun.castShadow = w !== 'fog'; risen = 0;
   land.night(w === 'night');
   airport.sun();
-  let next = mirrored.get(w);
-  if (!next) { next = mirror.fromScene(skyOnly, 0, 0.1, 5000).texture; mirrored.set(w, next); }
+  if (!mirrored.has(w)) mirrored.set(w, mirror.fromScene(skyOnly, 0, 0.1, 5000).texture);
+  reflect(w);
+}
+/** The metal mirrors the sky of this weather. */
+function reflect(w: Weather) {
+  const next = mirrored.get(w)!; if (next === reflections) return;
   const old = reflections; reflections = next;
   const swap = (o: object) => { const m = (o as Mesh).material as MeshStandardMaterial | undefined; if (m?.isMeshStandardMaterial && m.envMap === old) m.envMap = reflections; };
   world.traverse(swap); for (const h of hangar.values()) h.jet.group.traverse(swap);
@@ -446,11 +464,23 @@ function drawOwn() {
   under.forEach((o, i) => { o.visible = kept[i]; });
 }
 
+const wakes = new Wakes(), ABOVE = new Vector3(0, 1, 0), large = { pos: meet.big.pos, vel: meet.big.vel, load: 1 };
+/** The stirred air behind the jets, and how much of it this one flies through now */
+function stir(dt: number) {
+  const was = flight.wash;
+  if (!flight.onGround) wakes.leave(dt, flight, flight.up);
+  if (mission === 'duel') { for (const e of duel.foes) if (e.life > 0) wakes.leave(dt, e, e.up); if (duel.mate?.life > 0) wakes.leave(dt, duel.mate, duel.mate.up); }
+  if (beside(mission)) wakes.leave(dt, large, ABOVE, true);
+  // Crossed at speed it is over in a tenth of a second; the jet needs a little longer to lie still again.
+  flight.wash = flight.onGround ? 0 : Math.max(wakes.felt(flight), was * Math.exp(-dt / 0.3));
+  if (flight.wash > 0.22 && was <= 0.22) thump(flight.wash > 0.4 ? 'heavy' : 'medium');
+}
+
 /** How hard the jet shakes: on the wheels, with the burner lit, fast and low, and when the air breaks away from the wing. */
 function roughness() {
   const air = flight.onGround ? 0 : 1, [from, hard] = craft.plane.flight.ride?.buffet ?? [0.2, 1], buffet = hard * clamp((flight.alpha - from) / 0.12, 0, 1) * clamp((flight.speed / 120) ** 2, 0.3, 1);
   return calm * (shake + (1 - air) * Math.min(flight.speed / 90, 1) * (flight.onPavement() ? 0.22 : 1.2) + flight.afterburner * 0.15
-    + canopy.white * 0.45 + air * (buffet * 0.9 + flight.dragged * 0.3 + (flight.stalling ? 0.4 : 0) + (flight.tooFast ? 1.1 : 0) + Math.max(0, flight.load - 5) * 0.1 * hard + haste() ** 2 * (0.25 + 0.5 * clamp(1 - flight.heightAboveGround / 500, 0, 1))));
+    + canopy.white * 0.45 + air * (buffet * 0.9 + flight.wash * 1.3 + (flight.recoil ? 0.4 : 0) + flight.dragged * 0.3 + (flight.stalling ? 0.4 : 0) + (flight.tooFast ? 1.1 : 0) + Math.max(0, flight.load - 5) * 0.1 * hard + haste() ** 2 * (0.25 + 0.5 * clamp(1 - flight.heightAboveGround / 500, 0, 1))));
 }
 /** Some people feel sick from a shaking picture and have told their device so. */
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.3 : 1;
@@ -751,7 +781,7 @@ function start(m: Mission, from = 0, show = false) {
   mode = 'flying'; replay = 0; record.clear();
   elapsed = risen_ = 0; shake = 0; snap = true; outside = false;
   wasOnGround = flight.onGround;
-  vapour.clear(); target.group.visible = m === 'landing';
+  vapour.clear(); wakes.clear(); flight.wash = 0; target.group.visible = m === 'landing';
   balloons.clear(); smoke.clear(); decoys.clear(); balloons.group.visible = m === 'range';
   land.gorge(canyon(m)); hud.snow(canyon(m) || picked(m) === 'fog' || picked(m) === 'dawn'); sky.material.uniforms.winter.value = canyon(m) ? 1 : 0; ground.group.visible = canyon(m);
   // The race runs through the same gorge, with the same bridges in it.
@@ -1541,7 +1571,7 @@ function adapt(dt: number) {
 }
 
 /** How hard it rains where the jet is: from the grey lid down, not above it */
-const falling = () => weather === 'rain' ? clamp((2600 - flight.pos.y) / 500, 0, 1) : 0;
+const falling = () => weather === 'rain' ? clamp((LID + 100 - flight.pos.y) / 500, 0, 1) : 0;
 /** The landing light hangs on the nose leg: it shines as soon as the wheels are out, a little below the way the nose points. */
 function shine() {
   const { uBeam, uBeamDir } = WEATHER, on = flight.gear > 0.6 && flight.power > 0.5 ? 1 : 0;
@@ -1574,7 +1604,7 @@ function sense(dt: number) {
   if (!fresh && !flight.onGround && !taught && Math.abs(pilot.bump) > 0.23 && Math.abs(c.pitch) < 0.25 && clock - was.shaken > 0.45) { was.shaken = clock; thump('light'); }
   Object.assign(was, { gearDown: c.gearDown, flaps: c.flaps, brake: c.brake, gear: flight.gear }); was.at.copy(flight.pos);
   readings.update(dt, flight);
-  flight.cloud = inCloud(flight.pos);
+  flight.cloud = Math.max(inCloud(flight.pos), 0.5 * inDeck(flight.pos.y));
   pilot.update(dt, flight, (force, nose) => { sound.joint(force, outside); if (nose) thump('medium'); });
 }
 
@@ -1611,11 +1641,12 @@ function frame(now: number) {
     if (!taught) controls.update(dt);
     if (!taught && easy() && !flight.onGround && pilot.out <= 0) { const { x, y } = controls.hand(); assist.fly(flight, x, y, dt, mission !== 'strike' && mission !== 'race' && mission !== 'low', mission === 'race' || (mission === 'strike' && strike.phase === 'run') ? GORGE : null); } else assist.reset();
     if (pilot.out > 0) Object.assign(flight.controls, { pitch: 0, roll: 0, yaw: 0 });
+    stir(dt); flight.recoil = gunner()?.firing ? craft.plane.gun.recoil : 0;
     if (taught) for (let left = dt; left > 1e-4; left -= 1 / 30) { const step = Math.min(left, 1 / 30); teacher.fly(step, flight); flight.update(step); } else flight.update(dt);
     way.update(flight.pos, flight.onGround);
     if (FILMED.includes(mission) && !flight.crash) record.push(elapsed, flight);
     if (controls.rocket()) {
-      if (mission === 'strike') { if (strike.drop(flight)) { sound.clunk(); thump('medium'); } }
+      if (mission === 'strike') { if (strike.drop(flight)) { sound.eject(); thump('heavy'); shake = Math.max(shake, 0.6); } }
       else if (mission === 'duel') { duel.launch(flight); }
       else if (range.launch(flight)) { sound.whoosh(); thump('light'); }
     }
@@ -1736,7 +1767,8 @@ function frame(now: number) {
   smoke.points.visible = (watching && !!flight.crash) || balloons.group.visible || ground.group.visible || rivals.group.visible;
   if (smoke.points.visible && mode !== 'paused') smoke.update(dt, renderer.domElement.height / 2);
   rush.group.visible = mode !== 'menu';
-  rush.update(eye.position, watching || (outside && passing) ? STILL : flight.vel, width, canvasHeight, weather === 'rain' ? 1 : 0);
+  rush.update(eye.position, watching || (outside && passing) ? STILL : flight.vel, width, canvasHeight, falling());
+  rise();
   sun.position.copy(SUN_DIR).multiplyScalar(40).add(flight.pos);
   sun.target.position.copy(flight.pos);
   clouds.sort(eye.position, now);
@@ -1765,7 +1797,7 @@ function frame(now: number) {
   // Rain falls from the grey lid down, not above it. A cloud is white from the inside, and darker on the panel.
   const flown = mode === 'flying' || mode === 'paused', look_ = inside ? view.boresight : MIDDLE;
   if (!inside) { MIDDLE.x = width / 2; MIDDLE.y = canvasHeight / 2; }
-  canopy.draw(mode === 'paused' ? 0 : dt, flown && !entry.on ? inCloud(eye.position) : 0, inside && flown ? falling() : 0, flight.speed, look_.x, look_.y, width, canvasHeight, inside);
+  canopy.draw(mode === 'paused' ? 0 : dt, flown && !entry.on ? inCloud(eye.position) * (1 - inDeck(eye.position.y)) : 0, inside && flown ? falling() : 0, flight.speed, look_.x, look_.y, width, canvasHeight, inside);
   glass.draw(eye, flight.quat, inside && flown && !entry.on ? 1 - canopy.white : 0, width, canvasHeight);
   cheer();
   if (entry.on) { if (mode === 'flying') radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike, duel, race, meet, way, low, trial, weather, taught, chapter }); }
