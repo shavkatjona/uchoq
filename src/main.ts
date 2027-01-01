@@ -26,7 +26,7 @@ import { PLANES, type PlaneId } from './planes';
 import { FEED, FEET, Flight, KNOTS, clamp, scoreLanding, type CrashReason, type LandingScore, type Touchdown } from './sim/flight';
 import { RUNWAY, drawnHeight, groundHeight, setRelief } from './sim/terrain-height';
 import { Tape, createCameras, cut, find, hold, lengthOf, type Pose, type Shot } from './film';
-import { hand, makeMovie } from './movie';
+import { hand, makeMovie, muxing } from './movie';
 import { Radio } from './radio';
 import { Route } from './sim/field';
 import { outdated } from './files';
@@ -573,6 +573,8 @@ const nudge = new Quaternion();
 
 /** How far the outside camera is led round the jet, and up, in radians */
 const round = { x: 0, y: 0, fast: 0, lift: 0 };
+/** How far it leans to the side, radians, and how fast that changes; `abreast`: to its right, level */
+const leaning = { at: 0, fast: 0 }, abreast = new Vector3();
 /** One step of a spring that never swings past its goal: it sets off and stops gently. Gives back the new distance from the goal and the new speed. */
 function glide(off: number, speed: number, pace: number, dt: number): [number, number] { const a = (speed + pace * off) * dt, e = Math.exp(-pace * dt); return [(off + a) * e, (speed - pace * a) * e]; }
 
@@ -628,7 +630,8 @@ function frameJet(dt: number, fresh: boolean) {
     eye.quaternion.multiply(nudge.set(pitch / 2, yaw / 2, 0, 1).normalize());
   }
   const k = fresh ? 1 : 1 - Math.exp(-dt * 5);
-  framing.back += (back - framing.back) * k; framing.side += (side_ - framing.side) * k; framing.up += (up_ - framing.up) * k;
+  // Back at once when the wings need the room, closer again only slowly: or the camera would pump in and out with each half roll of a wide jet.
+  framing.back += (back - framing.back) * (back > framing.back || fresh ? k : 1 - Math.exp(-dt * 0.6)); framing.side += (side_ - framing.side) * k; framing.up += (up_ - framing.up) * k;
   eye.position.copy(stood).sub(flight.pos).multiplyScalar(framing.back).add(flight.pos);
   eye.position.y = Math.max(eye.position.y, groundHeight(eye.position.x, eye.position.z) + 2.5);
   eye.quaternion.copy(faced).multiply(nudge.set(framing.up / 2, framing.side / 2, 0, 1).normalize());
@@ -771,9 +774,12 @@ function placeCamera(dt: number) {
     eye.position.copy(flight.pos).sub(drift).add(camPos);
     eye.position.y = Math.max(eye.position.y, groundHeight(eye.position.x, eye.position.z) + 2.5);
     look.copy(course).multiplyScalar(30 * (1 - aside) * (1 - Math.min(1, door))).add(flight.pos).sub(drift).setY(flight.pos.y - drift.y + 1);
-    // It leans with the jet in turns, less so when the jet points up or down.
-    v.set(0, 1, 0).applyQuaternion(flight.quat).addScaledVector(course, -v.dot(course)).multiplyScalar(level * (1 - aside));
-    eye.up.set(0, 1, 0).lerp(v, 0.35).normalize();
+    // It leans with the jet in turns, less so when the jet points up or down. On its back the jet leaves it level: so a roll right round passes
+    // from one side to the other without a jerk. And it comes after the jet, as one does who flies behind and has to see the turn first.
+    abreast.set(-course.z, 0, course.x);
+    const lean = 0.46 * v.set(0, 1, 0).applyQuaternion(flight.quat).dot(abreast) * level * (1 - aside);
+    if (fresh) { leaning.at = lean; leaning.fast = 0; } else { const [x, fast] = glide(leaning.at - lean, leaning.fast, 7, dt); leaning.at = lean + x; leaning.fast = fast; }
+    eye.up.set(0, Math.cos(leaning.at), 0).addScaledVector(abreast, Math.sin(leaning.at));
     eye.lookAt(look);
     frameJet(dt, fresh);
     // The one who follows shares a little of the ride.
@@ -2103,6 +2109,6 @@ changeWind();
 menu();
 requestAnimationFrame(frame);
 // The voices come last. If a flight has begun meanwhile, the line on the air is heard from where it is.
-void sharp.then(() => { unseen = true; return sound.tune(); }).then(() => { if (mode === 'flying') radio.resume(); });
+void sharp.then(() => { unseen = true; void muxing().catch(() => { /* asked for again when a film is saved */ }); return sound.tune(); }).then(() => { if (mode === 'flying') radio.resume(); });
 
 if (import.meta.env.DEV) Object.assign(window, { sim: { hall, earth: land, get jet() { return craft.jet; }, flight, way, start, prepare, clamp, radio, sound, renderer, world, eye, range, strike, duel, race, meet, low, pilot, entry, medals, story, clouds: CLOUDS[0], craft: () => craft, dialog, fought, nextView, record, openFilm, writeFilm, filmSound, teacher, land: () => { stopped = 1; }, get film() { return film; } } });
