@@ -1,7 +1,7 @@
 import { SIGHT } from './nightsight';
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, LinearFilter, Mesh, OrthographicCamera, PlaneGeometry,
-  Points, Quaternion, RGFormat, Scene, ShaderMaterial, UnsignedByteType, Vector3, Vector4, WebGLRenderTarget, type WebGLRenderer,
+  Points, Quaternion, RGFormat, Scene, ShaderMaterial, UnsignedByteType, Vector2, Vector3, Vector4, WebGLRenderTarget, type WebGLRenderer,
 } from 'three';
 import type { Assets, ParkedJet } from '../assets';
 import { columns, corners, summed } from '../pack';
@@ -567,6 +567,34 @@ function lights(points: number[], colors: number[], size: number, day = 1) {
   return p;
 }
 
+/** The same lamps mirrored in the wet paving: water lies on rough stone, so each is drawn out into a streak towards the eye. One set of points, no cost to the paving itself. */
+function streaks(of: BufferGeometry) {
+  const LONG = 0.055, size = new Vector2(), high = { value: 800 };
+  const p = new Points(of, new ShaderMaterial({
+    transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: { high, uRain: WEATHER.uRain },
+    vertexShader: `attribute vec3 tint; varying vec3 c; varying vec3 turn; uniform float high, uRain;
+      void main(){
+        vec2 to = position.xz - cameraPosition.xz; float far = max(length(to), 1.0), eye = max(cameraPosition.y, 0.5), low = eye / far;
+        // The middle and the near end of the streak on the ground, both straight below the lamp as the eye sees it
+        vec2 at = cameraPosition.xz + to / far * eye / (low + ${(LONG / 2).toFixed(4)}), end = cameraPosition.xz + to / far * eye / (low + ${LONG.toFixed(4)});
+        vec4 mv = viewMatrix * vec4(at.x, 0.0, at.y, 1.0), e = projectionMatrix * viewMatrix * vec4(end.x, 0.0, end.y, 1.0);
+        // Only where that place is paved: the runway, the long taxiway, the apron. Grass mirrors nothing.
+        float paved = max(step(abs(at.x), ${W.toFixed(1)}) * step(abs(at.y), ${L.toFixed(1)}), step(140.0, at.x) * step(at.x, 160.0) * step(abs(at.y), ${(L - 30).toFixed(1)}));
+        float px = high * 0.5 * projectionMatrix[1][1] * ${LONG.toFixed(4)};
+        c = tint * paved * uRain * 0.55 * exp(-far / 1400.0) * smoothstep(160.0, 60.0, eye) * min(1.3, 110.0 / far + 0.06);
+        vec2 up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xy; turn = vec3(up / max(length(up), 0.001), max(0.022, 0.9 / px));
+        gl_Position = projectionMatrix * mv; gl_Position.z = (e.z / max(e.w, 0.01) - 0.0002) * gl_Position.w; gl_PointSize = px;
+        if (paved < 0.5 || e.w < 0.1) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      }`,
+    fragmentShader: `varying vec3 c; varying vec3 turn;
+      void main(){ vec2 q = vec2(gl_PointCoord.x - 0.5, 0.5 - gl_PointCoord.y); float down = 0.5 - dot(q, turn.xy), side = dot(q, vec2(turn.y, -turn.x)) / (turn.z * (1.0 + 1.5 * down));
+        gl_FragColor = vec4(c * exp(-side * side - 3.2 * down) * smoothstep(0.0, 0.06, down) * smoothstep(1.0, 0.6, down), 1.0); ${SIGHT} }`,
+  }));
+  p.onBeforeRender = (r) => { high.value = r.getDrawingBufferSize(size).y; };
+  p.frustumCulled = false; p.renderOrder = 7.9;
+  return p;
+}
+
 /** Where the tyres stand, measured on the models from the middle of the jet: main ones to the side and back, nose one back */
 const WHEELS: Record<PlaneId, number[]> = { f16: [1.18, 1.62, -1.90], f35: [2.04, 1.16, -4.70], f18: [1.55, 1.12, -4.55], f22: [1.62, 0.95, -5.12] };
 
@@ -588,7 +616,8 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
   // Red ones on everything tall
   for (const [x, y, z] of [[405.5, 42.9, -65], [455, 27.6, -40], [485, 26.2, 215], [447, 16.6, 14], [-116, 14.2, RUNWAY.aimZ]]) add(x, z, 1, 0.05, 0.03, y);
   const lamps = lights(p, c, 0.6, 0.6);
-  group.add(lamps);
+  const wet = streaks(lamps.geometry);
+  group.add(lamps, wet);
 
   // Green lamps in the middle of the way to the runway: they are lit ahead of the jet and go out behind it.
   const every = 12, chain = Array.from({ length: Math.floor((LINED + 24) / every) }, (_, i) => along((i + 1) * every));
@@ -610,6 +639,7 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
     sun() { shade.quad.visible = !WEATHER.uRain.value && !WEATHER.uFog.value && !WEATHER.uNight.value; if (shade.quad.visible) shade.draw(); },
     update(eye: Vector3, pixelRatio: number, time: number, jet: { pos: Vector3; quat: Quaternion; heightAboveGround: number }, plane: PlaneId, way: Route) {
       wind.time.value = time; life.update(eye, time);
+      wet.visible = WEATHER.uRain.value > 0 && eye.y < 160 && Math.abs(eye.x) < 6000 && Math.abs(eye.z) < 6000;
       const { x, y, z, w } = jet.quat;
       (under.jet.value as Vector4).set(jet.pos.x, jet.pos.z, Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)), Math.max(0, 1 - jet.heightAboveGround / 6));
       (under.wheel.value as Vector3).fromArray(WHEELS[plane]);
