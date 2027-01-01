@@ -77,11 +77,12 @@ vec3 skyColor(vec3 v){
   }
   return c + uFlash * uRain * vec3(0.42,0.46,0.60) * (0.35 + 0.65 * exp(-up * 2.0));
 }
-/** How much of the way there lies in the fog: its top is level, so only the heights at both ends matter. */
+/** How much of the way there lies in the fog: its top is level, so only the heights at both ends matter. A thin mist stands over the top, so that far hills rise out of it softly. */
 float fogged(float a, float b, float d){
   float lo = min(a, b), hi = max(a, b);
   float part = clamp((%TOP% - lo) / max(hi - lo, 1.0), 0.0, 1.0);
-  return exp(-d * part / %THICK%);
+  float over = max(lo - %TOP%, 0.0), rise = max(hi - %TOP%, over + 1.0);
+  return exp(-d * (part + 7.0 * (exp(-over / 26.0) - exp(-rise / 26.0)) / max(hi - lo, 1.0)) / %THICK%);
 }
 /** The same for the layer of a rain cloud */
 float decked(float a, float b, float d){
@@ -93,7 +94,7 @@ float heap(vec2 p){ vec2 i = floor(p), f = p - i; f *= f * (3.0 - 2.0 * f); vec4
 // Round tops with narrow hollows between them
 float puff(vec2 p){ float h = abs(2.0 * heap(p) - 1.0); return h * (2.0 - h); }
 float heaps(vec2 p, float far){
-  return 0.34 * heap(p / 3100.0) + 0.30 * puff(p / 1500.0 + 3.0) + 0.22 * puff(p.yx / 560.0 + 7.0) * exp(-far / 40000.0) + 0.14 * puff(p / 210.0 + 5.0) * exp(-far / 12000.0) + (far < 9000.0 ? 0.09 * (heap(p / 64.0) + 0.5 * heap(p.yx / 27.0) - 0.7) * exp(-far / 2500.0) : 0.0);
+  return 0.34 * heap(p / 3100.0) + 0.30 * puff(p / 1500.0 + 3.0) + 0.22 * puff(p.yx / 560.0 + 7.0) * exp(-far / 40000.0) + 0.14 * puff(p / 210.0 + 5.0) * exp(-far / 12000.0) + (far < 9000.0 ? 0.17 * (heap(p / 64.0) + 0.5 * heap(p.yx / 27.0) - 0.7) * exp(-far / 2500.0) : 0.0);
 }
 /** The sunlit top of a layer of cloud, this far below the eye; rough is how high its heaps stand. Every material carries this, and a phone unrolls each call when it builds them: so it is called in one place only. */
 vec3 sea(vec3 v, float above, float rough){
@@ -108,8 +109,8 @@ vec3 sea(vec3 v, float above, float rough){
     else if (i == 1) { h = t; p += normalize(SUN.xz) * (110.0 + 0.012 * far); }
     else side = h - t;
   }
-  vec3 c = mix(mix(vec3(0.72,0.755,0.80), vec3(0.42,0.50,0.63), rough * rough), vec3(0.98,0.96,0.93), smoothstep(0.12, 0.80, h + 1.7 * side));
-  return mix(skyColor(normalize(vec3(v.x, 0.035, v.z))), c, exp(-far / 75000.0));
+  vec3 c = mix(mix(vec3(0.72,0.755,0.80), vec3(0.42,0.50,0.63), rough), vec3(0.98,0.96,0.93), smoothstep(0.12, 0.80, h + 1.7 * side));
+  return mix(skyColor(normalize(vec3(v.x, 0.035, v.z))), c, exp(-far / 75000.0) * smoothstep(0.0, -0.004, v.y));
 }
 /** How much of a thing is left behind the fog or the rain cloud */
 float clearly(float a, float b, float d){ return uFog > 0.0 ? fogged(a, b, d) : uDeck > 0.0 ? decked(a, b, d) : 1.0; }
@@ -127,7 +128,7 @@ vec3 shroud(vec3 v, float eyeY){
       return c * (1.0 + 0.16 * (0.65 * heap(s) + 0.35 * heap(s * 2.7 + 4.0) - 0.5) * smoothstep(0.0, 60.0, eyeY - %LID%)) + uFlash * 0.4;
     }
   }
-  if (over > 0.0) c = mix(c, sea(v, over, fog ? 0.55 : 1.0), smoothstep(0.0, fog ? 90.0 : 120.0, over));
+  if (over > 0.0) c = mix(c, sea(v, over, fog ? 0.55 : 1.0), smoothstep(0.0, fog ? 40.0 : 120.0, over));
   return fog ? c : c + uFlash * vec3(0.10,0.11,0.15);
 }
 /** Only the air: for things that three.js lights itself */
