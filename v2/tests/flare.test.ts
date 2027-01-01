@@ -9,3 +9,10 @@ test.each(['f14', 'f35', 'f22'] as JetId[])('%s lands by the words on the card',
   }
   console.log('FLARE', id, f.touch.vs.toFixed(1), 'm/s', heard, f.crashed); expect(f.crashed).toBe(''); expect(f.touch.vs).toBeLessThan(4); expect(heard).toContain('ko‘taring'); expect(heard).toContain('yoping');
 });
+// the stick held right back after touchdown brakes with the raised nose and must never put the tail on the ground; the F-14's nose comes down whatever the pilot does
+test.each((['f14', 'f35', 'f22'] as JetId[]).flatMap((id) => [0, .5, .9, 1].map((k) => [id, k] as [JetId, number])))('%s rolls out with the stick at %f', (id, k) => {
+  const f = new Flight(SPECS[id], () => 0), s = new Systems(id, f), w = new Flow(s, f), r = new Robot(w, 1), p = world(9000, 0, 440); f.onRunway = () => true; s.ready(); s.on.park = f.c.park = false; s.on.gear = f.c.gear = false; f.fly(p.x, p.y, p.z, 256.6, 200, .5); w.go('down');
+  const go = () => { s.step(1 / 60); f.step(1 / 60); w.update(1 / 60); }; for (let i = 0; i < 60 * 400 && !f.touch.n && !f.crashed; i++) { r.step(1 / 60); go(); }
+  let nose = 0; for (let i = 0; i < 60 * 70 && f.vel.length() > 20 && !f.crashed; i++) { f.c.throttle = f.c.roll = f.c.brake = 0; f.c.pitch = k; go(); if (!nose && f.wow[0]) nose = f.cas * 1.944; }
+  console.log('ROLL', id, k, 'nose down at', nose.toFixed(0)); expect(f.crashed).toBe(''); expect(nose).toBeGreaterThan(20); if (k > .8) { if (id === 'f14') expect(nose).toBeGreaterThan(110); else expect(nose).toBeLessThan(100); }
+});
