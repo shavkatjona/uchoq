@@ -478,7 +478,7 @@ const kept: boolean[] = [];
 function drawOwn() {
   const { jet, room } = craft, { near, far } = eye, under = world.children;
   under.forEach((o, i) => { kept[i] = o.visible; o.visible = o === jet.group || (o as DirectionalLight).isLight === true; });
-  room.visible = true; FLOOD.value = WEATHER.uNight.value * 0.9; eye.near = 0.06; eye.far = 60; eye.updateProjectionMatrix();
+  room.visible = true; room.getObjectByName('feet')!.visible = !wide; FLOOD.value = WEATHER.uNight.value * 0.9; eye.near = 0.06; eye.far = 60; eye.updateProjectionMatrix();
   renderer.clearDepth(); renderer.render(world, eye);
   eye.near = near; eye.far = far; eye.updateProjectionMatrix(); room.visible = false; FLOOD.value = 0;
   under.forEach((o, i) => { o.visible = kept[i]; });
