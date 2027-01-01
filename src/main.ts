@@ -839,6 +839,11 @@ const learn = (part: number) => start('learn', PARTS[part].from);
 
 /** A take-off that begins at the parking place. The story goes straight to the runway. */
 const cold = () => chapter < 0 && saved('begin') !== 'runway';
+/** A free flight may begin in the air, on the runway or at the parking place. */
+const begins = () => (chapter < 0 ? saved('free-from') : null);
+/** A free flight that began on the ground is helped like a take-off, by the words on the glass and by the tower, until it has climbed away. */
+let leaving = false;
+const helped = (): Mission => (leaving ? 'takeoff' : mission);
 function start(m: Mission, from = 0, show = false) {
   if (craft.jet.group.parent !== world) roll();
   steps.close(); leaveAce(); entry.seen = from === 2; entry.over = false; slipped = 0; duel.feats.length = praised = 0;
@@ -846,9 +851,10 @@ function start(m: Mission, from = 0, show = false) {
   controls.untrack(); trial = m === 'landing' && !show ? tried() : ''; gain = 0; result = null; outcome.title = outcome.score = ''; assist.reset(); steady.reset(); guard.reset(); guard.low = m === 'low'; low.feats.length = range.feats.length = 0;
   change(picked(m)); canopy.clear();
   changeWind(); flight.phase = Math.random() * 900;
-  const parked = m === 'takeoff' && !from && cold();
+  const onLand = m === 'free' && (begins() === 'runway' || begins() === 'parking'), parked = !from && (m === 'takeoff' ? cold() : onLand && begins() === 'parking');
+  leaving = onLand;
   way.start(parked);
-  if (parked) flight.startParked(); else if (m === 'takeoff') flight.startOnRunway(); else if (taught) teacher.begin(flight); else if (trial === 'glide') flight.startGliding(); else if (m === 'landing') flight.startOnFinal(from ? SHORT : undefined); else if (m !== 'learn') flight.startInAir(420, 235, 0.75); // low and fast, where speed is seen
+  if (parked) flight.startParked(); else if (m === 'takeoff' || onLand) flight.startOnRunway(); else if (taught) teacher.begin(flight); else if (trial === 'glide') flight.startGliding(); else if (m === 'landing') flight.startOnFinal(from ? SHORT : undefined); else if (m !== 'learn') flight.startInAir(420, 235, 0.75); // low and fast, where speed is seen
   mode = 'flying'; replay = 0; record.clear(); duel.fate = null; craft.jet.shear(0);
   elapsed = risen_ = 0; shake = bangs.length = 0; snap = true; outside = false;
   wasOnGround = flight.onGround;
@@ -1000,7 +1006,7 @@ const SHARP: CrashReason[] = ['gear', 'hard', 'bank', 'nose'];
 /** The button that takes a failed flight up again near the place where it failed */
 function goOn() {
   const from = mission === 'strike' ? strike.mark : mission === 'duel' ? duel.mark : mission === 'learn' ? lesson.at : mission === 'landing' && trial !== 'glide' && flight.pos.z < RUNWAY.aimZ + SHORT + 300 ? 1 : 0;
-  if (mission === 'takeoff' && !midway && cold()) return { text: "Continue from the runway [Yo'lakdan davom etish]", go: () => start(mission, 1) };
+  if (!midway && (mission === 'takeoff' ? cold() : mission === 'free' && begins() === 'parking')) return { text: "Continue from the runway [Yo'lakdan davom etish]", go: () => start(mission, 1) };
   return from ? { text: 'Continue from here [Shu joydan davom etish]', go: () => start(mission, from) } : undefined;
 }
 
@@ -2008,7 +2014,7 @@ function frame(now: number) {
     inside ? own : null, inside && tall);
   glass.draw(eye, flight.quat, inside && flown && !entry.on ? 1 - canopy.white : 0, width, canvasHeight);
   cheer();
-  if (entry.on) { if (mode === 'flying') radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike, duel, race, meet, way, low, trial, weather, taught, chapter }); }
+  if (entry.on) { if (mode === 'flying') radio.update(dt, { flight, plane: craft.plane, mission: helped(), elapsed, range, strike, duel, race, meet, way, low, trial, weather, taught, chapter }); }
   else if (mode === 'flying') {
     controls.show(taught);
     hud.alarm((mission === 'duel' && !!duel.threat(flight)) || (mission === 'strike' && !!strike.threat(flight)));
@@ -2045,11 +2051,11 @@ function frame(now: number) {
       ($('rocket') as HTMLButtonElement).disabled = !duel.missilesLeft; ($('decoy') as HTMLButtonElement).disabled = !duel.decoys.left;
     }
     if (clock < slipped) hud.glitch((slipped - clock) / 0.42);
-    const text = worded(taught ? 'The instructor has the controls. Just watch [Ustoz uchyapti, siz qarab turing]' : guard.on ? "Auto recovery: the jet pulls up by itself [Avtomat qutqarish: samolyot o'zi ko'tarilyapti]" : guard.since < 2.5 && !flight.pullUp && !flight.stalling ? 'Recovered: you have control [Qutqarildi: boshqaruv sizda]' : pilot.out > 0 ? "You're blacking out: let go, it will pass [Ko'z oldingiz qorong'ilashdi: qo'yib yuboring, o'tib ketadi]" : pilot.tired > 0.6 && flight.load > 6 ? "You're graying out: ease off the turn [Ko'zingiz qorong'ilashyapti: burilishni bo'shating]" : flight.drained > FEED - 3.5 && flight.load < (flight.up.y > 0 ? -0.5 : 0.1) && !flight.pullUp ? (flight.up.y > 0 ? 'Stop pushing! No fuel reaches the engine [Burunni pastga bosmang! Dvigatelga yoqilg\'i yetmayapti]' : 'Roll upright! No fuel reaches the engine [Samolyotni to\'g\'rilang! Dvigatelga yoqilg\'i yetmayapti]') : (mission === 'strike' && !flight.stalling && !(flight.pullUp && strike.phase === 'run') && strike.hint(flight, desk, elapsed)) || (mission === 'race' && !flight.stalling && race.hint(desk)) || (trial === 'glide' && !flight.onGround && !flight.pullUp && (flight.stalling ? 'Low speed! Lower the nose [Tezlik kam! Burunni pastga tushiring]' : gliding(flight, (touch, keys) => (desk ? keys : touch), elapsed))) || (mission === 'low' && !flight.stalling && !flight.pullUp && low.hint(flight, desk)) || (beside(mission) && !flight.stalling && !flight.pullUp && meet.hint(desk)) || (mission === 'duel' && !flight.stalling && !flight.pullUp && duel.hint(flight, desk)) || hint(flight, craft.plane, mission, elapsed, desk, way, easy()), hands());
+    const text = worded(taught ? 'The instructor has the controls. Just watch [Ustoz uchyapti, siz qarab turing]' : guard.on ? "Auto recovery: the jet pulls up by itself [Avtomat qutqarish: samolyot o'zi ko'tarilyapti]" : guard.since < 2.5 && !flight.pullUp && !flight.stalling ? 'Recovered: you have control [Qutqarildi: boshqaruv sizda]' : pilot.out > 0 ? "You're blacking out: let go, it will pass [Ko'z oldingiz qorong'ilashdi: qo'yib yuboring, o'tib ketadi]" : pilot.tired > 0.6 && flight.load > 6 ? "You're graying out: ease off the turn [Ko'zingiz qorong'ilashyapti: burilishni bo'shating]" : flight.drained > FEED - 3.5 && flight.load < (flight.up.y > 0 ? -0.5 : 0.1) && !flight.pullUp ? (flight.up.y > 0 ? 'Stop pushing! No fuel reaches the engine [Burunni pastga bosmang! Dvigatelga yoqilg\'i yetmayapti]' : 'Roll upright! No fuel reaches the engine [Samolyotni to\'g\'rilang! Dvigatelga yoqilg\'i yetmayapti]') : (mission === 'strike' && !flight.stalling && !(flight.pullUp && strike.phase === 'run') && strike.hint(flight, desk, elapsed)) || (mission === 'race' && !flight.stalling && race.hint(desk)) || (trial === 'glide' && !flight.onGround && !flight.pullUp && (flight.stalling ? 'Low speed! Lower the nose [Tezlik kam! Burunni pastga tushiring]' : gliding(flight, (touch, keys) => (desk ? keys : touch), elapsed))) || (mission === 'low' && !flight.stalling && !flight.pullUp && low.hint(flight, desk)) || (beside(mission) && !flight.stalling && !flight.pullUp && meet.hint(desk)) || (mission === 'duel' && !flight.stalling && !flight.pullUp && duel.hint(flight, desk)) || hint(flight, craft.plane, helped(), elapsed, desk, way, easy()), hands());
     if (said !== text) { said = text; put($('hint'), text); hintHigh = $('hint').offsetHeight; }
     placeRadio(inside);
     if (mission === 'learn') lesson.update(dt, flight, controls.look(), true);
-    else radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike, duel, race, meet, way, low, trial, weather, taught, chapter });
+    else radio.update(dt, { flight, plane: craft.plane, mission: helped(), elapsed, range, strike, duel, race, meet, way, low, trial, weather, taught, chapter });
     if (taught) point(inside);
     $('engine').hidden = !flight.cold;
     if (flight.crash) crashed(flight.crash);
@@ -2062,6 +2068,7 @@ function frame(now: number) {
     else if (stopped > 0.6 && mission !== 'learn') landed();
     else if (chapter >= 0 && mission === 'takeoff' && (risen_ = flight.heightAboveGround > 450 && flight.gear < 0.02 ? risen_ + dt : 0) > 3 && !radio.text) departed();
     // Outside the story the lesson goes on to the first turn. Whoever does not turn has seen enough after a while, too.
+    else if (leaving && (flight.touchdown || (flight.heightAboveGround > 450 && !flight.controls.gearDown))) leaving = false;
     else if (chapter < 0 && mission === 'takeoff' && (risen_ = !flight.onGround && (hasTurned(flight) || elapsed > 150) && flight.heightAboveGround > 150 && Math.abs(flight.attitude().bank) < 0.3 ? risen_ + dt : 0) > 4 && !radio.text) departed();
   }
   else if (mission === 'learn') lesson.update(dt, flight, controls.look(), false);

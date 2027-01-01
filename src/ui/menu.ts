@@ -99,6 +99,12 @@ const ONLY: Partial<Record<Mission, PlaneId>> = { strike: 'f18', duel: 'f35', ra
 /** Modes whose weather can be chosen */
 const SKIES: Mission[] = ['takeoff', 'landing', 'free', 'range'];
 const SKY: [string, string][] = [['Clear day [Ochiq kun]', 'clear'], ['Dawn [Tong]', 'dawn'], ['Night [Tun]', 'night'], ['Rain [Yomg\'ir]', 'rain'], ['Fog [Tuman]', 'fog']];
+/** Where a free flight may begin, and what is said of it */
+const FROM: [name: string, value: string, about: string][] = [
+  ['In the air [Havodan]', 'air', "You start in the air, among the mountains. No score, no hurry. [Tog'lar orasida, havoda boshlaysiz. Baho ham, shoshilish ham yo'q.]"],
+  ['Runway [Yo\'lakdan]', 'runway', "You start on the runway with the engine running. Take off and fly where you like. [Yo'lakda, dvigatel ishlab turgan holda boshlaysiz. Uchib, istagan tomoningizga boring.]"],
+  ['Parking [Parkovkadan]', 'parking', "The jet is parked with its engine off. Start it, taxi to the runway and fly where you like. [Samolyot parkovkada, dvigateli o'chiq. Uni yoqib, yo'lakka chiqasiz va istagan tomoningizga uchasiz.]"],
+];
 const SKY_ICON: Record<string, string> = {
   clear: '<circle cx="12" cy="12" r="4.200"/><path d="M12 2v2.500M12 19.500V22M2 12h2.500M19.500 12H22M5 5l1.700 1.700M17.300 17.300 19 19M19 5l-1.700 1.700M6.700 17.300 5 19"/>',
   dawn: '<path d="M2 18h20M6 18a6 6 0 0 1 12 0M12 5v4M4.500 10.500l1.500 1.300M19.500 10.500 18 11.800M7 21.500h10"/>',
@@ -203,7 +209,9 @@ export function createMenu(hooks: Hooks) {
   const card = () => MISSIONS.find((c) => c.id === mission)!, entry = () => chapter ?? current(mission, hooks.saved);
   /** The mission is flown in one jet only; the player's own choice comes back afterwards. */
   const bound = (): PlaneId | undefined => (chapter ? chapter.plane : ONLY[mission]), jet = (): PlaneId => bound() ?? plane;
-  const parked = () => hooks.saved('begin') !== 'runway', shown = () => hooks.saved('landing-by') === 'teacher';
+  /** Where a free flight begins */
+  const begins = () => { const b = hooks.saved('free-from'); return b === 'runway' || b === 'parking' ? b : 'air'; };
+  const parked = () => (mission === 'free' ? begins() === 'parking' : mission === 'takeoff' && hooks.saved('begin') !== 'runway'), shown = () => hooks.saved('landing-by') === 'teacher';
   const trial = (): Trial => { const t = hooks.saved('trial'); return isTrial(t) ? t : ''; };
   const icon = (inside: string, cls = '') => { const s = document.createElement('span'); s.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"${cls && ` class="${cls}"`}>${inside}</svg>`; return s.firstElementChild!; };
   const text = (tag: string, cls: string, words: string) => { const e = el(tag, cls); put(e, words); return e; };
@@ -302,7 +310,8 @@ export function createMenu(hooks: Hooks) {
   function chapters() {
     let n = 0;
     const fold = entriesOf(section).length > MANY, shut_ = entriesOf(section).filter((e) => at(e).locked).length;
-    $('pick-list').replaceChildren(...section.parts.flatMap((p, i) => {
+    const from_ = section.id !== 'free' ? [] : [text('h3', '', 'Where to start [Qayerdan boshlash]'), either('Where to start [Qayerdan boshlash]', 'free-from', FROM.map(([name, k]) => [name, k, k === begins()]), () => { chapters(); pages(); }), text('h3', '', 'Weather [Ob-havo]')];
+    $('pick-list').replaceChildren(...from_, ...section.parts.flatMap((p, i) => {
       const from = n, key = `${section.id}/${i}`, open = !fold || unfolded.has(key); n += p.entries.length;
       const rows = open ? p.entries.flatMap((e, k) => (at(e).locked ? [] : [row(e, from + k + 1)])) : [];
       if (section.parts.length === 1 || (!fold && !rows.length)) return rows;
@@ -330,7 +339,7 @@ export function createMenu(hooks: Hooks) {
     if (!busy && !wrong) put(flyNow.firstElementChild!, does());
     put($('pick-name'), e.name);
     $('pick-facts').replaceChildren(...[e.minutes ? `${e.minutes} min` : '', PLANES[e.plane ?? ONLY[e.mission] ?? plane].name, LEVELS[e.level - 1]].filter(Boolean).map((t) => text('span', '', t)));
-    put($('pick-about'), e.chapter === undefined ? e.about ?? c.about : '');
+    put($('pick-about'), e.chapter !== undefined ? '' : e.mission === 'free' ? FROM.find(([, k]) => k === begins())![2] : e.about ?? c.about);
   }
   function show(v: typeof view) {
     view = v; sought = false; sections(); if (v === 'find') results(); else chapters();
@@ -436,7 +445,7 @@ export function createMenu(hooks: Hooks) {
     asked ||= !hooks.saved('stick');
     const c = card(), desk = hooks.desk(), dead = mission === 'landing' && !shown() && trial() === 'glide';
     put($('brief-title'), dead ? "Land on the runway with no engine. [Dvigatelsiz yo'lakka qo'ning.]" : c.goal);
-    const cold = mission === 'takeoff' && parked();
+    const cold = parked();
     const tasks = cold ? ['Start the engine [Dvigatelni yoqing]', "Taxi slowly along the green lights to the runway [Yashil chiroqlar bo'ylab, sekin yurib, yo'lakka chiqing]", ...c.tasks] : dead ? ['Hold about 240 kt: that glides the farthest [Tezlikni 240 kt atrofida ushlang: shunda eng uzoqqa sirpanasiz]', "Put the gear down a mile from the runway [Yo'lakka 1,5 km qolganda shassini oching]", "Close to the ground, gently raise the nose [Yerga yaqin burunni ohista ko'taring]"] : c.tasks;
     $('brief-body').replaceChildren(el('ol', '', ...tasks.map((t) => el('li', '', el('span', '', t)))), el('h3', '', desk ? 'Main keys [Asosiy tugmalar]' : 'Controls [Boshqaruv]'), ways([...(cold && desk ? [[['Enter'], 'start the engine [dvigatelni yoqish]'], [['B'], 'brakes [tormoz]']] as Way[] : []), ...(desk ? c.keys : c.touch)], desk, hands()), ...(asked ? [el('h3', '', "To raise the nose, the stick goes [Burunni ko'tarish uchun dastakni]"), stick()] : []));
     brief.hidden = false; brief.querySelector('.scroll')!.scrollTop = 0;
