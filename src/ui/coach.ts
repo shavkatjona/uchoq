@@ -61,6 +61,8 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
     // Fast enough to fly, the way off the runway is up, wherever the jet stands on it.
     if (Math.abs(f.pos.x) > 7 && kt < plane.rotate) return by(`Off the centerline: a little ${side > 0 ? 'left' : 'right'} stick [Yo'lak o'rtasidan chetlashdingiz: dastakni biroz ${side > 0 ? 'chapga' : "o'ngga"} suring]`, `Off the centerline: tap ${side > 0 ? 'A' : 'D'} [Yo'lak o'rtasidan chetlashdingiz: ${side > 0 ? 'A' : 'D'} ni biroz bosing]`);
     if (kt < 60 && c.throttle >= 0.6) return `Wind from the ${f.breeze.x > 0 ? 'left' : 'right'}, ${Math.round(Math.hypot(f.breeze.x, f.breeze.z) * KNOTS)} kt: hold the centerline [Shamol ${f.breeze.x > 0 ? 'chapdan' : "o'ngdan"}, ${Math.round(Math.hypot(f.breeze.x, f.breeze.z) * KNOTS)} kt: yo'lak o'rtasini ushlang]`;
+    // The nose is up far enough: from here the wing does the work, and a longer pull would only stand the jet on its tail.
+    if (kt >= plane.rotate && f.attitude().pitch > 0.13) return "Hold the nose there: the jet lifts off by itself [Burunni shu holatda ushlang: samolyot o'zi ko'tariladi]";
     return kt < plane.rotate ? `Speed building: ${Math.round(kt)} / ${plane.rotate + 5} kt [Tezlik oshyapti: ${Math.round(kt)} / ${plane.rotate + 5} kt]` : by('Rotate: gently pull the stick down [Dastakni ohista pastga torting]', "Rotate: gently press S [S ni ohista bosing: burun ko'tariladi]");
   }
 
