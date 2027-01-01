@@ -51,6 +51,7 @@ import { createMap, createScreens } from './ui/mfd';
 import { plan } from './ui/plan';
 import { createTrackPage, wayOf } from './ui/track';
 import { Assist, Steady } from './sim/assist';
+import { Guard } from './sim/guard';
 import { Low } from './sim/low';
 import { EARNED, TRIED } from './sim/rank';
 import { CROSS, gliding, isTrial, type Trial } from './sim/trial';
@@ -140,7 +141,7 @@ async function load(): Promise<[Assets, JetFiles]> {
     }
   }
 }
-const [assets, firstJet] = await load(), slowNet = performance.now() > 4000;
+const [assets, firstJet] = await load(), slowNet = performance.now() > 2500;
 const lone = setRelief(assets.world);
 /** The game opens with small copies of the big pictures; this is when the real ones are all in their place. On slow internet the menu's pictures go first. */
 const sharp = (slowNet ? menuPictures() : Promise.resolve()).then(() => sharpenAll(assets)), soon = (ms: number) => Promise.race([sharp, new Promise((done) => setTimeout(done, ms))]);
@@ -161,7 +162,7 @@ world.add(sky, land.group, airport.group, clouds.mesh, rush.group, vapour.group)
 const range = new Range(groundHeight), smoke = createSmoke(), gunfire = createGunfire(smoke), balloons = createBalloons(smoke);
 world.add(smoke.points, gunfire.group);
 const strike = new Strike(), ground = createStrikeScene(smoke), decoys = createFlareScene(), duel = new Duel(groundHeight), rivals = createDuelScene(decoys);
-const low = new Low(), assist = new Assist(), steady = new Steady(), apart_ = { right: 0, up: 0 };
+const low = new Low(), assist = new Assist(), steady = new Steady(), guard = new Guard(), apart_ = { right: 0, up: 0 };
 const race = new Race(), course3 = createRaceScene(), meet = new Meet(), big = createMeetScene();
 /** Modes in the winter gorge, and modes beside a big aircraft */
 const canyon = (m: Mission) => m === 'strike' || m === 'race', beside = (m: Mission): m is 'escort' | 'refuel' => m === 'escort' || m === 'refuel';
@@ -364,7 +365,8 @@ const sharpest = () => Math.min(devicePixelRatio || 1, wide ? 1.6 : 2);
 function resize() {
   desk = mouse.matches && innerWidth >= 560 && innerWidth > innerHeight * 0.7;
   const upright = innerWidth < innerHeight && !desk;
-  turned = upright && store.sideways;
+  // Only the flight lies on its side. The hangar stands as the phone does, also at the next visit.
+  turned = upright && store.sideways && mode !== 'menu';
   [width, height] = turned ? [innerHeight, innerWidth] : [innerWidth, innerHeight];
   wide = desk || width > height * 1.25;
   // Squarish windows get a view shaped like an upright phone.
@@ -375,11 +377,14 @@ function resize() {
   stage.classList.toggle('wide', wide);
   stage.classList.toggle('desk', desk);
   stage.classList.toggle('turned', turned);
-  for (const b of document.querySelectorAll<HTMLElement>('.turn')) { b.hidden = !upright; b.setAttribute(b.role === 'switch' ? 'aria-checked' : 'aria-pressed', String(turned)); }
+  for (const b of document.querySelectorAll<HTMLElement>('.turn')) { b.hidden = !upright; b.setAttribute(b.role === 'switch' ? 'aria-checked' : 'aria-pressed', String(upright && store.sideways)); }
   if (mode === 'menu') steps.refresh();
   hud.resize(width, height, Math.min(devicePixelRatio || 1, 2.5));
   if (film) { if (!bar.busy) screenFilm(); } else aim();
 }
+
+/** Into the flight and out of it: turns the picture if the player flies sideways on an upright phone. */
+function face() { if (store.sideways && turned === (mode === 'menu')) resize(); }
 
 /** 0 when slow, 1 near the speed of sound. */
 const haste = () => clamp((flight.speed - 60) / 240, 0, 1);
@@ -782,7 +787,7 @@ function start(m: Mission, from = 0, show = false) {
   if (craft.jet.group.parent !== world) roll();
   steps.close(); leaveAce(); entry.seen = from === 2; entry.over = false; slipped = 0; duel.feats.length = praised = 0;
   mission = m; midway = from; taught = show;
-  controls.untrack(); trial = m === 'landing' && !show ? tried() : ''; gain = 0; result = null; outcome.title = outcome.score = ''; assist.reset(); steady.reset(); low.feats.length = range.feats.length = 0;
+  controls.untrack(); trial = m === 'landing' && !show ? tried() : ''; gain = 0; result = null; outcome.title = outcome.score = ''; assist.reset(); steady.reset(); guard.reset(); guard.low = m === 'low'; low.feats.length = range.feats.length = 0;
   change(picked(m)); canopy.clear();
   changeWind(); flight.phase = Math.random() * 900;
   const parked = m === 'takeoff' && !from && cold();
@@ -807,7 +812,8 @@ function start(m: Mission, from = 0, show = false) {
   rivals.group.visible = m === 'duel'; rivals.clear(); contacts.length = 0;
   if (m === 'duel') { rivals.fit(craft.jet.group, reflections); duel.start(flight, craft.plane.gun, from); } else rivals.strip();
   $('fire').hidden = $('rocket').hidden = m !== 'range' && m !== 'strike' && m !== 'duel'; $('decoy').hidden = $('track').hidden = m !== 'duel'; ($('rocket') as HTMLButtonElement).disabled = false;
-  $('menu').hidden = true; $('dialog').hidden = true; $('flight').hidden = false; $('flight').classList.toggle('taught', taught); $('controls').inert = taught; $('spot').hidden = true;
+  $('menu').hidden = true; $('dialog').hidden = true; $('flight').hidden = false; $('flight').classList.toggle('taught', taught); $('seen').hidden = !taught; $('controls').inert = taught; $('spot').hidden = true;
+  face();
   sound.start(); void sound.tune(); radio.start(from > 0); said = ''; put($('hint'), '');
   readings.reset(flight); touch.reset(); aim();
   if (m === 'learn') { lessonAgain = partOf(from); lesson.start(from); } else lesson.stop();
@@ -822,7 +828,7 @@ function menu() {
   $('dialog').hidden = true; $('flight').hidden = true; target.group.visible = false;
   steps.open();
   hud.clear();
-  aim();
+  aim(); face();
 }
 
 let flown = 0;
@@ -1193,10 +1199,22 @@ function filmAce(dt: number) {
   if (entry.t >= ENTRY) entry.on && (entry.t = Infinity);
 }
 const facing = new Matrix4(), ABOUT = new Matrix4().makeRotationY(Math.PI), UP = new Vector3(0, 1, 0);
-// Not in the first moments: a finger that was firing just then does not mean this.
-const skip = () => { if (entry.on && entry.t > 0.5) entry.t = Infinity; };
-$('entry').addEventListener('click', skip);
-addEventListener('keydown', (e) => { if (entry.on && !e.repeat && ['Space', 'Enter', 'Escape'].includes(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); skip(); } }, true);
+/** The moments after a flight that are only looked at: the jet on the ground, the smoke, the hit once more */
+const epilogue = () => mode === 'over' && (!!verdict || replay > 0);
+/** Goes on at once. The button means it from the first moment; elsewhere on the picture a finger that was still flying just then does not. */
+const skip = (sure: boolean) => {
+  if (entry.on) { if (sure || entry.t > 0.5) { entry.t = Infinity; return true; } }
+  else if (epilogue() && (sure || clock - ended > 0.5)) { due = 0; replay = Math.min(replay, 1e-3); return true; }
+  return false;
+};
+// The touch itself counts, not a click: a browser makes no click of a finger that taps while another one still lies on the stick.
+let skipper = -1, skipped = -1e9;
+$('entry').addEventListener('pointerdown', (e) => { if (e.button === 0 && skip(!!(e.target as Element).closest('.skip'))) { skipper = e.pointerId; skipped = Infinity; } });
+for (const n of ['pointerup', 'pointercancel'] as const) addEventListener(n, (e) => { if (e.pointerId === skipper) { skipper = -1; skipped = e.timeStamp; } }, true);
+// Its click comes when the page behind is there already, and must press nothing on it.
+addEventListener('click', (e) => { if (e.isTrusted && e.detail && e.timeStamp - skipped < 400) { skipped = -1e9; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+$('entry').addEventListener('click', (e) => { if (!e.detail) skip(true); });
+addEventListener('keydown', (e) => { if ((entry.on || epilogue()) && !e.repeat && ['Space', 'Enter', 'Escape'].includes(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); skip(false); } }, true);
 
 /** The fight is over, one way or the other */
 function fought() {
@@ -1415,6 +1433,8 @@ function openFilm() {
   $('dialog').hidden = true; craft.cockpit.show(false); hud.clear(); faceFront(); sight.open();
   $('flight').hidden = true;
   if (wreck) wreck.group.visible = false;
+  // A camera at night opens wide: the jet is seen by the moon, not as a black shape.
+  if (weather === 'night') { sun.intensity = 1.5; dome.intensity = 1; }
   radio.hold(); sound.start(); screenFilm(); bar.open(craft.plane.name);
 }
 /** The film fills the screen. */
@@ -1423,6 +1443,7 @@ function screenFilm() {
   eye.clearViewOffset(); renderer.setPixelRatio(ratio); renderer.setSize(width, height, false); renderer.domElement.style.height = `${height}px`;
 }
 function closeFilm() {
+  if (weather === 'night') lightUp(weather, weather, 0);
   film?.back(); film = null; bar.close(); stage.classList.remove('making'); sound.hush(); snap = true;
   $('dialog').hidden = false; aim();
   if (mode === 'over') radio.resume();
@@ -1434,7 +1455,7 @@ const bar = createFilmBar({
   close: closeFilm,
   name: () => `${craft.plane.name.replace(/\W+/g, '-')}-${mission === 'landing' ? 'landing' : 'flight'}.mp4`,
   make: writeFilm,
-});
+}, () => turned);
 
 /** Draws one moment of the film. `high`: the picture's height in points of an ordinary screen, for lamps and streaks. */
 function paintFilm(f: Film, at: number, dt: number, aspect: number, points: number) {
@@ -1547,6 +1568,8 @@ addEventListener('keydown', (e) => { if (e.code === 'KeyC' && !e.repeat && !e.ct
 $('resume').addEventListener('click', resume);
 $('again').addEventListener('click', () => { if (mission === 'learn') learn(lessonAgain); else start(mission, 0, taught); });
 $('mentor').addEventListener('click', () => start('landing', 0, true));
+// Seen enough: the same landing, with the player's own hands.
+$('seen').addEventListener('click', () => start('landing'));
 $('quit').addEventListener('click', () => {
   menu();
   // Asked once, by Telegram's own window, when the player has flown enough to want to come back.
@@ -1716,6 +1739,8 @@ function frame(now: number) {
     if (!taught && easy() && !flight.onGround && pilot.out <= 0) { const { x, y } = controls.hand(); assist.fly(flight, x, y, dt, mission !== 'strike' && mission !== 'race' && mission !== 'low', mission === 'race' || (mission === 'strike' && strike.phase === 'run') ? GORGE : null); } else assist.reset();
     const wide = taught || pilot.out > 0 ? null : mission === 'duel' ? duel.miss(flight, apart_) : mission === 'range' ? range.miss(flight, apart_) : null; if (wide) steady.aim(flight, wide.right, wide.up, dt); else steady.reset();
     if (pilot.out > 0) Object.assign(flight.controls, { pitch: 0, roll: 0, yaw: 0 });
+    // Between rock walls it is switched off, as its pilots may: it only knows the way straight on, and would pull out of every bend.
+    if (taught || mission === 'race' || mission === 'strike') guard.reset(); else if (guard.fly(flight, dt)) assist.reset(); // else the easy controls gather up what they could not do meanwhile, and push the nose down again after it
     stir(dt); flight.recoil = gunner()?.firing ? craft.plane.gun.recoil : 0;
     if (taught) for (let left = dt; left > 1e-4; left -= 1 / 30) { const step = Math.min(left, 1 / 30); teacher.fly(step, flight); flight.update(step); } else flight.update(dt);
     way.update(flight.pos, flight.onGround);
@@ -1795,6 +1820,7 @@ function frame(now: number) {
   if (replay > 0 && (replay -= dt) <= 0 && mode === 'over') praise();
   if (mode === 'menu') { watching = false; verdict = null; }
   if (verdict && clock > due) { verdict(); verdict = null; }
+  const after = epilogue(); $('entry').classList.toggle('after', after); $('entry').hidden = !entry.on && !after;
   // A jet that came down wrong ploughs on for a moment before it stands.
   sliding = mode === 'over' && watching && flight.crash ? flight.skate(dt) : 0;
   if (sliding > 4 && (dusty += dt) > 0.05) { dusty = 0; const r = flight.onPavement() ? 0.35 : 1; smoke.puff(v.copy(flight.pos).setY(groundHeight(flight.pos.x, flight.pos.z) + 0.3), push.copy(flight.vel).multiplyScalar(0.25).setY(1.5), 1.6 + r, 2.2, 4 * r + 1.5, 0.42 * r); }
@@ -1913,7 +1939,7 @@ function frame(now: number) {
       ($('rocket') as HTMLButtonElement).disabled = !duel.missilesLeft; ($('decoy') as HTMLButtonElement).disabled = !duel.decoys.left;
     }
     if (clock < slipped) hud.glitch((slipped - clock) / 0.42);
-    const text = worded(taught ? 'The instructor has the controls. Just watch [Ustoz uchyapti, siz qarab turing]' : pilot.out > 0 ? "You're blacking out: let go, it will pass [Ko'z oldingiz qorong'ilashdi: qo'yib yuboring, o'tib ketadi]" : pilot.tired > 0.6 && flight.load > 6 ? "You're graying out: ease off the turn [Ko'zingiz qorong'ilashyapti: burilishni bo'shating]" : flight.drained > FEED - 3.5 && flight.load < (flight.up.y > 0 ? -0.5 : 0.1) && !flight.pullUp ? 'Roll upright! No fuel reaches the engine [Samolyotni to\'g\'rilang! Dvigatelga yoqilg\'i yetmayapti]' : (mission === 'strike' && !flight.stalling && !(flight.pullUp && strike.phase === 'run') && strike.hint(flight, desk, elapsed)) || (mission === 'race' && !flight.stalling && race.hint(desk)) || (trial === 'glide' && !flight.onGround && !flight.pullUp && (flight.stalling ? 'Low speed! Lower the nose [Tezlik kam! Burunni pastga tushiring]' : gliding(flight, (touch, keys) => (desk ? keys : touch), elapsed))) || (mission === 'low' && !flight.stalling && !flight.pullUp && low.hint(flight, desk)) || (beside(mission) && !flight.stalling && !flight.pullUp && meet.hint(desk)) || (mission === 'duel' && !flight.stalling && !flight.pullUp && duel.hint(flight, desk)) || hint(flight, craft.plane, mission, elapsed, desk, way), hands());
+    const text = worded(taught ? 'The instructor has the controls. Just watch [Ustoz uchyapti, siz qarab turing]' : guard.on ? "Auto recovery: the jet pulls up by itself [Avtomat qutqarish: samolyot o'zi ko'tarilyapti]" : guard.since < 2.5 && !flight.pullUp && !flight.stalling ? 'Recovered: you have control [Qutqarildi: boshqaruv sizda]' : pilot.out > 0 ? "You're blacking out: let go, it will pass [Ko'z oldingiz qorong'ilashdi: qo'yib yuboring, o'tib ketadi]" : pilot.tired > 0.6 && flight.load > 6 ? "You're graying out: ease off the turn [Ko'zingiz qorong'ilashyapti: burilishni bo'shating]" : flight.drained > FEED - 3.5 && flight.load < (flight.up.y > 0 ? -0.5 : 0.1) && !flight.pullUp ? 'Roll upright! No fuel reaches the engine [Samolyotni to\'g\'rilang! Dvigatelga yoqilg\'i yetmayapti]' : (mission === 'strike' && !flight.stalling && !(flight.pullUp && strike.phase === 'run') && strike.hint(flight, desk, elapsed)) || (mission === 'race' && !flight.stalling && race.hint(desk)) || (trial === 'glide' && !flight.onGround && !flight.pullUp && (flight.stalling ? 'Low speed! Lower the nose [Tezlik kam! Burunni pastga tushiring]' : gliding(flight, (touch, keys) => (desk ? keys : touch), elapsed))) || (mission === 'low' && !flight.stalling && !flight.pullUp && low.hint(flight, desk)) || (beside(mission) && !flight.stalling && !flight.pullUp && meet.hint(desk)) || (mission === 'duel' && !flight.stalling && !flight.pullUp && duel.hint(flight, desk)) || hint(flight, craft.plane, mission, elapsed, desk, way), hands());
     if (said !== text) { said = text; put($('hint'), text); hintHigh = $('hint').offsetHeight; }
     placeRadio(inside);
     if (mission === 'learn') lesson.update(dt, flight, controls.look(), true);

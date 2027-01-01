@@ -94,6 +94,17 @@ const shade = (long: number, span: number) => drawn(256, 256, (g) => {
   spot(2.7, l * 1.02, 0.9); spot(s * 1.02, l * 0.42, 0.72, l * 0.3);
 });
 
+/** The place for one jet: whoever comes in, the one before goes out of the picture, also when the game has already taken up another. */
+export function berth(scene: Scene) {
+  let jet: Group | null = null;
+  return {
+    get jet() { return jet; },
+    put(g: Group) { if (jet !== g) this.clear(); jet = g; scene.add(g); },
+    /** One that has been moved into the world already stays there. */
+    clear() { if (jet?.parent === scene) scene.remove(jet); jet = null; },
+  };
+}
+
 export function createHangar(renderer: WebGLRenderer) {
   const scene = new Scene(), room = new Group(), below = new Group(), place = new Group();
   scene.background = srgb(0x0a0d10); scene.fog = new FogExp2(0x11161b, 0.012);
@@ -129,7 +140,7 @@ export function createHangar(renderer: WebGLRenderer) {
   place.add(room, below);
   scene.add(place, new HemisphereLight(0x9aa8b8, 0x3a332c, 0.9));
 
-  let jet: Group | null = null, twin: Group | null = null;
+  const stand = berth(scene); let twin: Group | null = null;
   const shades = new Map<Group, { map: Texture; size: { long: number; mid: number } }>(), black = new MeshBasicMaterial({ color: 0x0b0e11 }), had = new Map<MeshStandardMaterial, Texture | null>();
   const paints = (g: Group, each: (m: MeshStandardMaterial) => void) => g.traverse((o) => { const m = (o as Mesh).material as MeshStandardMaterial | undefined; if (m?.isMeshStandardMaterial) each(m); });
   /** The jet's shape once more, all black, for the floor to mirror */
@@ -147,9 +158,9 @@ export function createHangar(renderer: WebGLRenderer) {
     scene,
     /** Rolls the jet in; again and again is no harm. True when it was not here before. */
     take(g: Group, at: Vector3): boolean {
-      if (jet === g && g.parent === scene) return false;
+      if (stand.jet === g && g.parent === scene) return false;
       this.give();
-      jet = g; scene.add(g); place.position.set(at.x, 0, at.z); g.updateMatrixWorld(true);
+      stand.put(g); place.position.set(at.x, 0, at.z); g.updateMatrixWorld(true);
       paints(g, (m) => { if (!had.has(m)) had.set(m, m.envMap); m.envMap = mirror; });
       let s = shades.get(g);
       if (!s) {
@@ -166,12 +177,12 @@ export function createHangar(renderer: WebGLRenderer) {
     },
     /** Lets it go: `sky` is what its metal mirrors outside */
     give(sky?: Texture) {
-      if (!jet) return;
-      paints(jet, (m) => { if (m.envMap === mirror) m.envMap = sky ?? had.get(m) ?? null; });
-      had.clear(); jet = null;
+      if (!stand.jet) return;
+      paints(stand.jet, (m) => { if (m.envMap === mirror) m.envMap = sky ?? had.get(m) ?? null; });
+      had.clear(); stand.clear();
     },
     /** Length of the jet and where its middle is, seen from the point it stands on */
-    get size() { return (jet && shades.get(jet)?.size) ?? { long: 17, mid: 0 }; },
+    get size() { return (stand.jet && shades.get(stand.jet)?.size) ?? { long: 17, mid: 0 }; },
     draw(eye: PerspectiveCamera) { renderer.render(scene, eye); },
   };
 }

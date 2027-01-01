@@ -108,6 +108,10 @@ export class Race {
     const lost = this.rings[this.next - 1]?.state === 2, hasty = this.speed > HASTY;
     if (lost && hasty && this.since > 1.2 && this.since < 5) return desk ? 'Too fast: slow down before the turn, hold Q [Juda tez: burilishdan oldin sekinlang, Q ni bosib turing]' : 'Too fast: slow down before the turn [Juda tez: burilishdan oldin tortqini tushiring]';
     if (this.since < 1.6 && lost) return `Gate missed: +${RACE.fine} seconds [Halqa o'tkazib yuborildi: +${RACE.fine} soniya]`;
+    // The ridge: from one ring to the next the way goes up by more than 200 metres, and a jet that has just been slowed down for the bends runs out of speed on it.
+    const up = this.phase === 'run' && this.next < RACE.rings ? this.ring.at.y - this.was.y : 0;
+    if (up > 90 && this.speed < 200) return desk ? 'Climb ahead: add power, hold Shift [Oldinda ko\'tarilish: tortqini oshiring, Shift ni bosib turing]' : 'Climb ahead: add throttle [Oldinda ko\'tarilish: tortqini oshiring]';
+    if (this.phase === 'run' && this.speed < 160) return desk ? 'Too slow: add power, hold Shift [Juda sekin: tortqini oshiring, Shift ni bosib turing]' : 'Too slow: add throttle [Juda sekin: tortqini oshiring]';
     if (this.next < 3 && hasty) return desk ? 'Slow down in the turns: Q [Burilishda sekinlang: Q]' : 'Ease the throttle back in the turns [Burilishda tortqini biroz tushiring]';
     if (this.next < 3) return desk ? 'Faster: Shift. Slow down in the turns: Q [Tezroq: Shift. Burilishda sekinlang: Q]' : 'Faster: throttle up. Ease it back in the turns [Tezroq: tortqini tepaga. Burilishda biroz tushiring]';
     return '';

@@ -3,6 +3,8 @@
 export type PlaneId = 'f16' | 'f35' | 'f18' | 'f22';
 
 export interface FlightSpec {
+  /** Pulls itself away from the ground at the last moment. F-16: since 2014; F-35: since 2019 (Lockheed Martin). The F-22 only has a set height instead, left out here; nothing found for the F/A-18E */
+  guard?: boolean;
   /** Two are started one after the other */
   engines?: 2;
   /** kg, without fuel */
@@ -117,7 +119,7 @@ export const PLANES: Record<PlaneId, Plane> = {
     gun: { rate: 100, recoil: 14_200, rounds: 511, speed: 1050, port: [-1.05, 0.38, -2.9] },
     id: 'f16', name: 'F-16', approach: [148, 174], rotate: 135, sound: { whine: 1, tone: 1, roar: 1, idle: 0, fan: 1, horn: 'f16' },
     flight: {
-      dryMass: 9200, fuel: 3000, startFuel: 3000, wingArea: 28, wingSpan: 9.6, dryThrust: 76_000, burnerThrust: 125_000, burn: [0.12, 1.71, 5.3],
+      guard: true, dryMass: 9200, fuel: 3000, startFuel: 3000, wingArea: 28, wingSpan: 9.6, dryThrust: 76_000, burnerThrust: 125_000, burn: [0.12, 1.71, 5.3],
       liftSlope: 3.7, vortexLift: 0.45, lead: 0.436, trail: 0, flapLift: 0.05, drag: 0.02, liftDrag: 0.125, waveDrag: 0.044, dragRise: 0.86, brakeDrag: 0.07, gearSpeed: 154, flapSpeed: [123, 190],
       topSpeed: 411, soft: 0.8, hard: 6, tail: 0.262,
       feet: { main: 1.6, side: 1.18, nose: -1.9, tail: [6.9, 0.53] },
@@ -142,7 +144,7 @@ export const PLANES: Record<PlaneId, Plane> = {
     gun: { rate: 55, recoil: 16_500, rounds: 180, speed: 1040, port: [-1.12, 0.5, -3.8], door: true },
     id: 'f35', name: 'F-35A', approach: [141, 163], rotate: 150, sound: { whine: 0.72, tone: 0.75, roar: 1.45, idle: 0.14, fan: 0.6 },
     flight: {
-      dryMass: 13_290, fuel: 8278, startFuel: 4200, wingArea: 42.7, wingSpan: 10.7, dryThrust: 105_000, burnerThrust: 168_000, burn: [0.15, 2.64, 7.05],
+      guard: true, dryMass: 13_290, fuel: 8278, startFuel: 4200, wingArea: 42.7, wingSpan: 10.7, dryThrust: 105_000, burnerThrust: 168_000, burn: [0.15, 2.64, 7.05],
       liftSlope: 2.9, vortexLift: 0.3, lead: 0.52, trail: 0.17, flapLift: 0.03, drag: 0.02, liftDrag: 0.215, waveDrag: 0.0595, waveFall: 1, dragRise: 0.86, dump: 0.06, brakeDrag: 0.05, gearSpeed: 154, flapSpeed: [123, 190],
       topSpeed: 360, soft: 0.8, hard: 6, tail: 0.3,
       feet: { main: 1.15, side: 2.04, nose: -4.7, tail: [6.8, 0.2] },
