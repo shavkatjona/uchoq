@@ -91,6 +91,43 @@ const wires = () => {
 /** A brick chimney with its cap, and the dish that looks for its satellite in the south-west */
 const chimney = () => new Shape().box(0, -0.9, 0, 0.5, 1.6, 0.5, [0.33, 0.17, 0.11]).box(0, 0.7, 0, 0.62, 0.1, 0.62, concrete).geometry();
 
+/** A ribbon that stands towards the eye: along it and across it */
+const STEPS = 7;
+const plume = () => {
+  const g = new InstancedBufferGeometry(), p: number[] = [];
+  for (let i = 0; i < STEPS; i++) for (const [a, b] of [[0, -1], [0, 1], [1, 1], [0, -1], [1, 1], [1, -1]]) p.push((i + a) / STEPS, b, 0);
+  g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); return g;
+};
+/** Smoke of a stove: thin and quick above the chimney, then it bends over with the wind, widens and is gone. */
+function haze(far: number, share: { value: number }, time: { value: number }) {
+  return new ShaderMaterial({
+    side: DoubleSide, transparent: true, depthWrite: false, uniforms: { ...WEATHER, share, time },
+    vertexShader: `attribute vec4 at, size; uniform float share, time, uDawn, uRain, uNight, uFog; varying vec3 w; varying vec2 u; flat varying float own; varying float fade;
+      vec3 path(float t){ float sway = sin(time * 0.35 + own * 40.0 - t * 5.0) * 1.4 * t; return at.xyz + vec3(0.0, 0.75 + 9.0 * pow(t, 0.62), 0.0) + vec3(0.8, 0.0, 0.6) * (4.0 + 14.0 * own) * 1.6 * t * t + vec3(-0.6, 0.0, 0.8) * sway; }
+      void main(){
+        own = at.w; u = position.xy; float t = position.x, away = distance(cameraPosition, at.xyz);
+        // Breakfast is cooked at dawn; in the warm middle of the day hardly a stove burns.
+        float lit = mix(0.06, 0.72, max(uDawn, max(0.7 * uRain, max(0.5 * uNight, 0.8 * uFog))));
+        fade = smoothstep(1.0, 0.7, away / (${far.toFixed(1)} * share)) * smoothstep(4.0, 14.0, away);
+        if (fract(own * 7.31) > lit || fade <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+        vec3 p = path(t), way = path(t + 0.05) - p, side = normalize(cross(way, p - cameraPosition));
+        w = p + side * position.y * (0.22 + 2.6 * pow(t, 0.75)); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+      }`,
+    fragmentShader: `varying vec3 w; varying vec2 u; flat varying float own; varying float fade; uniform float time;
+      ${AIR}
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 4375.85); }
+      float puffs(vec2 p){ vec2 i = floor(p), f = p - i; f *= f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y); }
+      void main(){
+        vec2 q = vec2(pow(u.x, 0.62) * 7.0 - time * 0.9, u.y * 0.9 + own * 50.0); float curl = 0.6 * puffs(q) + 0.4 * puffs(q * 2.3 + 7.0), edge = 1.0 - abs(u.y);
+        float a = smoothstep(0.0, 0.55, edge - 0.55 * (1.0 - curl) * smoothstep(0.0, 0.3, u.x)) * mix(0.85, 0.42, smoothstep(0.0, 0.6, u.x)) * smoothstep(1.0, 0.45, u.x) * (0.5 + curl);
+        vec3 ray = w - cameraPosition; float through = pow(max(dot(normalize(ray), SUN), 0.0), 6.0) * (1.0 - murk(w.y));
+        gl_FragColor = vec4(air(vec3(0.66, 0.69, 0.74) * (1.0 + 1.2 * through), ray, cameraPosition.y), a * fade);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
 /** `at`: where, and a number of its own. `size`: along, high, across, and the turn about the vertical (for wires: the way to the next post) */
 function material(wire: boolean, far: number, share: { value: number }) {
   return new ShaderMaterial({
@@ -128,14 +165,14 @@ function material(wire: boolean, far: number, share: { value: number }) {
 }
 
 /** Kinds: 0 to 5 as in `things` of town.json (seat, washing, hay, oven, person, bed), then those that are put up here */
-const WASHING = 1, PERSON = 4, BED = 5, PIPE = 6, POST = 7, WIRES = 8, CHIMNEY = 9, MAST = 10;
-const MADE: [() => InstancedBufferGeometry, number, number][] = [[seat, 170, 250], [washing, 190, 200], [hay, 230, 200], [oven, 160, 250], [person, 140, 300], [bed, 210, 2400], [pipe, 200, 1000], [post, 420, 420], [wires, 240, 300], [chimney, 300, 900], [mast, 420, 160]];
+const WASHING = 1, PERSON = 4, BED = 5, PIPE = 6, POST = 7, WIRES = 8, CHIMNEY = 9, MAST = 10, SMOKE = 11;
+const MADE: [() => InstancedBufferGeometry, number, number][] = [[seat, 170, 250], [washing, 190, 200], [hay, 230, 200], [oven, 160, 250], [person, 140, 300], [bed, 210, 2400], [pipe, 200, 1000], [post, 420, 420], [wires, 240, 300], [chimney, 300, 900], [mast, 420, 160], [plume, 640, 420]];
 
 /** What lives in the yards and streets of a village close by: each block is laid out once, and every forty metres of flight those in reach are gathered anew. */
 export function yards(townAt: (x: number, z: number) => number) {
   /** How much of its reach everything keeps: less from higher up, where small things are only specks, and less on a weak phone */
-  const share = { value: 1 }, sets = MADE.map(([make, far, most], kind) => {
-    const g = make(), at = new InstancedBufferAttribute(new Float32Array(most * 4), 4), size = new InstancedBufferAttribute(new Float32Array(most * 4), 4), mesh = new Mesh(g, material(kind === WIRES, far, share));
+  const share = { value: 1 }, time = { value: 0 }, sets = MADE.map(([make, far, most], kind) => {
+    const g = make(), at = new InstancedBufferAttribute(new Float32Array(most * 4), 4), size = new InstancedBufferAttribute(new Float32Array(most * 4), 4), mesh = new Mesh(g, kind === SMOKE ? haze(far, share, time) : material(kind === WIRES, far, share)); if (kind === SMOKE) mesh.renderOrder = 6;
     g.setAttribute('at', at); g.setAttribute('size', size); g.instanceCount = 0; mesh.frustumCulled = false; mesh.visible = false;
     return { g, at, size, mesh, far, most };
   });
@@ -143,7 +180,7 @@ export function yards(townAt: (x: number, z: number) => number) {
   /** One block as rows of nine: kind, where, a number of its own, size and turn */
   const block = (i: number, j: number) => {
     const o: number[] = [], U = i * BLOCK, V = j * BLOCK, lived = (x: number, z: number) => townAt(x, z) >= 0.3;
-    const put = (kind: number, u: number, v: number, turn: number, w = 1, h = 1, d = 1, y = 0) => { const [x, z] = world(U + u, V + v); o.push(kind, x, drawnHeight(x, z) + y, z, own(x, z), w, h, d, turn + heading(U + u, V + v)); };
+    const put = (kind: number, u: number, v: number, turn: number, w = 1, h = 1, d = 1, y = 0, stove = false) => { const [x, z] = world(U + u, V + v); o.push(kind, x, drawnHeight(x, z) + y, z, own(x, z), w, h, d, turn + heading(U + u, V + v)); if (stove) put(SMOKE, u, v, 0, 1, 1, 1, y); };
     const [mx, mz] = world(U + BLOCK / 2, V + BLOCK / 2); if (![[0, 0], [90, 0], [-90, 0], [0, 90], [0, -90]].some(([a, b]) => townAt(mx + a, mz + b) > 0.1)) return o;
     const t = town.things, y = town.yards;
     // A yard is there as a whole or not at all, like its walls: what stands in it goes by the same middle.
@@ -164,7 +201,7 @@ export function yards(townAt: (x: number, z: number) => number) {
       put(PIPE, u + a / 2, line, 0, a, 2.75); put(PIPE, u + a + gate / 2, line, 0, gate, 4.3); put(PIPE, u + a + gate + c / 2, line, 0, c, 2.75);
     }
     const h = town.houses;
-    for (let k = 0; k < h.length; k += 6) if (h[k + 3] > 5 && own(k, 3) < 0.65 && lived(...world(U + h[k], V + h[k + 1]))) put(CHIMNEY, h[k] + (own(k, 5) - 0.5) * h[k + 2] * 0.4, h[k + 1] + 0.5, 0, 1, 1, 1, h[k + 4] - 0.1);
+    for (let k = 0; k < h.length; k += 6) if (h[k + 3] > 5 && own(k, 3) < 0.65 && lived(...world(U + h[k], V + h[k + 1]))) put(CHIMNEY, h[k] + (own(k, 5) - 0.5) * h[k + 2] * 0.4, h[k + 1] + 0.5, 0, 1, 1, 1, h[k + 4] - 0.1, own(k, 7) < 0.5);
     // A lamp post every 64 m, one without a lamp between each two, and wires from post to post
     for (const lane of LANES) for (let u = 0; u < BLOCK; u += 32) {
       const [x, z] = world(U + u, V + lane + 3.6), [x1, z1] = world(U + u + 32, V + lane + 3.6);
@@ -179,7 +216,8 @@ export function yards(townAt: (x: number, z: number) => number) {
   return {
     meshes: sets.map((s) => s.mesh),
     /** `thrift`: 1, or more on a weak phone */
-    update(eye: Vector3, thrift = 1) {
+    update(eye: Vector3, thrift = 1, now = 0) {
+      time.value = now % 3600;
       const high = eye.y - groundHeight(eye.x, eye.z), on = high < HIGH; share.value = Math.min(1, Math.sqrt((HIGH * 1.1 - high) / (HIGH * 0.6))) / Math.sqrt(thrift);
       // In rain and at night people are indoors, and the washing with them.
       const out = WEATHER.uRain.value < 0.5 && WEATHER.uNight.value < 0.5;

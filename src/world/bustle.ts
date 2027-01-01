@@ -128,7 +128,7 @@ export function createBustle(materials: DataArrayTexture, shade: Parameters<type
       if (uNight > 0.0) { vec4 l = by[int(who + 0.5)]; lamp = l.w; w.xz = l.xz + (w.xz - l.xz) * l.y / (l.y - clamp(w.y, 0.0, l.y * 0.8)); if (lamp < 0.02) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } }
       else w.xz -= uSun.xz / max(uSun.y, 0.16) * w.y;
       w.y = 0.05; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
-    fragmentShader: 'varying vec3 w; flat varying float lamp; uniform float uDawn, uNight; void main(){ if (uNight > 0.0) { gl_FragColor = vec4(mix(vec3(0.5), vec3(0.11, 0.10, 0.09), min(lamp * 1.6, 1.0)), 1.0); return; } gl_FragColor = vec4(mix(vec3(0.40, 0.385, 0.375) * (1.0 - 0.38 * uDawn), vec3(1.0), 1.0 - exp(-distance(w, cameraPosition) / 6000.0)), 1.0); }',
+    fragmentShader: 'varying vec3 w; flat varying float lamp; uniform float uDawn, uNight; void main(){ if (uNight > 0.0) { gl_FragColor = vec4(mix(vec3(0.5), vec3(0.11, 0.10, 0.09), min(lamp * 1.6, 1.0)), 1.0); return; } gl_FragColor = vec4(mix(mix(vec3(0.40, 0.385, 0.375), vec3(0.235, 0.202, 0.178), uDawn), vec3(1.0), 1.0 - exp(-distance(w, cameraPosition) / 6000.0)), 1.0); }',
   });
   const bodies = new Mesh(g, solid), cast = new Mesh(g, dark), group = new Group();
   bodies.frustumCulled = cast.frustumCulled = false; cast.renderOrder = 4.1;
