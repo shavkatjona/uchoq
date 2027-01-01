@@ -39,6 +39,12 @@ export class Range extends Gun {
     return far < REACH && this.aim(f, far, this.step).distanceTo(b.at) < RANGE.radius;
   }
 
+  /** Radians from the ring to the marked balloon, when the gun reaches it */
+  miss(f: Flight, out: { right: number; up: number }) {
+    const b = this.marked(f), far = b.at.distanceTo(f.pos);
+    return far > REACH || !this.rounds ? null : this.apart(f, this.aim(f, far, this.step), this.to.copy(b.at), out);
+  }
+
   /** The balloon in the frame: the nearest one ahead that no rocket is already on its way to */
   marked(f: Flight) {
     let best = this.balloons[0], least = Infinity;

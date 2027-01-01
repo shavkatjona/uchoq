@@ -197,12 +197,8 @@ export class Duel extends Gun {
   miss(f: Flight, out: { right: number; up: number }) {
     const e = this.target;
     if (!e || !this.rounds || e.pos.distanceTo(f.pos) > REACH) return null;
-    this.seat.copy(f.quat).invert(); const r = this.lead(f, e, this.step).sub(f.pos).applyQuaternion(this.seat), j = this.to.copy(e.pos).sub(f.pos).applyQuaternion(this.seat);
-    if (r.z > -1 || j.z > -1) return null;
-    out.right = r.x / r.z - j.x / j.z; out.up = r.y / r.z - j.y / j.z;
-    return out;
+    const ring = this.lead(f, e, this.step); return this.apart(f, ring, this.to.copy(e.pos), out);
   }
-  private readonly seat = new Quaternion();
 
   onTarget(f: Flight) {
     const e = this.target;
