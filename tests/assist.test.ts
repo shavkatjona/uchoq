@@ -128,7 +128,7 @@ it.each(Object.keys(PLANES) as PlaneId[])('%s never falls over in easy flying, h
 describe('the steadying hand in the air fight', () => {
   const fly = (right: number, up: number, hand = 0) => { const f = new Flight(), s = new Steady(); f.startInAir(3000, 230, 0.8); for (let i = 0; i < 30; i++) { Object.assign(f.controls, { pitch: hand, roll: 0, yaw: 0 }); s.aim(f, right, up, 1 / 60); } return f.controls; };
   it('moves the nose towards a jet close to the ring, and leaves one far from it alone', () => {
-    expect(fly(0, 0.03).pitch).toBeGreaterThan(0.1); expect(fly(0, -0.03).pitch).toBeLessThan(-0.1); expect(fly(0.03, 0).yaw).toBeGreaterThan(0.1);
+    expect(fly(0, 0.03).pitch).toBeGreaterThan(0.1); expect(fly(0, -0.03).pitch).toBeLessThan(-0.1); expect(fly(0.03, 0, 0.1).yaw).toBeGreaterThan(0.1); expect(fly(0.03, 0)).toMatchObject({ roll: 0, yaw: 0 });
     expect(fly(0.2, 0.1)).toMatchObject({ pitch: 0, roll: 0, yaw: 0 });
   });
   it('the hand always wins', () => expect(fly(0, -0.05, 1).pitch).toBeGreaterThan(0.6));
