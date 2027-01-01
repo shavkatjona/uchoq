@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { D2R } from '../util';
+import { MASTS, world } from './field';
 import { feel, now, sheet } from './weather';
 
 /** Where the sun stands: a spring morning, 128 degrees on the compass, 38 above the horizon (the hangar's light is baked for it). */
@@ -23,8 +24,21 @@ vec3 thin(vec2 d) { return exp(-(BR * d.x + BO * d.x + BM * 1.1 * d.y)); }
 `;
 /** Shared by everything that stands outside: the haze between the eye and a thing takes the colour of the sky behind it. */
 export const air = { uSky: { value: null as THREE.Texture | null }, uSun: { value: SUN }, uHaze: { value: 1 }, ...sheet };
+const MAST = MASTS.map(([u, v, , yaw]) => { const p = world(u, v), a = world(u + Math.sin(yaw) * 100, v - Math.cos(yaw) * 100).sub(p).normalize(); return `vec4(${[p.x, p.z, a.x, a.z].map((e) => e.toFixed(3)).join()})`; });
+const mid = world(-785, 300);
+/** Light of the lamp masts on a face at p that looks along n: soft pools on the apron, a little behind the masts too. */
+const FLOOD = /* glsl */`
+vec3 flood(vec3 p, vec3 n) {
+  if (uNight.y < .5) return vec3(0.); vec3 jet = vec3(0.);
+  if (uLand.w > .01) { vec3 l = uLand.xyz - p; float q = dot(l, l), a = -dot(l, uAim) / sqrt(q); if (a > .8 && q < 4e5) { float e = uLand.w * (.05 * smoothstep(.80, .97, a) + .95 * smoothstep(.966, .998, a)) * (max(dot(n, l) / sqrt(q), 0.) + .006) * 9000. / (q + 60.); jet = e / (1. + e * .8) * vec3(1., .95, .85); } }
+  if (distance(p.xz, vec2(${mid.x.toFixed(1)}, ${mid.z.toFixed(1)})) > 800.) return jet;
+  const vec4 M[${MAST.length}] = vec4[${MAST.length}](${MAST.join()}); float s = 0.;
+  for (int i = 0; i < ${MAST.length}; i++) { vec3 l = vec3(M[i].x, 23.5, M[i].y) - p; float q = dot(l, l); if (q > 4e4) continue; l /= sqrt(q); float a = dot(-l.xz, M[i].zw); s += (.10 + .90 * smoothstep(-.30, .45, a)) * (.12 + .88 * max(dot(n, l), 0.)) / (q + 260.) * (1. - q / 4e4); }
+  return jet + s * uNight.x * vec3(2500., 2300., 1930.);
+}
+`;
 export const AIR = /* glsl */`
-uniform sampler2D uSky; uniform vec3 uSun; uniform float uHaze; uniform vec4 uMist, uDay; uniform vec3 uWhite, uBeam, uVault; uniform vec2 uNight;
+uniform sampler2D uSky; uniform vec3 uSun; uniform float uHaze; uniform vec4 uMist, uDay; uniform vec3 uWhite, uBeam, uVault; uniform vec2 uNight; uniform vec4 uLand; uniform vec3 uAim;
 vec2 skyUV(vec3 d) { float e = asin(clamp(d.y, -1., 1.)) / 1.5707963; return vec2(atan(d.x, -d.z) / 6.2831853 + .5, .5 + .5 * sign(e) * sqrt(abs(e))); }
 vec3 skyAt(vec3 d) { return texture2D(uSky, skyUV(d)).rgb; }
 float column(float a, float b, float H, float l) { float k = (b - a) / H; return l * exp(-max(a, 0.) / H) * (abs(k) < .03 ? 1. - k * .5 : (1. - exp(-clamp(k, -30., 30.))) / k); }
@@ -32,8 +46,16 @@ float clearOf(vec3 eye, vec3 p) { return uMist.x > 0. ? exp(-uMist.x * column(ey
 vec3 airy(vec3 eye, vec3 p) { float l = length(p - eye); return exp(-uHaze * (vec3(6.4e-6, 15.4e-6, 33.2e-6) * column(eye.y, p.y, 8000., l) + 8.5e-6 * column(eye.y, p.y, 1400., l))); }
 vec3 through(vec3 eye, vec3 p) { return airy(eye, p) * clearOf(eye, p); }
 vec3 hazed(vec3 c, vec3 eye, vec3 p) { vec3 t = airy(eye, p), d = normalize(p - eye); d.y = max(d.y, .012); return mix(uWhite, c * t + skyAt(normalize(d)) * (1. - t), clearOf(eye, p)); }
-`;
+` + FLOOD;
 /** Puts a ready-made material into the air. */
+/** For what is drawn without haze, the jets and people by them: only the light of the lamps after dark. */
+export function lit<T extends THREE.Material>(m: T): T {
+  const was = m.onBeforeCompile, key = m.customProgramCacheKey;
+  m.onBeforeCompile = (s, r) => { was.call(m, s, r); Object.assign(s.uniforms, { uNight: air.uNight, uLand: air.uLand, uAim: air.uAim });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLit;').replace('#include <project_vertex>', '#include <project_vertex>\nvLit = (modelMatrix * vec4(transformed, 1.)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLit; uniform vec2 uNight; uniform vec4 uLand; uniform vec3 uAim;\n${FLOOD}`).replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (uNight.y > .5) gl_FragColor.rgb += diffuseColor.rgb * flood(vLit, inverseTransformDirection(normal, viewMatrix));'); };
+  m.customProgramCacheKey = () => 'lit' + key.call(m); return m;
+}
 export function inAir<T extends THREE.Material>(m: T, more?: (s: THREE.WebGLProgramParametersWithUniforms) => void, key = ''): T {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, air);
@@ -43,7 +65,7 @@ export function inAir<T extends THREE.Material>(m: T, more?: (s: THREE.WebGLProg
         w_ = instanceMatrix * w_;
       #endif
       vAir = (modelMatrix * w_).xyz; }`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vAir;\n${AIR}`).replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb = hazed(gl_FragColor.rgb, cameraPosition, vAir);');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vAir;\n${AIR}`).replace('#include <opaque_fragment>', '#include <opaque_fragment>\n#ifdef STANDARD\nif (uNight.y > .5) gl_FragColor.rgb += diffuseColor.rgb * flood(vAir, inverseTransformDirection(normal, viewMatrix));\n#endif\ngl_FragColor.rgb = hazed(gl_FragColor.rgb, cameraPosition, vAir);');
     more?.(s);
   };
   m.customProgramCacheKey = () => 'air' + key; return m;

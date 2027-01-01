@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { canvas, rng, tex } from '../util';
-import { world } from './field';
+import { MASTS, world } from './field';
 import { Blades, type Flat } from './blades';
 import { inAir } from './sky';
 import { Kit, casts, shade, skin, type Skin } from './kit';
@@ -98,7 +98,7 @@ export class Site {
     for (const [u, v, q] of [[-855, 690, 8.5], [-818, 676, 8.5], [-850, 648, 6.5], [-822, 642, 6.5]]) W.at(u, v, 0, () => { const s: Skin = { c: 0xc4c4bb, k: 'plate' }, N = 32, on = (a: number, e: number, y: number): [number, number, number] => [Math.cos(a) * e, y, Math.sin(a) * e]; W.box(0, 0, 0, q * 1.5, .25, q * 1.5, conc); W.bar([0, 0, 0], [0, .3, 0], q + .35, conc, N); W.bar([0, .3, 0], [0, 7.5, 0], q, s, N); W.drum([0, 7.5, 0], [0, 8.4, 0], q, s, N, .5); for (const y of [2.7, 5.1, 7.4]) W.bar([0, y, 0], [0, y + .1, 0], q + .06, s, N); W.drum([q * .5, 7.9, 0], [q * .5, 8.5, 0], .4, steel, 10); W.drum([0, 8.3, 0], [0, 9, 0], .18, steel, 8); for (let i = 0; i < 24; i++) { const a = i / 24 * 6.2832, b = (i + 1) / 24 * 6.2832; W.bar(on(a, q - .1, 7.5), on(a, q - .1, 8.55), .025, steel); for (const y of [8.05, 8.55]) W.bar(on(a, q - .1, y), on(b, q - .1, y), .02, steel, 3); } for (let i = 0; i < 26; i++) { const a = .3 + i * .9 / q * .62, y = .3 + i * .277, b = .3 + (i + 1) * .9 / q * .62; W.bar(on(a, q, y), on(a, q + .8, y), .06, steel); W.bar(on(a, q + .8, y), on(b, q + .8, y + .277), .04, steel); W.bar(on(a, q + .8, y + 1), on(b, q + .8, y + 1.277), .022, steel, 3); if (i % 3 === 0) W.bar(on(a, q + .8, y), on(a, q + .8, y + 1), .022, steel, 3); } W.bar([0, 1, q], [0, 1, q + 6], .14, pipe); });
     bank(W, [[-880, 620], [-796, 620], [-796, 712], [-880, 712], [-880, 620]], 1.5, 0x7d7452); hall(W, -934, 586, .2, 30, 14, 5, zinc, white, 1); house(W, -890, 594, .2, { w: 22, d: 10, n: 1, flat: true });
     fence(W, [[-1235, 470], [-1214, 475.3]]); fence(W, [[-1198, 479.4], [-1085, 508], [-905, 553], [-770, 588]]); fence(W, [[-640, 618], [-400, 682], [-180, 742]]);
-    for (const u of [-1180, -1090, -990, -819, -762]) mast(W, u, 361, 24, 0); for (const u of [-620, -500, -390]) mast(W, u, 400 + (u + 660) * .45 + 145, 22, .42);
+    for (const m of MASTS) mast(W, ...m);
     for (let i = 0; i < 9; i++) W.at(-1230 + i * 62, 455 + i * 15.5, 0, () => { W.bar([0, 0, 0], [0, 8.5, 0], .12, conc, 6, .08); W.bar([-.9, 8, 0], [.9, 8, 0], .05, steel); }); // poles along the road
     W.at(-772, 409, 0, () => { W.bar([0, 0, 0], [0, 11, 0], .07, white, 8, .04); W.box(0, 0, 0, 1.4, .3, 1.4, conc); W.drum([0, 11, 0], [0, 11.12, 0], .09, { c: 0xc9a227, k: 'steel' }, 8); });
     // ---- middle: tower, radar, the white sunshade over the flight line
