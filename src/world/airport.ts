@@ -1,7 +1,8 @@
+import { createMirror } from './mirror';
 import { SIGHT } from './nightsight';
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, LinearFilter, Mesh, OrthographicCamera, PlaneGeometry,
-  Points, Quaternion, RGFormat, Scene, ShaderMaterial, UnsignedByteType, Vector2, Vector3, Vector4, WebGLRenderTarget, type WebGLRenderer,
+  Points, Quaternion, RGFormat, Scene, ShaderMaterial, UnsignedByteType, Vector2, Vector3, Vector4, WebGLRenderTarget, type Camera, type Object3D, type WebGLRenderer,
 } from 'three';
 import type { Assets, ParkedJet } from '../assets';
 import { columns, corners, summed } from '../pack';
@@ -22,7 +23,7 @@ const SOCKS = [[60, 960], [-60, -960]];
 
 // ---------------------------------------------------------------- paving
 
-function paving(a: Assets) {
+function paving(a: Assets, mirror: ReturnType<typeof createMirror>['uniforms']) {
   const p: number[] = [], side: number[] = [], size: number[] = [], index: number[] = [];
   const corner = (x: number, z: number, dx: number, dz: number, w: number, l: number, kind: number, soft: number) => { p.push(x + dx, 0.02, z + dz); side.push(dx, dz, kind); size.push(w / 2, l / 2, soft); return p.length / 3 - 1; };
   const lay = ({ x, z, w, l, kind, soft }: Strip) => {
@@ -47,12 +48,18 @@ function paving(a: Assets) {
   g.setAttribute('position', f(p)); g.setAttribute('side', f(side)); g.setAttribute('size', f(size)); g.setIndex(index);
   const m = new ShaderMaterial({
     transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -80,
-    uniforms: { ...WEATHER, sheet: { value: a.materials }, grain: { value: a.detail }, stones: { value: grit() }, jet: { value: new Vector4() }, wheel: { value: new Vector3() } },
+    uniforms: { ...WEATHER, sheet: { value: a.materials }, grain: { value: a.detail }, stones: { value: grit() }, ...mirror, jet: { value: new Vector4() }, wheel: { value: new Vector3() } },
     vertexShader: `attribute vec3 side, size; varying vec3 w, vSide, vSize;
       void main(){ w = position; vSide = side; vSize = size; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `precision highp sampler2DArray;
-      varying vec3 w, vSide, vSize; uniform sampler2DArray sheet; uniform sampler2D grain, stones; uniform vec4 jet; uniform vec3 wheel;
+      varying vec3 w, vSide, vSize; uniform sampler2DArray sheet; uniform sampler2D grain, stones; uniform vec4 jet; uniform vec3 wheel; uniform sampler2D glass; uniform float show; uniform vec2 across;
       ${AIR} ${SPILL}
+      /** What stands on the paving, mirrored: its colour before the film's curve was laid over it, and how much of it there is */
+      vec4 stood(vec4 m){
+        if (m.a < 0.01) return vec4(0.0);
+        vec3 y = min(pow(m.rgb / m.a, vec3(2.2)), 0.97), a = 2.51 - 2.43 * y, b = 0.59 * y - 0.03;
+        return vec4((b + sqrt(b * b + 0.56 * y * a)) / (2.0 * a) / toneMappingExposure, m.a);
+      }
       vec3 photo(float layer, vec2 p){ return texture(sheet, vec3(p, layer)).rgb; }
       /** The same picture at two sizes and turns, so the eye finds no repeat. */
       vec3 broken(float layer, vec2 p, float size, float n){
@@ -128,6 +135,15 @@ function paving(a: Assets) {
         c *= clamp(1.0 + g2.g * 0.16 * exp(-d / 300.0) + g3.b * 0.26 + g4.r * 0.24, 0.45, 1.6);
         // The sky mirrored in worn stone, seen only at a flat angle
         vec3 back = kind < 3.5 ? skyColor(normalize(vec3(ray.x, mix(0.25 * d, abs(ray.y) + 0.04 * d + g1.r * 0.03 * d, uRain), ray.z))) : vec3(0.0);
+        vec2 here = vec2(1.0 - gl_FragCoord.x / across.x, gl_FragCoord.y / across.y);
+        if (show > 0.0 && kind < 3.5) {
+          // A wet rough floor draws everything out downwards
+          float long_ = min(6.0 / d, 0.10); vec4 m = vec4(0.0); if (textureLod(glass, here, 4.0).a > 0.0) {
+            for (int i = 0; i < 3; i++) m += textureLod(glass, here + vec2(0.10 * g1.g, (float(i) - 1.0 + g1.r) * 0.2) * long_, 1.0);
+            m = stood(m / 3.0); back = mix(back, m.rgb, show * m.a);
+          }
+          c = mix(c, back, 0.50 * show * pow(1.0 - min(abs(ray.y) / d, 1.0), 3.0)); // a film of water everywhere, thinner than in the puddles
+        }
         if (kind < 3.5) c += back * mix(0.055, 0.62, uRain) * pow(1.0 - min(abs(ray.y) / d, 1.0), 6.0 - 2.5 * uRain); // wet, it mirrors much more
         // Wet stone is darker, and concrete, which drinks water, still darker in patches.
         c *= 1.0 - uRain * (kind == 2.0 ? 0.40 + 0.16 * clamp(0.5 + 2.2 * g3.b + g2.r, 0.0, 1.0) : 0.3);
@@ -140,6 +156,7 @@ function paving(a: Assets) {
             pool = smoothstep(0.580, 0.630, 0.6 * lie.x + 0.4 * lie.y + 0.30 * g3.r + 0.07 * g2.r + 0.03 * g1.g); c *= mix(vec3(1.0), vec3(0.90, 0.97, 1.08), uRain);
             vec3 v = vec3(ray.x, abs(ray.y), ray.z) / d; v.xz += 0.03 * g1.rb * exp(-d / 30.0); vec2 q = v.xz / (v.y + 0.10);
             back = skyColor(v) * (1.0 - 1.5 * (texture2D(grain, q * 0.031 + 0.2).g * 0.60 + texture2D(grain, q.yx * 0.097).r * 0.40 - 0.52) * smoothstep(0.0, 0.22, v.y));
+            if (show > 0.0) { vec4 m = stood(textureLod(glass, here + 0.02 * g1.rb * exp(-d / 30.0), 0.0)); back = mix(back, m.rgb, m.a * show); }
           }
           c = mix(c, c * 0.62 + back * (0.03 + 0.92 * pow(flat2, 4.0)), pool * (kind == 2.0 ? 0.96 : 0.85) * uRain);
         }
@@ -246,7 +263,7 @@ function markings(a: Assets) {
         // Paint wears off where the stones stand up, and tyres blacken it.
         float worn = smoothstep(0.02, 0.30, g1 * 0.8 + g2 * 0.6 + g3 * 0.5 + 0.02), zone = exp(-pow((abs(p.y) - 1010.0) / 300.0, 2.0)) * step(abs(p.x), 14.0) + 0.12;
         vec3 c = c0 * (1.05 + g2 * 0.5) * (1.0 - 0.62 * clamp((s - 0.36) * 2.6, 0.0, 1.0) * zone);
-        gl_FragColor = vec4(air(c * vec3(1.0, 0.95, 0.86), ray, cameraPosition.y), 0.94 - 0.62 * worn);
+        gl_FragColor = vec4(air(c * vec3(1.0, 0.95, 0.86), ray, cameraPosition.y), (0.94 - 0.62 * worn) * (1.0 - 0.6 * uRain * pow(1.0 - min(abs(ray.y) / length(ray), 1.0), 4.0))); // under a film of water, at a flat angle, little of it is seen
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -783,7 +800,7 @@ const WHEELS: Record<PlaneId, number[]> = { f16: [1.18, 1.62, -1.90], f35: [2.04
 export function createAirport(a: Assets, renderer: WebGLRenderer) {
   const group = new Group(), { solid, near } = lay(a), wind = sock();
   const shade = shadows(renderer, solid), halls = new Mesh(solid, solidMaterial(a.materials, shade));
-  const paved = paving(a), under = (paved.material as ShaderMaterial).uniforms, life = createBustle(a.materials, shade, { truck, car, wheels });
+  const mirror = createMirror(), paved = paving(a, mirror.uniforms), under = (paved.material as ShaderMaterial).uniforms, life = createBustle(a.materials, shade, { truck, car, wheels });
   group.add(paved, markings(a), halls, shade.quad, boards(), life.group, ...wind.meshes);
 
   // Edge, threshold and approach lights
@@ -823,6 +840,8 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
 
   return {
     group,
+    /** What stands on the wet paving is drawn first, upside down. To be called before every picture of the world. */
+    mirror: (world: Scene, eye: Camera, jet: Object3D) => mirror.draw(renderer, world, eye, WEATHER.uRain.value, group, [halls, life.group], [jet]),
     wind: wind.set,
     /** The sun stands elsewhere now, or not at all */
     sun() { sheds.visible = WEATHER.uNight.value > 0; shade.quad.visible = !WEATHER.uRain.value && !WEATHER.uFog.value; if (shade.quad.visible) shade.draw(); },
