@@ -27,7 +27,7 @@ export function join(list: string[], by = ' ') {
 export function both(s: string): (Node | string)[] {
   const [first, second] = parts(s);
   if (!second) return [first];
-  const i = document.createElement('i'); i.className = 'uz'; i.lang = 'uz'; i.textContent = `[${second}]`;
+  const i = document.createElement('i'); i.className = 'uz'; i.lang = 'uz'; i.textContent = `[${second.trim()}]`;
   return first ? [`${first} `, i] : [i];
 }
 const last = new WeakMap<Element, string>();
