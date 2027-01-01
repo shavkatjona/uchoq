@@ -1,5 +1,5 @@
 import { BufferAttribute, Color, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, type Vector3 } from 'three';
-import { groundHeight } from '../sim/terrain-height';
+import { drawnHeight, groundHeight } from '../sim/terrain-height';
 import { AIR, WEATHER } from './air';
 import town from './town.json';
 
@@ -203,13 +203,13 @@ export function houses(townAt: TownAt) {
       if (townAt(x, z) < 0.28) continue;
       // Six in ten of the small roofs are vines, which reach further over the yard.
       const vine = homes[k + 3] < 5 && own(x + 3, z) < 0.6, far = vine ? 1.3 : 1;
-      b.homes++; b.at.push(x, groundHeight(x, z) - 0.3, z, own(x, z)); b.size.push(homes[k + 2] * far, homes[k + 4] + 0.3, homes[k + 3] * far, homes[k + 1] % 65 < 32 ? -1 : 1);
+      b.homes++; b.at.push(x, drawnHeight(x, z) - 0.3, z, own(x, z)); b.size.push(homes[k + 2] * far, homes[k + 4] + 0.3, homes[k + 3] * far, homes[k + 1] % 65 < 32 ? -1 : 1);
       c.setHex(homes[k + 5]); b.roof.push(vine ? -1 : c.r, c.g, c.b);
     }
     for (let k = 0; k < yards.length; k += 5) {
       const [x, z] = world(i * BLOCK + yards[k] + yards[k + 2] / 2, j * BLOCK + yards[k + 1] + yards[k + 3] / 2);
       if (townAt(x, z) < 0.28) continue;
-      b.wallAt.push(x, groundHeight(x, z), z, own(x, z)); b.wallSize.push(yards[k + 2], 1, yards[k + 3], yards[k + 4]);
+      b.wallAt.push(x, drawnHeight(x, z), z, own(x, z)); b.wallSize.push(yards[k + 2], 1, yards[k + 3], yards[k + 4]);
     }
     return b;
   };

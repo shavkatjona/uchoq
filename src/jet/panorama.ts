@@ -163,10 +163,6 @@ export function panoramaPanel(map: ReturnType<typeof createTactical>): DrawPanel
     // The seam between the two units
     g.fillStyle = '#000'; g.fillRect(MID - 2, Y0, 4, Y1 - Y0);
     if (f.power < 1) { g.fillStyle = `rgba(3,6,8,${1 - f.power})`; g.fillRect(X0, Y0, X1 - X0, Y1 - Y0); }
-    // Daylight on the glass
-    const s = g.createLinearGradient(X0, Y0, X1, Y1);
-    s.addColorStop(0, 'rgba(190,215,255,.09)'); s.addColorStop(0.3, 'rgba(190,215,255,.025)'); s.addColorStop(0.301, 'rgba(0,0,0,0)');
-    g.fillStyle = s; g.fillRect(X0, Y0, X1 - X0, Y1 - Y0);
     g.restore();
 
     // Standby instrument with its own battery
