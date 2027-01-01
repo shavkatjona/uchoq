@@ -113,6 +113,7 @@ h2{font:800 var(--title)/1 var(--head);text-wrap:balance}
 .cat>:not(i){position:relative}.cat b{font:800 38px/1 var(--head)}.cat small{grid-area:2/1;font-weight:600;font-size:17px;line-height:1.2}.cat .end{grid-area:1/2;font-size:20px;color:var(--ink)}
 #pick-cats{flex:1;display:flex;flex-direction:column}
 #pick-list h3{padding:16px calc(var(--r) + var(--side)) 6px calc(var(--l) + var(--side));font:600 17px/1.2 var(--print);color:var(--soft);border-bottom:1px solid var(--rule)}
+#pick-list .from{margin:10px calc(var(--r) + var(--side)) 2px calc(var(--l) + var(--side))}#pick-list .from button{min-height:50px;font-size:18px}
 #pick-list .later{padding:16px calc(var(--r) + var(--side)) 20px calc(var(--l) + var(--side));color:var(--soft)}
 .end{margin-left:auto;display:flex;align-items:center;gap:3px;font-weight:600;color:var(--soft);white-space:nowrap;font-variant-numeric:tabular-nums}
 #pick .end svg{width:17px;height:17px;stroke-width:2.200}#pick .end svg.star{fill:#ffffff2e;stroke:none}#pick .end svg.on{fill:currentColor;color:var(--ink)}
