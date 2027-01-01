@@ -16,7 +16,7 @@ type Small = (typeof SMALL)[number];
 const small = (file: string) => file.replace('.webp', '-s.webp');
 // Sizes in KB, only for an honest progress bar.
 const WEIGHT: Record<keyof typeof FILES, number> = {
-  relief: 270, near: 75, mid: 70, far: 60, detail: 55, clouds: 32, trees: 52, land: 60, town: 24, field: 18, materials: 30, parked: 23,
+  relief: 270, near: 75, mid: 70, far: 60, detail: 55, clouds: 32, trees: 52, land: 117, town: 24, field: 18, materials: 30, parked: 23,
 };
 
 export interface Assets {
