@@ -1,3 +1,4 @@
+import { SIGHT } from './nightsight';
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, LinearFilter, Mesh, OrthographicCamera, PlaneGeometry,
   Points, Quaternion, RGFormat, Scene, ShaderMaterial, UnsignedByteType, Vector3, Vector4, WebGLRenderTarget, type WebGLRenderer,
@@ -557,7 +558,7 @@ function lights(points: number[], colors: number[], size: number, day = 1) {
     fragmentShader: `varying vec3 c; varying float f, glow;
       void main(){ float r = length(gl_PointCoord - .5) * 2.0, wide = max(1.0 - r, 0.0);
         // The droplets round a lamp catch its light: a small bright heart in a wide soft glow.
-        gl_FragColor = vec4(c * mix(smoothstep(1., .1, r) * 1.3, smoothstep(0.26, 0.06, r) * 0.9 + 0.30 * wide * wide * wide, glow) * f, 1.0); }`,
+        gl_FragColor = vec4(c * mix(smoothstep(1., .1, r) * 1.3, smoothstep(0.26, 0.06, r) * 0.9 + 0.30 * wide * wide * wide, glow) * f, 1.0); ${SIGHT} }`,
   });
   const p = new Points(g, m);
   p.frustumCulled = false;

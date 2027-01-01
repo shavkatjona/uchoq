@@ -1,3 +1,4 @@
+import { SIGHT } from './nightsight';
 import {
   BufferAttribute, BufferGeometry, Color, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, PlaneGeometry, Points, ShaderMaterial, Vector3,
 } from 'three';
@@ -60,7 +61,7 @@ export function createGunfire(smoke: ReturnType<typeof createSmoke>) {
     // Bright at the head, pale in the middle and red towards the edges; laid over the ground, since added light is lost on a sunny day
     fragmentShader: `varying vec2 u; varying vec3 c;
       void main(){ float side = 1.0 - abs(u.x * 2.0 - 1.0), body = smoothstep(0.0, 0.85, u.y) * smoothstep(1.0, 0.97, u.y);
-        gl_FragColor = vec4(mix(c, vec3(1.0, 0.88, 0.5), smoothstep(0.45, 1.0, side) * u.y), smoothstep(0.0, 0.6, side) * body);
+        gl_FragColor = vec4(mix(c, vec3(1.0, 0.88, 0.5), smoothstep(0.45, 1.0, side) * u.y), smoothstep(0.0, 0.6, side) * body); ${SIGHT}
         #include <colorspace_fragment>
       }`,
   });
@@ -73,7 +74,7 @@ export function createGunfire(smoke: ReturnType<typeof createSmoke>) {
     fragmentShader: `varying vec2 u; uniform float own;
       void main(){ float a = atan(u.y, u.x), r = length(u);
         float edge = 0.72 + 0.12 * sin(a * 3.0 + own * 40.0) + 0.1 * sin(a * 5.0 - own * 71.0);
-        float m = smoothstep(edge, 0.0, r); gl_FragColor = vec4(mix(vec3(1.0, 0.25, 0.03), vec3(1.0, 0.9, 0.6), smoothstep(0.3, 0.8, m)), smoothstep(0.0, 0.5, m));
+        float m = smoothstep(edge, 0.0, r); gl_FragColor = vec4(mix(vec3(1.0, 0.25, 0.03), vec3(1.0, 0.9, 0.6), smoothstep(0.3, 0.8, m)), smoothstep(0.0, 0.5, m)); ${SIGHT}
         #include <colorspace_fragment>
       }`,
   });

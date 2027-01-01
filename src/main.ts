@@ -16,6 +16,7 @@ import { HORNET, hornetPanel } from './jet/hornet';
 import { RAPTOR, raptorPanel } from './jet/raptor';
 import { PANORAMA, panoramaPanel } from './jet/panorama';
 import { touch } from './jet/touch';
+import { DAYLIGHT, exposure } from './world/nightsight';
 import { createVapour } from './jet/vapour';
 import { PLANES, type PlaneId } from './planes';
 import { FEET, Flight, KNOTS, clamp, scoreLanding, type CrashReason, type LandingScore, type Touchdown } from './sim/flight';
@@ -89,7 +90,7 @@ const stage = $('stage');
 for (const face of ['700 20px Sofia', '500 20px Narrow', '600 20px Narrow', '500 20px "Barlow Semi Condensed"', '700 20px "Barlow Semi Condensed"']) void document.fonts?.load(face).catch(() => { /* another narrow face stands in */ });
 const renderer = new WebGLRenderer({ canvas: $<HTMLCanvasElement>('view'), antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = DAYLIGHT;
 renderer.autoClear = false;
 
 renderer.shadowMap.enabled = true;
@@ -783,7 +784,7 @@ function start(m: Mission, from = 0, show = false) {
   wasOnGround = flight.onGround;
   vapour.clear(); wakes.clear(); flight.wash = 0; target.group.visible = m === 'landing';
   balloons.clear(); smoke.clear(); decoys.clear(); balloons.group.visible = m === 'range';
-  land.gorge(canyon(m)); hud.snow(canyon(m) || picked(m) === 'fog' || picked(m) === 'dawn'); sky.material.uniforms.winter.value = canyon(m) ? 1 : 0; ground.group.visible = canyon(m);
+  land.gorge(canyon(m)); hud.snow(canyon(m) || picked(m) === 'fog' || picked(m) === 'dawn' || (picked(m) === 'night' && amplified && craft.plane.id === 'f35')); sky.material.uniforms.winter.value = canyon(m) ? 1 : 0; ground.group.visible = canyon(m);
   // The race runs through the same gorge, with the same bridges in it.
   if (canyon(m)) { strike.start(flight, m === 'strike' ? from : 0); ground.clear(strike); }
   if (m === 'strike') bringLeader(); else if (leader) leader.group.visible = false;
@@ -1021,6 +1022,25 @@ function glance(turned_: boolean) {
   [`${String(to).padStart(3, '0')}°`, String(Math.round(flight.indicated * KNOTS)), String(Math.round(flight.altitude * FEET / 10) * 10), `G ${flight.load.toFixed(1)}`, `${climb > 0 ? '+' : ''}${climb}`]
     .forEach((s, i) => { if (figures[i].textContent !== s) figures[i].textContent = s; });
 }
+
+/** Night vision in the F-35's helmet */
+let amplified = false;
+function nightSight() {
+  const can = weather === 'night' && craft.plane.id === 'f35' && !outside && !taught && (mode === 'flying' || mode === 'paused') && !entry.on && flight.power > 0.9;
+  const key = $('nvc'); if (key.hidden === can) key.hidden = !can;
+  const on = can && amplified; renderer.toneMappingExposure = exposure(on, mode === 'paused');
+  return on;
+}
+function amplify() {
+  if ($('nvc').hidden || mode !== 'flying') return;
+  // Green signs on a green world: the dark shade that helps over snow helps here as well.
+  amplified = !amplified; hud.snow(amplified); $('nvc').setAttribute('aria-pressed', String(amplified));
+  // Once it has been used the sign alone is enough.
+  save('nvc', '1'); $('nvc').classList.add('known');
+}
+if (saved('nvc')) $('nvc').classList.add('known');
+$('nvc').addEventListener('click', amplify);
+addEventListener('keydown', (e) => { if (e.code === 'KeyN' && !e.repeat && !e.ctrlKey && !e.metaKey) amplify(); });
 
 /** The gun of the mode that is flown, if it has one */
 const gunner = () => (mission === 'range' ? range : mission === 'duel' ? duel : null);
@@ -1776,12 +1796,14 @@ function frame(now: number) {
   if (mode !== 'paused') storm.update(dt, eye.position, weather === 'rain' && mode === 'flying' && calm === 1 && saved('flash') !== '0');
   airport.update(eye.position, ratio, clock, flight, craft.plane.id, way);
 
+  const sighted = nightSight();
   renderer.clear();
   renderer.render(world, eye);
   if (mode === 'menu') { indoors(dt); return; }
   quarry(inside && tall); glance(inside && tall);
   if (inside && tall) {
-    drawOwn();
+    // The cameras sit outside on the jet: through them the pilot looks down through the floor.
+    if (!sighted) drawOwn();
     turnedEye.copy(eye.quaternion); eye.quaternion.copy(straight); eye.updateMatrixWorld();
   }
   if (inside) readings.check(flight);
