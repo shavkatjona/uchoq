@@ -43,7 +43,7 @@ class Tree:
         s.name = name; r = s.r = np.random.default_rng(seed); s.h, s.w, s.leaf, fork, L, up = lobes(name, r); C = np.array([c for c, _ in L]); S = np.array([e for _, e in L]); vol = np.prod(S, 1)
         n = {'poplar': 1500, 'broad': 1900, 'juniper': 1500}[s.leaf]; n = int(n * {'apricot': .62, 'young': .5, 'mulberry': .8}.get(name, 1)); k = r.choice(len(L), n, p=vol / vol.sum()); P = C[k] + ball(r, n) * S[k]; P = P[P[:, 2] > fork * .8]
         # trunk, a little bent, then grow
-        N = [np.zeros(3)]; par = [-1]; lean = r.normal(size=2) * .03
+        N = [np.zeros(3)]; par = [-1]; lean = r.normal(size=2) * (.008 if name.startswith('poplar') else .03)
         while N[-1][2] < fork: p = N[-1].copy(); p[2] += .25; p[:2] += lean + r.normal(size=2) * .018; par.append(len(N) - 1); N.append(p)
         step = .24; kill = .34 if s.leaf != 'juniper' else .28; alive = np.ones(len(P), bool); seen = set()
         for it in range(220):
@@ -142,12 +142,15 @@ def light(t, cards, size, least):
         if len(chain) < 3: continue
         R = t.rad[chain[1] if frm is not None else chain[0]]; k = 8 if R > .09 and cards > 100 else 5 if R > .09 else 4 if R > .045 else 3; gap = 2 if R > .09 else 3; idx = sorted(set(list(range(0, len(chain), gap)) + [len(chain) - 1])); last = None
         for a in idx: q = chain[a]; d = unit(t.N[chain[min(a + 1, len(chain) - 1)]] - t.N[chain[max(a - 1, 0)]] + 1e-9); o = ring(t.N[q], d, min(t.rad[q], R) if a else min(R, t.rad[q]), k); last is not None and join(last, o, k); last = o
-    X = t.N[t.tw]; D = t.dir[t.tw]; r = np.random.default_rng(5); pick = [int(np.argmax(X[:, 2]))]; d = np.linalg.norm(X - X[pick[0]], axis=1)
+    X = t.N[t.tw]; D = t.dir[t.tw]; r = np.random.default_rng(5); gap = np.sin(X @ np.array([1.9, 1.3, 1.5]) + 1) + np.sin(X @ np.array([-1.5, 2.2, 1.1]) + 2.6) + .8 * np.sin(X @ np.array([.7, -1.1, 2.9])); ok = gap > np.percentile(gap, 24 if t.leaf != 'juniper' else 8); X, D = X[ok], D[ok] # no crown is closed: the sky looks through where no limb went
+    pick = [int(np.argmax(X[:, 2]))]; d = np.linalg.norm(X - X[pick[0]], axis=1)
     while len(pick) < min(cards, len(X)): j = int(np.argmax(d)); pick.append(j); d = np.minimum(d, np.linalg.norm(X - X[j], axis=1))
     near = cKDTree(X); tf = t.tuft(X); hid = np.array([((lambda v, l: np.sum((l > .2) & ((v @ tf[j]) / np.maximum(l, .01) > .55) & (l < 2.6)))(X - X[j], np.linalg.norm(X - X[j], axis=1))) for j in pick], float); hid /= np.percentile(hid, 90) + 1e-6; cell = ['poplar', 'broad', 'juniper'].index(t.leaf)
     for j, h in zip(pick, hid):
-        nb = near.query_ball_point(X[j], size * .5); y = unit(D[nb].mean(0) + tf[j] * .75 + r.normal(size=3) * .3 + (np.array([0, 0, .9]) if t.leaf == 'poplar' else 0)); z = unit(tf[j] * .6 + np.array([0, 0, .55]) + r.normal(size=3) * .8); x = unit(np.cross(y, z)); s = size * r.uniform(.8, 1.2); b = X[j] - y * s * .5; lit = (1.06 - .55 * min(1, h)) * r.uniform(.9, 1.1) * (.86 + .2 * X[j][2] / t.h); o = len(p); m = r.random() < .5
-        for a, e in ((-.5, 0), (.5, 0), (.5, 1), (-.5, 1)): v = b + x * a * s * .93 + y * e * s; p.append(v); n.append(unit(t.tuft(v[None])[0] + z * .12)); u.append(((cell + .5 + (-a if m else a) * .985) / 3, 1 - e * .985 - .0075)); c.append([lit] * 3)
+        nb = near.query_ball_point(X[j], size * .5); y = unit(D[nb].mean(0) + tf[j] * .75 + r.normal(size=3) * .3 + (np.array([0, 0, .9]) if t.leaf == 'poplar' else 0)); z = unit(tf[j] * .6 + np.array([0, 0, .55]) + r.normal(size=3) * .8); x = unit(np.cross(y, z)); s = size * r.uniform(.75, 1.2); out = r.random() < .2 and h < .35 and cards > 100; w_ = .93
+        if out: y = unit(tf[j] + np.array([0, 0, 1.1 if t.leaf == 'poplar' else .35]) + r.normal(size=3) * .25); x = unit(np.cross(y, z)); s *= 1.05; w_ = .6 # single twigs reach out of the crown
+        b = X[j] - y * s * (.12 if out else .5); lit = (1.06 - .55 * min(1, h)) * r.uniform(.9, 1.1) * (.86 + .2 * X[j][2] / t.h); o = len(p); m = r.random() < .5
+        for a, e in ((-.5, 0), (.5, 0), (.5, 1), (-.5, 1)): v = b + x * a * s * w_ + y * e * s; p.append(v); n.append(unit(t.tuft(v[None])[0] + z * .12)); u.append(((cell + .5 + (-a if m else a) * .985) / 3, 1 - e * .985 - .0075)); c.append([lit] * 3)
         I.extend([o, o + 1, o + 2, o, o + 2, o + 3])
     P = np.array(p) / W; N = np.array(n); f = lambda a, k: np.round(np.asarray(a) * k).astype(int).ravel().tolist(); return dict(p=f(np.c_[P[:, 0], P[:, 2], -P[:, 1]], 2000), n=f(np.c_[N[:, 0], N[:, 2], -N[:, 1]], 100), u=f(u, 2000), c=f(np.array(c)[:, :1], 200), i=[int(k) for k in I])
 def lightones():

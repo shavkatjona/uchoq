@@ -64,7 +64,12 @@ export class Kit {
   loft(r: [number, number, number, number, number?][], s: Skin, n = 12) {
     const at = (k: number, i: number): V3 => { const [x, y, h, w, z = 0] = r[k], a = i / n * 2 * Math.PI; return [x, y + Math.sin(a) * h, z + Math.cos(a) * w]; }, first = this.P.length / 3;
     for (let k = 0; k + 1 < r.length; k++) for (let i = 0; i < n; i++) this.quad(at(k + 1, i), at(k, i), at(k, i + 1), at(k + 1, i + 1), s);
-    // smooth: every corner takes the mean of the faces that meet there
+    return this.smooth(first);
+  }
+  /** How many corners there are so far, for `smooth`. */
+  get corners() { return this.P.length / 3; }
+  /** Every corner since `first` takes the mean of the faces that meet there. */
+  smooth(first: number) {
     const m = new Map<string, THREE.Vector3>(), key = (i: number) => `${this.P[i * 3].toFixed(2)},${this.P[i * 3 + 1].toFixed(2)},${this.P[i * 3 + 2].toFixed(2)}`; for (let i = first; i < this.P.length / 3; i++) { const q = key(i), v = m.get(q) ?? m.set(q, new THREE.Vector3()).get(q)!; v.x += this.N[i * 3]; v.y += this.N[i * 3 + 1]; v.z += this.N[i * 3 + 2]; } for (let i = first; i < this.P.length / 3; i++) { const v = m.get(key(i))!.clone().normalize(); this.N[i * 3] = v.x; this.N[i * 3 + 1] = v.y; this.N[i * 3 + 2] = v.z; } return this;
   }
   /** Shadow on the ground: the outline of everything put down since `at` began, seen from the sun. */
@@ -137,7 +142,9 @@ export function skin() {
         else if (k == 9) { // the concrete fence every garrison has: rows of raised diamonds
           float a = 1. - smoothstep(.03, .16, f); vec2 g = vec2(p.x / .52, (p.y - .35) / .32); float u = abs(fract(g.x) - .5), v = abs(fract(g.y) - .5); float on = step(.35, p.y) * step(p.y, H - .12), d = u + v; kBump = (step(d, .46) * vec2(sign(fract(g.x) - .5), sign(fract(g.y) - .5)) * .55) * a * on; c *= (.72 + .4 * dirt) * (1. - .3 * bnd(mod(p.x, 2.5), 0., .06, fw.x)) * (1. - .25 * smoothstep(.44, .5, d) * a * on); c *= mix(.6, 1., smoothstep(0., .7, p.y)); }
         else if (k == 10) { float a = 1. - smoothstep(.05, .4, fw.x); c *= .9 + .12 * dirt; c *= 1. - .12 * bnd(mod(p.x, 6.), 0., .12, fw.x); c *= 1. - .2 * smoothstep(.6, .95, run); kRough = .7; kBump.x = sin(p.x * 1.0471) * .05 * a; kGlow = vK.y * uDay.x; }
-        else if (k == 11) { c *= .55 + .9 * (dirt * .6 + .4 * n31(q * 4.)); c *= 1. + .5 * (n31(q * 21.) - .5) * fine; kRough = 1.; }
+        else if (k == 11) { // heaped earth: dry grass has grown over it in tufts, the crown is trodden bare, rain has cut runnels into its sides
+          vec2 g = vAir.xz + vAir.y * vec2(.9, -.7); float big = n31(g * .23), mid_ = n31(g * 1.1 + 4.), tiny = mix(.5, n31(g * 7.3), 1. - smoothstep(.06, .3, f)), hair = mix(.5, n31(vec2(g.x * 31., g.y * 27.)), fine), grass_ = smoothstep(.30, .62, big * .55 + mid_ * .3 + tiny * .25 - .22 * vK.y * smoothstep(.72, 1., vAir.y / max(vK.z, .1)));
+          vec3 soil_ = c * vec3(1.12, 1.10, 1.16) * (.66 + .45 * mid_ + .35 * (tiny - .5)), tuft = mix(vec3(.195, .18, .10), vec3(.105, .12, .05), smoothstep(.35, .75, n31(g * .4 + 9.))) * (.55 + .55 * tiny + .5 * hair); c = mix(soil_, tuft, grass_ * .9); c *= 1. + .5 * (hair - .5); kBump = (vec2(n31(g * 3.1), n31(g * 3.1 + 7.)) - .5) * .7 + (vec2(tiny, n31(g * 7.3 + 5.)) - .5) * .5; kRough = 1.; }
         else if (k == 12) { c *= .92 + .1 * dirt; c = mix(c, vec3(.33, .28, .20), .10 + .25 * smoothstep(.5, .9, dirt)); kRough = .42; }
         else if (k == 13) { c *= .8 + .4 * dirt; c = mix(c, vec3(.20, .17, .13), .25); kRough = .95; }
         else if (k == 14) { // an aircraft's skin: sheets with seams and rivets, patches of camouflage, oil and rain marks running back
