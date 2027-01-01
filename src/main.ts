@@ -156,7 +156,7 @@ const dome = new HemisphereLight(0xa9c6ee, 0x68655c, 1.0);
 world.add(sun, sun.target, dome);
 photos.mid = assets.mid; photos.far = assets.far;
 const sky = createSky(assets.detail, assets.far), clouds = createClouds(assets.clouds), rush = createSpeed(), land = createTerrain(assets, lone), airport = createAirport(assets, renderer);
-const vapour = createVapour(assets.detail, assets.clouds), target = createTarget();
+const vapour = createVapour(assets.detail), target = createTarget();
 world.add(target.group);
 world.add(sky, land.group, airport.group, clouds.mesh, rush.group, vapour.group);
 /** What the F-16's radar may find */

@@ -1,8 +1,9 @@
 import {
-  BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, PlaneGeometry, ShaderMaterial, Vector3, type Texture,
+  BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, Points, ShaderMaterial, Vector3, Vector4, type Texture,
 } from 'three';
 import type { LookSpec } from '../planes';
 import { clamp, type Flight } from '../sim/flight';
+import { drawnHeight } from '../sim/terrain-height';
 import { AIR, FOG_TOP, WEATHER } from '../world/air';
 
 const POINTS = 56;
@@ -66,7 +67,7 @@ class Ribbon {
  * Water in the air made visible by the jet: mist over the wings in a hard turn, threads from the wing tips,
  * a cone near the speed of sound, a white trail in the cold high up. And the smoke of tyres that touch the runway.
  */
-export function createVapour(detail: Texture, clouds: Texture) {
+export function createVapour(detail: Texture) {
   const group = new Group(), onJet = new Group();
   onJet.name = 'mist';
   const tips = [new Ribbon(0.9, 5, 0.05, 0.12), new Ribbon(0.9, 5, 0.05, 0.12)], trail = new Ribbon(24, 90, 1.2, 0.8);
@@ -129,20 +130,30 @@ export function createVapour(detail: Texture, clouds: Texture) {
   const cone = new Mesh(bell, shock), cap = new Mesh(bell, shock);
   cone.renderOrder = cap.renderOrder = 6; onJet.add(cone, cap);
 
-  // Tyre smoke: a few puffs that swell and drift where the wheels touched
-  const puffs = Array.from({ length: 14 }, () => {
-    const m = new Mesh(new PlaneGeometry(1, 1), new ShaderMaterial({
-      transparent: true, depthWrite: false, uniforms: { sheet: { value: clouds }, k: { value: 0 }, dark: { value: 0 } },
-      vertexShader: 'uniform float k; varying vec2 u; void main(){ u = vec2((mod(k, 4.0) + uv.x) * 0.25, (floor(k / 4.0) + 1.0 - uv.y) * 0.5); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform sampler2D sheet; uniform float dark; varying vec2 u; void main(){ float a = texture2D(sheet, u).a; gl_FragColor = vec4(vec3(0.56, 0.57, 0.60), a * dark);
+  // Tyre smoke. The wheels hit the concrete standing still and are dragged along it until they turn as fast as the jet goes: for about a third of
+  // a second, by judgement, they leave a bank of smoke behind them, twenty metres long, that swells and drifts away.
+  const SMOKE = 72, smokeAt = new Float32Array(SMOKE * 3), smokeLook = new Float32Array(SMOKE * 4), bank = new BufferGeometry();
+  bank.setAttribute('position', new BufferAttribute(smokeAt, 3)); bank.setAttribute('look', new BufferAttribute(smokeLook, 4));
+  const rubber = new Points(bank, new ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { ...WEATHER, high: { value: 800 } },
+    // look: size in metres, how dense, a number of its own, and how high its middle is above the ground
+    vertexShader: `attribute vec4 look; uniform float high; varying vec4 l;
+      void main(){ l = look; vec4 p = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p;
+        gl_PointSize = min(look.x * projectionMatrix[1][1] * high / max(-p.z, 0.1), 400.0); l.y *= smoothstep(1.5, 6.0, -p.z); }`,
+    // It thins out towards the ground instead of being cut off by it.
+    fragmentShader: `varying vec4 l; uniform float uNight;
+      void main(){ vec2 c = gl_PointCoord * 2.0 - 1.0; float a = atan(c.y, c.x), r = length(c);
+        r *= 1.0 + 0.15 * sin(a * 3.0 + l.z * 40.0) + 0.09 * sin(a * 7.0 - l.z * 90.0);
+        float m = smoothstep(1.0, 0.15, r), up = l.w - c.y * l.x * 0.5;
+        gl_FragColor = vec4(vec3(0.60, 0.61, 0.64) * (0.8 - 0.2 * c.y) * (1.0 - 0.9 * uNight), m * l.y * smoothstep(0.0, 0.22 * l.x, up));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
-    }));
-    m.visible = false; m.renderOrder = 7; group.add(m);
-    return { m, age: 9, drift: new Vector3() };
-  });
-  let next = 0;
+  }));
+  const port = new Vector4(); rubber.onBeforeRender = (r) => { rubber.material.uniforms.high.value = r.getCurrentViewport(port).w / 2; };
+  rubber.visible = rubber.frustumCulled = false; rubber.renderOrder = 7; group.add(rubber);
+  const puffs: { at: Vector3; drift: Vector3; floor: number; age: number; own: number }[] = [];
+  let spin = 0, owed = 0, force = 1;
   group.add(...[...tips, ...spray, trail].map((t) => t.mesh));
   const p = new Vector3();
   let look!: LookSpec, behind = 0;
@@ -164,16 +175,10 @@ export function createVapour(detail: Texture, clouds: Texture) {
       cone.scale.setScalar(x1 * 0.92); cap.scale.setScalar(0.62); cap.position.set(0, l.eye[1] - 0.2, l.eye[2] + 1.5); behind = f0 + (b0 - f0) * 0.62 - l.cg;
       this.clear();
     },
-    clear() { for (const r of [...tips, ...spray, trail]) r.clear(); for (const q of puffs) { q.age = 9; q.m.visible = false; } },
+    clear() { for (const r of [...tips, ...spray, trail]) r.clear(); puffs.length = spin = 0; rubber.visible = false; },
     touch(f: Flight, hard: number) {
       if (f.wet) return;
-      const s = Math.min(f.speed / 70, 1.3);
-      for (const x of [-1.18, 1.18]) for (let i = 0; i < 4; i++) {
-        const q = puffs[next++ % puffs.length];
-        q.m.position.set(x, -1.6, 1.6 + i * 1.5).applyQuaternion(f.quat).add(f.pos);
-        q.m.material.uniforms.k.value = (next * 3) % 8;
-        q.age = -i * 0.03; q.drift.copy(f.vel).multiplyScalar(0.10 * s).setY(0.9 + hard * 0.2);
-      }
+      spin = 0.34 * Math.min(f.speed / 70, 1.3); owed = 1; force = clamp(0.75 + hard * 0.12, 0.75, 1.2);
     },
     /** `flex`: how far the wing tips have risen */
     update(dt: number, f: Flight, eye: Vector3, time: number, flex = 0) {
@@ -202,14 +207,25 @@ export function createVapour(detail: Texture, clouds: Texture) {
         spray.forEach((r, i) => r.update(dt, p.set(i ? 1.7 : -1.7, -1.35, 2.6).applyQuaternion(f.quat).add(f.pos), s, eye));
       }
       trail.update(dt, p.set(0, 0, 16 - look.cg + 14).applyQuaternion(f.quat).add(f.pos), clamp((f.altitude - 7600) / 900, 0, 1) * clamp(f.rpm * 2, 0, 1) * 0.75, eye);
-      for (const q of puffs) {
-        if (q.age > 2.6) { q.m.visible = false; continue; }
-        q.age += dt; const t = Math.max(q.age, 0);
-        q.m.visible = q.age > 0;
-        q.m.position.addScaledVector(q.drift, dt * Math.exp(-t * 1.5));
-        q.m.scale.setScalar(1.2 + 5.5 * (1 - Math.exp(-t * 1.6)));
-        q.m.lookAt(eye);
-        q.m.material.uniforms.dark.value = 0.8 * clamp(t * 12, 0, 1) * clamp(1 - t / 2.6, 0, 1) ** 1.5;
+      if (spin > 0 && dt > 0) {
+        // One puff from each wheel every metre and a half, wherever in this moment it was
+        const { main, side } = f.spec.feet; owed += Math.min(dt, spin) * f.speed / 1.5; spin -= dt;
+        for (const many = Math.floor(owed); owed >= 1; owed--) for (const s of [-1, 1]) {
+          if (puffs.length >= SMOKE) puffs.shift();
+          const late = (owed - 1) / many * Math.min(dt, 0.1), at = p.set(s * side, -1.6, main).applyQuaternion(f.quat).add(f.pos).addScaledVector(f.vel, -late).clone();
+          at.y = drawnHeight(at.x, at.z);
+          puffs.push({ at, floor: at.y, drift: f.vel.clone().multiplyScalar(0.1 + 0.08 * Math.random()).setY(0.5 + 0.7 * Math.random()).addScaledVector(f.breeze, 0.5), age: late, own: Math.random() });
+        }
+      }
+      while (puffs.length && puffs[0].age > 2.8) puffs.shift();
+      if (rubber.visible = puffs.length > 0) {
+        puffs.forEach((q, i) => {
+          q.age += dt; q.at.addScaledVector(q.drift, dt * Math.exp(-q.age * 1.5));
+          const size = 0.9 + (3.6 + 2 * q.own) * (1 - Math.exp(-q.age * 1.7)), high = size * 0.3 + q.at.y - q.floor;
+          smokeAt[i * 3] = q.at.x; smokeAt[i * 3 + 1] = q.at.y + size * 0.3; smokeAt[i * 3 + 2] = q.at.z;
+          smokeLook[i * 4] = size; smokeLook[i * 4 + 1] = force * 0.5 * Math.min(1, 0.4 + q.age * 12) * clamp(1 - q.age / 2.8, 0, 1) ** 1.6; smokeLook[i * 4 + 2] = q.own; smokeLook[i * 4 + 3] = high;
+        });
+        bank.setDrawRange(0, puffs.length); bank.getAttribute('position').needsUpdate = bank.getAttribute('look').needsUpdate = true;
       }
     },
   };
