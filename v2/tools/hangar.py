@@ -127,13 +127,17 @@ def light(group, X, Y, samples, soft, name):
     im = bpy.data.images.new(name, X, Y, float_buffer=True); bpy.ops.object.select_all(action='DESELECT')
     for o in group: o.select_set(True); nt = o.data.materials[0].node_tree; n = nt.nodes.new('ShaderNodeTexImage'); n.image = im; nt.nodes.active = n
     bpy.context.view_layer.objects.active = group[0]; got = []
-    if NIGHT: bg.default_value = 0; sun.data.energy = 0; lamp.default_value = lit * 6; sc.cycles.samples = samples; bpy.ops.object.bake(type='DIFFUSE', margin=4, use_clear=True); one = np.array(im.pixels[:], np.float32).reshape(Y, X, 4)[..., :3]; got = [one, one * 0]; print('mean', one.mean((0, 1)), one.max())
+    if NIGHT: bg.default_value = 0; sun.data.energy = 0; lamp.default_value = lit * 6; sc.cycles.samples = samples; bpy.ops.object.bake(type='DIFFUSE', margin=4, use_clear=True); one = np.array(im.pixels[:], np.float32).reshape(Y, X, 4)[..., :3]
+    if NIGHT and group[0] is not FL:  # single sheets look outwards, where no lamp is: their other side too, the brighter one counts
+        for o in group: o.data.flip_normals()
+        bpy.ops.object.bake(type='DIFFUSE', margin=4, use_clear=True); two = np.array(im.pixels[:], np.float32).reshape(Y, X, 4)[..., :3]; print('other side brighter', (two.max(2) > one.max(2) * 1.5 + .02).mean()); one = np.maximum(one, two)
+    if NIGHT: got = [one, one * 0]; print('mean', one.mean((0, 1)), one.max())
     for day in () if NIGHT else (1, 0):  # second time the sun alone: it comes from the game, with the jets' shadows; here only what it throws back
         bg.default_value = .55 * day; lamp.default_value = lit * day; bk.use_pass_indirect = bool(day); sc.cycles.samples = samples if day else 24; bpy.ops.object.bake(type='DIFFUSE', margin=4, use_clear=True); got.append(np.array(im.pixels[:], np.float32).reshape(Y, X, 4)[..., :3])
     bk.use_pass_indirect = True; bg.default_value = .55; lamp.default_value = lit; a = np.maximum(0, got[0] - got[1]); a = np.stack([median_filter(a[..., c], 3) for c in range(3)], 2)
     if soft: a = np.stack([gaussian_filter(a[..., c], soft, mode='nearest') for c in range(3)], 2)
     a = np.sqrt(np.clip(a / 4, 0, 1)); Image.fromarray((a * 255 + .5).astype('u1')[::-1]).save(f'{OUT}/{name}.webp', quality=90 if soft else 86, method=6); print(name, os.path.getsize(f'{OUT}/{name}.webp') // 1024)  # the game squares it and multiplies by four
-k_ = .25 if '--fast' in sys.argv else 1; n_ = '-night' if NIGHT else ''; light([FL], 1024, 420, int(900 * k_), 2.2, 'hangar-floor' + n_); light(rest, S, S, int((400 if NIGHT else 130) * k_), 0, 'hangar-light' + n_)
+k_ = .25 if '--fast' in sys.argv else 1; n_ = '-night' if NIGHT else ''; light([FL], 1024, 420, int(900 * k_), 2.2, 'hangar-floor' + n_); light(rest, S, S, int((120 if NIGHT else 130) * k_), 0, 'hangar-light' + n_)
 if NIGHT: sys.exit()
 for o in (g, sun): bpy.data.objects.remove(o)
 for m in bpy.data.materials:
