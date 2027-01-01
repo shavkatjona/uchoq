@@ -57,7 +57,7 @@ import { EARNED, TRIED } from './sim/rank';
 import { CROSS, gliding, isTrial, type Trial } from './sim/trial';
 import { createSight } from './ui/sight';
 import { Pilot, wobble } from './sim/pilot';
-import { RANGE, Range } from './sim/range';
+import { PACE, RANGE, Range } from './sim/range';
 import { along, grade, type Graded } from './sim/grade';
 import { middle } from './sim/gorge';
 import { Strike, pathHeight, type Lost } from './sim/strike';
@@ -808,7 +808,7 @@ function start(m: Mission, from = 0, show = false) {
   controls.arm($('fire'), m === 'strike' ? 'Flares [Tuzoq]' : 'Fire [Otish]');
   controls.arm($('rocket'), m === 'strike' ? 'Drop [Tashlash]' : 'Missile [Raketa]');
   if (m === 'low') low.start(flight);
-  if (m === 'range') { flight.startInAir(750, 200, 0.88); range.start(flight, craft.plane.gun); }
+  if (m === 'range') { flight.startInAir(750, 185, PACE[craft.plane.id]); range.start(flight, craft.plane.gun); }
   rivals.group.visible = m === 'duel'; rivals.clear(); contacts.length = 0;
   if (m === 'duel') { rivals.fit(craft.jet.group, reflections); duel.start(flight, craft.plane.gun, from); } else rivals.strip();
   $('fire').hidden = $('rocket').hidden = m !== 'range' && m !== 'strike' && m !== 'duel'; $('decoy').hidden = $('track').hidden = m !== 'duel'; ($('rocket') as HTMLButtonElement).disabled = false;

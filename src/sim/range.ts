@@ -7,6 +7,8 @@ import type { Feat } from './duel';
 export const RANGE = { seconds: 90, balloons: 6, radius: 11, rockets: 6 };
 /** Metres within which it is worth firing */
 export const REACH = 1100;
+/** The throttle to begin with: about 430 kt in level flight, 250 to 350 while turning after balloons. At full power a jet runs past them at over 500, and a late thumb bursts half as many. */
+export const PACE: Record<Plane['id'], number> = { f16: 0.5, f35: 0.58, f18: 0.55, f22: 0.4 };
 /** What counts is how soon a balloon can be reached: each radian the nose has to come round weighs as many metres (fitted to simulated flights) */
 const TURN = 2000;
 /** A party rocket: this much faster than the jet, and it always gets to its balloon */
