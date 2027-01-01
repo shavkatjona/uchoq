@@ -66,6 +66,12 @@ export class JetModel {
   flex(dt: number, g: number) { const f14 = this.id === 'f14', w = f14 ? 20 : 33, per = f14 ? .05 : this.id === 'f22' ? .023 : .02; for (let i = 0, n = Math.max(1, Math.ceil(dt * 240)); i < n; i++) { const h = dt / n; this.sagV += ((g - 1 - this.sag) * w * w - this.sagV * 2 * .18 * w) * h; this.sag += this.sagV * h; } this.sag = THREE.MathUtils.clamp(this.sag, -5, 11); this.own.uFlex.value.set(this.sag * per, f14 ? 2.7 : 1.6, f14 ? 7 : this.id === 'f22' ? 5.2 : 3.7, f14 ? 15.2 : this.id === 'f22' ? 14.2 : 11.6); return this.sag * per; }
   /** The jet as this eye sees it; worked out here, because far from the middle of the land the picture chip's own numbers are too coarse. */
   seen(cam: THREE.Camera) { if (!this.own.uFlex.value.x && !this.own.uLeg.value.lengthSq()) return; this.root.updateWorldMatrix(true, false); M.multiplyMatrices(cam.matrixWorldInverse, this.root.matrixWorld); const e = M.elements; this.own.uLift.value.set(e[4], e[5], e[6]); this.own.uBack.value.copy(M).invert(); }
+  private under: { n: THREE.Texture; o: THREE.Texture } | null = null;
+  /** Paint laid over the skin: panel lines, rivets and dirt of the jet show through it. Its geometry carries the jet's own places as uv1. */
+  painted(m: THREE.MeshStandardMaterial) {
+    const on = (t: THREE.Texture) => { const c = t.clone(); c.channel = 1; c.needsUpdate = true; return c; }, u = this.under ??= { n: on(this.skin.normalMap!), o: on(this.skin.aoMap!) }; m.normalMap = u.n; m.normalScale.copy(this.skin.normalScale); m.aoMap = m.roughnessMap = u.o; m.aoMapIntensity = .7; this.bends(m); const bend = m.onBeforeCompile;
+    m.onBeforeCompile = (s, r) => { bend.call(m, s, r); s.uniforms.tSkin = { value: this.skin.map }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tSkin;').replace('#include <map_fragment>', '#include <map_fragment>\n{ const vec3 L = vec3(.3, .6, .1); float a = dot(texture2D(tSkin, vAoMapUv).rgb, L), b = dot(texture2D(tSkin, vAoMapUv, 5.).rgb, L); diffuseColor.rgb *= clamp(a / max(b, .004), .3, 1.15); }'); }; m.customProgramCacheKey = () => 'painted'; return m;
+  }
   /** Lets a material of something stuck to the skin bend with it. */
   bends(m: THREE.Material) { m.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.own); s.vertexShader = flexed(s.vertexShader); }; return m; }
   rest0() { this.sag = this.sagV = 0; this.own.uFlex.value.x = 0; }
