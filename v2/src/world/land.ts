@@ -88,8 +88,8 @@ export class Land {
     await this.stand([things, more]);
     return this;
   }
-  private time = { value: 0 }; private plots: { at: THREE.Vector3; m: THREE.Object3D; far: number }[] = [];
   private boxes: THREE.Box3[] = []; private was: number[] = []; private seen = new THREE.Frustum(); private vp = new THREE.Matrix4();
+  private time = { value: 0 }; private plots: { at: THREE.Vector3; m: THREE.Object3D; far: number }[] = [];
   update(eye: THREE.Vector3, cam?: THREE.Camera) {
     this.time.value = performance.now() / 1000 % 3600; for (const c of this.plots) c.m.visible = c.at.distanceTo(eye) < c.far;
     // high up the smallest squares are not needed
