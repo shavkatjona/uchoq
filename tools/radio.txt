@@ -1,200 +1,200 @@
 # id|English|Uzbek|how it is said, where tags or stress are needed. The first two stand on the screen, only English is spoken.
 # h = Hisor Tower, p = the player, Lochin One (written only), b = Burgut, c = captain of the airliner Humo One, q = Quzg'un, t = tanker Buloq, u = the instructor.
 # Distances are nautical miles in English and kilometres in Uzbek. Read by tools/build_radio.py; names are respelt for the voices in tools/voices.json.
-h_clear|Lochin One, Hisor Tower, cleared for takeoff.|Lochin bir, Hisor, uchishga ruxsat.
-h_wait|Lochin One, runway's all yours. Whenever you're ready.|Lochin bir, yo'lak sizniki. Tayyor bo'lsangiz, boshlang.|[relaxed] Lochin One, runway's all yours... whenever you're ready.
-h_air|Lochin One, good rotation. Continue climb.|Lochin bir, toza ko'tarildingiz. Balandlik oling.
-h_gear|Lochin One, Tower, your gear's still down.|Lochin bir, shassingiz hali ochiq.|Lochin One, Tower... your gear's still down.
-h_climb|Lochin One, looking good. Sky's yours.|Lochin bir, hammasi joyida. Osmon sizniki.
-h_bye|Lochin One, you're clear of the field. Have a good flight.|Lochin bir, aerodromdan chiqdingiz. Yaxshi parvoz.|[warmly] Lochin One, you're clear of the field. Have a good flight.
-h_land|Lochin One, Hisor Tower, got you four miles out. Continue.|Lochin bir, Hisor, 7 km dasiz, ko'rib turibman. Davom eting.
-h_five|Two and a half miles. On course.|4,5 km qoldi. Yo'nalish to'g'ri.
-h_three|Mile and a half. Hold your speed.|2,5 km. Tezlikni ushlang.
-h_one|Half a mile. Runway's right in front of you.|900 metr. Yo'lak oldingizda.
-h_wheels|Lochin One, check gear down.|Lochin bir, shassi ochiqligini tekshiring.
-h_nowheels|Lochin One, no gear! Gear, gear!|Lochin bir, shassi yopiq! Shassini oching!|[urgent] Lochin One, no gear! Gear! GEAR!
-h_high1|You're a little high.|Biroz balandsiz.
-h_high2|Still high. Ease it down.|Hali balandsiz. Sekin pastlang.
-h_low1|Going low. Add power.|Pastlab ketyapsiz. Quvvat qo'shing.|[firmly] Going low. Add power.
-h_low2|You're low. Bring it up a touch.|Pastsiz. Sal ko'tariling.
-h_fast|You're fast. Bring it back.|Tezsiz. Tortqini kamaytiring.
-h_slow|You're slow. Power.|Sekinsiz. Quvvat bering.|[firmly] You're slow. Power.
-h_left|Come left a little.|Biroz chapga.
-h_right|Come right a little.|Biroz o'ngga.
-h_good|On speed, on glideslope. Nice.|Tezlik ham, balandlik ham joyida. Zo'r.
-h_cleared|Lochin One, cleared to land.|Lochin bir, qo'nishga ruxsat.
-h_soft|Ooh, that was a nice one. Easy on the brakes.|O, zo'r qo'ndingiz. Tormozni ohista bosing.|[impressed] Ooh, that was a nice one. [calm] Easy on the brakes.
-h_down|You're down. Brakes when ready.|Yerdasiz. Tormoz bering.
-h_hard|That was a firm one. You okay? Brakes.|Qattiqroq tushdingiz. Yaxshimisiz? Tormoz bering.|[concerned] That was a firm one... you okay? [calm] Brakes.
-h_home|Welcome home, Lochin One. Taxi to parking.|Xush kelibsiz, Lochin bir. To'xtash joyiga yuring.|[warmly] Welcome home, Lochin One. Taxi to parking.
-h_around|Lochin One, you overflew the runway. Go around, left traffic.|Lochin bir, yo'lakdan o'tib ketdingiz. Chapdan qayta aylaning.
-h_free|Lochin One, Hisor, radar contact. No traffic, go have fun.|Lochin bir, radarda ko'rdim. Osmon bo'sh, bemalol uching.|Lochin One, Hisor, radar contact. [relaxed] No traffic... go have fun.
-h_ask1|Lochin One, Hisor. How's it going up there?|Lochin bir, Hisor. Yuqorida ahvol qanday?|[relaxed] Lochin One, Hisor. How's it going up there?
-h_ask2|Lochin One, radio check. How's the jet?|Lochin bir, aloqani tekshiryapman. Samolyot qalay?
-h_ask3|Lochin One, radar contact, no traffic near you.|Lochin bir, radarda ko'rinyapsiz, yaqiningizda hech kim yo'q.
-h_askhigh|Lochin One, you're way up there. How's the view?|Lochin bir, ancha balanddasiz. Manzara qalay?|[amused] Lochin One, you're way up there. How's the view?
+h_clear|Lochin One, Hisor Tower, cleared for takeoff.|Lochin bir, uchishga ruxsat. Yo'lak bo'sh, shamolni hisobga oling.
+h_wait|Lochin One, runway's all yours. Whenever you're ready.|Lochin bir, yo'lak sizniki. Dvigatelga quvvat bering.|[relaxed] Lochin One, runway's all yours... whenever you're ready.
+h_air|Lochin One, good rotation. Continue climb.|Lochin bir, ko'tarildingiz. Balandlik oling.
+h_gear|Lochin One, Tower, your gear's still down.|Lochin bir, shassi hali ochiq. Yig'ib oling.|Lochin One, Tower... your gear's still down.
+h_climb|Lochin One, looking good. Sky's yours.|Balandlik yaxshi. Osmon siz uchun ochiq.
+h_bye|Lochin One, you're clear of the field. Have a good flight.|Yo'lingiz oq bo'lsin, Lochin bir. Biz aloqadamiz.|[warmly] Lochin One, you're clear of the field. Have a good flight.
+h_land|Lochin One, Hisor Tower, got you four miles out. Continue.|Lochin bir, ko'rib turibman. Yo'lakkacha yetti kilometr.
+h_five|Two and a half miles. On course.|Besh kilometr qoldi. To'g'ri keling.
+h_three|Mile and a half. Hold your speed.|Uch kilometr. Tezlikni ushlang.
+h_one|Half a mile. Runway's right in front of you.|Bir kilometr. Yo'lak oldingizda.
+h_wheels|Lochin One, check gear down.|Lochin bir, shassini tekshiring. Ochiqmi?
+h_nowheels|Lochin One, no gear! Gear, gear!|Shassi yopiq! Shassini oching!|[urgent] Lochin One, no gear! Gear! GEAR!
+h_high1|You're a little high.|Balandsiz, biroz pastroq.
+h_high2|Still high. Ease it down.|Hali balandsiz. Burunni sal tushiring.
+h_low1|Going low. Add power.|Pastlab ketdingiz. Balandroq oling.|[firmly] Going low. Add power.
+h_low2|You're low. Bring it up a touch.|Pastsiz. Biroz ko'tariling.
+h_fast|You're fast. Bring it back.|Tezligingiz katta. Sekinlang.
+h_slow|You're slow. Power.|Tezlik kam. Quvvat qo'shing.|[firmly] You're slow. Power.
+h_left|Come left a little.|Biroz chapga oling.
+h_right|Come right a little.|Biroz o'ngga oling.
+h_good|On speed, on glideslope. Nice.|Juda yaxshi, shunday keling.
+h_cleared|Lochin One, cleared to land.|Lochin bir, qo'nishga ruxsat. Yo'lak bo'sh.
+h_soft|Ooh, that was a nice one. Easy on the brakes.|Yumshoq qo'ndingiz, barakalla! Tormoz bering.|[impressed] Ooh, that was a nice one. [calm] Easy on the brakes.
+h_down|You're down. Brakes when ready.|Yerga tegdingiz. Tormoz bering.
+h_hard|That was a firm one. You okay? Brakes.|Qattiqroq tegdingiz. Tormoz bering.|[concerned] That was a firm one... you okay? [calm] Brakes.
+h_home|Welcome home, Lochin One. Taxi to parking.|Xush kelibsiz, Lochin bir. To'xtash joyiga o'ting.|[warmly] Welcome home, Lochin One. Taxi to parking.
+h_around|Lochin One, you overflew the runway. Go around, left traffic.|Lochin bir, yo'lakdan o'tib ketdingiz. Qayta aylaning.
+h_free|Lochin One, Hisor, radar contact. No traffic, go have fun.|Lochin bir, ko'rib turibman. Osmon bo'sh, bemalol uching.|Lochin One, Hisor, radar contact. [relaxed] No traffic... go have fun.
+h_ask1|Lochin One, Hisor. How's it going up there?|Lochin bir, ahvol qanday?|[relaxed] Lochin One, Hisor. How's it going up there?
+h_ask2|Lochin One, radio check. How's the jet?|Lochin bir, Hisor eshitadi. Samolyot qalay?
+h_ask3|Lochin One, radar contact, no traffic near you.|Lochin bir, radarda yaqqol ko'rinyapsiz. Davom eting.
+h_askhigh|Lochin One, you're way up there. How's the view?|Lochin bir, ancha balandga chiqdingiz. Yuqorida havo qalay?|[amused] Lochin One, you're way up there. How's the view?
 h_askfast|Lochin One, you are really moving. Everything under control?|Lochin bir, juda tez ketyapsiz. Boshqaruv joyidami?
-h_asklow|Lochin One, you're low. Watch the terrain.|Lochin bir, pastdasiz. Yerga qarang.|[cautiously] Lochin One, you're low. Watch the terrain.
-h_fuel|Lochin One, you're bingo fuel. Come on home.|Lochin bir, yoqilg'i faqat qaytishga yetadi. Uyga qayting.
-h_far|Lochin One, you're leaving my area. Turn back to the field.|Lochin bir, hududimdan chiqyapsiz. Aerodromga qayting.
-h_back|Lochin One, field's close. Runway's open if you want it.|Lochin bir, aerodrom yaqin. Qo'nsangiz, yo'lak bo'sh.
-h_range|Lochin One, range is hot. Ninety seconds, go!|Lochin bir, mashq boshlandi. To'qson soniya, qani!|Lochin One, range is hot. Ninety seconds... [excited] go!
+h_asklow|Lochin One, you're low. Watch the terrain.|Lochin bir, past uchyapsiz. Yerga qarab turing.|[cautiously] Lochin One, you're low. Watch the terrain.
+h_fuel|Lochin One, you're bingo fuel. Come on home.|Lochin bir, yoqilg'ingiz kam qoldi. Aerodromga qayting.
+h_far|Lochin One, you're leaving my area. Turn back to the field.|Lochin bir, uzoqlab ketdingiz. Orqaga qayting.
+h_back|Lochin One, field's close. Runway's open if you want it.|Lochin bir, aerodromga yaqinlashdingiz. Qo'nsangiz, yo'lak bo'sh.
+h_range|Lochin One, range is hot. Ninety seconds, go!|Lochin bir, mashq boshlandi. To'qson soniya vaqtingiz bor.|Lochin One, range is hot. Ninety seconds... [excited] go!
 h_pop1|Good hit!|Tegdi!|[excited] Good hit!
 h_pop2|Nice shot!|Zo'r otdingiz!|[excited] Nice shot!
 h_pop3|There goes another one!|Yana bittasi ketdi!|[excited] There goes another one!
-h_ten|Ten seconds!|O'n soniya!|[urgent] Ten seconds!
-h_rangeend|Cease fire, cease fire. Good shooting, Lochin One.|Otishni to'xtating. Yaxshi otdingiz, Lochin bir.
-h_gorge|Burgut, Lochin One, you're cleared into the gorge. Good luck.|Burgut, Lochin bir, daraga kirishga ruxsat. Omad.
-h_seen1|Lochin One, radar's painting you! Get low!|Lochin bir, radar sizni ko'ryapti! Pastlang!|[urgent] Lochin One, radar's painting you! Get LOW!
-h_seen2|You're showing! Down, down!|Ko'rinib qoldingiz! Pastga, pastga!|[urgent] You're showing! Down, DOWN!
-h_hurry|Thirty seconds left. Push it up.|O'ttiz soniya qoldi. Tezlashing.|[tense] Thirty seconds left. Push it up!
+h_ten|Ten seconds!|O'n soniya qoldi!|[urgent] Ten seconds!
+h_rangeend|Cease fire, cease fire. Good shooting, Lochin One.|Vaqt tugadi. Barakalla, Lochin bir.
+h_gorge|Burgut, Lochin One, you're cleared into the gorge. Good luck.|Burgut, Lochin bir, dara sizniki. Omad!
+h_seen1|Lochin One, radar's painting you! Get low!|Lochin bir, radar sizni ko'ryapti! Pastga!|[urgent] Lochin One, radar's painting you! Get LOW!
+h_seen2|You're showing! Down, down!|Pastlang! Hozir payqab qolishadi!|[urgent] You're showing! Down, DOWN!
+h_hurry|Thirty seconds left. Push it up.|Vaqt kam qoldi. Tezroq!|[tense] Thirty seconds left. Push it up!
 h_drop|Now! Drop!|Hozir! Tashlang!|[shouting] Now! DROP!
-h_hit|Good hit, good hit! Climb, climb!|Nishonga tegdi! Balandlang, balandlang!|[excited] Good hit, good hit! [urgent] Climb! CLIMB!
-h_missile1|Missile launch! Flares!|Raketa uchdi! Tuzoq!|[shouting] Missile launch! FLARES!
-h_missile2|Another launch! Flares, flares!|Yana raketa! Tuzoq, tuzoq!|[shouting] Another launch! Flares, FLARES!
+h_hit|Good hit, good hit! Climb, climb!|Nishon urildi! Yuqoriga, yuqoriga!|[excited] Good hit, good hit! [urgent] Climb! CLIMB!
+h_missile1|Missile launch! Flares!|Raketa uchdi! Tuzoq tashlang!|[shouting] Missile launch! FLARES!
+h_missile2|Another launch! Flares, flares!|Yana raketa! Yana tuzoq tashlang!|[shouting] Another launch! Flares, FLARES!
 h_waveoff|Lochin One, wave off, wave off! Go around!|Lochin bir, qo'nmang! Qayta aylaning!|[urgent] Lochin One, wave off, WAVE OFF! Go around!
 h_out|Lochin One, you're clear of the mountains. Skies are clean.|Lochin bir, tog'lardan chiqdingiz. Osmon toza.|[relieved] Lochin One, you're clear of the mountains. Skies are clean.
-h_done|Outstanding, Lochin One. We're waiting for you.|Barakalla, Lochin bir. Sizni kutyapmiz.|[proud] Outstanding, Lochin One. We're waiting for you.
-h_lostseen|They've got you on radar. Abort, abort.|Radar sizni topdi. Vazifani to'xtating.|[tense] They've got you on radar. Abort. Abort.
+h_done|Outstanding, Lochin One. We're waiting for you.|Barakalla, Lochin bir! Sizni kutyapmiz.|[proud] Outstanding, Lochin One. We're waiting for you.
+h_lostseen|They've got you on radar. Abort, abort.|Radar payqab qoldi. Vazifa to'xtatildi.|[tense] They've got you on radar. Abort. Abort.
 h_lostlate|We're out of time. Turn back.|Vaqt tugadi. Orqaga qayting.
-h_lostmiss|That's a miss. Come home, we'll go again.|Tegmadi. Qayting, yana urinamiz.|[disappointed] That's a miss. [calm] Come home, we'll go again.
-h_lost|Lochin One, Hisor... Lochin One, come in!|Lochin bir, Hisor... Lochin bir, javob bering!|[worried] Lochin One, Hisor... [pause] Lochin One, come IN!
+h_lostmiss|That's a miss. Come home, we'll go again.|Nishonga tegmadi. Qaytib, yana urinamiz.|[disappointed] That's a miss. [calm] Come home, we'll go again.
+h_lost|Lochin One, Hisor... Lochin One, come in!|Lochin bir, javob bering! Lochin bir!|[worried] Lochin One, Hisor... [pause] Lochin One, come IN!
 h_stall|You're slow! Nose down, nose down!|Tezlik kam! Burunni tushiring!|[urgent] You're slow! Nose down, NOSE DOWN!
-h_over|Too fast for the gear! Slow down!|Shassi uchun juda tez! Sekinlang!|[urgent] Too fast for the gear! Slow down!
-p_ask|Hisor Tower, Lochin One, ready for departure.|Hisor, men Lochin bir, uchishga tayyorman.
+h_over|Too fast for the gear! Slow down!|Juda tez! Tezlikni kamaytiring!|[urgent] Too fast for the gear! Slow down!
+p_ask|Hisor Tower, Lochin One, ready for departure.|Hisor, men Lochin bir. Uchishga tayyorman.
 p_clear|Cleared for takeoff, Lochin One.|Uchishga ruxsat oldim, Lochin bir.
-p_air|Lochin One, airborne.|Lochin bir, havodaman.
+p_air|Lochin One, airborne.|Tushundim, ko'tarilyapman.
 p_gear|Gear up.|Shassi yig'ildi.
-p_bye|Thanks, Tower. See you later.|Rahmat, Hisor. Ko'rishguncha.
-p_land|Hisor Tower, Lochin One, inbound, full stop.|Hisor, men Lochin bir, qo'nishga kelyapman.
+p_bye|Thanks, Tower. See you later.|Rahmat, Hisor.
+p_land|Hisor Tower, Lochin One, inbound, full stop.|Hisor, men Lochin bir. Qo'nishga keldim.
 p_ok1|Copy.|Tushundim.
-p_ok2|Lochin One, copy.|Lochin bir, tushundim.
-p_ok3|Wilco.|Bajaraman.
-p_wheels|Three green, gear down.|Uchta yashil, shassi ochiq.
+p_ok2|Lochin One, copy.|Tushundim, Hisor.
+p_ok3|Wilco.|Bajaryapman.
+p_wheels|Three green, gear down.|Shassi ochiq, uchta yashil chiroq yonib turibdi.
 p_opening|Gear coming down.|Shassini ochyapman.
-p_cleared|Cleared to land, Lochin One.|Qo'nishga ruxsat oldim, Lochin bir.
-p_home|Thanks, Tower. Good to be back.|Rahmat, Hisor. Qaytganimdan xursandman.
-p_around|Going around, Lochin One.|Qayta aylanaman, Lochin bir.
-p_free|Hisor, Lochin One, airborne, working the valley.|Hisor, men Lochin bir, vodiy ustida uchyapman.
-p_fine1|All good up here.|Bu yerda hammasi joyida.
-p_fine2|Loud and clear. Jet's running great.|Yaxshi eshityapman. Samolyot zo'r.
-p_high|You can see forever from up here.|Bu yerdan hammayoq ko'rinadi.
-p_fast|Under control. Just stretching her legs.|Nazorat ostida. Shunchaki tezlikni sinayapman.
+p_cleared|Cleared to land, Lochin One.|Qo'nishga ruxsat oldim.
+p_home|Thanks, Tower. Good to be back.|Rahmat, Hisor. Ko'rishguncha.
+p_around|Going around, Lochin One.|Tushundim, qayta aylanaman.
+p_free|Hisor, Lochin One, airborne, working the valley.|Hisor, men Lochin bir. Havodaman.
+p_fine1|All good up here.|Hammasi joyida.
+p_fine2|Loud and clear. Jet's running great.|Samolyot zo'r, tog'lar ko'rinib turibdi.
+p_high|You can see forever from up here.|Bu yerda havo tiniq, hammayoq ko'rinib turibdi.
+p_fast|Under control. Just stretching her legs.|Boshqaruv joyida, ushlab turibman.
 p_low|Eyes on the ground.|Yerni ko'rib turibman.
 p_fuel|Bingo fuel, heading home.|Yoqilg'i kam, qaytyapman.
 p_far|Copy, turning back.|Tushundim, qaytyapman.
-p_range|Copy, targets in sight.|Tushundim, nishonlarni ko'ryapman.
+p_range|Copy, targets in sight.|Tushundim. Sharlarni ko'ryapman.
 p_lead|Right behind you, Burgut.|Ortingizdaman, Burgut.
 p_bridge|Bridge in sight.|Ko'prikni ko'rdim.
 p_ready|Ready.|Tayyorman.
 p_target|Target in sight.|Nishonni ko'ryapman.
 p_drop|Bomb away!|Tashladim!
-p_climb|Climbing!|Balandlayapman!
+p_climb|Climbing!|Ko'tarilyapman!
 p_flare|Flares out!|Tuzoq tashladim!
-p_escape|Missile defeated!|Raketadan qutuldim!
-p_done|Target destroyed. Coming home.|Nishon yo'q qilindi. Uyga qaytyapman.
-b_in|Lochin, Burgut. Stay on my tail. We go in low.|Lochin, men Burgut. Ortimdan qolmang. Pastdan kiramiz.
-b_low|Keep it down in the weeds. Radar's right above us.|Yerga yaqin turing. Radar tepamizda.|[quietly] Keep it down in the weeds. Radar's right above us.
-b_bridge1|Bridge, twelve o'clock. We're going under.|To'g'rida ko'prik. Tagidan o'tamiz.
+p_escape|Missile defeated!|Qutuldim!
+p_done|Target destroyed. Coming home.|Vazifa bajarildi. Uyga qaytyapman.
+b_in|Lochin, Burgut. Stay on my tail. We go in low.|Lochin bir, men Burgut. Ortimdan keling, pastdan uchamiz.
+b_low|Keep it down in the weeds. Radar's right above us.|Pastroq turing, tepada radar bor.|[quietly] Keep it down in the weeds. Radar's right above us.
+b_bridge1|Bridge, twelve o'clock. We're going under.|Oldinda ko'prik. Tagidan o'tamiz.
 b_bridge2|Another bridge. Stay low.|Yana ko'prik. Past turing.
-b_ridge|Ridge coming up. Pull... now!|Do'nglik yaqin. Torting... hozir!|[tense] Ridge coming up. Pull... [shouting] NOW!
+b_ridge|Ridge coming up. Pull... now!|Do'nglik oldinda. Oshib o'tamiz!|[tense] Ridge coming up. Pull... [shouting] NOW!
 b_first|Bomb away!|Tashladim!|[shouting] Bomb away!
-b_open|Roof's open! You're in, Lochin!|Tom ochildi! Navbat sizniki, Lochin!|[excited] Roof's OPEN! You're in, Lochin!
-b_missile|Missile on your six! Flares!|Ortingizda raketa! Tuzoq!|[shouting] Missile on your six! FLARES!
-b_home|Ha! That was some flying, Lochin.|Ha! Zo'r uchdingiz, Lochin.|[laughs] Ha! That was some flying, Lochin.
-h_start|Lochin One, Hisor Ground, start approved.|Lochin bir, Hisor, dvigatelni yoqishga ruxsat.
+b_open|Roof's open! You're in, Lochin!|Tom ochildi! Navbat sizniki.|[excited] Roof's OPEN! You're in, Lochin!
+b_missile|Missile on your six! Flares!|Raketa ortingizda! Tuzoq!|[shouting] Missile on your six! FLARES!
+b_home|Ha! That was some flying, Lochin.|Zo'r uchdingiz, Lochin bir.|[laughs] Ha! That was some flying, Lochin.
+h_start|Lochin One, Hisor Ground, start approved.|Lochin bir, Hisor. Dvigatelni yoqishga ruxsat.
 h_taxi|Lochin One, taxi to the runway, follow the greens.|Lochin bir, yashil chiroqlar bo'ylab yo'lakka yuring.
-h_easy|Easy on the speed, turn coming up.|Sekinroq, burilish yaqin.
+h_easy|Easy on the speed, turn coming up.|Sekinroq yuring, burilish yaqin.
 h_strayed|Lochin One, you're off the taxiway. Get back on the greens.|Lochin bir, yo'ldan chiqdingiz. Yashil chiroqlarga qayting.
-h_lineup|Lochin One, line up, cleared for takeoff.|Lochin bir, yo'lakka chiqing, uchishga ruxsat.
-p_start|Hisor Ground, Lochin One, request start.|Hisor, men Lochin bir, dvigatelni yoqishga ruxsat so'rayman.
-p_taxi|Engine's good. Lochin One, request taxi.|Dvigatel joyida. Lochin bir, yurishga ruxsat so'rayman.
-p_go|Following the greens, Lochin One.|Yashil chiroqlar bo'ylab yuryapman.
-p_short|Lochin One, holding short, ready to go.|Lochin bir, yo'lak oldidaman, tayyorman.
-h_other|Lochin One, you're coming in from the far end. That's fine, continue.|Lochin bir, narigi tomondan kelyapsiz. Mayli, davom eting.
-u_hi|Alright, I've got the controls. Hands off the stick, just watch. I'll talk you through it.|Mayli, boshqaruv menda. Dastakka tegmang, faqat qarang. Hammasini aytib boraman.|[relaxed] Alright, I've got the controls. Hands off the stick... just watch. I'll talk you through it.
-u_path|See that little circle? That's where the jet is really going. Not where the nose points. Where the circle is.|Kichik doirachani ko'ryapsizmi? Samolyot aslida o'sha yoqqa boradi. Burun qaragan joyga emas, doiracha turgan joyga.
-u_aim|So I put it just short of those two thick white bars, and I leave it there. When I lift the nose at the end, we float a little further.|Uni ikkita qalin oq chiziqdan sal berisiga qo'yaman va shunday qoldiraman. Oxirida burunni ko'tarsam, yana biroz oldinga suzamiz.|So I put it just short of those two thick white bars, and I leave it there. When I lift the nose at the end, we float a little further.
-u_centre|This mark is the centerline. If I drift off, I give the stick a tiny nudge and let go. No big turns.|Bu belgi yo'lak o'rtasi. Chetga chiqsam, dastakni ozgina suraman-u, qo'yib yuboraman. Katta burilish kerak emas.
-u_speed|Speed is the throttle. It says on speed, so I'm happy. Fast, a little less power. Slow, a little more.|Tezlikni tortqi ushlaydi. ON SPEED yozilsa, hammasi joyida. Tez bo'lsa, quvvat kamroq. Sekin bo'lsa, ko'proq.
-u_slope|Now height. Diamond in the middle means we're on the slope. If it moves up, we're low, so I raise the nose a bit.|Endi balandlik. Romb o'rtada bo'lsa, balandlik to'g'ri. Tepaga ketsa, pastmiz, burunni sal ko'taraman.
-u_calm|And don't rush. Small correction, wait a second, then look again.|Va shoshilmang. Kichik harakat, bir soniya kutish, keyin yana qarash.|[calm] And don't rush. Small correction... wait a second... then look again.
-u_ready|Okay, ground's coming up. Now I look at the far end of the runway. That tells me how high I am.|Yer yaqinlashyapti. Endi yo'lakning narigi uchiga qarayman. Balandlikni shundan bilaman.
-u_flare|Nose up, gently... and power off.|Burunni ohista ko'taramiz... va quvvatni olamiz.
-u_touch|And we're down. Nice and soft, because we slowed the sink first.|Tushdik. Yumshoq, chunki avval pasayishni sekinlatdik.|[pleased] And... we're down. Nice and soft, because we slowed the sink first.
-u_brake|Power's at idle, let the nose come down by itself, and now the brakes.|Tortqi pastda, burun o'zi tushadi, endi tormoz.
-u_points|Fifty points for a soft touch, twenty-five for the centerline, twenty-five for the right spot. Your turn. Go show me.|Yumshoqlikka 50 ball, o'rta chiziqqa 25, aniq joyga 25. Navbat sizga. Qani, ko'rsating.
+h_lineup|Lochin One, line up, cleared for takeoff.|Lochin bir, yo'lakka chiqing. Uchishga ruxsat.
+p_start|Hisor Ground, Lochin One, request start.|Hisor, men Lochin bir. Dvigatelni yoqishga ruxsat bering.
+p_taxi|Engine's good. Lochin One, request taxi.|Dvigatel ishlayapti. Yo'lakka yurishga ruxsat bering.
+p_go|Following the greens, Lochin One.|Tushundim, yuryapman.
+p_short|Lochin One, holding short, ready to go.|Hisor, yo'lak oldidaman. Uchishga tayyorman.
+h_other|Lochin One, you're coming in from the far end. That's fine, continue.|Lochin bir, narigi tomondan kelyapsiz. Yo'lak bo'sh, davom eting.
+u_hi|Alright, I've got the controls. Hands off the stick, just watch. I'll talk you through it.|Qo'nishni hozir men bajaraman. Siz dastakka tegmang, faqat qarab turing, men har bir ishimni aytib boraman.|[relaxed] Alright, I've got the controls. Hands off the stick... just watch. I'll talk you through it.
+u_path|See that little circle? That's where the jet is really going. Not where the nose points. Where the circle is.|Avval shu kichik doirachaga qarang. Samolyot burni qaragan joyga emas, shu doiracha turgan joyga boradi.
+u_aim|So I put it just short of those two thick white bars, and I leave it there. When I lift the nose at the end, we float a little further.|Doirachani yo'lak boshidagi ikkita qalin oq chiziqning sal berirog'iga qo'yaman va o'sha yerda ushlab turaman. Yerga yaqin burunni ko'targanda samolyot yana biroz oldinga suziladi.|So I put it just short of those two thick white bars, and I leave it there. When I lift the nose at the end, we float a little further.
+u_centre|This mark is the centerline. If I drift off, I give the stick a tiny nudge and let go. No big turns.|Yo'lak o'rtasi mana bu belgida ko'rinadi. Chetga chiqqan bo'lsam, dastakni ozgina bosib, darhol qo'yib yuboraman. Katta burilish shart emas.
+u_speed|Speed is the throttle. It says on speed, so I'm happy. Fast, a little less power. Slow, a little more.|Tezlikni tortqi bilan ushlayman. Tez bo'lsa, tortqini sal tushiraman, sekin bo'lsa, oshiraman.
+u_slope|Now height. Diamond in the middle means we're on the slope. If it moves up, we're low, so I raise the nose a bit.|Endi balandlik. Romb o'rtadagi chiziqchada tursa, balandlik to'g'ri. Romb tepaga ketsa, pastlab qolganman, burunni biroz ko'taraman.
+u_calm|And don't rush. Small correction, wait a second, then look again.|Eng muhimi, shoshilmaslik. Kichik harakat qilaman, bir soniya kutaman, keyin yana tuzataman.|[calm] And don't rush. Small correction... wait a second... then look again.
+u_ready|Okay, ground's coming up. Now I look at the far end of the runway. That tells me how high I am.|Yer yaqinlashyapti. Endi yo'lakning narigi uchiga qarayman, balandlikni shunda yaxshi sezaman.
+u_flare|Nose up, gently... and power off.|Hozir burunni sekin ko'taraman va tortqini pastga tushiraman.
+u_touch|And we're down. Nice and soft, because we slowed the sink first.|Tegdik. Yumshoq tushdik, chunki yerga yaqin pasayishni sekinlatdim.|[pleased] And... we're down. Nice and soft, because we slowed the sink first.
+u_brake|Power's at idle, let the nose come down by itself, and now the brakes.|Tortqi oxirigacha pastda, burun o'zi tushadi, endi tormoz bosaman.
+u_points|Fifty points for a soft touch, twenty-five for the centerline, twenty-five for the right spot. Your turn. Go show me.|Yumshoqlikka ellik ball, yo'lak o'rtasiga yigirma besh, aniq joyga tushganga yana yigirma besh ball beriladi. Endi navbat sizga, o'zingiz qo'nib ko'ring.
 h_behind|Behind you! Break, break!|Orqangizda! Keskin buriling!|[shouting] Behind you! Break! BREAK!
-h_splash|Splash one! Good kill!|Bittasi urildi! Zo'r!|[excited] Splash one! Good kill!
-p_duel|Tally. Engaging.|Ko'rdim. Jangga kiryapman.
-c_help|Mayday, mayday, Humo One! One sixty on board. There's a fighter right off our wing!|Yordam bering! Bortda 160 yo'lovchi, yonimizda qiruvchi!|[nervous] Mayday, mayday, Humo One! One sixty on board. There's a fighter right off our wing!
-c_shot|He's shooting at us! Hisor, he's shooting!|Bizga o'q uzyapti! Hisor, o'q uzyapti!|[panicked] He's shooting at us! Hisor, he's SHOOTING!
-c_fire|Engine fire! We've got an engine fire! Hurry!|Dvigatel yonyapti! Dvigatelimiz yonyapti! Tezroq!|[panicked] Engine fire! We've got an engine fire! HURRY!
-c_thanks|Lochin One, Humo One. From all one hundred and sixty of us... thank you.|Lochin bir, men Humo bir. Biz, 160 kishi nomidan... rahmat.|[relieved] Lochin One, Humo One. [exhales] From all one hundred and sixty of us... thank you.
-c_lost|We're hit bad. Humo One, going down for a forced landing!|Qattiq shikastlandik. Humo bir, majburiy qo'nishga ketyapmiz!|[strained] We're hit bad. Humo One, going down for a forced landing!
-q_hello|Not bad, Lochin. Now try me.|Yomon emas, Lochin. Endi men bilan sinab ko'r.|[calm] Not bad, Lochin. [quietly] Now... try me.
-q_luck|Lucky, Lochin. Very lucky.|Omading bor ekan, Lochin. Juda ham.|[chuckles] Lucky, Lochin. Very lucky.
-q_end|You win, Lochin. I'm out. Eject, eject!|Sen yutding, Lochin. Men chiqdim. Sakrayapman!|[strained] You win, Lochin. I'm out. Eject, EJECT!
-b_turned|He's turning into you! I'll stay with Humo, he's yours!|U sizga burildi! Men Humo yonida qolaman, bu sizniki!|[urgent] He's turning into you! I'll stay with Humo... he's YOURS!
-b_hit|Good hit! He's burning!|Tegdi! Yonyapti!|[excited] Good hit! He's burning!
-b_help|Lochin, one on my six! Can't shake him, need help!|Lochin, bittasi ortimda! Qutulolmayapman, yordam bering!|[strained] Lochin, one on my six! Can't shake him... need HELP!
+h_splash|Splash one! Good kill!|Urildi! Barakalla!|[excited] Splash one! Good kill!
+p_duel|Tally. Engaging.|Ko'rdim, qarshisiga boryapman.
+c_help|Mayday, mayday, Humo One! One sixty on board. There's a fighter right off our wing!|Hisor, men Humo bir. Bortda bir yuz oltmish yo'lovchi bor. Yonimizda begona samolyot uchyapti!|[nervous] Mayday, mayday, Humo One! One sixty on board. There's a fighter right off our wing!
+c_shot|He's shooting at us! Hisor, he's shooting!|Bizga o'q uzishyapti! Hisor, yordam bering!|[panicked] He's shooting at us! Hisor, he's SHOOTING!
+c_fire|Engine fire! We've got an engine fire! Hurry!|Dvigatelimiz yonyapti! Tezroq, iltimos!|[panicked] Engine fire! We've got an engine fire! HURRY!
+c_thanks|Lochin One, Humo One. From all one hundred and sixty of us... thank you.|Lochin bir, men Humo bir. Bir yuz oltmish yo'lovchi nomidan sizga rahmat!|[relieved] Lochin One, Humo One. [exhales] From all one hundred and sixty of us... thank you.
+c_lost|We're hit bad. Humo One, going down for a forced landing!|Samolyot qattiq shikastlandi. Majburiy qo'nishga ketyapmiz!|[strained] We're hit bad. Humo One, going down for a forced landing!
+q_hello|Not bad, Lochin. Now try me.|Yomon uchmaysan, Lochin. Endi men bilan sinab ko'r.|[calm] Not bad, Lochin. [quietly] Now... try me.
+q_luck|Lucky, Lochin. Very lucky.|Omading bor ekan, Lochin!|[chuckles] Lucky, Lochin. Very lucky.
+q_end|You win, Lochin. I'm out. Eject, eject!|Sen yutding, Lochin. Sakrayapman!|[strained] You win, Lochin. I'm out. Eject, EJECT!
+b_turned|He's turning into you! I'll stay with Humo, he's yours!|U sizga burildi! Men Humoni qo'riqlayman, bu sizniki!|[urgent] He's turning into you! I'll stay with Humo... he's YOURS!
+b_hit|Good hit! He's burning!|Tegdi! Yonib ketyapti!|[excited] Good hit! He's burning!
+b_help|Lochin, one on my six! Can't shake him, need help!|Lochin bir, bittasi orqamda! Qutulolmayapman, yordam bering!|[strained] Lochin, one on my six! Can't shake him... need HELP!
 b_hurry|Any time now, Lochin! He's getting a lock!|Tezroq, Lochin! Meni nishonga olyapti!|[shouting] Any time now, Lochin! He's getting a lock!
-b_saved|He's off me! I owe you one, brother.|Qutuldim! Sizdan qarzdorman, do'stim.|[relieved] He's off me! [exhales] I owe you one, brother.
-b_down|I'm hit! I'm hit! Ejecting!|Menga tegdi! Tegdi! Sakrayapman!|[shouting] I'm hit! I'm HIT! Ejecting!
-b_mine|Splash one! Quzg'un's all yours, Lochin!|Bittasini urdim! Quzg'un sizniki, Lochin!|[excited] Splash one! Quzg'un's all yours, Lochin!
-h_mayday|All stations, mayday from an airliner. Lochin One, Burgut, go, go, go!|Diqqat, yo'lovchi samolyoti yordam so'rayapti. Lochin bir, Burgut, boring, tez!|[urgent] All stations, mayday from an airliner. Lochin One, Burgut... go, go, go!
-h_ace|Lochin One, new contact, fast mover. It's Quzg'un, their best. He's going for Humo. Stop him!|Yangi nishon: Quzg'un, eng zo'rlari. Humoga ketyapti. To'xtating!|[tense] Lochin One, new contact, fast mover. It's Quzg'un... their best. He's going for Humo. STOP him!
-h_chute|Good chute, good chute. Burgut's alive, rescue's on the way. You're on your own, Lochin One.|Parashyut ochildi. Burgut tirik, qutqaruvchilar yo'lda. Endi yolg'izsiz, Lochin bir.|[relieved] Good chute, good chute. Burgut's alive, rescue's on the way. [serious] You're on your own, Lochin One.
+b_saved|He's off me! I owe you one, brother.|Qutuldim! Rahmat, do'stim, sizdan qarzdorman.|[relieved] He's off me! [exhales] I owe you one, brother.
+b_down|I'm hit! I'm hit! Ejecting!|Menga tegdi! Sakrayapman, sakrayapman!|[shouting] I'm hit! I'm HIT! Ejecting!
+b_mine|Splash one! Quzg'un's all yours, Lochin!|Bittasini men urdim! Quzg'un sizniki, Lochin!|[excited] Splash one! Quzg'un's all yours, Lochin!
+h_mayday|All stations, mayday from an airliner. Lochin One, Burgut, go, go, go!|Diqqat! Yo'lovchi samolyoti yordam so'rayapti. Lochin bir, Burgut, darhol boring!|[urgent] All stations, mayday from an airliner. Lochin One, Burgut... go, go, go!
+h_ace|Lochin One, new contact, fast mover. It's Quzg'un, their best. He's going for Humo. Stop him!|Lochin bir, bu Quzg'un, ularning eng zo'r uchuvchisi. U Humoga qarab ketyapti, to'xtating!|[tense] Lochin One, new contact, fast mover. It's Quzg'un... their best. He's going for Humo. STOP him!
+h_chute|Good chute, good chute. Burgut's alive, rescue's on the way. You're on your own, Lochin One.|Burgut parashyutda, tirik. Qutqaruvchilar yo'lda. Lochin bir, endi yolg'izsiz.|[relieved] Good chute, good chute. Burgut's alive, rescue's on the way. [serious] You're on your own, Lochin One.
 h_spike|You're spiked! Turn, turn!|Sizni nishonga olyapti! Buriling!|[urgent] You're spiked! Turn, turn!
-h_hero|Humo One, runway's yours. Lochin One... nicely done. Really.|Humo bir, yo'lak sizniki. Lochin bir... juda zo'r. Rostdan.|[calm] Humo One, runway's yours. [warmly] Lochin One... nicely done. Really.
-p_mayday|Humo One, Lochin One's on the way!|Humo bir, men Lochin bir, yetib boryapman!
-p_help|Hang on, Burgut! Coming!|Chidang, Burgut! Boryapman!
+h_hero|Humo One, runway's yours. Lochin One... nicely done. Really.|Humo bir, yo'lak sizniki, xotirjam qo'ning. Lochin bir, bugun siz qahramonsiz!|[calm] Humo One, runway's yours. [warmly] Lochin One... nicely done. Really.
+p_mayday|Humo One, Lochin One's on the way!|Tushundim, Humo bir. Yetib boryapman!
+p_help|Hang on, Burgut! Coming!|Burgut, chidang! Boryapman!
 p_ace|I see him. He's mine.|Ko'rdim. Uni o'zim to'xtataman.
 p_radar|Fox three!|Raketa ketdi!
 p_heat|Fox two!|Yaqindan otdim!
-p_hero|Thanks, Tower. Coming home.|Rahmat, Hisor. Uyga qaytyapman.
-b_wing|Lochin, on your right wing. Take the lead, I've got you covered.|Lochin, o'ng qanotingizdaman. Oldinga tushing, men qoplayman.
-h_twomore|Heads up, two more bandits! They're going for Burgut!|Diqqat, yana ikki raqib! Burgutga ketyapti!|[urgent] Heads up, two more bandits! They're going for Burgut!
-h_race|Lochin One, gorge is clear. Through the gates, fast as you can.|Lochin bir, dara bo'sh. Halqalardan o'ting, iloji boricha tez.
-h_racebest|Lochin One, that's your best time yet!|Lochin bir, bu eng yaxshi vaqtingiz!|[excited] Lochin One, that's your best time yet!
-h_raceend|And that's the finish! Nice run, Lochin One.|Marra! Zo'r uchdingiz, Lochin bir.|[pleased] And... that's the finish! Nice run, Lochin One.
-h_ghost|Lochin One, I've got an airliner not answering. Go take a look.|Lochin bir, bir yo'lovchi samolyoti javob bermayapti. Borib ko'ring.
-p_ghost|Copy, on my way.|Tushundim, boryapman.
-p_ghostnear|Hisor, I have him in sight. Looks like his radio's dead.|Hisor, uni ko'ryapman. Radiosi ishlamayapti shekilli.
-h_ghosthold|Slide up on his left, let the crew see you.|Chap yoniga o'ting, uchuvchilar sizni ko'rsin.
-h_ghostrock|Now rock your wings. He'll know what it means.|Endi qanot silkiting. U tushunadi.
-p_ghostback|He's rocking back! He's following me.|U ham silkitdi! Orqamdan kelyapti.
-h_ghosthome|Beautiful, Lochin One. We'll take him from here.|Ajoyib, Lochin bir. Endi uni o'zimiz olamiz.|[relieved] Beautiful, Lochin One. We'll take him from here.
-t_hi|Lochin One, Buloq. Got plenty of gas for you. Come on in, nice and slow.|Lochin bir, men Buloq. Yoqilg'i yetarli. Ohista yaqinlashing.
-p_tank|Buloq, Lochin One, got you in sight. Closing.|Buloq, men Lochin bir, ko'rib turibman. Yaqinlashyapman.
-t_slow|Easy, easy. No rush.|Sekin, sekin. Shoshilmang.|[calm] Easy... easy. No rush.
-t_on|Contact. Fuel's flowing. Hold it right there.|Ulandi. Yoqilg'i ketyapti. Shunday turing.
-t_off|Disconnect. No worries, happens to everybody. Try again.|Uzildi. Hechqisi yo'q, hammada bo'ladi. Yana urining.|Disconnect. [warmly] No worries, happens to everybody. Try again.
-t_full|You're full, Lochin One. Back out slow. Safe flight.|Bak to'ldi, Lochin bir. Sekin orqaga chiqing. Oq yo'l.
-p_thanks|Thanks for the gas, Buloq!|Yoqilg'i uchun rahmat, Buloq!
-h_lowfly|Lochin One, low level's yours. Stay low, but watch the hills.|Lochin bir, past uchishga ruxsat. Past turing, lekin tepaliklarga qarang.
-h_lowend|Time's up, Lochin One. Climb out.|Vaqt tugadi, Lochin bir. Balandlang.
-h_dead|Lochin One, your engine's out! Runway's ahead. Save your altitude.|Lochin bir, dvigatelingiz o'chdi! Yo'lak oldinda. Balandlikni tejang.|[tense] Lochin One, your engine's out! [calm] Runway's ahead. Save your altitude.
-p_dead|Copy, flameout. Gliding in.|Tushundim, dvigatel o'chdi. Sirpanib kelyapman.
-h_deadok|You're down... you're down! No engine! Trucks are rolling, Lochin One.|Qo'ndingiz... qo'ndingiz! Dvigatelsiz! Yordam yo'lda, Lochin bir.|[relieved] You're down... you're DOWN! No engine! [exhales] Trucks are rolling, Lochin One.
-h_fog|Lochin One, field's in fog. Stay on the instruments, lights are on.|Lochin bir, aerodromda tuman. Asboblarga qarang, chiroqlar yoniq.
-h_night|Lochin One, runway lights are on. Come on in.|Lochin bir, yo'lak chiroqlari yoqilgan. Kelavering.
-h_cross|Lochin One, strong crosswind. Keep your nose into it.|Lochin bir, yon shamol kuchli. Burunni shamolga qarating.
-h_rank|Congratulations, Lochin One. You just got promoted.|Tabriklayman, Lochin bir. Sizga yangi unvon berildi.|[warmly] Congratulations, Lochin One. You just got promoted.
+p_hero|Thanks, Tower. Coming home.|Rahmat. Uyga qaytyapman.
+b_wing|Lochin, on your right wing. Take the lead, I've got you covered.|Lochin bir, o'ng qanotingizdaman. Oldinga tushing, men qoplayman.
+h_twomore|Heads up, two more bandits! They're going for Burgut!|Diqqat, yana ikkita nishon! Ular Burgutga qarab ketyapti!|[urgent] Heads up, two more bandits! They're going for Burgut!
+h_race|Lochin One, gorge is clear. Through the gates, fast as you can.|Lochin bir, dara bo'sh. Halqalardan o'tib, iloji boricha tez uching.
+h_racebest|Lochin One, that's your best time yet!|Lochin bir, bu sizning eng tez parvozingiz!|[excited] Lochin One, that's your best time yet!
+h_raceend|And that's the finish! Nice run, Lochin One.|Lochin bir, marra! Zo'r uchdingiz.|[pleased] And... that's the finish! Nice run, Lochin One.
+h_ghost|Lochin One, I've got an airliner not answering. Go take a look.|Lochin bir, noma'lum yo'lovchi samolyoti javob bermayapti. Yaqinlashib, ko'rib bering.
+p_ghost|Copy, on my way.|Tushundim, Hisor. Unga boryapman.
+p_ghostnear|Hisor, I have him in sight. Looks like his radio's dead.|Hisor, uni ko'rib turibman. Radiosi ishlamayapti shekilli.
+h_ghosthold|Slide up on his left, let the crew see you.|Uning chap yoniga o'ting, uchuvchi sizni ko'rsin.
+h_ghostrock|Now rock your wings. He'll know what it means.|Endi qanotlaringizni silkiting. Bu orqamdan yuring degani.
+p_ghostback|He's rocking back! He's following me.|U ham qanot silkitdi! Orqamdan kelyapti.
+h_ghosthome|Beautiful, Lochin One. We'll take him from here.|Barakalla, Lochin bir. Endi uni biz kutib olamiz.|[relieved] Beautiful, Lochin One. We'll take him from here.
+t_hi|Lochin One, Buloq. Got plenty of gas for you. Come on in, nice and slow.|Lochin bir, men Buloq. Yoqilg'i tayyor, orqamdan ohista keling.
+p_tank|Buloq, Lochin One, got you in sight. Closing.|Buloq, sizni ko'rib turibman. Yaqinlashyapman.
+t_slow|Easy, easy. No rush.|Sekinroq, Lochin bir. Shoshilmang.|[calm] Easy... easy. No rush.
+t_on|Contact. Fuel's flowing. Hold it right there.|Ulandi. Yoqilg'i ketyapti, shunday turing.
+t_off|Disconnect. No worries, happens to everybody. Try again.|Uzildi. Hechqisi yo'q, qaytadan yaqinlashing.|Disconnect. [warmly] No worries, happens to everybody. Try again.
+t_full|You're full, Lochin One. Back out slow. Safe flight.|Bak to'ldi, Lochin bir. Ohista orqaga chiqing. Oq yo'l!
+p_thanks|Thanks for the gas, Buloq!|Rahmat, Buloq!
+h_lowfly|Lochin One, low level's yours. Stay low, but watch the hills.|Lochin bir, tepaliklar orasi bo'sh. Past uching, lekin yerga ehtiyot bo'ling.
+h_lowend|Time's up, Lochin One. Climb out.|Vaqt tugadi, Lochin bir. Endi balandlang.
+h_dead|Lochin One, your engine's out! Runway's ahead. Save your altitude.|Lochin bir, dvigatelingiz o'chdi! Yo'lak oldinda, balandlikni tejang.|[tense] Lochin One, your engine's out! [calm] Runway's ahead. Save your altitude.
+p_dead|Copy, flameout. Gliding in.|Tushundim, sirpanib kelyapman.
+h_deadok|You're down... you're down! No engine! Trucks are rolling, Lochin One.|Barakalla, Lochin bir! Dvigatelsiz qo'ndingiz. Yordam yo'lda.|[relieved] You're down... you're DOWN! No engine! [exhales] Trucks are rolling, Lochin One.
+h_fog|Lochin One, field's in fog. Stay on the instruments, lights are on.|Lochin bir, yo'lakda tuman. Asboblarga qarab keling, chiroqlar yoniq.
+h_night|Lochin One, runway lights are on. Come on in.|Lochin bir, yo'lak chiroqlari yoqildi. Chiroqlar bo'ylab keling.
+h_cross|Lochin One, strong crosswind. Keep your nose into it.|Lochin bir, yon shamol kuchli. Burunni shamolga biroz burib keling.
+h_rank|Congratulations, Lochin One. You just got promoted.|Tabriklayman, Lochin bir! Sizga yangi unvon berildi.|[warmly] Congratulations, Lochin One. You just got promoted.
 # The story in flight, told only while a chapter is flown (Radio.plot)
-b_dawn|Look at that sunrise. It's all yours now, Lochin.|Tongga qarang. Endi hammasi sizniki, Lochin.|[softly] Look at that sunrise. It's all yours now, Lochin.
-h_cut|Lochin One, you're breaking up. Do you read?|Lochin bir, ovozingiz uzilyapti. Eshityapsizmi?
-p_cut|Read you fine, Hisor. My radio's good.|Yaxshi eshityapman, Hisor. Radiom joyida.
-h_shadow|Lochin One, I had something behind you. ...It's gone.|Lochin bir, ortingizda nimadir ko'rindi. ...Endi yo'q.|[uneasy] Lochin One, I had something behind you. [pause] ...It's gone.
+b_dawn|Look at that sunrise. It's all yours now, Lochin.|Qarang, tong otyapti. Endi bu osmon sizniki, Lochin.|[softly] Look at that sunrise. It's all yours now, Lochin.
+h_cut|Lochin One, you're breaking up. Do you read?|Lochin bir, ovozingiz uzilib qolyapti. Eshityapsizmi?
+p_cut|Read you fine, Hisor. My radio's good.|Eshityapman, Hisor. Radiom joyida.
+h_shadow|Lochin One, I had something behind you. ...It's gone.|Lochin bir, ortingizda bir dog' ko'rindi. Endi yo'q.|[uneasy] Lochin One, I had something behind you. [pause] ...It's gone.
 p_shadow|Didn't see anyone.|Hech kimni ko'rmadim.
-t_old|You know, I gave fuel to another Lochin right here. Three years ago.|Bilasizmi, xuddi shu yerda boshqa Lochinga ham yoqilg'i bergandim. Uch yil oldin.|[thoughtful] You know... I gave fuel to another Lochin right here. Three years ago.
-b_warm|I've got a hot spot on the camera. End of the gorge. Keep going.|Kamerada issiq nuqta bor. Daraning oxirida. Davom eting.
+t_old|You know, I gave fuel to another Lochin right here. Three years ago.|Uch yil oldin ham shu yerda bir Lochinga yoqilg'i bergandim.|[thoughtful] You know... I gave fuel to another Lochin right here. Three years ago.
+b_warm|I've got a hot spot on the camera. End of the gorge. Keep going.|Suratda issiq nuqta bor, daraning oxirida. Davom eting.
 q_name|That name used to be mine, Lochin.|Bu nom avval meniki edi, Lochin.|[quietly] That name... used to be mine, Lochin.
-q_ridge|Ridge ahead, Lochin. Don't rush it. Like I told you.|Oldinda do'nglik, Lochin. Shoshilma. Men aytgandek.|[calm] Ridge ahead, Lochin. Don't rush it... like I told you.
-q_calm|Three years... and the first quiet. Thank you, Lochin.|Uch yil... va birinchi jimlik. Rahmat, Lochin.|[softly] Three years... and the first quiet. [exhales] Thank you, Lochin.
-q_slow|You're getting slow. Nose down a little.|Sekinlashyapsan. Burunni sal tushir.
-q_good|That's it. Hold it right there.|Ana shunday. Shunday ushla.|[calm] That's it. Hold it right there.
-q_fast|Easy. Too fast. Nose up a little.|Shoshma. Juda tez. Burunni sal ko'tar.
-q_flare|Now raise the nose. Slowly... slowly.|Endi burunni ko'tar. Sekin... sekin.|[softly] Now raise the nose. Slowly... slowly.
-h_tapping|We hear it, Lochin One. Signal's getting clearer, keep climbing.|Eshityapmiz, Lochin bir. Signal tiniqlashyapti, balandlayvering.
-h_swallow|Lochin One, Qaldirg'och is airborne. No radio. Go find her.|Lochin bir, Qaldirg'och havoda. Radiosi yo'q. Toping uni.
+q_ridge|Ridge ahead, Lochin. Don't rush it. Like I told you.|Do'nglik yaqin, Lochin. Shoshilma, men aytgandek.|[calm] Ridge ahead, Lochin. Don't rush it... like I told you.
+q_calm|Three years... and the first quiet. Thank you, Lochin.|Uch yildan beri birinchi marta jimlik. Rahmat, Lochin.|[softly] Three years... and the first quiet. [exhales] Thank you, Lochin.
+q_slow|You're getting slow. Nose down a little.|Tezlik tushyapti. Burunni sal pastga ber.
+q_good|That's it. Hold it right there.|Yaxshi ketyapsan. Shunday ushla.|[calm] That's it. Hold it right there.
+q_fast|Easy. Too fast. Nose up a little.|Shoshma, tezlik ko'p. Burunni sal ko'tar.
+q_flare|Now raise the nose. Slowly... slowly.|Endi burunni sekin ko'tar. Sekin.|[softly] Now raise the nose. Slowly... slowly.
+h_tapping|We hear it, Lochin One. Signal's getting clearer, keep climbing.|Eshityapmiz, Lochin bir. Signal tiniqlashyapti, yana balandroq.
+h_swallow|Lochin One, Qaldirg'och is airborne. No radio. Go find her.|Lochin bir, Qaldirg'och havoda. Radiosi yo'q, yoniga boring.

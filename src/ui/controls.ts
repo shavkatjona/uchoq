@@ -238,9 +238,9 @@ export function createControls(get: () => Controls, turned: () => boolean, activ
       const words = tip.firstChild?.textContent ?? '';
       if (told !== words) { told = words; tip.classList.toggle('alarm', urgent(words)); }
       const out = wheels();
-      label(gear, 'Gear [shassi]', out > 0.99 ? 'down' : out < 0.01 ? 'up' : '...', out > 0.99);
-      label(flaps, 'Flaps [zakrilka]', `${c.flaps * 100}%`, c.flaps > 0);
-      label(brake, 'Brake [tormoz]', c.brake ? 'on' : 'off', c.brake);
+      label(gear, 'Gear [Shassi]', out > 0.99 ? 'down [ochiq]' : out < 0.01 ? "up [yig'ilgan]" : '...', out > 0.99);
+      label(flaps, 'Flaps [Zakrilka]', `${c.flaps * 100}%`, c.flaps > 0);
+      label(brake, 'Brake [Tormoz]', c.brake ? 'on [yoniq]' : "off [o'chiq]", c.brake);
     },
   };
 }
@@ -253,7 +253,7 @@ function label(el: HTMLElement, name: string, state: string, on: boolean) {
   if (el.dataset.key === key) return;
   el.dataset.key = key;
   put(el.firstElementChild!, name);
-  el.querySelector('small')!.textContent = state;
+  put(el.querySelector('small')!, state);
   el.classList.toggle('on', on);
   el.setAttribute('aria-pressed', String(on));
 }

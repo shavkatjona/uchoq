@@ -22,13 +22,15 @@ describe('the story', () => {
     for (const c of CHAPTERS) for (const [, text] of [...c.before, ...c.after]) { expect(en(text).length).toBeLessThan(120); expect(uz(text)).not.toBe(''); };
   });
   it('has a voice for every spoken line, saying what is written', () => {
-    const spoken = readFileSync('tools/story.txt', 'utf8').split('\n').filter((l) => l && l[0] !== '#').map((l) => l.split('|').slice(0, 3).join('|')), written: string[] = [];
-    CHAPTERS.forEach((c, n) => { for (const [part, lines] of [['b', c.before], ['a', c.after]] as const) lines.forEach(([who, text], i) => {
-      const own = who === '' || who === 'You';
-      if (!own) written.push(`${n + 1}${part}${i}|${who}|${en(text)}`);
-      expect(!voiceOf(n, part, i), `${n + 1}${part}${i}`).toBe(own);
-    }); });
-    expect(written.sort()).toEqual(spoken.sort());
+    for (const [file, word] of [['story', en], ['story-uz', (t: string) => uz(t) || t]] as const) {
+      const spoken = readFileSync(`tools/${file}.txt`, 'utf8').split('\n').filter((l) => l && l[0] !== '#').map((l) => l.split('|').slice(0, 3).join('|')), written: string[] = [];
+      CHAPTERS.forEach((c, n) => { for (const [part, lines] of [['b', c.before], ['a', c.after]] as const) lines.forEach(([who, text], i) => {
+        const own = who === '' || who === 'You';
+        if (!own) written.push(`${n + 1}${part}${i}|${who}|${word(text)}`);
+        expect(!voiceOf(n, part, i), `${n + 1}${part}${i}`).toBe(own);
+      }); });
+      expect(written.sort(), file).toEqual(spoken.sort());
+    }
   });
   it('boasts with the right number of chapters, and sends friends to addresses that are ours', () => {
     expect(SEASONS.at(-1)!.last).toBe(CHAPTERS.length - 1); expect(endOf(9)?.medal).toBe('heir'); expect(endOf(3)).toBeUndefined();

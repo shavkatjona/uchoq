@@ -24,15 +24,17 @@
 /* Night vision of the F-35's helmet, under the pause button */
 #tubes{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at var(--x) var(--y),#0000 calc(var(--r)*.9),#010503b0 calc(var(--r)*.98),#010302f0 calc(var(--r)*1.04))}#tubes[hidden]{display:none}
 #nvc{position:absolute;z-index:1;top:calc(var(--t) + 60px);left:10px;height:44px;min-width:44px;padding:0 11px;display:flex;align-items:center;gap:8px;border-radius:10px;background:var(--glass);box-shadow:var(--edge);font-size:15px;font-weight:600}
-#nvc[hidden],#nvc.known span,.wide:not(.desk) #nvc span,#stage:not(.desk) #nvc kbd{display:none}#nvc svg{width:22px;height:22px}#nvc .uz{font-size:12px}#nvc[aria-pressed=true]{color:#8dffae;box-shadow:0 0 0 2px #59f08a}
-.high:not(.wide) #nvc:not(.known){flex-direction:column;gap:2px;height:auto;padding:7px 8px;font-size:12px;line-height:1.15;text-align:center}.high:not(.wide) #nvc .uz{display:block;font-size:10.5px}
+#nvc[hidden],#nvc.known span,.wide:not(.desk) #nvc span,#stage:not(.desk) #nvc kbd{display:none}#nvc svg{width:22px;height:22px}#nvc[aria-pressed=true]{color:#8dffae;box-shadow:0 0 0 2px #59f08a}
+.high:not(.wide) #nvc:not(.known){flex-direction:column;gap:2px;height:auto;padding:7px 8px;font-size:12px;line-height:1.15;text-align:center}
 .wide #nvc{left:calc(var(--l) + 12px)}#stage.strip:not(.wide) #nvc{top:calc(var(--t) + 62px)}
 
 /* What is said on the radio, in words */
-#radio{position:absolute;top:calc(var(--t) + 58px);left:10px;right:10px;width:max-content;max-width:calc(100% - 20px);margin:0 auto;padding:4px 11px;border-radius:8px;background:#0c1013a6;pointer-events:none;text-align:center;font-weight:500;font-size:15px;line-height:1.25;text-shadow:0 1px 2px #000;text-wrap:balance}
-#radio.solid{background:#0c1013f2}#radio b{margin-right:.45em;font-weight:700;color:var(--amber)}#radio b::after{content:":"}#radio[data-who=You] b{color:#8fd0ff}#radio[data-who=Burgut] b{color:#a8e58c}
-.wide #radio{left:calc(var(--l) + 64px);right:auto;margin:0;max-width:min(27cqw,420px);text-align:left;text-wrap:pretty}/* Held sideways the words end where the F-35's speed begins. */
-.wide:not(.desk) #radio{max-width:calc(36.5cqw - 64px - var(--l));font-size:14px}.desk #radio{font-size:17px}
+#radio{position:absolute;top:calc(var(--t) + 58px);left:10px;right:10px;width:max-content;max-width:min(calc(100% - 28px),350px);margin:0 auto;padding:2px 9px;pointer-events:none;text-align:center;font-weight:500;font-size:14px;line-height:1.25;text-shadow:0 0 2px #000,0 0 2px #000,0 1px 3px #000,0 0 7px #000d,0 0 12px #0009;text-wrap:balance}
+/* A thin shade only behind the words themselves, so that the screens' figures do not show through them */
+#radio>*{padding:1px 4px;border-radius:4px;background:#0a0e1180;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+#radio b{margin-right:-4px;font-weight:700;color:var(--amber)}#radio b::after{content:":"}#radio[data-who=You] b{color:#8fd0ff}#radio[data-who=Burgut] b{color:#a8e58c}
+/* Held sideways it ends where the weapon buttons begin. */
+.wide #radio{max-width:33cqw}.desk #radio{font-size:16px;max-width:min(40cqw,560px)}
 
 /* Console */
 #controls{position:absolute;inset:auto 0 0;height:calc(var(--console) + var(--b));padding:12px 14px calc(12px + var(--b));display:grid;grid-template:minmax(0,1fr) 38px/64px minmax(0,1fr) auto;gap:10px 12px;background:linear-gradient(#0b0f1300,#0b0f13d9 22%,#0b0f13)}
@@ -57,8 +59,6 @@
 #keys button{position:relative;min-height:38px;padding:0 6px 0 20px;border-radius:8px;text-align:left;background:var(--metal);box-shadow:var(--edge);font-weight:600;line-height:1.15}
 #keys button::before{content:"";position:absolute;left:8px;top:10px;bottom:10px;width:5px;border-radius:3px;background:#0a0d0f;box-shadow:inset 0 0 0 1px #4d575e}
 #keys small{display:block;font-size:14px;font-weight:600;color:var(--dim)}
-/* Upright the state stands beside the name: three lines do not fit on an iPhone with the browser's bars. */
-@container(min-width:376px){#stage:not(.wide) #keys small{position:absolute;right:6px;top:0;bottom:0;display:flex;align-items:center;font-size:13px;letter-spacing:-.01em}}
 #keys .on::before{background:var(--lamp);box-shadow:0 0 9px var(--lamp)}
 #keys .on small{color:var(--lamp)}
 #gear,#flaps{--lamp:var(--green)}#brake{--lamp:var(--amber)}
@@ -155,7 +155,7 @@
 .desk :is(#fire,#rocket,#decoy,#track) kbd{margin-top:3px;padding:3px 7px;font-size:12px}
 #grip{position:absolute;width:160px;height:160px;margin:-80px;border-radius:50%;border:1.5px solid #ffffff80;box-shadow:0 0 0 1px #0006,inset 0 0 0 1px #0006;pointer-events:none}
 #grip.other{left:auto;top:auto;right:34px;bottom:40px;margin:0}#grip.other::after{content:"Dastak";position:absolute;left:0;right:0;bottom:-24px;text-align:center;font-weight:600;font-size:15px;color:#f1f4f5;text-shadow:0 1px 2px #000}
-#flight.taught #controls>*{pointer-events:none!important}#stage:has(#flight[hidden]) #grip{display:none}#radio[data-who=Instructor]{background:#0c1013d9;font-size:17px;padding:7px 13px}.wide:not(.desk) #radio[data-who=Instructor]{left:auto;right:calc(var(--r) + 8px);max-width:36cqw;font-size:14.5px;padding:6px 11px}.desk #radio[data-who=Instructor]{font-size:19px;max-width:min(28cqw,440px);padding:9px 15px}
+#flight.taught #controls>*{pointer-events:none!important}#stage:has(#flight[hidden]) #grip{display:none}#radio[data-who=Instructor]{font-size:15px}.desk #radio[data-who=Instructor]{font-size:17px}
 #grip i{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;border-radius:50%;background:radial-gradient(circle at 38% 30%,#fff,#aab4ba);box-shadow:0 0 0 1px #0008}
 
 /* The lesson: a light on one thing, and a card that speaks of it */
@@ -188,7 +188,7 @@
 #feat.plain{color:#f1f4f5;background:linear-gradient(90deg,#0c101300,#0c1013d9 13% 87%,#0c101300)}
 .wide #feat{top:47%}
 #feat.over{display:flex;align-items:baseline;gap:10px;padding:3px 22px 4px;white-space:nowrap}#feat.over[hidden]{display:none}#feat.over b{font-size:20px}#feat.over span{font-size:15px}
-#feat.over.up{flex-wrap:wrap;justify-content:center;gap:0 10px;width:max-content;padding:1px 18px 2px}#feat.over.up b{font-size:17px}#feat.over.up span{font-size:13px}#stage #feat.over.up .uz{display:inline;font-size:11px}
+#feat.over.up{flex-wrap:wrap;justify-content:center;gap:0 10px;width:max-content;padding:1px 18px 2px}#feat.over.up b{font-size:17px}#feat.over.up span{font-size:13px}
 @keyframes feat{0%{opacity:0;scale:1.35 .7}9%{opacity:1;scale:1}82%{opacity:1}100%{opacity:0}}
 
 /* The ace comes: the picture of a film, and a tap goes on */
@@ -198,7 +198,7 @@
 #entry b{display:block;font-size:clamp(56px,17cqw,104px);line-height:1.06;font-weight:700}
 /* The way on from every scene looks the same: also in the flight video and while the instructor flies. */
 .skip{display:grid;place-content:center;min-width:112px;min-height:52px;padding:6px 16px;background:#0c1013d9;box-shadow:inset 0 0 0 1.5px #ffffff73;color:#fff;font-size:20px;font-weight:600;line-height:1.1;text-align:center}
-.skip .uz{display:block!important;margin:2px 0 0!important;font-size:14px!important;font-weight:500;color:#c3ccd2}
+
 #entry .skip{position:absolute;right:calc(var(--r) + 16px);bottom:calc(var(--b) + 16px)}
 #seen{position:absolute;z-index:3;left:calc(var(--l) + 10px);top:calc(var(--t) + 82px)}#seen[hidden]{display:none}
 #entry.after{background:none}#entry.after span{display:none}
@@ -213,4 +213,3 @@
 /* Sideways in Telegram: the hint between its buttons, the words in the hint's place. */
 #stage.strip.wide:not(.desk) #hint{position:absolute;left:84px;top:calc(var(--strip)*-1 - 4px);width:max-content;max-width:min(26cqw,226px);min-height:calc(var(--strip) - 6px);font-size:14px;line-height:1.14;padding:3px 6px 3px 10px}
 #stage.strip.wide:not(.desk) #top{justify-content:flex-end}#stage.strip.wide:not(.desk) #pause{margin-right:auto}
-#stage.strip.wide:not(.desk) #radio{max-width:min(27cqw,250px);font-size:14px;line-height:1.2}
