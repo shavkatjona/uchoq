@@ -21,7 +21,7 @@ import { ART, FONTS, Livery, paint, PAINTS, shrink, type Sticker } from './stick
 import { Sound } from './sound';
 import { Clouds } from './world/clouds';
 import { Rain } from './world/rain';
-import { choose, DAYS, now, type Sort } from './world/weather';
+import { choose, DAYS, now, sheet as wx, type Sort } from './world/weather';
 import { Seat } from './sim/seat';
 import { Sight } from './sim/sight';
 import { Chase } from './chase';
@@ -205,6 +205,7 @@ const P: Pose = { ...REST }, sys = { power: false, apu: 0, canopy: 1, warn: [] a
 function fly(dt: number) {
   const p = play!, { f, s, w, hands } = p, c = f.c, g = f.onGround, K = (a: string, b = '') => (keys.has(a) || keys.has(b) ? 1 : 0); const want = { p: clamp(K('KeyS', 'ArrowDown') - K('KeyW', 'ArrowUp') + pad.y, -1, 1), r: clamp(K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft') + pad.x, -1, 1), y: K('KeyE') - K('KeyQ') };
   if (p.auto && (Math.abs(want.p) > .25 || Math.abs(want.r) > .25)) auto(); const gas = K('ShiftLeft', 'ShiftRight') - K('ControlLeft', 'ControlRight') + K('Equal') - K('Minus'); if (gas) { p.lever = clamp(p.lever + gas * dt * .42); p.gas = false; if (p.auto) auto(); }
+  f.rough = bumpy(f.agl); trails.damp = damp(f.agl);
   const n = p.fast && p.auto ? 4 : 1; for (let i = 0; i < n; i++) {
     const h = dt / n * n; hands.step(h, want, pad.on, !g && f.gear > .5); if (p.robot) p.robot.step(h); else if (p.auto) { if (!cruise(w, p.ap, h)) auto(); p.lever = c.throttle; } else { c.pitch = hands.p; c.roll = hands.r; c.yaw = clamp(hands.y + (g && f.vel.length() < 70 ? hands.r : 0), -1, 1); c.throttle = p.lever; c.brake = braking || K('KeyB') ? .9 : 0; if (p.gas && !g) { p.ap.speed(f, h, f.s.app + 3); p.lever = c.throttle; } else if (p.gas) { p.gas = false; p.lever = 0; } }
     s.step(h); f.step(h); w.update(h); if (f.crashed) break;
@@ -230,6 +231,10 @@ function fly(dt: number) {
   const inside = roofed(f); if (sky.env) people.look(inside ? base.probe! : sky.env, inside ? HALL : 1); p.cock.glow(inside ? HALL : 1, inside ? base.probe : sky.env); j.m.surroundings(inside ? base.probe : sky.env, inside ? HALL : 1); j.paint.surroundings(inside ? base.probe : sky.env, inside ? HALL : 1); if (!inside) for (const k of IDS) if (k !== id) jets[k].m.root.visible = f.pos.distanceTo(jets[k].g.position) < 1100;
   if (w.over && !over) over = t; /* the flight ends when the ladder stands */ if ((f.crashed || w.over && !(st.id === 'open' && t < over + 16 && !(jets[id].parked.ladder.place === 'jet' && jets[id].parked.ladder.done))) && !ends) { ends = t + (f.crashed ? .25 : 1.3); if (f.crashed) { sound.thump(1.6); $('#fade').classList.add('on'); } } if (ends && t > ends) { $('#fade').classList.remove('on'); if (f.crashed) { chase = true; snap = true; } finish(); }
 }
+/** How wet the air is, 0 on a clear day to 1 in a cloud, and how much rougher it is than on a clear day. In a cloud and under a rain cloud the air rises and falls in lumps. By judgement. */
+const damp = (h: number) => { const l = now.day.lid; if (l) return h > l[0] - 60 && h < l[1] + 40 ? 1 : h < l[0] ? (now.day.rain ? .75 : .4) : 0; return now.kind === 'fog' ? 1 - smooth(60, 300, h) : 0; }, bumpy = (h: number) => { const l = now.day.lid; if (!l) return now.kind === 'fog' ? .35 + .65 * smooth(100, 600, h) : 1; const k = smooth(l[0] - 80, l[0] + 80, h) * (1 - smooth(l[1] - 80, l[1] + 80, h)); return lerp(h > l[1] ? .5 : now.day.rain ? 1.3 : .8, now.day.rain ? 2.4 : 1.7, k); };
+/** What of the rain reaches the ear: open air, the canopy over the head, or the hangar's roof. */
+function drum() { const [u, v] = field(cam.position), roof = cam.position.y < 14 ? (1 - smooth(37, 42, Math.abs(u - HANGAR.u))) * (1 - smooth(15, 23, Math.abs(v - HANGAR.v))) : 0, f = mode === 'fly' || mode === 'end' ? play?.f : null, shut = mode === 'fly' && !chase && play ? 1 - play.s.canopy : 0, much = paused ? 0 : wx.uDay.value.w, sp = f ? f.vel.length() : 0; sound.rain(much, (1 - roof) * (1 - .85 * shut), shut * (1 - roof), roof, sp, f?.onGround && !paused && now.day.wet > .6 ? sp : 0); }
 const roofed = (f: Flight) => { const [u, v] = field(f.pos); return Math.abs(u - HANGAR.u) < 40 && Math.abs(v - HANGAR.v) < 20 && f.agl < 5; };
 const note = (w: Flow, p: Play) => { const s = w.step.id, f = p.f; return p.s.pull ? 'PULL UP' : p.auto ? 'A/P' : p.gas ? 'A/T' : s === 'rotate' ? 'ROTATE' : s === 'final' && f.agl < 9 && !f.onGround ? 'FLARE' : ''; };
 const easel = new THREE.Vector3(); let near0 = true;
@@ -256,7 +261,7 @@ if (snap) outside.reset(); snap = false; outside.update(paused ? 0 : dt, f.pos, 
   if (mode !== 'climb') look.fov = fov; if (cam.near !== near || Math.abs(cam.fov - fov) > .01) { cam.near = near; cam.fov = fov; cam.updateProjectionMatrix(); } cam.updateMatrixWorld(); const sc = sky.sun.shadow.camera; if (sc.right !== span) { Object.assign(sc, { left: -span, right: span, top: span, bottom: -span }); sc.updateProjectionMatrix(); sky.sun.shadow.normalBias = span < 5 ? .005 : span < 15 ? .01 : .035; sky.sun.shadow.radius = span < 5 ? 1.7 : 1; }
   const out = mode === 'fly' && chase || mode === 'end'; for (const k of IDS) { const q = jets[k], mine = play?.j === q && mode !== 'climb'; q.m.coarse(cam.position.distanceTo(q.g.position) > (mine ? 90 : 38)); q.crew.g.visible = out && mine; q.chocks.visible = !mine || !play!.w.at('taxi') || play!.w.at('offR'); } if (mode === 'walk' && j.cock) { const by = cam.position.distanceTo(j.g.position) < 11; j.cock.show(by); j.m.crew(!by); } if (play) { play.cock.show(!out); j.m.crew(out); } if (out && play) for (const h of j.crew.heads) h.rotation.set(clamp(play.f.nz - 1, -1, 6) * -.03, clamp(play.f.w.y * 1.2 + Math.sin(t * .37) * .25 * Math.sin(t * .11), -.9, .9), 0); // the pilot looks around
   trails.group.visible = mode === 'fly' || mode === 'end'; if (play && trails.group.visible && !paused) { trails.update(mode === 'end' ? dt : flew, t, play.f, j.m.root, cam.position, bent); }
-  const focus = mode === 'fly' || mode === 'end' ? (chase || mode === 'end' ? play!.f.pos : cam.position) : mode === 'garage' || mode === 'deco' ? j.g.position : mode === 'field' ? world(-900, 380) : cam.position; sky.follow(focus); sky.update(cam.position.y, scene); land.update(cam.position, cam); base.update(cam.position, t); clouds.update(cam, t); rain.update(cam, t, paused ? 0 : dt, mode === 'fly' && !chase || mode === 'climb' ? 2.4 : .6, base.wind);
+  const focus = mode === 'fly' || mode === 'end' ? (chase || mode === 'end' ? play!.f.pos : cam.position) : mode === 'garage' || mode === 'deco' ? j.g.position : mode === 'field' ? world(-900, 380) : cam.position; sky.follow(focus); sky.update(cam.position.y, scene); land.update(cam.position, cam); base.update(cam.position, t); clouds.update(cam, t); rain.update(cam, t, paused ? 0 : dt, mode === 'fly' && !chase || mode === 'climb' ? 2.4 : .6, base.wind); drum();
 }
 let before = 0, slow = 0, count = 0, easy = 0, top = ratio, raised = false; const meter = { ms: 16, hold: false };
 function frame(now: number) {

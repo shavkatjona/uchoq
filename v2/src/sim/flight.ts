@@ -15,7 +15,7 @@ const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), q1 = new Quate
 export class Flight {
   pos = new Vector3(); vel = new Vector3(); q = new Quaternion(); w = new Vector3(); // w in body axes
   c: Controls = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0, speedbrake: 0, gear: true, flap: false, park: true };
-  engines: Engine[]; fuel: number; gear = 1; flap = 0; slat = 0; sweep = 20; sb = 0; hyd = false; wind = new Vector3(.5, 0, 1.6); private gust = new Vector3(); private patch = 0; private tip = 0; private seed = 7;
+  engines: Engine[]; fuel: number; gear = 1; flap = 0; slat = 0; sweep = 20; sb = 0; hyd = false; wind = new Vector3(.5, 0, 1.6); private gust = new Vector3(); private patch = 0; /** How much rougher the air is than on a clear day */ rough = 1; private tip = 0; private seed = 7;
   // read by the instruments
   tas = 0; cas = 0; mach = 0; alpha = 0; beta = 0; nz = 1; nx = 0; ny = 0; wow = [true, true, true]; comp = [0, 0, 0]; agl = 0; heading = 0; pitch = 0; bank = 0; gamma = 0; track = 0; vs = 0; buffet = 0; elev = 0; ail = 0; rud = 0; steer = 0; spin = 0; qbar = 0; slip = 0;
   /** Wings made to lose their lift once the wheels carry the jet: F-14 spoilers, the others' rudders and ailerons against the wind. */ dump = 0; private rolled = 0;
@@ -57,7 +57,7 @@ export class Flight {
     const low = clamp(1 - this.agl / 2500) * .8 + .2;
     // Uneven air, met as it is flown through: whirls some 150 m long, about 0.9 m/s strong low down on a clear day, in patches, and a finer grain that tips one wing and then the other.
     { const w = Math.max(this.tas, 12) / 150 * dt, n = .9 * Math.sqrt(6 * w); for (const k of ['x', 'y', 'z'] as const) this.gust[k] += -this.gust[k] * w + this.rnd() * n; this.patch += -this.patch * w * .12 + this.rnd() * Math.sqrt(6 * w * .12); this.tip += -this.tip * w * 4 + this.rnd() * Math.sqrt(24 * w); }
-    v1.copy(this.vel).sub(this.wind).addScaledVector(this.gust, -low * clamp(.8 + .45 * this.patch, .25, 1.9) * clamp(this.agl / 40, .2, 1)); v1.y -= this.tip * .55 * low * clamp(this.agl / 40); const qi = q1.copy(this.q).invert(), vb = v2.copy(v1).applyQuaternion(qi); const V = vb.length(); this.tas = V; this.mach = V / sound; this.qbar = .5 * rho * V * V; this.cas = Math.sqrt(2 * this.qbar / 1.225) * (1 - .09 * Math.max(0, this.mach - .4) * clamp(1 - rho / 1.2));
+    v1.copy(this.vel).sub(this.wind).addScaledVector(this.gust, -low * this.rough * clamp(.8 + .45 * this.patch, .25, 1.9) * clamp(this.agl / 40, .2, 1)); v1.y -= this.tip * .55 * low * this.rough * clamp(this.agl / 40); const qi = q1.copy(this.q).invert(), vb = v2.copy(v1).applyQuaternion(qi); const V = vb.length(); this.tas = V; this.mach = V / sound; this.qbar = .5 * rho * V * V; this.cas = Math.sqrt(2 * this.qbar / 1.225) * (1 - .09 * Math.max(0, this.mach - .4) * clamp(1 - rho / 1.2));
     const al = V > 3 ? Math.atan2(-vb.y, -vb.z) : 0, be = V > 3 ? Math.asin(clamp(vb.x / V, -1, 1)) : 0; this.alpha = al; this.beta = be; const aDeg = al / D2R;
     // moving parts
     if (powered) { this.gear = toward(this.gear, c.gear ? 1 : 0, dt / 6); const f = s.law === 'aoa' ? (c.flap ? 1 : 0) : (c.gear ? 1 : 0); this.flap = toward(this.flap, f * (this.cas > 130 ? 0 : 1), dt / 5); this.slat = toward(this.slat, Math.max(this.flap * .6, smooth(4, 16, aDeg) * (this.mach < .95 ? 1 : 0)), dt); this.sb = toward(this.sb, c.speedbrake, dt * 1.2); }
