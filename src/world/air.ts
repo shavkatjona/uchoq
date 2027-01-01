@@ -133,6 +133,11 @@ vec3 veil(vec3 c, vec3 ray, float eyeY){
   if (seen >= 0.005) {
     float k = exp(-max(eyeY + ray.y * 0.5, 0.0) / 2700.0);
     vec3 t = exp(-d * k * (vec3(0.85, 1.35, 2.2) + 9.0 * uRain) * 1e-5 - pow(d / (66000.0 + 9.0 * max(eyeY - 1500.0, 0.0)), 4.0)); // high up one sees farther
+    if (uDawn > 0.0) {
+      // The night's cool air still lies on the plain, hazy, some 200 m deep; hills and the jet stand out of it.
+      float a = max(eyeY, 0.0), b = max(eyeY + ray.y, 0.0), e = exp(-a / 200.0);
+      t *= exp(-d * 7e-5 * (abs(b - a) < 2.0 ? e : 200.0 * (e - exp(-b / 200.0)) / (b - a)));
+    }
     vec3 haze = skyColor(normalize(vec3(v.x, max(v.y, 0.0) * 0.5 + 0.035, v.z)));
     c = c * t + haze * (1.0 - t);
   } else seen = 0.0;
