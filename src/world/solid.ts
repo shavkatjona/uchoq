@@ -173,11 +173,11 @@ export function solidMaterial(materials: DataArrayTexture, shade: { map: Texture
         if (vKind.x > -0.5) c *= texture(sheet, vec3(vUv, floor(vKind.x + 0.5))).rgb;
         vec3 bare = c;
         float sunny = max(dot(n, SUN), 0.0);
-        if (sunny > 0.0) sunny = mix(sunny * sunlit(n), 0.25, uRain);
-        vec3 light = vec3(1.0, 0.90, 0.76) * 1.55 * sunny + mix(vec3(0.27, 0.25, 0.20), vec3(0.42, 0.52, 0.68), n.y * 0.5 + 0.5) * 0.85;
+        if (sunny > 0.0) sunny = mix(sunny * sunlit(n), 0.25, murk(w.y));
+        vec3 light = vec3(1.0, 0.90, 0.76) * 1.55 * sunny + mix(vec3(0.27, 0.25, 0.20), mix(vec3(0.42, 0.52, 0.68), vec3(0.58, 0.60, 0.62), uFog), n.y * 0.5 + 0.5) * 0.85;
         vec3 r = reflect(v, n);
         float edge = pow(1.0 - max(dot(-v, n), 0.0), 4.0);
-        vec3 seen = r.y > 0.0 ? skyColor(r) : vec3(0.16, 0.15, 0.11);
+        vec3 seen = r.y > 0.0 ? mix(skyColor(r), FOGGY * 0.9, uFog) : vec3(0.16, 0.15, 0.11);
         bool indoors = abs(fract(vKind.x + 1.0) - 0.3) < 0.1;
         vec3 hall = vec3(0.0);
         if (indoors) {
@@ -192,7 +192,7 @@ export function solidMaterial(materials: DataArrayTexture, shade: { map: Texture
           seen = vec3(0.16, 0.17, 0.18); sunny = 0.0;
           if (bare.r > 1.5) { hall = vec3(1.0); light = vec3(0.0); }
         }
-        c = c * light + seen * vKind.y * (0.12 + 0.75 * edge) + vec3(1.0, 0.9, 0.75) * vKind.y * (indoors ? 0.0 : 3.0) * pow(max(dot(r, SUN), 0.0), 120.0);
+        c = c * light + seen * vKind.y * (0.12 + 0.75 * edge) + vec3(1.0, 0.9, 0.75) * vKind.y * (indoors ? 0.0 : 3.0 * (1.0 - uFog)) * pow(max(dot(r, SUN), 0.0), 120.0);
         vec3 lamp = indoors ? veil(bare * hall, ray, cameraPosition.y) : vec3(0.0);
         if (uNight > 0.0 && (abs(vKind.x - ${M.OFFICE.toFixed(1)}) < 0.5 || abs(vKind.x - ${M.CAB.toFixed(1)}) < 0.5)) {
           // Someone is still at work behind some of the windows; the tower's cab keeps only a dim green light.
