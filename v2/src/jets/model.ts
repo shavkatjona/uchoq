@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { glb, PHONE, tex } from '../util';
+import { glb, PHONE, raw, tex } from '../util';
 
 export type JetId = 'f14' | 'f35' | 'f22';
 /** What the moving parts do; angles in degrees, the rest 0 to 1. */
@@ -12,14 +12,22 @@ export class JetModel {
   constructor(public id: JetId) {}
   async load() {
     const s = PHONE ? '-s' : '', big = (k: string) => tex(`jets/${this.id}-${k}${s}.webp`, { srgb: k === 'color' });
-    const [g, color, normal, orm] = await Promise.all([glb(`jets/${this.id}.glb`), big('color'), big('normal'), tex(`jets/${this.id}-orm.webp`)]);
+    const [lo, g, color, normal, orm] = await Promise.all([raw(`jets/${this.id}.bin`), glb(`jets/${this.id}.glb`), big('color'), big('normal'), tex(`jets/${this.id}-orm.webp`)]);
     this.skin = new THREE.MeshStandardMaterial({ map: color, normalMap: normal, aoMap: orm, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1, aoMapIntensity: .7, normalScale: new THREE.Vector2(.8, .8) });
     this.glass = new THREE.MeshPhysicalMaterial({ color: this.id === 'f14' ? 0x9fb0aa : 0x8a6a2c, roughness: .03, metalness: this.id === 'f14' ? 0 : .35, transparent: true, opacity: this.id === 'f14' ? .2 : .36, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1.5, specularIntensity: 1 });
     this.skin.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.own); s.vertexShader = flexed(s.vertexShader).replace('#include <common>', '#include <common>\nvarying vec3 vFar;').replace('gl_Position = projectionMatrix * mvPosition;', 'gl_Position = projectionMatrix * mvPosition; vFar = (modelMatrix * vec4(transformed, 1.)).xyz - cameraPosition;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFar; uniform float uCut; uniform vec3 uAhead, uUp, uRoom;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (uCut > 0.) { float a = dot(vFar, uAhead); if (a > 1.95 && dot(vFar, uUp) > -.275 * a) discard; float b = dot(vFar, uUp); if (a < 1.5 && a > -.7 && b < uRoom.y && b > uRoom.z && abs(dot(vFar, cross(uAhead, uUp))) < uRoom.x) discard; }'); };
     const lamp = (c: number) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0, roughness: .2 }); this.lamps = { lampR: lamp(0xff1808), lampG: lamp(0x10ff50), lampW: lamp(0xfff2dd), lampS: lamp(0xff2010) }; for (const m of Object.values(this.lamps)) this.bends(m);
     this.root.add(g); g.traverse((o) => { if (o.name && !o.name.startsWith('m_') && !(o as THREE.Mesh).isMesh) { this.parts[o.name] = o; this.rest[o.name] = o.quaternion.clone(); this.at[o.name] = o.position.clone(); } const m = o as THREE.Mesh; if (!m.isMesh) return; const k = (m.material as THREE.Material).name; m.material = k === 'glass' ? this.glass : this.lamps[k] ?? this.skin; m.castShadow = k === 'jet'; m.receiveShadow = true; if (k === 'glass') m.renderOrder = 5; });
-    if (this.id === 'f14') this.plates(); this.fire(); return this;
+    this.lighten(g, lo); if (this.id === 'f14') this.plates(); this.fire(); return this;
   }
+  /** Each part also has a coarse list of triangles over the same corners (tools/lo.mjs): the shadow is thrown by it, and from afar the jet is drawn with it. */
+  private lighten(g: THREE.Object3D, b: ArrayBuffer) {
+    const n = new Uint32Array(b, 0, 1)[0], head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))) as Record<string, number>; let at = 4 + n; const list = new Map<string, Uint16Array>(); for (const [k, c] of Object.entries(head)) { list.set(k, new Uint16Array(b, at, c)); at += c * 2; }
+    g.traverse((o) => { const m = o as THREE.Mesh, k = m.parent ? m.parent.children.indexOf(m) : 0, c = m.isMesh && m.castShadow ? list.get(m.name) ?? list.get(m.parent!.name + (k ? '_' + k : '')) : undefined; if (!c?.length) return; const q = m.geometry, all = q.index!.array, full = all.length, both = new Uint16Array(full + c.length); both.set(all); both.set(c, full); q.setIndex(new THREE.BufferAttribute(both, 1)); const own = () => this.far ? q.setDrawRange(full, c.length) : q.setDrawRange(0, full); own(); this.ranges.push(own); m.onBeforeShadow = () => q.setDrawRange(full, c.length); m.onAfterShadow = own; });
+  }
+  private ranges: (() => void)[] = []; private far = false;
+  /** Coarse from afar. */
+  coarse(on: boolean) { if (on !== this.far) { this.far = on; for (const f of this.ranges) f(); } }
   private doors: { g: THREE.Group; well: THREE.Mesh; k: number; w: 'spoilL' | 'spoilR' | 'brake' }[] = [];
   /** F-14: four spoilers on each wing before the flap, and the speed brakes between the fins. Cut out of the skin where the surface really lies. */
   private plates() {
