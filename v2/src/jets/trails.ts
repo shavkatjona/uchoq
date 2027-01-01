@@ -62,7 +62,6 @@ export class Trails {
         else if (kind.x < 1.5) { // a whirl from the root: a firm thread that swells and frays
           float c = fract(seed.y + t * 2.2), b = seed.x * 6.28 + c * 26. - t * 20., R = .03 + .26 * c * c; p = mix(root, end, c); p += vec3(cos(b), sin(b), 0.) * R; p.x *= kind.y; s = .10 + .42 * c; a = whirl * smoothstep(0., .06, c) * (1. - smoothstep(.45, 1., c)) * .5; }
         else { a = 0.; }
-          float b = seed.y * 6.28, R = sqrt(mix(.10, 1., seed.x)); p = vec3(cos(b) * R * ring.y, sin(b) * R * ring.y * .8 + .1, ring.x - (1.1 - R) * ring.y * .7 * seed.z - .2); s = .55 + .5 * seed.z; a = shock * (1. - smoothstep(.75, 1., R)) * .32; }
         if (a < .003) { gl_Position = vec4(2.); return; } face((body * vec4(p, 1.)).xyz, s, turn); }`, this.own)); this.mist.frustumCulled = false; this.mist.renderOrder = 6; this.mist.visible = false;
     // Near the speed of sound: a smooth bell behind the thickest part, cut off sharply at its back, where the shock dries the air at once.
     const pts: THREE.Vector2[] = []; for (let i = 0; i <= 14; i++) { const u = i / 14; pts.push(new THREE.Vector2(.40 + .60 * Math.sqrt(u), u - 1)); } for (let i = 1; i <= 10; i++) pts.push(new THREE.Vector2(1 - .94 * i / 10, 0));

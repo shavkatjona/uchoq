@@ -16,6 +16,7 @@ import { climb, Parked, Walk } from './walk';
 import { ART, FONTS, Livery, paint, PAINTS, shrink, type Sticker } from './stickers';
 import { Sound } from './sound';
 import { Clouds } from './world/clouds';
+import { Chase } from './chase';
 import { Trails } from './jets/trails';
 import { WAYPOINT } from './plan';
 import { UZ } from './uz';
@@ -34,7 +35,7 @@ sky.shadows(PHONE ? 1536 : 2048, 40); let wide = true;
 const size = () => { gl.setPixelRatio(ratio); gl.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; wide = cam.aspect > 1; cam.updateProjectionMatrix(); }; addEventListener('resize', size); size();
 
 // ---------------------------------------------------------------- what stands in the world
-const land = new Land(), base = new Base(), clouds = new Clouds(), trails = new Trails(); interface Own { id: JetId; bay: number; m: JetModel; g: THREE.Group; paint: Livery; parked: Parked; home: THREE.Vector3; yaw: number; cock: Cockpit | null }
+const land = new Land(), base = new Base(), clouds = new Clouds(), trails = new Trails(), outside = new Chase(); interface Own { id: JetId; bay: number; m: JetModel; g: THREE.Group; paint: Livery; parked: Parked; home: THREE.Vector3; yaw: number; cock: Cockpit | null }
 const jets = {} as Record<JetId, Own>; let id: JetId = (localStorage.getItem('v2-jet') as JetId) || 'f35'; if (!IDS.includes(id)) id = 'f35'; let mode: Mode = 'load', t = 0, chart: ImageBitmap | null = null;
 async function build() {
   load.tell = () => { ($('#loadb') as HTMLElement).style.width = `${Math.round(load.done / Math.max(18, load.all) * 92)}%`; };
@@ -155,7 +156,7 @@ function finish() {
 }
 
 // ---------------------------------------------------------------- every frame
-const P: Pose = { ...REST }, sys = { power: false, apu: 0, canopy: 1, warn: [] as string[], t: 0, map: null as ImageBitmap | null, route: [{ x: 0, z: 0 }, WAYPOINT], leg: 1, boot: 0 }, eye = new THREE.Vector3(), q0 = new THREE.Quaternion(), e0 = new THREE.Euler(0, 0, 0, 'YXZ'), v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), lag = new THREE.Vector3(), heave = new THREE.Vector3(); let shake = 0, flew = 0;
+const P: Pose = { ...REST }, sys = { power: false, apu: 0, canopy: 1, warn: [] as string[], t: 0, map: null as ImageBitmap | null, route: [{ x: 0, z: 0 }, WAYPOINT], leg: 1, boot: 0 }, eye = new THREE.Vector3(), q0 = new THREE.Quaternion(), e0 = new THREE.Euler(0, 0, 0, 'YXZ'), v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), heave = new THREE.Vector3(); let shake = 0, flew = 0;
 function fly(dt: number) {
   const p = play!, { f, s, w, hands } = p, c = f.c, g = f.onGround, K = (a: string, b = '') => (keys.has(a) || keys.has(b) ? 1 : 0); const want = { p: clamp(K('KeyS', 'ArrowDown') - K('KeyW', 'ArrowUp') + pad.y, -1, 1), r: clamp(K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft') + pad.x, -1, 1), y: K('KeyE') - K('KeyQ') };
   if (p.auto && (Math.abs(want.p) > .25 || Math.abs(want.r) > .25)) auto(); const gas = K('ShiftLeft', 'ShiftRight') - K('ControlLeft', 'ControlRight') + K('Equal') - K('Minus'); if (gas) { p.lever = clamp(p.lever + gas * dt * .42); p.gas = false; if (p.auto) auto(); }
@@ -193,7 +194,7 @@ function view(dt: number) {
   else if (mode === 'climb') { const k = rise.k, s = SPECS[id], loc = j.m.root.worldToLocal(rise.from.clone()), c = climb(smooth(0, 1, k) * .999, loc, j.parked.foot, j.parked.top, new THREE.Vector3(...s.eye)); cam.position.copy(j.m.root.localToWorld(c)); const a = smooth(.55, 1, k); j.g.getWorldQuaternion(q0); e0.set(rise.pitch, rise.yaw, 0); const q1 = new THREE.Quaternion().setFromEuler(e0), m = new THREE.Matrix4().lookAt(cam.position, j.m.root.localToWorld(v0.set(0, s.eye[1] - .3, s.eye[2] + .2)), v1.set(0, 1, 0)), q2 = new THREE.Quaternion().setFromRotationMatrix(m); cam.quaternion.copy(q1).slerp(q2, smooth(0, .25, k)).slerp(q0, a); fov = wide ? 62 : 76; near = .08; span = 12; }
   else if (play) {
     const f = play.f; if (chase) {
-      const sp = f.vel.length(), L = f.s.id === 'f35' ? 24 : 28, d = L * far; e0.set(0, -f.heading * D2R + look.yaw, 0); if (snap) { lag.copy(f.vel).multiplyScalar(0); } lag.lerp(v0.copy(f.vel).normalize().multiplyScalar(sp > 5 ? 1 : 0), 1 - Math.exp(-dt * 2.4)); const dir = lag.length() > .2 && Math.abs(look.yaw) < .01 ? v0.copy(lag).normalize() : v0.set(0, clamp(Math.sin(f.gamma), -.9, .9), -1).applyEuler(e0).normalize(); dir.applyAxisAngle(v1.set(0, 1, 0), 0); cam.position.copy(f.pos).addScaledVector(dir, -d * Math.cos(look.pitch * .8)); cam.position.y += d * .17 + d * Math.sin(look.pitch * .8); cam.position.y = Math.max(cam.position.y, land.height(cam.position.x, cam.position.z) + 1.2); cam.up.set(0, 1, 0); cam.lookAt(v1.copy(f.pos).addScaledVector(dir, 8)); snap = false; fov = wide ? 52 : 68; near = .4; span = 26;
+if (snap) outside.reset(); snap = false; outside.update(paused ? 0 : dt, f.pos, f.vel, f.heading * D2R, (f.s.id === 'f35' ? 24 : 28) * far, look.yaw, look.pitch, (x, z) => land.height(x, z)); cam.position.copy(outside.at); cam.up.set(0, 1, 0); cam.lookAt(outside.aim); fov = wide ? 52 : 68; near = .4; span = 26;
     } else {
       const s = f.s; heave.lerp(v0.set(-clamp(f.ny, -1, 1) * .02, -clamp(f.nz - 1, -2, 8) * .006, clamp(f.nx, -1, 1) * .018), 1 - Math.exp(-dt * 6)); shake = f.buffet * .004 + (f.onGround ? clamp(f.vel.length() / 90) * .0022 : 0); const k = shake; play.cock.root.localToWorld(eye.set(heave.x + Math.sin(t * 71) * k, heave.y + Math.sin(t * 83 + 1) * k, heave.z)); cam.position.copy(eye); e0.set(look.pitch, look.yaw, 0); cam.quaternion.copy(j.g.quaternion).multiply(q0.setFromEuler(e0)); fov = (wide ? 64 : 76) * (1 - .5 * look.zoom); near = .08; span = 9; void s;
     }
