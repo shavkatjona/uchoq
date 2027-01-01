@@ -373,7 +373,7 @@ function groundMaterial(a: Assets) {
         }
         if (lawn > 0.0) {
           // Higher, darker tufts where the mower does not go; near the runway it is cut short and pale, in bands along it
-          float mown = (1.0 - smoothstep(52.0, 60.0, abs(p.x) + 2.0 * a2.r)) * step(abs(p.y), 1720.0), seen = exp(-d / 2500.0);
+          float mown = (1.0 - smoothstep(56.0 - pixel, 57.2 + pixel, abs(p.x) + 2.5 * a2.r + 1.5 * a1.g * f1)) * step(abs(p.y), 1720.0), seen = exp(-d / 2500.0);
           grass *= 1.0 - 0.27 * smoothstep(-0.04, 0.20, a2.r + 0.4 * a3.b) * (1.0 - mown) * seen;
           grass = mix(grass, grass * vec3(1.14, 1.12, 1.08) * (1.0 + 0.13 * smoothstep(-0.25, 0.25, sin(p.x / 3.1 + 0.4 * a3.r))), mown * seen);
           // Worn spots of bare earth, and the two ruts of the patrol's road round the field
