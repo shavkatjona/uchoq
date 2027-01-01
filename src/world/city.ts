@@ -183,7 +183,7 @@ const solid = () => new ShaderMaterial({
         // Roofs: bitumen with patches and puddle stains, or metal sheet
         if (type > 3.5) { c = (type < 4.5 ? (own < 0.6 ? vec3(0.085, 0.17, 0.27) : vec3(0.30, 0.31, 0.31)) : vec3(0.66, 0.67, 0.67)) * (1.0 - 0.20 * within(mod(a, 1.1), -1.0, 0.10, px)) * (0.92 + 0.14 * puffs(vec2(a * 0.11, y * 0.5) + own * 30.0)); shine = 0.7; }
         else { c = (type < 0.5 ? vec3(0.17, 0.165, 0.16) : vec3(0.27, 0.265, 0.25)) * (0.75 + 0.55 * puffs(f * 0.22 + own * 40.0)); c *= 1.0 - 0.25 * within(mod(a, 6.0), -1.0, 0.15, px); shine = 0.8; }
-        c = soaked(c, 0.68) * (1.0 - 0.62 * uNight * smoothstep(0.2, 0.6, c.g)); // white sheet does not shine in the dark
+        c = soaked(c, 0.68);
       } else if (type < 2.5) {
         // Storeys of 3 m (a school's are 3.3): bays of window and loggia, seams between the panels, a dark entrance to each staircase
         float storey = type > 1.5 ? 3.3 : 3.0, bay = type > 1.5 ? 2.6 : 3.2, count = max(floor(wide.x / bay), 1.0); bay = wide.x / count;

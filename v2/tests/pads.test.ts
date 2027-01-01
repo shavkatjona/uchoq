@@ -7,7 +7,10 @@ test('the control that the step needs stands out', () => {
   expect(asks(now({ gs: 32, lever: .2 })).gas).toBe(-1); expect(asks(now({ gs: 32 })).brake).toBe(true);
   expect(asks(now({ step: 'hold', line: 30, gs: 12 })).brake).toBe(true); expect(asks(now({ step: 'roll', lever: .5 })).gas).toBe(1); expect(asks(now({ step: 'rotate' })).stick).toBe(2);
   expect(asks(now({ step: 'slow', gs: 110, lever: .3 }))).toMatchObject({ gas: -1, brake: true }); expect(asks(now({ step: 'slow', gs: 110, braking: true })).brake).toBe(false);
-  const air = { ground: false, agl: 600 }; expect(asks(now({ ...air, step: 'back', kt: 400, lever: .5 })).gas).toBe(-1); expect(asks(now({ ...air, step: 'back', kt: 400 })).brake).toBe(true); expect(asks(now({ ...air, step: 'back', kt: 400, airbrake: true })).brake).toBe(false); expect(asks(now({ ...air, step: 'final', kt: 118, lever: .3 })).gas).toBe(1); expect(asks(now({ ...air, step: 'final', kt: 118, lever: .3, held: true })).gas).toBe(0);
+  const air = { ground: false, agl: 600 }; expect(asks(now({ ground: false, step: 'final', agl: 57, kt: 170, lever: .95 }))).toMatchObject({ gas: 0, brake: false, stick: 2 }); expect(asks(now({ ...air, step: 'back', kt: 400, lever: .5 })).gas).toBe(-1); expect(asks(now({ ...air, step: 'back', kt: 400 })).brake).toBe(true); expect(asks(now({ ...air, step: 'back', kt: 400, airbrake: true })).brake).toBe(false); expect(asks(now({ ...air, step: 'final', kt: 118, lever: .3 })).gas).toBe(1); expect(asks(now({ ...air, step: 'final', kt: 118, lever: .3, held: true })).gas).toBe(0);
+});
+test('a speed that hovers at the limit does not make the edge flicker', () => {
+  let was = null as ReturnType<typeof asks> | null, n = 0; for (let t = 0; t < 60; t += .1) { const a = asks(now({ step: 'final', ground: false, agl: 300, lever: .3, kt: 144 + Math.sin(t * 1.7) * 4 }), was); if (was && a.gas !== was.gas) n++; was = a; } expect(n).toBeLessThan(2);
 });
 test('each choice of the stick gives all of it at full travel', () => {
   for (const s of [0, 1, 2] as const) { expect(shape(1, s)).toBe(1); expect(shape(-1, s)).toBe(-1); expect(shape(0, s)).toBeCloseTo(0); } expect(shape(.4, 0)).toBeLessThan(.4); expect(shape(.4, 1)).toBeCloseTo(.4); expect(shape(-.4, 2)).toBeLessThan(-.4);
