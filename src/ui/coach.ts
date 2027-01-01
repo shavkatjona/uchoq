@@ -44,7 +44,7 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   // Fast, a balloon goes by before the ring is on it; slow, the nose no longer comes round.
   if (mission === 'range' && kt > 440 && c.throttle > 0.3) return by('Too fast to aim: throttle back [Nishonga olish uchun tezsiz: tortqini tushiring]', 'Too fast to aim: hold Q [Nishonga olish uchun tezsiz: Q ni bosing]');
   if (mission === 'range' && kt < 210 && c.throttle < 0.8) return by('Getting slow: add throttle [Tezlik kamayyapti: tortqini oshiring]', 'Getting slow: hold Shift [Tezlik kamayyapti: Shift ni bosing]');
-  if (mission !== 'strike' && mission !== 'race' && Math.hypot(f.pos.x, f.pos.z) > 38_000) return 'The airfield is far behind. Turn back [Aerodrom uzoqda qoldi. Orqaga buriling]';
+  if (mission !== 'strike' && mission !== 'race' && Math.hypot(f.pos.x, f.pos.z) > 38_000) return `The airfield is far behind. ${homeward(f)}`;
 
   if (f.fuel <= 0 && !f.onGround) return "Out of fuel: keep the nose a little low and glide to flat ground [Yoqilg'i tugadi: burunni pastroq tutib, tekis joyga sirpanib boring]";
 
@@ -109,7 +109,10 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
     return by("Settle down gently: throttle back, hold the nose [Ohista o'tiring: tortqini tushiring, burunni ushlang]", "Settle down gently: throttle back with Q, hold the nose [Ohista o'tiring: Q bilan tortqini tushiring, burunni ushlang]");
   }
   const approach = togo < 12_000 && lined && ft < 3500;
-  if (approach && (mission === 'landing' || c.gearDown)) {
+  // Short of fuel, or with the wheels out again: the way home, one step at a time
+  const homing = mission === 'free' && (f.lowFuel || (c.gearDown && elapsed > 30));
+  if (approach && (mission === 'landing' || c.gearDown || homing)) {
+    if (!c.gearDown && kt > 235) return c.throttle > 0.12 ? 'Too fast for the gear: throttle back to 10% [Shassi uchun tezsiz: tortqini 10% ga tushiring]' : 'Let it slow down, then the gear [Sekinlashini kuting, keyin shassi]';
     if (!c.gearDown) return by("Tap Gear: wheels down [Shassini bosing: g'ildiraklar chiqadi]", "Press G: wheels down [G ni bosing: g'ildiraklar chiqadi]");
     // Full power and no longer sinking: the pilot has decided to go around, and words about too much speed would talk them out of it.
     if (c.throttle > 0.75 && f.vel.y > -1 && togo < 3500) return 'Going around: climb straight ahead [Qayta aylanamiz: to\'g\'ri balandlang]';
@@ -143,6 +146,10 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
     if (togo > 5200 && Math.abs(wind) > 1) return `Wind from the ${wind > 0 ? 'left' : 'right'}: the nose points a little ${wind > 0 ? 'left' : 'right'}, that's right [Shamol ${wind > 0 ? 'chapdan' : "o'ngdan"}: burun biroz ${wind > 0 ? 'chapga' : "o'ngga"} qarab turadi, bu to'g'ri]`;
     return "Looking good! Aim for the start of the runway [Yaxshi! Yo'lak boshiga qarab uching]";
   }
+  if (homing && ft > 150 && !approach) {
+    const way = homeward(f), near = Math.hypot(f.pos.x, f.pos.z - GATE) < 12_000, say = near && way.includes('straight') && (ft > 3000 || kt > 300) ? 'Come down to 2000 ft and slow to 250 kt [2000 ft gacha pasaying, tezlikni 250 kt gacha tushiring]' : way;
+    return f.lowFuel ? `Low fuel. ${say}`.replace('[', "[Yoqilg'i kam. ") : say;
+  }
   // Past the runway: a round of the field and another try, with the wheels out and no faster than they can bear
   if (mission === 'landing' && ft > 150 && !approach) {
     if (ft < 1300 && f.vel.y < -4 || ft < 700 && f.vel.y < 2) return by('Raise the nose a little: climb [Burunni biroz ko\'taring: balandlang]', 'Tap S: climb [S ni qisqa bosing: balandlang]');
@@ -162,6 +169,18 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   if (mission === 'free' && elapsed < 17) return by("Drag on the sky to look around: sideways, back, or down at the screens [Osmonga barmoq qo'yib suring: yonga, orqaga yoki pastga, ekranlarga qaraysiz]", 'Hold J or L to look sideways and back [J va L ni bosib turing: yonga va orqaga qaraysiz]');
   if (mission === 'free' && plane.id === 'f35' && elapsed < 25) return by('Tap the big screen: the map changes its range, the right half its page [Katta ekranni bosing: xarita masofasi, o\'ng tomonning sahifasi almashadi]', 'Click the big screen: the map changes its range, the right half its page [Katta ekranni bosing: xarita masofasi, o\'ng tomonning sahifasi almashadi]');
   return '';
+}
+
+/** Where the way in begins, metres south of the field */
+const GATE = 9500;
+
+/** Which way to turn to come home: first to the place where the way in begins, then along the runway */
+function homeward(f: Flight) {
+  const { heading } = f.attitude(), x = f.pos.x, z = f.pos.z - GATE, far = Math.hypot(x, z), nm = Math.max(1, Math.round(Math.hypot(f.pos.x, f.pos.z) / 1852));
+  // Near the line of the runway and short of it the jet is led onto that line, the more steeply the farther off it is.
+  const on = f.pos.z > 4500 && Math.abs(x) < 4000 && (far < 3000 || Math.cos(heading) > 0.3), to = on ? -Math.max(-0.6, Math.min(0.6, x / 2500)) : Math.atan2(-x, z);
+  const turn = Math.atan2(Math.sin(to - heading), Math.cos(to - heading));
+  return Math.abs(turn) < 0.14 ? `Runway ${nm} NM: keep flying straight [Yo'lakkacha ${nm} NM: to'g'ri uching]` : turn < 0 ? `Runway ${nm} NM: turn left${turn > -0.5 ? ' a little' : ''} [Yo'lakkacha ${nm} NM: ${turn > -0.5 ? 'biroz ' : ''}chapga buriling]` : `Runway ${nm} NM: turn right${turn < 0.5 ? ' a little' : ''} [Yo'lakkacha ${nm} NM: ${turn < 0.5 ? 'biroz ' : ''}o'ngga buriling]`;
 }
 
 /** How far each flight is in its first turn: 0 bank, 1 pull, 2 level out, 3 done */

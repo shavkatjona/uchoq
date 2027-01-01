@@ -39,3 +39,21 @@ test('whoever only does what the words say gets down on the runway most of the t
   // And stops near the middle of it
   expect(offs.reduce((a, b) => a + b, 0) / offs.length).toBeLessThan(8);
 }, 60_000);
+
+test('short of fuel in free flight, the words lead from anywhere to the beginning of the way in', () => {
+  const lost: string[] = [];
+  for (const far of [4000, 12_000, 30_000, 45_000]) for (let k = 0; k < 8; k++) {
+    Math.random = seeded(k + 1); const f = new Flight(); f.startInAir(900, 150, 0.6); const c = f.controls, start = k * 0.785 + 0.3; f.pos.set(Math.cos(start) * far, 900, Math.sin(start) * far);
+    let there = false;
+    for (let i = 0; i < 900 * 60 && !there; i++) {
+      f.fuel = 600; const text = hint(f, PLANES.f16, 'free', 60 + i / 60), { bank } = f.attitude();
+      there = /gear|wheels/i.test(text);
+      // Height and speed are kept by eye; the way is taken from the words alone.
+      const to = text.includes('turn left') ? (text.includes('a little') ? -0.3 : -0.7) : text.includes('turn right') ? (text.includes('a little') ? 0.3 : 0.7) : 0;
+      c.roll = Math.max(-0.5, Math.min(0.5, (to - bank) * 1.5)); c.pitch = Math.max(-0.3, Math.min(0.4, (900 - f.pos.y) * 0.002 - f.vel.y * 0.02 + Math.abs(bank) * 0.1)); c.throttle = Math.max(0.1, Math.min(0.9, 0.35 + (120 - f.speed) * 0.03));
+      f.update(1 / 60);
+    }
+    if (!there) lost.push(`${far} ${k} ${f.pos.x.toFixed(0)} ${f.pos.z.toFixed(0)} ${f.crash}`);
+  }
+  expect(lost).toEqual([]);
+}, 60_000);
