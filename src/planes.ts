@@ -47,6 +47,8 @@ export interface FlightSpec {
    * 630 degrees between about 4,500 and 2,500 feet (its flight profile at the FAA), some 30 degrees a second; the F-22 is a guess.
    */
   cone?: number;
+  /** What part of that the pedals give without the stick; all of it if not said */
+  alone?: number;
   /** Its nozzles swing up and down with the stick, so it turns its nose without any air over the tail */
   steered?: boolean;
   brakeDrag: number;
@@ -191,7 +193,10 @@ export const PLANES: Record<PlaneId, Plane> = {
       liftSlope: 3.6, vortexLift: 0.9, lead: 0.593, trail: 0.2, droop: 0.7, flapLift: 0.75, drag: 0.0244, liftDrag: 0.155, waveDrag: 0.0502, waveFall: 2.08, ram: [0.334, 0.463], dragRise: 0.829, dump: 0.2, brakeDrag: 0.06, gearSpeed: 128.6, flapSpeed: [123, 190],
       leastShown: 48, topSpeed: 401, soft: 3, hard: 7.5, tail: 0.27,
       feet: { main: 1.13, side: 1.56, nose: -4.54, tail: [6.3, 0.51] },
-      pedal: 0.9, maxAlpha: 0.84, maxLoad: 7.5, minLoad: -3, roll: [2.2, 1.73], answer: [0.18, 0.2],
+      // Nose high and slow, the pedals alone take 25 s for half a circle (above), but stick and pedal to one side together swing it right round,
+      // above about 25 degrees to the air and below 210 kt (pilots in the DCS forum, from the jet's manual, which was not read). How fast that goes
+      // and what the stick alone does there is not published: by judgement.
+      pedal: 0.9, cone: 0.46, alone: 0.27, maxAlpha: 0.84, maxLoad: 7.5, minLoad: -3, roll: [2.2, 1.73], answer: [0.18, 0.2],
       // Chosen by feel: a heavy jet, whose tail stands in the air that breaks from the wing's leading edge
       ride: { settle: 0.48, hold: 2.6, chop: 0.95, buffet: [0.28, 1.1] }, approach: { speed: 62.5, pitch: 0.092, throttle: 0.44, fuel: 2200, angle: 0.141 },
     },

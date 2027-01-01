@@ -778,7 +778,9 @@ export class Flight {
       pc += c.yaw * 0.07 * authority;
       // Held far above the angle where the wing gives up, the pedals swing the nose round the way the jet is falling: the pedal turn of the
       // air shows. The nose goes round while the jet sinks almost on the spot.
-      const round = steep * clamp(c.yaw + 0.6 * c.roll, -1, 1) * (jet.cone ?? 0);
+      // Where the pedals alone give little, stick and pedal to the same side together give all of it.
+      const alone = jet.alone ?? 1, joined = c.yaw * c.roll > 0 && alone < 1 ? Math.sign(c.yaw) * Math.min(Math.abs(c.yaw), Math.abs(c.roll)) * Math.max(0, 0.4 - alone) : 0;
+      const round = steep * clamp(alone * c.yaw + 0.6 * c.roll + joined, -1, 1) * (jet.cone ?? 0);
       this.cone += (round - this.cone) * Math.min(1, dt / 0.7);
       if (steep || Math.abs(this.cone) > 0.01) {
         const part = Math.max(steep, Math.min(1, Math.abs(this.cone) * 4)), a = clamp(this.alpha, 0, 1.2);
