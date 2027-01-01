@@ -617,5 +617,5 @@ export class Duel extends Gun {
 export const BAY = [0.78, -0.62, -1.9];
 export const RAIL = [4.35, -0.42, 0.3];
 /** Said once for each part of the player's jet that is struck */
-const SORE = ['Nose hit: watch your speed [Burunga tegdi: tezlikka qarang]', "Left wing hit: it drops in hard turns [Chap qanotga tegdi: keskin burilishda pastga tortadi]", "Right wing hit: it drops in hard turns [O'ng qanotga tegdi: keskin burilishda pastga tortadi]", 'Tail hit: less power [Dumga tegdi: kuch kamaydi]'];
+const SORE = ['Nose hit: a little more drag [Burunga tegdi: havo qarshiligi biroz oshdi]', 'Left wing hit: it drops in hard turns [Chap qanotga tegdi: keskin burilishda pastga tortadi]', "Right wing hit: it drops in hard turns [O'ng qanotga tegdi: keskin burilishda pastga tortadi]", 'Tail hit: less power [Dumga tegdi: kuch kamaydi]'];
 const TILT = new Quaternion(), RIGHT = new Vector3(1, 0, 0);
