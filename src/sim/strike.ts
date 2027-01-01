@@ -199,7 +199,8 @@ export class Strike {
 
   drop(f: Flight) {
     if (!this.carried || (this.phase !== 'run' && this.phase !== 'attack')) return false;
-    f.stores = --this.carried;
+    // The right one goes first.
+    f.shed(this.carried > 1 ? 1 : -1); f.stores = --this.carried;
     const t = Math.max(this.fall(f, this.spot), 0.1), help = this.target.clone().sub(this.spot);
     // Within reach its fins bring it onto the target; otherwise it simply falls.
     if (help.length() < STEER) help.divideScalar(t); else help.set(0, 0, 0);

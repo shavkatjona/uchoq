@@ -216,7 +216,7 @@ export class Flight {
 
   private reset(controls: Controls, fuel = this.spec.startFuel) {
     this.controls = controls;
-    this.rates = { pitch: 0, yaw: 0, roll: 0 }; this.rolled = this.dump = this.cone = this.pulled = this.eased = 0;
+    this.rates = { pitch: 0, yaw: 0, roll: 0 }; this.recoil = this.lurch = this.rolled = this.dump = this.cone = this.pulled = this.eased = 0;
     this.gear = controls.gearDown ? 1 : 0;
     this.flaps = controls.flaps;
     this.airbrake = 0;
@@ -433,6 +433,8 @@ export class Flight {
     const military = ((this.fuel > 0 ? 2500 * lit : 0) + (jet.dryThrust - 2500) * Math.pow(dry, 1.4)) * dryLapse;
     this.force.addScaledVector(this.fwd, military + (jet.burnerThrust * wetLapse - military) * this.afterburner);
 
+    if (this.recoil) this.force.addScaledVector(this.fwd, -this.recoil);
+
     // Wheels
     const ground = groundHeight(this.pos.x, this.pos.z);
     const press = ground + this.reach() - this.pos.y, squash = Math.max(press, ground + this.reach(true) + 0.12 - this.pos.y);
@@ -560,7 +562,7 @@ export class Flight {
     return 0.9 * swing * Math.min(this.indicated / 130, 1.2) ** 2 + 0.8 * this.airbrake * Math.min(this.indicated / 220, 1.2) ** 2;
   }
   /** Uneven air also turns the jet a little, quicker the faster it flies through it. Without this it runs as if on rails. */
-  private jostle(clearance: number) {
+  private jostle(clearance: number, dt: number) {
     const t = this.time * clamp(this.speed / 160, 0.6, 1.9), k = this.spec.ride!.chop * (this.patch * clamp(clearance / 60, 0, 1) * clamp(1.2 - clearance / 5500, 0.3, 1) + 0.6 * this.cloud + this.rough * 0.2 * clamp(clearance / 30, 0.1, 1) + this.dragged);
     this.jolt.pitch = k * 0.011 * (Math.sin(t * 5.3 + 1) + 0.7 * Math.sin(t * 8.9) * Math.sin(t * 0.71) + 0.5 * Math.sin(t * 2.3 + 2));
     this.jolt.roll = k * 0.022 * (Math.sin(t * 3.1) + 0.8 * Math.sin(t * 6.7 + 1) * Math.sin(t * 0.47 + 1) + 0.5 * Math.sin(t * 1.3 + 4));
@@ -571,12 +573,24 @@ export class Flight {
     this.jolt.pitch += w * 0.024 * (Math.sin(s * 3.3 + 1) + 0.6 * Math.sin(s * 5.9));
     this.jolt.yaw += w * 0.02 * Math.sin(s * 2.1 + 2);
     // The whirls behind a jet grip one wing and then the other; the computer holds against it. Strength by judgement.
+    this.jolt.roll += this.lurch; this.lurch *= Math.exp(-dt / 0.3);
     this.jolt.roll += this.wash * 0.6 * (Math.sin(s * 7.3) + 0.6 * Math.sin(s * 12.1 + 1));
     this.jolt.pitch += this.wash * 0.05 * Math.sin(s * 9.7 + 2);
   }
 
   /** Stirred air behind another jet, or the jet's own after a full circle, 0 to 1: the game says it from outside */
   wash = 0;
+  /** What the gun pushes back with at this moment, N */
+  recoil = 0;
+  /** How fast the jet is rolled by a bomb that has just left one wing, radians a second */
+  private lurch = 0;
+  /**
+   * A bomb leaves the right (1) or the left (-1) wing: the jet rolls at once towards the one still hanging on the other side. A pilot who let go
+   * one of a pair of 2,000 lb bombs found it more violent than expected (Land, Fly or Die, "Bullets, bombs and rockets"); how much the
+   * computer of this jet leaves of it is a guess.
+   */
+  shed(side: number) { this.stores--; this.lurch = -0.95 * side; }
+
 
   /** The easy controls work the stick in this moment: they know themselves how to let go of a load */
   guided = false;
@@ -687,7 +701,7 @@ export class Flight {
       if (this.alpha > jet.maxAlpha - 0.04) qc -= (this.alpha - jet.maxAlpha + 0.04) * 3;
       if (this.alpha < -0.26) qc += Math.min(1, (-0.26 - this.alpha) * 3);
       qc -= (1 - authority) * 0.3 * this.up.y;
-      if (jet.ride) this.jostle(this.heightAboveGround);
+      if (jet.ride) this.jostle(this.heightAboveGround, dt);
       pc += this.jolt.roll; qc += this.jolt.pitch; rc += this.jolt.yaw;
       rc -= (1 - authority) * 0.3 * this.right.y;
     }

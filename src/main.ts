@@ -479,7 +479,7 @@ function stir(dt: number) {
 function roughness() {
   const air = flight.onGround ? 0 : 1, [from, hard] = craft.plane.flight.ride?.buffet ?? [0.2, 1], buffet = hard * clamp((flight.alpha - from) / 0.12, 0, 1) * clamp((flight.speed / 120) ** 2, 0.3, 1);
   return calm * (shake + (1 - air) * Math.min(flight.speed / 90, 1) * (flight.onPavement() ? 0.22 : 1.2) + flight.afterburner * 0.15
-    + canopy.white * 0.45 + air * (buffet * 0.9 + flight.wash * 1.3 + flight.dragged * 0.3 + (flight.stalling ? 0.4 : 0) + (flight.tooFast ? 1.1 : 0) + Math.max(0, flight.load - 5) * 0.1 * hard + haste() ** 2 * (0.25 + 0.5 * clamp(1 - flight.heightAboveGround / 500, 0, 1))));
+    + canopy.white * 0.45 + air * (buffet * 0.9 + flight.wash * 1.3 + (flight.recoil ? 0.4 : 0) + flight.dragged * 0.3 + (flight.stalling ? 0.4 : 0) + (flight.tooFast ? 1.1 : 0) + Math.max(0, flight.load - 5) * 0.1 * hard + haste() ** 2 * (0.25 + 0.5 * clamp(1 - flight.heightAboveGround / 500, 0, 1))));
 }
 /** Some people feel sick from a shaking picture and have told their device so. */
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.3 : 1;
@@ -1636,12 +1636,12 @@ function frame(now: number) {
     if (!taught) controls.update(dt);
     if (!taught && easy() && !flight.onGround && pilot.out <= 0) { const { x, y } = controls.hand(); assist.fly(flight, x, y, dt, mission !== 'strike' && mission !== 'race' && mission !== 'low', mission === 'race' || (mission === 'strike' && strike.phase === 'run') ? GORGE : null); } else assist.reset();
     if (pilot.out > 0) Object.assign(flight.controls, { pitch: 0, roll: 0, yaw: 0 });
-    stir(dt);
+    stir(dt); flight.recoil = gunner()?.firing ? craft.plane.gun.recoil : 0;
     if (taught) for (let left = dt; left > 1e-4; left -= 1 / 30) { const step = Math.min(left, 1 / 30); teacher.fly(step, flight); flight.update(step); } else flight.update(dt);
     way.update(flight.pos, flight.onGround);
     if (FILMED.includes(mission) && !flight.crash) record.push(elapsed, flight);
     if (controls.rocket()) {
-      if (mission === 'strike') { if (strike.drop(flight)) { sound.clunk(); thump('medium'); } }
+      if (mission === 'strike') { if (strike.drop(flight)) { sound.eject(); thump('heavy'); shake = Math.max(shake, 0.6); } }
       else if (mission === 'duel') { duel.launch(flight); }
       else if (range.launch(flight)) { sound.whoosh(); thump('light'); }
     }
