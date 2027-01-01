@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { canvas, clamp } from './util';
 import { field, HANGAR, world } from './world/field';
+import { BLOCKS } from './world/things';
 import type { Spec } from './jets/specs';
 
 const EYE = 1.72, W = 39.3, F = HANGAR.v - 16, K = HANGAR.v + 16;
@@ -14,6 +15,7 @@ export class Walk {
     const a = u - HANGAR.u, r = .35; if (Math.abs(Math.abs(a) - W) < .5 + r && v > F - r && v < K + r) return false; for (const x of [-13, 13]) if (Math.abs(a - x) < .3 + r && v > F + 3 - r && v < K - 3 + r) return false; for (const x of [-39, -13, 13, 39]) for (const y of [F, K]) if (Math.hypot(a - x, v - y) < .5 + r) return false;
     for (const b of [-26, 0, 26]) { const side = Math.abs(a + b), along = v - HANGAR.v; if (side < (along < -3 ? 1.1 : 2.2) + r * .5 && along > -9.6 && along < 8 && !(along > 1 && side > 1.4)) return false; if (Math.abs(a - b + 11.6) < .9 && along > -5 && along < 6) return false; }
     if (u > -824 && v > 412 || u > -852 && u < -823 && v > 372.5 || u < -945 && v > 366.5 || Math.hypot(u + 819, v - 361) < .9) return false; // squadron, store, workshop, lamp mast
+    for (const [a, b, c] of BLOCKS) if (Math.hypot(u - a, v - b) < c + r) return false;
     return u > -985 && u < -770 && v > 332 && v < 432;
   }
   update(dt: number, x: number, y: number, run: boolean) {

@@ -40,8 +40,8 @@ export class Land {
         float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         // The satellite's dots are 10 m wide, so borders of fields melt away close by. Where two sides differ, this finds them and draws the border sharp, with a strip of weeds on it.
         vec3 border(sampler2D t, vec2 uv, vec2 m, vec3 c, float k, float keep) {
-          const vec3 L = vec3(.5, 1.2, .2); vec2 g = vec2(dot(textureLod(t, uv + vec2(8., 0.) * m, 0.).rgb - textureLod(t, uv - vec2(8., 0.) * m, 0.).rgb, L), dot(textureLod(t, uv + vec2(0., 8.) * m, 0.).rgb - textureLod(t, uv - vec2(0., 8.) * m, 0.).rgb, L)); float l = length(g); if (l < .012) return c;
-          g *= 13. / l; vec3 a = textureLod(t, uv + g * m, 0.).rgb, b = textureLod(t, uv - g * m, 0.).rgb, d = a - b; float q = dot(d, d), f = clamp(dot(c - b, d) / max(q, 1e-5), 0., 1.), s = k * smoothstep(.012, .035, l); vec3 o = mix(b, a, smoothstep(.5 - keep, .5 + keep, f));
+          const vec3 L = vec3(.5, 1.2, .2); vec2 g = vec2(dot(textureLod(t, uv + vec2(8., 0.) * m, 0.).rgb - textureLod(t, uv - vec2(8., 0.) * m, 0.).rgb, L), dot(textureLod(t, uv + vec2(0., 8.) * m, 0.).rgb - textureLod(t, uv - vec2(0., 8.) * m, 0.).rgb, L)); float l = length(g); if (l < .02) return c;
+          g *= 13. / l; vec3 a = textureLod(t, uv + g * m, 0.).rgb, b = textureLod(t, uv - g * m, 0.).rgb, d = a - b; float q = dot(d, d), f = clamp(dot(c - b, d) / max(q, 1e-5), 0., 1.), s = k * smoothstep(.02, .085, l); vec3 o = mix(b, a, smoothstep(.5 - keep, .5 + keep, f));
           o = mix(o, vec3(.085, .088, .04), (1. - smoothstep(.06, .06 + keep, abs(f - .5))) * .38 * smoothstep(.04, .1, l)); return mix(c, o, s); }
         float n21(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }`)
         .replace('#include <map_fragment>', `{
