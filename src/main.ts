@@ -13,8 +13,8 @@ import { Sound } from './audio';
 import { Heard } from './heard';
 import { CLASSIC, HOOD, createCockpit, type View } from './jet/cockpit';
 import { classicPanel } from './jet/gauges';
-import { createInside, FLOOD } from './jet/inside';
-import { createJet } from './jet/model';
+import { createInside, FLOOD, ahead as hidden } from './jet/inside';
+import { createJet, CUT } from './jet/model';
 import { readings } from './jet/readings';
 import { HORNET, hornetPanel } from './jet/hornet';
 import { RAPTOR, raptorPanel } from './jet/raptor';
@@ -446,17 +446,20 @@ function turnHead(dt: number) {
   head.y += (clamp(want.y, -reach.down, reach.up) * (1 - round_) - head.y) * k;
   const above = chase ? Math.max(0, chaseUp - 0.3) * (1 - round_) + round_ * clamp(chaseUp + Math.atan((0.4 * canvasHeight - view.boresight.y) / F), -0.6, 1.25) : free ? (1 - round_) * Math.max(0, want.y - reach.up) / F * 2 + round_ * clamp(want.y / F * 1.5, -0.6, 2) : 0;
   gaze.up += (Math.min(1.25, above) - gaze.up) * k; if (Math.abs(gaze.up) < 1e-4) gaze.up = 0;
-  if (tall !== (gaze.side !== 0 || gaze.up !== 0)) stretch(!tall);
+  // Upright the picture reaches only a little past the screen: as soon as its edge comes into sight, the cockpit in depth has to stand behind it.
+  const spare = wide ? Infinity : Math.max(4, -ahead.left - 3), slid = Math.abs(head.x);
+  if (tall !== (gaze.side !== 0 || gaze.up !== 0 || slid > (tall ? spare - 5 : spare))) stretch(!tall);
+  if (tall) craft.cockpit.blend(Math.max(smooth((slid - spare) / 10), smooth(Math.abs(gaze.side) / 0.12), smooth(Math.abs(gaze.up) / 0.12)));
   // The head sinks under load, nods with the brakes, is pressed back by the burner, and the whole seat trembles.
   const rough = roughness(), dip = Math.max(-11, pilot.sag + pilot.jolt - pull * 0.7 + wobble(clock * 17, 1) * rough * 1.5) * ahead.scale;
   const aside = head.x + (wobble(clock * 14, 2) * rough * 0.9 - pilot.sway) * ahead.scale;
   view.boresight.x = ahead.boresight.x + aside; view.boresight.y = ahead.boresight.y + head.y;
   view.left = ahead.left + aside; view.top = ahead.top + head.y - dip;
   // The flat picture swings away exactly as the world behind it does: it is turned round the pilot's eye.
-  const { x, y } = view.boresight, f = view.focal.toFixed(1), swing = tall ? `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) perspective(${f}px) translateZ(${f}px) rotateX(${gaze.up.toFixed(4)}rad) rotateY(${(-gaze.side).toFixed(4)}rad) translateZ(-${f}px) translate(${(-x).toFixed(1)}px,${(-y).toFixed(1)}px) ` : '';
-  craft.cockpit.slide(aside, head.y - dip, swing);
+  const { x, y } = view.boresight, f = view.focal.toFixed(1), swing = (x: number) => tall ? `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) perspective(${f}px) translateZ(${f}px) rotateX(${gaze.up.toFixed(4)}rad) rotateY(${(-gaze.side).toFixed(4)}rad) translateZ(-${f}px) translate(${(-x).toFixed(1)}px,${(-y).toFixed(1)}px) ` : '';
+  craft.cockpit.slide(aside, head.y - dip, swing(x - ahead.left));
   const gone = Math.abs(gaze.side) > 1.75;
-  craft.cockpit.hide(gone); $('hud').style.transform = swing; $('hud').style.visibility = gone ? 'hidden' : '';
+  craft.cockpit.hide(gone); $('hud').style.transform = swing(x); $('hud').style.visibility = gone ? 'hidden' : '';
   snap = false;
 }
 
@@ -479,9 +482,11 @@ const kept: boolean[] = [];
 function drawOwn() {
   const { jet, room } = craft, { near, far } = eye, under = world.children;
   under.forEach((o, i) => { kept[i] = o.visible; o.visible = o === jet.group || (o as DirectionalLight).isLight === true; });
-  room.visible = true; room.getObjectByName('feet')!.visible = !wide; FLOOD.value = WEATHER.uNight.value * 0.9; eye.near = 0.06; eye.far = 60; eye.updateProjectionMatrix();
+  room.visible = true; const feet = room.getObjectByName('feet')!, bow = feet.children[0] as Mesh | undefined; feet.visible = !wide;
+  if (bow) bow.morphTargetInfluences![0] = (view.lens / view.focal - 1) * (1 - smooth(Math.abs(gaze.side) / 1.1));
+  if (!wide) CUT.value.fromArray(hidden(craft.plane.id, craft.plane.look.eye)); FLOOD.value = WEATHER.uNight.value * 0.9; eye.near = 0.06; eye.far = 60; eye.updateProjectionMatrix();
   renderer.clearDepth(); renderer.render(world, eye);
-  eye.near = near; eye.far = far; eye.updateProjectionMatrix(); room.visible = false; FLOOD.value = 0;
+  eye.near = near; eye.far = far; eye.updateProjectionMatrix(); room.visible = false; FLOOD.value = 0; CUT.value.set(1e3, -1e3, 0);
   under.forEach((o, i) => { o.visible = kept[i]; });
 }
 
@@ -1020,7 +1025,7 @@ function crashed(reason: CrashReason) {
     if (!wreck) { wreck = createBlast(); world.add(wreck.group); }
     wreck.group.visible = true; wreck.clear(); wreck.burst(v.copy(flight.pos).setY(drawnHeight(flight.pos.x, flight.pos.z) + 1), 'wreck');
   }
-  watch(belly ? 6 : 2.6, words);
+  watch(belly ? 11 : 2.6, words);
 }
 
 function landed() {
@@ -1741,7 +1746,8 @@ let pieces: Object3D[] | null = null, making: Promise<unknown>[] = [], made = fa
 function behind() {
   if (++painted < 3) return false;
   if (made) return true;
-  pieces ??= [...world.children.filter((o) => o.visible && !(o as Light).isLight), craft.jet.group];
+  // The sparks too: a tail that scrapes must not wait for them.
+  pieces ??= [...world.children.filter((o) => (o.visible || o === decoys.group) && !(o as Light).isLight), craft.jet.group];
   const next = pieces.shift();
   // The jet stands in the hangar now, and is lit there by other lamps.
   if (next) making.push(renderer.compileAsync(next, eye, world).catch(() => { /* the first picture makes it */ }));
@@ -1854,6 +1860,8 @@ function frame(now: number) {
       thump(hit > 3 ? 'heavy' : 'medium');
     }
     if (flight.scraping && (grind -= dt) <= 0) { grind = 0.13; sound.scrape(outside); shake = Math.max(shake, 0.9); thump('medium'); }
+    // Seen from outside the tail pipe throws sparks.
+    if (flight.scraping && outside) { lit = clock; const [far, deep] = flight.spec.feet.tail; v.set(0, -deep, far).applyQuaternion(flight.quat).add(flight.pos); v.y = drawnHeight(v.x, v.z) + 0.1; decoys.sparks(v, flight.vel, Math.min(24, Math.ceil(flight.speed * dt * 8))); }
     wasOnGround = flight.onGround;
     stopped = flight.touchdown && flight.onGround && flight.speed < 3 ? stopped + dt : 0;
   }
@@ -1908,7 +1916,7 @@ function frame(now: number) {
     if (leader) {
       if (replay > 0) leader.group.visible = false;
       leader.group.position.copy(strike.lead.pos); leader.group.scale.setScalar(larger(strike.lead.pos.distanceTo(eye.position), eye.projectionMatrix.elements[5] * renderer.domElement.height / 2)); leader.group.quaternion.copy(strike.lead.quat);
-      leading.pos.copy(strike.lead.pos); leading.mime(strike.lead.quat, null, 0, strike.lead.speed, dt); leader.update(leading, clock);
+      leading.pos.copy(strike.lead.pos); leading.mime(strike.lead.quat, null, 0, strike.lead.speed, dt); leading.labour(strike.lead.speed, dt); leader.update(leading, clock);
       mist.group.visible = leader.group.visible; mist.update(dt, leading, eye.position, clock, leader.flex(), leader.group.scale.x); leader.bombs(strike.lead.dropped ? 1 : 2);
     }
   }
@@ -1965,7 +1973,11 @@ function frame(now: number) {
     controls.show(taught);
     hud.alarm((mission === 'duel' && !!duel.threat(flight)) || (mission === 'strike' && !!strike.threat(flight)));
     hud.wake(inside ? flight.power : 1);
-    if (inside) hud.draw(flight, eye, view, mission === 'duel' ? duel : mission === 'range' && craft.plane.id === 'f35' ? range : undefined);
+    if (inside) {
+      hud.draw(flight, eye, view, mission === 'duel' ? duel : mission === 'range' && craft.plane.id === 'f35' ? range : undefined);
+      // The F-35's figures stand in the helmet and turn with it, see glance: those ahead go out before the others come.
+      if (view.symbols.helmet && tall) hud.fade(1 - smooth((Math.max(Math.abs(gaze.side), gaze.up) - 0.18) / 0.14));
+    }
     else hud.drawOutside(flight, skyTop() + (wide && !(desk && width < 1000) ? 0 : wide ? 54 : 26));
     if (mission === 'range') {
       hud.drawRange(range, flight, eye, canvasHeight, skyTop(), craft.plane.id === 'f35', inside ? view : null);

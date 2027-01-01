@@ -59,13 +59,16 @@ export class Meet {
     let turn = 0;
     if (this.phase === 'follow' || out) turn = clamp(Math.atan2(Math.sin(home - this.heading), Math.cos(home - this.heading)) * 0.5, -0.022, 0.022);
     this.heading += turn * dt;
-    vel.set(-Math.sin(this.heading), 0, -Math.cos(this.heading)).multiplyScalar(speed);
+    // So big a machine is never nailed to the air: it rises and sinks by half a metre, leans by half a degree, and carries its nose a
+    // little high. The crew of a tanker holds it steadier. How much is by judgement.
+    const t = this.time, calm = this.kind === 'refuel' ? 0.5 : 1, heave = calm * (0.2 * Math.cos(t * 0.45) + 0.12 * Math.cos(t * 0.83 + 1)), rock = calm * (0.006 * Math.sin(t * 0.52) + 0.004 * Math.sin(t * 0.91 + 2));
+    vel.set(-Math.sin(this.heading), 0, -Math.cos(this.heading)).multiplyScalar(speed).setY(heave);
     pos.addScaledVector(vel, dt);
     // It answers by rocking its own wings.
     this.answer = Math.max(0, this.answer - dt);
-    const want = Math.atan(turn * speed / G) + (this.answer > 0 ? 0.3 * Math.sin((6 - this.answer) * 2.1) : 0);
+    const want = Math.atan(turn * speed / G) + (this.answer > 0 ? 0.3 * Math.sin((6 - this.answer) * 2.1) : 0) + rock;
     this.bank += (want - this.bank) * Math.min(1, dt * 1.6);
-    quat.setFromRotationMatrix(this.m.makeRotationY(this.heading)).multiply(this.lean.setFromAxisAngle(this.v.set(0, 0, 1), this.bank));
+    quat.setFromRotationMatrix(this.m.makeRotationY(this.heading)).multiply(this.lean.setFromAxisAngle(this.v.set(1, 0, 0), 0.04 - 0.02 * heave)).multiply(this.lean.setFromAxisAngle(this.v.set(0, 0, 1), this.bank));
   }
 
   /** The moments in which the pilot looks across at the airliner: beside it, and when it answers */
