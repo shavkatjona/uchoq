@@ -1,4 +1,5 @@
 import type { Flow } from '../flow';
+import type { Flight } from './flight';
 import { HOME, ROUTES, beam } from '../flow';
 import { field, world } from '../world/field';
 import { WAYPOINT } from '../plan';
@@ -13,6 +14,10 @@ export function cruise(w: Flow, ap: Autopilot, dt: number) {
   if (id === 'back' && w.round) { ap.maxBank = 30; ap.hdg = f.agl < 150 ? 256.6 : nav.brg; ap.alt = 800; ap.kt = 220; ap.fly(f, dt); return true; }
   if (id === 'back' || id === 'down' || id === 'flapdn') { const b = beam(f); ap.hdg = b.d < 21000 ? 256.6 + clamp(b.loc * 6, -30, 30) : nav.brg; if (b.d < 21000 && Math.abs(turn(f.heading, ap.hdg)) > 125) ap.hdg = f.heading + (b.v > 0 ? 125 : -125); /* turns towards the line, never away from it */ ap.alt = Math.min(800, b.d < 14000 ? b.d * .0524 : 1e9); ap.kt = Math.min(w.most, b.d < 19000 ? 220 : 330); ap.fly(f, dt, 7); return true; }
   return false;
+}
+/** Down the landing beam to the touch, with the nose raised in the last seconds. Also what the help for beginners does with the stick let go. */
+export function approach(f: Flight, ap: Autopilot, dt: number) {
+  const c = f.c, b = beam(f), h = f.agl; ap.maxBank = h < 40 ? 7 : 20; ap.hdg = f.heading + 1.6 * clamp(turn(f.track, 256.6 - clamp(b.v * .1, -25, 25)), -15, 15); /* asks for a way over the ground that leads to the middle line, whatever the nose does in the wind */ ap.alt = f.pos.y; const sp = f.s.app + 4; ap.kt = sp; ap.fly(f, dt); const fl = f.s.id === 'f14' ? 34 : 18, g = h > fl ? -3 - clamp(-b.gs * 2.2, -2.5, 2.5) : -3 + (1 - h / fl) * 2.4; ap.pitchTo(f, clamp(g, -6, 0), .09); if (h < 8) c.throttle = Math.min(c.throttle, .25); c.speedbrake = f.cas * KT > sp + 10 ? 1 : 0;
 }
 /** Does every step by itself, from the first switch to the stop. For the tests and for looking at the game while building it. */
 export class Robot {
@@ -31,9 +36,7 @@ export class Robot {
     if (id === 'rotate') { c.throttle = 1; c.pitch = .85; c.roll = clamp(-f.bank, -1, 1); return; }
     if (id === 'up' || id === 'flapup') { c.throttle = .8; c.pitch = clamp((10 - f.pitch / D2R) * .05, -.3, .5); c.roll = clamp(-f.bank, -1, 1); return; }
     if (cruise(w, this.ap, dt)) return;
-    if (id === 'final') {
-      const b = beam(f), h = f.agl; this.ap.maxBank = h < 40 ? 7 : 20; this.ap.hdg = f.heading + 1.6 * clamp(turn(f.track, 256.6 - clamp(b.v * .1, -25, 25)), -15, 15); /* asks for a way over the ground that leads to the middle line, whatever the nose does in the wind */ this.ap.alt = f.pos.y; const sp = f.s.app + 4; this.ap.kt = sp; this.ap.fly(f, dt); const fl = f.s.id === 'f14' ? 34 : 18, g = h > fl ? -3 - clamp(-b.gs * 2.2, -2.5, 2.5) : -3 + (1 - h / fl) * 2.4; this.ap.pitchTo(f, clamp(g, -6, 0), .09); if (h < 8) c.throttle = Math.min(c.throttle, .25); c.speedbrake = w.kt > sp + 10 ? 1 : 0; return;
-    }
+    if (id === 'final') { approach(f, this.ap, dt); return; }
     if (id === 'slow') { const [, v] = field(f.pos); c.throttle = 0; c.pitch = f.cas * KT > 90 ? .15 : 0; c.roll = 0; c.brake = f.cas * KT > 110 ? .5 : .85; c.yaw = clamp(turn(f.heading, 256.6 - clamp(v * 1, -6, 6)) * .06, -1, 1); return; }
     if (['vacate', 'home', 'stand'].includes(id)) {
       if (this.way !== this.back) { this.way = this.back; this.k = 0; } const [u, v] = field(f.pos); while (this.k < this.way.length - 1 && (Math.hypot(this.way[this.k][0] - u, this.way[this.k][1] - v) < 14 || (this.k < 2 && u < this.way[this.k][0]))) this.k++; const far = this.way[this.k][0] < u - 90 && this.k === 0, p = far ? world(u - 60, 0) : world(...this.way[this.k]), e = turn(f.heading, Math.atan2(p.x - f.pos.x, -(p.z - f.pos.z)) / D2R), left = w.left();

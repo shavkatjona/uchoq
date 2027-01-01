@@ -1,0 +1,33 @@
+import type { Flow } from '../flow';
+import { beam } from '../flow';
+import { field } from '../world/field';
+import { clamp, D2R, turn } from '../maths';
+import { Autopilot } from './autopilot';
+import { approach } from './robot';
+
+/** How much of an axis is left to the helper: all of it with the stick let go, nothing from a third of its travel on. */
+const room = (x: number) => clamp(1 - Math.abs(x) * 3);
+const TAXI = new Set(['taxi', 'hold', 'line', 'home', 'stand']);
+/** For beginners. Whatever the player leaves alone is held: wings level, the way up or down, on the landing line the line itself and the last seconds.
+ *  On the ground it keeps the jet from going too fast and keeps to the middle of the runway. The flight itself stays the same, and the player's hand always wins. */
+export class Helper {
+  private ap = new Autopilot(); private held: number | null = null;
+  /** After the player's own controls are set. `gas`: the throttle is automatic as well. */
+  step(w: Flow, dt: number, gas: boolean) {
+    const { f } = w, c = f.c, id = w.step.id, mine = { p: c.pitch, r: c.roll, y: c.yaw, t: c.throttle, s: c.speedbrake };
+    if (f.onGround) {
+      this.held = null; const sp = f.vel.length();
+      if (TAXI.has(id) || id === 'vacate') { const top = id === 'vacate' ? 13 : 9; c.throttle *= clamp(1 - (sp - top) / 2); if (sp > top + 1) c.brake = Math.max(c.brake, .35); }
+      else if (id === 'roll' || id === 'rotate' || id === 'slow') { const v = field(f.pos)[1], k = room(mine.y), way = id === 'slow' ? 256.6 - clamp(v, -6, 6) : 76.6 + clamp(v * 1.2, -6, 6); c.yaw = mine.y + k * clamp(turn(f.heading, way) * .06, -1, 1); }
+      return;
+    }
+    const b = beam(f), line = id === 'final' || (id === 'down' || id === 'flapdn') && b.d < 15000 && b.d > 0 && Math.abs(b.loc) < 12 && Math.abs(turn(f.heading, 256.6)) < 40, kp = room(mine.p), kr = room(mine.r);
+    const off = w.away > .6; if (line && !off) { approach(f, this.ap, dt); this.held = null; if (gas) mine.t = Math.min(mine.t, f.agl < 8 ? .25 : 1); }
+    else {
+      c.roll = clamp(-f.bank * 1.1 + f.w.z * .45, -1, 1); if (kp < .5) this.held = null; else this.held ??= clamp(f.gamma / D2R, off ? 6 : -12, 15);
+      /* too low to go on down: off the line the way is never left pointing at the ground */ if (this.held !== null) this.ap.pitchTo(f, f.agl < 250 ? Math.max(this.held, 1) : this.held); else c.pitch = 0;
+      if (id === 'rotate' || id === 'up' || id === 'flapup') c.pitch = clamp((10 - f.pitch / D2R) * .05, -.3, .5);
+    }
+    c.pitch = clamp(mine.p + kp * c.pitch, -1, 1); c.roll = clamp(mine.r + kr * c.roll, -1, 1); c.yaw = f.engines.some((e) => e.dead) ? clamp(mine.y + room(mine.y) * this.ap.straight(f, dt), -1, 1) : mine.y; c.throttle = mine.t; c.speedbrake = mine.s;
+  }
+}
