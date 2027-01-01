@@ -245,6 +245,9 @@ function groundMaterial(a: Assets) {
       // Outside the better pictures every stretch of farms has its own habits: which way the strips run, how narrow they are, what is mostly sown.
       vec3 habit(vec2 cell, float m){ return m < 23000.0 ? vec3(0.0, 1.0, 1.0) : vec3(step(0.5, fract(sin(dot(floor(cell / vec2(9.0, 5.0)), vec2(39.3, 11.1))) * 917.3)), 0.6 + 1.3 * fract(sin(dot(floor((cell + 3.0) / vec2(13.0, 7.0)), vec2(17.9, 53.7))) * 611.7), 0.45 + 1.7 * fract(sin(dot(floor((cell + 5.0) / vec2(11.0, 8.0)), vec2(71.1, 23.9))) * 373.1)); }
       // How much of a pixel a line covers that is this far away and this wide to each side
+      // The same whole numbers as in streetLamps: which lamps are dead, which streets have white ones
+      float lampOut(float post, float street){ return mod(floor(post / 4.0) * 5.0 + street * 11.0, 13.0) < 2.5 || mod(post * 3.0 + street * 5.0, 11.0) < 0.5 ? 1.0 : 0.0; }
+      float lampWhite(float post, float street){ return mod(street * 7.0 + floor(post / 16.0) * 3.0, 5.0) < 0.5 ? 1.0 : 0.0; }
       float line(float away, float wide, float px){ return clamp((wide - away) / max(px, 0.3) + 0.5, 0.0, 1.0) * min(1.0, 2.0 * wide / px); }
       vec2 scrub(vec2 p, float size, float share, float pixel){
         vec2 cell = floor(p / size), q = p / size - cell;
@@ -578,8 +581,13 @@ function groundMaterial(a: Assets) {
         vec3 pool = vec3(0.0);
         if (uNight > 0.0 && built > 0.0 && d < 6000.0) {
           // What the street lamps light: a warm round on the road under each
-          float v = mod(q2.y, ${BLOCK.toFixed(1)}), lane = min(min(abs(v - ${(LANES[0] + 3.6).toFixed(1)}), abs(v - ${(LANES[1] + 3.6).toFixed(1)})), min(abs(v - ${(LANES[2] + 3.6).toFixed(1)}), abs(v - ${(LANES[3] + 3.6).toFixed(1)}))), u = mod(q2.x, 64.0) - 32.0, r2 = u * u + lane * lane;
-          pool = c * vec3(1.0, 0.60, 0.25) * 34.0 / (r2 + 60.0) * exp(-r2 / 420.0) * built;
+          float v = mod(q2.y, ${BLOCK.toFixed(1)}), row = floor(q2.y / ${BLOCK.toFixed(1)}) * 4.0, lane = 1e3; vec4 gaps = abs(v - vec4(${LANES.map((l) => (l + 3.6).toFixed(1)).join(', ')}));
+          for (int i = 0; i < 4; i++) if (gaps[i] < lane) { lane = gaps[i]; v = row + float(i); }
+          float post = floor(q2.x / 64.0), u = q2.x - (post + 0.5) * 64.0, r2 = u * u + lane * lane; vec2 lamp = vec2(lampOut(post, v), lampWhite(post, v));
+          pool = c * mix(vec3(1.0, 0.60, 0.25), vec3(0.98, 0.91, 0.80), lamp.y) * (1.0 - lamp.x) * 34.0 / (r2 + 60.0) * exp(-r2 / 420.0) * built;
+          // White lamps stand closer along the main streets.
+          u = mod(q2.x + ${(BLOCK / 2).toFixed(1)}, ${BLOCK.toFixed(1)}) - ${(BLOCK / 2).toFixed(1)}; lane = mod(q2.y, 32.0) - 16.0; r2 = u * u + lane * lane;
+          pool += c * vec3(0.98, 0.91, 0.80) * 40.0 / (r2 + 70.0) * exp(-r2 / 420.0) * built;
         }
         if (uNight > 0.0 && abs(p.x) < 200.0 && abs(p.y) < 2400.0) pool += c * spill(p);
         if (wet > 0.0) {
@@ -848,14 +856,19 @@ function streetLamps(townAt: (x: number, z: number) => number) {
   const at: number[] = [], tint: number[] = [], rnd = random(11), half = MID / 2;
   const put = (x: number, z: number, high: number, r: number, g: number, b: number) => { at.push(x, groundHeight(x, z) + high, z); tint.push(r, g, b); };
   // One lamp every 64 m beside each street, where the ground shows its pool of light; lit windows and yards between them
-  const STREET = 64, far = Math.ceil(half * 1.4 / BLOCK) * BLOCK;
+  const STREET = 64, far = Math.ceil(half * 1.4 / BLOCK) * BLOCK, mod = (a: number, n: number) => ((a % n) + n) % n;
   for (let u = -far + 32; u < far; u += STREET) for (let k = -far; k < far; k += STREET) {
-    const v = Math.floor(k / BLOCK) * BLOCK + LANES[Math.round((((k % BLOCK) + BLOCK) % BLOCK) / STREET) % 4] + 3.6, [x, z] = world(u, v), here = townAt(x, z);
+    const lane = Math.round(mod(k, BLOCK) / STREET) % 4, block = Math.floor(k / BLOCK), v = block * BLOCK + LANES[lane] + 3.6, [x, z] = world(u, v), here = townAt(x, z);
     if (here > 0.3) {
-      put(x, z, 7, 1, 0.62, 0.24);
-      if (rnd() < 0.3) { const a = x + (rnd() - 0.5) * 50, b = z + (rnd() - 0.5) * 50, white = rnd() < 0.35; put(a, b, 3, white ? 0.7 : 0.8, white ? 0.78 : 0.55, white ? 0.9 : 0.25); }
-    } else if (rnd() < 0.0035 && groundHeight(x, z) < 700 && !(Math.abs(x) < 800 && Math.abs(z) < 3500)) for (let i = 0; i < 4; i++) put(x + (rnd() - 0.5) * 220, z + (rnd() - 0.5) * 220, 4, 0.75, 0.5, 0.24);
+      // Some lamps are dead and some streets dark, others have got white ones, as the pools on the ground show.
+      const post = Math.floor(u / STREET), street = block * 4 + lane, own = 0.7 + 0.5 * rnd();
+      const dead = mod(Math.floor(post / 4) * 5 + street * 11, 13) < 2.5 || mod(post * 3 + street * 5, 11) < 0.5, pale = mod(street * 7 + Math.floor(post / 16) * 3, 5) < 0.5;
+      if (!dead) put(x, z, 7, ...(pale ? [0.90 * own, 0.84 * own, 0.74 * own] : [own, 0.60 * own, 0.23 * own]) as [number, number, number]);
+      for (let i = 0; i < 2; i++) if (rnd() < 0.42) { const a = x + (rnd() - 0.5) * 62, b = z + (rnd() - 0.5) * 62, white = rnd() < 0.3, dim = 0.15 + 0.6 * rnd() * rnd(); put(a, b, 2.5, dim, (white ? 1.05 : 0.66) * dim, (white ? 1.2 : 0.32) * dim); }
+    } else if (rnd() < (here > 0.04 ? 0.05 : 0.002) && groundHeight(x, z) < 900 && !(Math.abs(x) < 800 && Math.abs(z) < 3500)) put(x + (rnd() - 0.5) * 60, z + (rnd() - 0.5) * 60, 4, 0.75, 0.5, 0.24);
   }
+  // The main streets, which run the other way, white lamps every 32 m
+  for (let u = -far; u < far; u += BLOCK) for (let v = -far + 16; v < far; v += 32) { const [x, z] = world(u, v); if (townAt(x, z) > 0.3) put(x, z, 9, 0.84, 0.78, 0.68); }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3)); g.setAttribute('tint', new BufferAttribute(new Float32Array(tint), 3));
   const p = new Points(g, new ShaderMaterial({
