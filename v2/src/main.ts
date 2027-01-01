@@ -11,6 +11,7 @@ import { Base, field, HANGAR, world, YAW } from './world/base';
 import { JetModel, REST, type JetId, type Pose } from './jets/model';
 import { SPECS } from './jets/specs';
 import { Cockpit } from './jets/cockpit';
+import { Mirrors } from './jets/mirrors';
 import { Flight } from './sim/flight';
 import { Hands, Systems, type Switch } from './sim/systems';
 import { Autopilot } from './sim/autopilot';
@@ -352,8 +353,8 @@ if (snap) outside.reset(); snap = false; outside.update(paused ? 0 : dt, f.pos, 
   if (play) j.m.seen(cam);
   const over = mode === 'fly' && !chase && play && !paused ? sight.css() : ''; if (over !== veil) ($('#sight') as HTMLElement).style.background = veil = over;
   j.m.cut(mode === 'fly' && !chase, j.g.quaternion);
-  const glass = j.m.glass, inn = !chase && (mode === 'fly' || mode === 'climb' && rise.k > .8); glass.opacity = inn ? (id === 'f14' ? .07 : .10) : id === 'f14' ? .12 : .34; glass.envMapIntensity = inn ? .35 : .75; j.m.shine.value = inn ? .1 : 1;
-  if (mode !== 'climb') look.fov = fov; if (cam.near !== near || Math.abs(cam.fov - fov) > .01) { cam.near = near; cam.fov = fov; cam.updateProjectionMatrix(); } cam.updateMatrixWorld(); const sc = sky.sun.shadow.camera; if (sc.right !== span) { Object.assign(sc, { left: -span, right: span, top: span, bottom: -span }); sc.updateProjectionMatrix(); sky.sun.shadow.normalBias = span < 5 ? .005 : span < 15 ? .01 : .035; sky.sun.shadow.radius = span < 5 ? 1.7 : 1; }
+  const glass = j.m.glass, inn = !chase && (mode === 'fly' || mode === 'climb' && rise.k > .8); glass.envMapIntensity = .75; for (const p of j.m.panes) p.material = inn ? j.m.tint : glass;
+  if (mode !== 'climb') look.fov = fov; if (cam.near !== near || Math.abs(cam.fov - fov) > .01) { cam.near = near; cam.fov = fov; cam.updateProjectionMatrix(); } cam.updateMatrixWorld(); const sc = sky.sun.shadow.camera; if (sc.right !== span) { Object.assign(sc, { left: -span, right: span, top: span, bottom: -span }); sc.updateProjectionMatrix(); sky.sun.shadow.normalBias = span < 5 ? .005 : span < 15 ? .01 : .035; sky.sun.shadow.radius = span < 5 ? 1.7 : 2.2; }
   const out = mode === 'fly' && chase || mode === 'end'; for (const k of HERE) { const q = jets[k], mine = play?.j === q && mode !== 'climb'; { const far = cam.position.distanceTo(q.g.position) > (mine ? 90 : 38); q.m.coarse(far); q.paint.coarse(far); } q.under.under(q.m.root, 0, Math.max(0, q.m.root.getWorldPosition(v0).y + SPECS[k].ground)); q.crew.g.visible = out && mine; q.chocks.visible = !mine || !play!.w.at('taxi') || play!.w.at('offR'); } if (mode === 'walk' && j.cock) { const by = cam.position.distanceTo(j.g.position) < 11; j.cock.show(by); j.m.crew(!by); } if (play) { play.cock.show(!out); j.m.crew(out); } if (out && play) for (const h of j.crew.heads) h(clamp(play.f.nz - 1, -1, 6) * -.03, clamp(play.f.w.y * 1.2 + Math.sin(t * .37) * .25 * Math.sin(t * .11), -.9, .9)); // the pilot looks around
   trails.group.visible = mode === 'fly' || mode === 'end'; if (play && trails.group.visible && !paused) { trails.update(again ? again.went : mode === 'end' ? dt : flew, t, play.f, j.m.root, cam.position, bent); }
   const focus = mode === 'fly' || mode === 'end' ? (chase || mode === 'end' ? play!.f.pos : cam.position) : mode === 'garage' || mode === 'deco' ? j.g.position : mode === 'field' ? world(-900, 380) : cam.position; sky.follow(focus); sky.update(cam.position.y, scene); land.update(cam.position, cam); base.update(cam.position, t, cam); clouds.update(cam, t); rain.update(cam, t, paused ? 0 : dt, mode === 'fly' && !chase || mode === 'climb' ? 2.4 : .6, base.wind); drum();
@@ -361,8 +362,16 @@ if (snap) outside.reset(); snap = false; outside.update(paused ? 0 : dt, f.pos, 
 let before = 0, slow = 0, count = 0, easy = 0, top = ratio, raised = false; const meter = { ms: 16, hold: false, /** This flight: frames drawn, seconds they took, and how many took longer than a thirtieth of a second. */ n: 0, s: 0, late: 0 };
 /** For the pause page: how smoothly this phone draws the game. */
 const smoothness = () => meter.n < 60 ? '' : `Silliqlik: sekundiga ${Math.round(meter.n / meter.s)} kadr, sekin kadrlar ${Math.round(meter.late / meter.n * 100)}%, tasvir ${Math.round(ratio / Math.min(devicePixelRatio || 1, 2) * 100)}%.`;
+/** The mirrors of the F-14, from the seat only: the jet as others see it with both men in it, without the cockpit, and the ground behind. */
+function reflect() {
+  const p = play, r = p?.cock.mirrors; if (!p || !r || mode !== 'fly' || chase) return; const j = p.j, high = p.f.agl > 600;
+  r.draw(gl, scene, cam, Mirrors.every * (high ? 1 : 2) * (meter.ms > 25 ? 3 : 1), (c) => {
+    const undo = land.aside(c), was = [base.group, rain.group, ring].map((o) => [o, o.visible] as const); if (high) base.group.visible = false; rain.group.visible = ring.visible = false; p.cock.show(false); j.m.crew(true); j.crew.g.visible = true; j.m.coarse(true); j.paint.coarse(true); j.m.seen(c);
+    return () => { undo(); for (const [o, v] of was) o.visible = v; p.cock.show(true); j.m.crew(false); j.crew.g.visible = false; j.m.coarse(false); j.paint.coarse(false); j.m.seen(cam); };
+  });
+}
 function frame(now: number) {
-  if (!meter.hold) requestAnimationFrame(frame); const raw = (now - before) / 1000, dt = clamp(raw, 0, .05); before = now; if (mode === 'fly' && !paused && raw < 1) { meter.n++; meter.s += raw; if (raw > .034) meter.late++; } tick(dt); gl.render(scene, cam); if (snapshot) { snapshot = false; keepPicture(); }
+  if (!meter.hold) requestAnimationFrame(frame); const raw = (now - before) / 1000, dt = clamp(raw, 0, .05); before = now; if (mode === 'fly' && !paused && raw < 1) { meter.n++; meter.s += raw; if (raw > .034) meter.late++; } tick(dt); gl.render(scene, cam); reflect(); if (snapshot) { snapshot = false; keepPicture(); }
   // a slow phone gets fewer pixels
   if (raw < .2 && mode !== 'load') { meter.ms += (raw * 1000 - meter.ms) * .05; count++; if (count > 90) { if (meter.ms > 27 && ratio > .75) { easy = 0; if (++slow > 1) { /* a step up that did not hold is not tried again */ if (raised) top = ratio * .9; raised = false; ratio = Math.max(.75, ratio * .85); size(); slow = 0; } } else { slow = 0; /* sharp again when the slow stretch is over: about 12 s without trouble */ if (meter.ms < 18.5 && ratio < top - .01) { if (++easy > 7) { ratio = Math.min(top, ratio / .85); size(); easy = 0; raised = true; } } else { if (meter.ms >= 18.5) easy = 0; else raised = false; } } count = 0; } }
 }
@@ -378,5 +387,5 @@ function tick(dt: number) {
 }
 addEventListener('visibilitychange', () => { if (document.hidden && mode === 'fly') pause(); });
 // for looking at the game while it is built
-if (import.meta.env.DEV) Object.assign(window, { G: { people, choose, meter, tick, gl, scene, cam, jets, look, orbit, get play() { return play; }, get walker() { return walker; }, get mode() { return mode; }, set chase(v: boolean) { chase = v; snap = true; }, set fov(v: number) { look.zoom = v; }, pick: (k: JetId) => { id = k; garage(); }, start, walk, board, garage, deco, fields, tap, robot: () => { play!.robot = new Robot(play!.w, play!.j.bay); }, run(s: number, h = 1 / 30) { for (let i = 0; i < s / h; i++) tick(h); }, draw() { gl.render(scene, cam); return { calls: gl.info.render.calls, tri: gl.info.render.triangles }; } } });
+if (import.meta.env.DEV) Object.assign(window, { G: { people, choose, meter, tick, gl, scene, cam, jets, look, orbit, get play() { return play; }, get walker() { return walker; }, get mode() { return mode; }, set chase(v: boolean) { chase = v; snap = true; }, set fov(v: number) { look.zoom = v; }, pick: (k: JetId) => { id = k; garage(); }, start, walk, board, garage, deco, fields, tap, robot: () => { play!.robot = new Robot(play!.w, play!.j.bay); }, run(s: number, h = 1 / 30) { for (let i = 0; i < s / h; i++) tick(h); }, draw() { gl.render(scene, cam); reflect(); gl.render(scene, cam); return { calls: gl.info.render.calls, tri: gl.info.render.triangles }; } } });
 void build().then(async () => { if (import.meta.env.DEV) await others; /* scripts that look at the game pick any jet at once */ (window as unknown as { ready: boolean }).ready = true; }).catch((e) => { console.error(e); $('#loadt').innerHTML = 'Yuklab bo‘lmadi. Internetni tekshirib, sahifani yangilang.'; }); void toward; void turn;
