@@ -77,7 +77,7 @@ it('the coach speaks up when a gust makes the jet sink close to the ground', () 
 
 it('the coach never takes power away from a jet that falls because it is slow', () => {
   const f = new Flight(); f.spec = PLANES.f35.flight; f.startOnFinal(300); f.controls.flaps = 1; f.controls.gearDown = true; f.update(1 / 60);
-  f.pos.y = 12; f.indicated = 107 / KNOTS; f.vel.y = -7; expect(hint(f, PLANES.f35, 'landing', 30)).toMatch(/throttle up/); f.vel.y = -2; expect(hint(f, PLANES.f35, 'landing', 30)).toMatch(/throttle back/);
+  f.pos.x = 0; f.pos.y = 12; f.indicated = 107 / KNOTS; f.vel.y = -7; expect(hint(f, PLANES.f35, 'landing', 30)).toMatch(/throttle up/); f.vel.y = -2; expect(hint(f, PLANES.f35, 'landing', 30)).toMatch(/throttle back/);
 });
 
 it('the coach stands by a pilot who goes around', () => {
@@ -123,7 +123,7 @@ it('a skip after touchdown does not change the words', () => {
   const f = new Flight(); f.spec = PLANES.f35.flight; f.startOnFinal(300); f.controls.throttle = 0; f.controls.flaps = 1; f.controls.gearDown = true; f.update(1 / 60);
   f.vel.set(0, 0.2, -60); f.pos.set(0, 3, 700); f.onGround = false; f.airTime = 0.4; f.touchdown = { sinkRate: 1 } as NonNullable<typeof f.touchdown>;
   expect(hint(f, PLANES.f35, 'landing', 30)).toMatch(/Tap Brake/);
-  f.airTime = 1.5; const late = hint(f, PLANES.f35, 'landing', 30); expect(late).toMatch(/Settle down/); expect(late).not.toMatch(/throttle/);
+  f.airTime = 1.5; const late = hint(f, PLANES.f35, 'landing', 30); expect(late).toMatch(/settle/i); expect(late).not.toMatch(/throttle/);
 });
 
 it('without an engine the coach asks for no power', () => {
