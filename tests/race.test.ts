@@ -95,3 +95,29 @@ describe('beside a big aircraft', () => {
     const { m, f } = meet('escort', 1 / 30, 'idle'); expect(m.phase === 'lost' ? m.why : f.crash).toBeTruthy();
   });
 });
+
+describe('the lamps between the rings', () => {
+  it('pass through the middle of every ring and stay clear of the rock', () => {
+    const r = new Race(), at = new Vector3(); r.start(new Flight(), null);
+    for (const g of r.rings) expect(r.line(g.at.z, at).distanceTo(g.at)).toBeLessThan(0.5);
+    for (let z = RACE.from; z < RACE.to; z += 45) { r.line(z, at); for (const s of [-30, 0, 30]) expect(at.y - groundHeight(at.x + s, at.z)).toBeGreaterThan(40); }
+  });
+  it('bring a beginner with a late thumb and full controls round the course, where steering for the next ring led into the rock', () => {
+    const fly = (id: keyof typeof PLANES, late: number, by: 'line' | 'ring') => {
+      const f = new Flight(), r = new Race(), c: { x: number; y: number; w: string }[] = [], dt = 1 / 60, to = new Vector3(); f.spec = PLANES[id].flight; r.start(f, null); f.controls.throttle = 0.6;
+      for (let t = 0; t < 200 && !f.crash && r.phase !== 'done'; t += dt) {
+        if (by === 'line') r.line(f.pos.z + f.speed * 2.3, to); else to.copy(r.ring.at);
+        const back = f.quat.clone().invert(), up = new Vector3(0, 1, 0).applyQuaternion(back).y, b = to.sub(f.pos).normalize().sub(f.vel.clone().normalize()).multiplyScalar(f.speed * 0.8).add(new Vector3(0, 9.81, 0)).applyQuaternion(back), e = Math.atan2(b.x, Math.max(b.y, 6));
+        c.push({ w: r.hint(false), x: Math.abs(e) < 0.08 ? 0 : clamp(e * 0.55 - f.rates.roll * 0.12, -0.6, 0.6), y: clamp((b.y - 9.81 * Math.max(0, up)) / 55, -0.35, 0.9) });
+        const hand = c.length > late / dt ? c.shift()! : { x: 0, y: 0, w: '' };
+        f.controls.roll = hand.x; f.controls.pitch = hand.y; f.controls.throttle = clamp(f.controls.throttle + (/add throttle|throttle up/.test(hand.w) ? 1 : /slow down|Ease the throttle/.test(hand.w) ? -1 : 0) * dt * 0.5, 0.2, 1);
+        f.update(dt); r.update(dt, f, () => {});
+      }
+      return r.phase === 'done';
+    };
+    let line = 0, ring = 0, all = 0;
+    for (const id of ['f16', 'f35', 'f18', 'f22'] as const) for (const late of [0.25, 0.4]) { all++; if (fly(id, late, 'line')) line++; if (fly(id, late, 'ring')) ring++; }
+    say('beginners round the course by the lamps', line, 'by the rings', ring, 'of', all);
+    expect(line).toBeGreaterThanOrEqual(all - 1); expect(line).toBeGreaterThan(ring + 2);
+  }, 60_000);
+});
