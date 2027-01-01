@@ -870,7 +870,7 @@ function start(m: Mission, from = 0, show = false) {
   changeWind(); flight.phase = Math.random() * 900;
   const onLand = m === 'free' && (begins() === 'runway' || begins() === 'parking'), parked = !from && (m === 'takeoff' ? cold() : onLand && begins() === 'parking');
   leaving = onLand;
-  way.start(parked);
+  way.start(parked); way.open = chapter < 0 && !show;
   if (parked) flight.startParked(); else if (m === 'takeoff' || onLand) flight.startOnRunway(); else if (taught) teacher.begin(flight); else if (trial === 'glide') flight.startGliding(); else if (m === 'landing') flight.startOnFinal(from ? SHORT : undefined); else if (m !== 'learn') flight.startInAir(420, 235, 0.75); // low and fast, where speed is seen
   mode = 'flying'; replay = 0; record.clear(); duel.fate = null; craft.jet.shear(0);
   elapsed = risen_ = 0; shake = bangs.length = 0; snap = true; outside = false;

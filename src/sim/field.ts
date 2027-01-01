@@ -73,6 +73,11 @@ export function homeward(x: number, z: number, heading: number): Path | null {
   if (exit === undefined || Math.abs(x) > W || Math.abs(Math.sin(heading)) > 0.5) return null;
   return measured([[0, z], ...bend(0, exit - ahead * 30, 26, ahead * 30, false), ...fromExit(exit)]);
 }
+/** Metres to the next exit before the nose of a jet that rolls out, and on which side it lies (1 right) */
+export function nextExit(z: number, heading: number): { far: number; side: number } | null {
+  const ahead = Math.cos(heading) > 0 ? -1 : 1, far = Math.min(...EXITS.map((e) => (e - z) * ahead).filter((m) => m > -14));
+  return Number.isFinite(far) ? { far, side: -ahead } : null;
+}
 /** The same for a jet that has left the runway by an exit without stopping first; nothing anywhere else */
 export function vacated(x: number, z: number, heading: number): Path | null {
   const exit = EXITS.find((e) => Math.abs(e - z) < 12);
@@ -110,6 +115,8 @@ export class Route {
   active = false;
   /** After a landing, back to the apron */
   home = false;
+  /** Whether this flight may end there: then the words name the next exit while the jet rolls out */
+  open = false;
   path = OUT;
   start(on: boolean) { this.at = this.off = 0; this.active = on; this.home = false; this.path = OUT; }
   back(path: Path) { this.start(true); this.home = true; this.path = path; }

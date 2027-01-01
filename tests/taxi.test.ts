@@ -96,6 +96,21 @@ describe('from the runway back to the stand', () => {
     }
     expect(vacated(10, 420, 1.5)).toBeNull(); expect(vacated(40, 420, -1.5)).toBeNull(); expect(vacated(40, 200, 1.5)).toBeNull(); expect(vacated(150, 420, 1.5)).toBeNull();
   });
+  it.each(['f16', 'f35', 'f18', 'f22'] as PlaneId[])('%s: one who rolls out is told where the exit is, and finds the lamps behind it', (id) => {
+    for (const south of [false, true]) {
+      const f = new Flight(), way = new Route(), plane = PLANES[id], said: string[] = []; f.spec = plane.flight; f.startOnRunway(); const c = f.controls; way.start(false); way.open = true;
+      f.pos.z = south ? 200 : 640; if (south) f.quat.setFromAxisAngle(new Vector3(0, 1, 0), Math.PI); f.vel.set(0, 0, south ? 17 : -17); f.update(1 / 30); f.touchdown = { sinkRate: 1, bank: 0, speed: 70, x: 0, z: 1100, fast: 1, soft: 3, tail: false, south } as typeof f.touchdown;
+      let t = 0, path = null;
+      for (; t < 90 && !path && !f.crash; t += 1 / 30) {
+        const words = hint(f, plane, 'landing', t, true, way).replace(/ \[.*/, ''); if (said.at(-1) !== words) said.push(words);
+        c.brake = f.speed > 9; c.throttle = f.speed < 7 ? 0.25 : 0;
+        const ex = 420 - f.pos.z, near = Math.abs(ex) < 24 || f.pos.x > 4, goal = near ? Math.PI / 2 : south ? Math.PI : 0, turn = goal - f.attitude().heading; c.roll = clamp(Math.atan2(Math.sin(turn), Math.cos(turn)) * 2.5, -1, 1);
+        f.update(1 / 30); path = f.pos.x > 23 ? vacated(f.pos.x, f.pos.z, f.attitude().heading) : null;
+      }
+      const say = `${id} ${south} ${t.toFixed(0)} s ${f.pos.x.toFixed(0)} ${f.pos.z.toFixed(0)}: ${said.join(' | ')}`; if (process.env.TALK) writeFileSync(`${process.env.TALK}/exit-${id}-${south}.txt`, say);
+      expect(path, say).toBeTruthy(); expect(said[0], say).toMatch(south ? /^Exit in 200 m on the left/ : /^Exit in 200 m on the right/); expect(said.at(-1), say).toMatch(/^Roll on/); expect(said.some((w) => /centerline/.test(w)), say).toBe(false);
+    }
+  });
   it('is offered only to one who stands along the runway with an exit before the nose', () => {
     expect(homeward(0, -1320, 0)).toBeNull(); expect(homeward(40, 0, 0)).toBeNull(); expect(homeward(0, 0, 1.2)).toBeNull(); expect(homeward(0, 1320, Math.PI)).toBeNull();
   });
