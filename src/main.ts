@@ -1016,6 +1016,8 @@ function glance(turned_: boolean) {
   const k = turned_ && view.symbols.helmet && mode === 'flying' ? smooth((Math.max(Math.abs(gaze.side), gaze.up) - 0.3) / 0.2) : 0;
   visor.hidden = k === 0; if (!k) return;
   visor.style.opacity = k.toFixed(2);
+  // Upright the radio's words stand at the height of the panel's edge, also while the head is turned: the figures stay above them.
+  visor.style.top = wide ? '' : `${Math.round(Math.min(canvasHeight * 0.4, hood() - 88))}px`;
   const to = Math.round(((flight.attitude().heading + BEARING - gaze.side) * 180 / Math.PI + 720) % 360) || 360, climb = Math.round(flight.vel.y * FEET * 60 / 50) * 50;
   [`${String(to).padStart(3, '0')}°`, String(Math.round(flight.indicated * KNOTS)), String(Math.round(flight.altitude * FEET / 10) * 10), `G ${flight.load.toFixed(1)}`, `${climb > 0 ? '+' : ''}${climb}`]
     .forEach((s, i) => { if (figures[i].textContent !== s) figures[i].textContent = s; });
