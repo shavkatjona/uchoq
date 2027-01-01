@@ -523,6 +523,8 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.3 : 1;
 pilot.nods = calm;
 
 /** Inside, only the part of the world above the instrument panel is drawn. */
+/** How far up the picture should be moved while the end of a flight is watched, in pixels, how far it is, and since when */
+let lifting = 0, lifted = 0, liftedAt = 0;
 function aim() {
   const inside = mode !== 'menu' && !outside;
   faceFront();
@@ -535,6 +537,9 @@ function aim() {
   } else {
     // Outside, the jet flies above the controls, not behind them.
     // A result covers the left of a wide screen, so the scene moves into the free part.
+    // On an upright one it covers the lower part: the jet moves up into the strip that is left (see `watchEnd`).
+    const strip = !wide && mode === 'over' && !$('dialog').hidden ? $('dialog').offsetTop : 0;
+    lifting = strip > 90 ? Math.max(h * 0.12, h / 2 - strip * 0.62) : h * 0.12;
     if (mode !== 'menu') eye.setViewOffset(width, h, wide && mode === 'over' && !$('dialog').hidden ? -width * 0.21 : 0, h * (wide ? 0.05 : 0.12), width, h);
     eye.aspect = width / h;
   }
@@ -692,6 +697,10 @@ function watchEnd() {
   eye.position.set(at.x + Math.sin(a) * far, at.y + (lost ? 30 : falls ? 12 : 3.4), at.z + Math.cos(a) * far);
   eye.position.y = Math.max(eye.position.y, groundHeight(eye.position.x, eye.position.z) + 1.8);
   eye.up.set(0, 1, 0); eye.lookAt(at.x, at.y + (lost ? (humo ? 0 : 12) : 0.4), at.z);
+  if (wide) return;
+  // It glides there when the words come up.
+  const plain = canvasHeight * 0.12; if (lifting === plain) lifted = plain; else lifted += (lifting - lifted) * (1 - Math.exp((liftedAt - clock) * 5));
+  liftedAt = clock; eye.setViewOffset(width, canvasHeight, 0, lifted, width, canvasHeight);
 }
 
 /** How far the outside camera has dropped back, 0 to 1 */
