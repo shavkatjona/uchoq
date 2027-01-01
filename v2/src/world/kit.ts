@@ -3,14 +3,16 @@ import { inAir, near, SUN } from './sky';
 import { A } from './field';
 
 /** What a face is made of; the shader paints each in metres, so nothing repeats and no picture is loaded. */
-export const K = { plain: 0, wall: 1, sheet: 2, concrete: 3, glass: 4, steel: 5, brick: 6, felt: 7, door: 8, fence: 9, cloth: 10, earth: 11, paint: 12, tyre: 13 } as const;
+export const K = { plain: 0, wall: 1, sheet: 2, concrete: 3, glass: 4, steel: 5, brick: 6, felt: 7, door: 8, fence: 9, cloth: 10, earth: 11, paint: 12, tyre: 13, hide: 14 } as const;
 export type Kind = keyof typeof K;
 /** colour, kind, and for walls: metres from window to window and from floor to floor. */
 export interface Skin { c: number; k?: Kind; a?: number; b?: number }
 type V3 = [number, number, number];
 /** Where a thing's top throws its shadow, per metre of height, in the world's own axes. */
 export const SX = -SUN.x / SUN.y, SZ = -SUN.z / SUN.y;
-const sunL = SUN.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -A), LX = -sunL.x / sunL.y, LZ = -sunL.z / sunL.y;
+const sunL = SUN.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -A);
+/** The same in the axes of the field. */
+export const LX = -sunL.x / sunL.y, LZ = -sunL.z / sunL.y;
 /** Outline of a cloud of points. */
 export function hull(l: [number, number][]) {
   const q = l.sort((a, b) => a[0] - b[0] || a[1] - b[1]), cr = (o: number[], a: number[], b: number[]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), half = (l: [number, number][]) => { const h: [number, number][] = []; for (const p of l) { while (h.length > 1 && cr(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop(); h.push(p); } h.pop(); return h; };
@@ -121,6 +123,10 @@ export function skin() {
         else if (k == 11) { c *= .55 + .9 * (dirt * .6 + .4 * n31(q * 4.)); c *= 1. + .5 * (n31(q * 21.) - .5) * fine; kRough = 1.; }
         else if (k == 12) { c *= .92 + .1 * dirt; c = mix(c, vec3(.33, .28, .20), .10 + .25 * smoothstep(.5, .9, dirt)); kRough = .42; }
         else if (k == 13) { c *= .8 + .4 * dirt; c = mix(c, vec3(.20, .17, .13), .25); kRough = .95; }
+        else if (k == 14) { // an aircraft's skin: sheets with seams and rivets, patches of camouflage, oil and rain marks running back
+          vec3 w = vAir * .42 + vK.w * 9.; float blot = n31(w.xz + w.y * .7) * .65 + n31(w.zx * 2.3 - w.y) * .35; if (vK.y > 0.) { vec3 second = vK.y < 1.5 ? vec3(.33, .27, .16) : vK.y < 2.5 ? vec3(.13, .19, .15) : vec3(.20, .27, .30); c = mix(c, second, smoothstep(.49, .53, blot)); }
+          vec2 e = min(p, max(vec2(W, H) - p, 0.)); float pan = min(1., .016 / max(f, .004)), near_ = 1. - smoothstep(.02, .09, f), seam = (1. - smoothstep(.006, .010 + f, min(e.x, e.y))) * step(.35, min(W, H)); c *= 1. - .42 * seam * pan; vec2 s2 = abs(fract(p / vec2(.94, .71)) - .5) * vec2(.94, .71); float inner = (1. - smoothstep(.004, .008 + f, min(.47 - s2.x, .355 - s2.y))) * step(.5, h31(floor(p / vec2(.94, .71)) + vK.w * 7.)); c *= 1. - .22 * inner * near_;
+          float riv = (1. - smoothstep(.006, .012, length(vec2(abs(fract(p.x / .09) - .5) * .09, abs(min(e.y, e.x) - .035))))) * (1. - smoothstep(.004, .012, f)); c *= 1. - .25 * riv; c *= .84 + .24 * dirt; c *= 1. - .25 * smoothstep(.62, .95, n31(vec2(vAir.y * 5., (vAir.x + vAir.z) * .35))); c *= .94 + .12 * h31(floor(p / vec2(.94, .71)) + vK.w); kRough = .58 - .1 * dirt; }
         else { c *= .88 + .22 * dirt; }
         diffuseColor.rgb = c; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = kRough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = kMetal;')
@@ -131,6 +137,6 @@ export function skin() {
 export function shade(strength = .66) {
   return inAir(new THREE.MeshBasicMaterial({ color: 0x05080d, blending: THREE.CustomBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -24, side: THREE.DoubleSide }), (s) => {
     s.uniforms.near_ = near; s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += .02 + distance(cameraPosition, (modelMatrix * vec4(position, 1.)).xyz) * .0013;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 near_;').replace('gl_FragColor.rgb = hazed(gl_FragColor.rgb, cameraPosition, vAir);', `{ vec3 d = vAir - near_.xyz; d -= uSun * dot(d, uSun); gl_FragColor = vec4(0.008, .011, .018, ${strength.toFixed(2)} * smoothstep(.86, .99, length(d) / near_.w) * through(cameraPosition, vAir).g); }`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 near_;').replace('gl_FragColor.rgb = hazed(gl_FragColor.rgb, cameraPosition, vAir);', `{ vec3 d = vAir - near_.xyz; d -= uSun * dot(d, uSun); gl_FragColor = vec4(0.008, .011, .018, ${strength.toFixed(2)} * uDay.x * smoothstep(.86, .99, length(d) / near_.w) * through(cameraPosition, vAir).g); }`);
   }, 'shade' + strength);
 }

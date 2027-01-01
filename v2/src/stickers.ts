@@ -40,12 +40,17 @@ export async function paint(s: Pick<Sticker, 'kind' | 'value' | 'font' | 'color'
 /** The player's own picture, made small enough to keep. */
 export async function shrink(f: File) { const b = await createImageBitmap(f), k = Math.min(1, 384 / Math.max(b.width, b.height)), [c, d] = canvas(Math.max(1, Math.round(b.width * k)), Math.max(1, Math.round(b.height * k))); d.drawImage(b, 0, 0, c.width, c.height); return c.toDataURL('image/webp', .85); }
 
-interface Skin { part: THREE.Object3D; p: Float32Array; n: Float32Array; box: Float32Array; back: THREE.Matrix4 }
+interface Skin { part: THREE.Object3D; /** Place in the jet's own paint and the smooth normal of each corner: u, v, x, y, z. */ c: Float32Array; p: Float32Array; n: Float32Array; box: Float32Array; back: THREE.Matrix4 }
 const A = new THREE.Vector3(), B = new THREE.Vector3(), N = new THREE.Vector3();
 
+/** Corners, places in the picture, places in the jet's own paint and directions. */
+export interface Cut { P: number[]; U: number[]; U1: number[]; S: number[] }
+export function shaped(c: Cut) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(c.P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(c.U, 2)); g.setAttribute('uv1', new THREE.Float32BufferAttribute(c.U1, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(c.S, 3)); return g; }
 /** What is stuck on one jet. */
 export class Livery {
-  list: Sticker[] = []; private skins: Skin[] = []; private made = new Map<Sticker, THREE.Mesh[]>(); env: THREE.Texture | null = null; private glow = 2;
+  list: Sticker[] = []; private skins: Skin[] = []; private made = new Map<Sticker, THREE.Mesh[]>(); env: THREE.Texture | null = null; private glow = 2; /** The jet's own signs, a mesh on each part that has any. */ words: THREE.Mesh[] = []; private own: THREE.MeshStandardMaterial | null = null;
+  printed(m: THREE.MeshStandardMaterial) { this.own = m; m.envMap = this.env; m.envMapIntensity = this.glow; }
+  coarse(on: boolean) { for (const m of this.words) m.visible = !on; }
   constructor(public jet: JetModel) { this.read(); }
   private get key() { return `v2-livery-${this.jet.id satisfies JetId}`; }
   save() { try { localStorage.setItem(this.key, JSON.stringify(this.list)); return true; } catch { return false; } }
@@ -53,10 +58,10 @@ export class Livery {
   private read() {
     const r = this.jet.root; r.updateMatrixWorld(true); const inv = r.matrixWorld.clone().invert();
     for (const [name, part] of Object.entries(this.jet.parts)) { if (/^(gear|wheel)/.test(name)) continue; part.traverse((o) => {
-      const m = o as THREE.Mesh; if (!m.isMesh || m.material !== this.jet.skin || (m.parent !== part && m.parent?.parent !== part && m !== part)) return; const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry, P = g.attributes.position, n = P.count, p = new Float32Array(n * 3), q = new Float32Array(n), box = new Float32Array(n / 3 * 4), M = inv.clone().multiply(m.matrixWorld);
-      for (let i = 0; i < n; i++) { A.fromBufferAttribute(P, i).applyMatrix4(M); A.toArray(p, i * 3); } void q; const nn = new Float32Array(n);
+      const m = o as THREE.Mesh; if (!m.isMesh || m.material !== this.jet.skin || (m.parent !== part && m.parent?.parent !== part && m !== part)) return; const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry, P = g.attributes.position, n = P.count, p = new Float32Array(n * 3), q = new Float32Array(n * 5), T = g.attributes.uv, S = g.attributes.normal, box = new Float32Array(n / 3 * 4), M = inv.clone().multiply(m.matrixWorld);
+      for (let i = 0; i < n; i++) { A.fromBufferAttribute(P, i).applyMatrix4(M); A.toArray(p, i * 3); q[i * 5] = T.getX(i); q[i * 5 + 1] = T.getY(i); A.fromBufferAttribute(S, i).transformDirection(M).toArray(q, i * 5 + 2); } const nn = new Float32Array(n);
       for (let t = 0; t < n / 3; t++) { const i = t * 9; A.set(p[i + 3] - p[i], p[i + 4] - p[i + 1], p[i + 5] - p[i + 2]); B.set(p[i + 6] - p[i], p[i + 7] - p[i + 1], p[i + 8] - p[i + 2]); N.crossVectors(A, B).normalize().toArray(nn, t * 3); const cx = (p[i] + p[i + 3] + p[i + 6]) / 3, cy = (p[i + 1] + p[i + 4] + p[i + 7]) / 3, cz = (p[i + 2] + p[i + 5] + p[i + 8]) / 3; box[t * 4] = cx; box[t * 4 + 1] = cy; box[t * 4 + 2] = cz; box[t * 4 + 3] = Math.max(...[0, 3, 6].map((k) => Math.hypot(p[i + k] - cx, p[i + k + 1] - cy, p[i + k + 2] - cz))); }
-      this.skins.push({ part, p, n: nn, box, back: part.matrixWorld.clone().invert().multiply(r.matrixWorld) });
+      this.skins.push({ part, c: q, p, n: nn, box, back: part.matrixWorld.clone().invert().multiply(r.matrixWorld) });
     }); }
   }
   async restore() { let l: Sticker[] = []; try { l = JSON.parse(localStorage.getItem(this.key) ?? '[]'); } catch { /* nothing kept */ } for (const s of l) await this.add(s).catch(() => 0); }
@@ -64,8 +69,8 @@ export class Livery {
   remove(s: Sticker) { this.list = this.list.filter((x) => x !== s); this.drop(s); }
   private drop(s: Sticker) { for (const m of this.made.get(s) ?? []) { m.removeFromParent(); m.geometry.dispose(); } this.made.delete(s); }
   private tex = new Map<string, Promise<[THREE.MeshStandardMaterial, number]>>();
-  private look(s: Sticker) { const k = `${s.kind}|${s.value}|${s.font}|${s.color}`; let m = this.tex.get(k); if (!m) this.tex.set(k, m = paint(s).then(([c, r]) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return [this.jet.bends(new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: .55, metalness: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, envMap: this.env, envMapIntensity: this.glow })) as THREE.MeshStandardMaterial, r]; })); return m; }
-  surroundings(env: THREE.Texture | null, k = 1) { if (env === this.env) return; this.env = env; this.glow = k; for (const p of this.tex.values()) void p.then(([m]) => { m.envMap = env; m.envMapIntensity = k; m.needsUpdate = true; }); }
+  private look(s: Sticker) { const k = `${s.kind}|${s.value}|${s.font}|${s.color}`; let m = this.tex.get(k); if (!m) this.tex.set(k, m = paint(s).then(([c, r]) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return [this.jet.painted(new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: 1, metalness: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, envMap: this.env, envMapIntensity: this.glow })) as THREE.MeshStandardMaterial, r]; })); return m; }
+  surroundings(env: THREE.Texture | null, k = 1) { if (env === this.env) return; this.env = env; this.glow = k; if (this.own) { this.printed(this.own); this.own.needsUpdate = true; } for (const p of this.tex.values()) void p.then(([m]) => { m.envMap = env; m.envMapIntensity = k; m.needsUpdate = true; }); }
   private busy = new Map<Sticker, number>();
   async build(s: Sticker) {
     const turn = (this.busy.get(s) ?? 0) + 1; this.busy.set(s, turn); const [mat, ratio] = await this.look(s); if (this.busy.get(s) !== turn || !this.list.includes(s)) return; this.drop(s); const out: THREE.Mesh[] = [];
@@ -74,18 +79,22 @@ export class Livery {
   /** Lays the picture on every triangle of the skin that looks the same way and lies within its frame. */
   private wrap(s: Sticker, ratio: number, mat: THREE.Material, side: number) {
     const o = new THREE.Vector3(s.at[0] * side, s.at[1], s.at[2]), n = new THREE.Vector3(s.n[0] * side, s.n[1], s.n[2]).normalize(); const { u, v } = frame(n, s.angle * side);
-    const w = s.size / 2, h = w * ratio, R = Math.hypot(w, h), dep = Math.min(.9, Math.max(.12, R * .6)), out: THREE.Mesh[] = [];
+    const w = s.size / 2, h = w * ratio, out: THREE.Mesh[] = [];
+    this.cut(o, u, v, n, w, h, Math.min(.9, Math.max(.12, Math.hypot(w, h) * .6)), .12, (part, c) => { const m = new THREE.Mesh(shaped(c), mat); m.receiveShadow = true; m.renderOrder = 2; m.userData.sticker = s; part.add(m); out.push(m); }); return out;
+  }
+  /** The pieces of skin inside a frame of 2w x 2h that looks along n, each with its place in the picture. */
+  cut(o: THREE.Vector3, u: THREE.Vector3, v: THREE.Vector3, n: THREE.Vector3, w: number, h: number, dep: number, face: number, take: (part: THREE.Object3D, c: Cut) => void) {
+    const R = Math.hypot(w, h);
     for (const k of this.skins) {
-      const P: number[] = [], U: number[] = [], T = k.box;
+      const P: number[] = [], U: number[] = [], U1: number[] = [], S: number[] = [], T = k.box;
       for (let t = 0; t < T.length / 4; t++) {
-        const dx = T[t * 4] - o.x, dy = T[t * 4 + 1] - o.y, dz = T[t * 4 + 2] - o.z, q = R + dep + T[t * 4 + 3]; if (dx * dx + dy * dy + dz * dz > q * q) continue; if (k.n[t * 3] * n.x + k.n[t * 3 + 1] * n.y + k.n[t * 3 + 2] * n.z < .12) continue;
-        let g: number[][] = [0, 3, 6].map((e) => { const i = t * 9 + e, a = k.p[i] - o.x, b = k.p[i + 1] - o.y, c = k.p[i + 2] - o.z; return [a * u.x + b * u.y + c * u.z, a * v.x + b * v.y + c * v.z, a * n.x + b * n.y + c * n.z]; });
+        const dx = T[t * 4] - o.x, dy = T[t * 4 + 1] - o.y, dz = T[t * 4 + 2] - o.z, q = R + dep + T[t * 4 + 3]; if (dx * dx + dy * dy + dz * dz > q * q) continue; if (k.n[t * 3] * n.x + k.n[t * 3 + 1] * n.y + k.n[t * 3 + 2] * n.z < face) continue;
+        let g: number[][] = [0, 3, 6].map((e) => { const i = t * 9 + e, j = (t * 3 + e / 3) * 5, a = k.p[i] - o.x, b = k.p[i + 1] - o.y, c = k.p[i + 2] - o.z; return [a * u.x + b * u.y + c * u.z, a * v.x + b * v.y + c * v.z, a * n.x + b * n.y + c * n.z, ...k.c.subarray(j, j + 5)]; });
         for (const [ax, lim] of [[0, w], [1, h], [2, dep]] as const) for (const sg of [1, -1]) { if (!g.length) break; const r: number[][] = []; g.forEach((a, i) => { const b = g[(i + 1) % g.length], da = lim - a[ax] * sg, db = lim - b[ax] * sg; if (da >= 0) r.push(a); if (da * db < 0) { const f = da / (da - db); r.push(a.map((x, j) => x + (b[j] - x) * f)); } }); g = r; }
-        for (let i = 2; i < g.length; i++) for (const a of [g[0], g[i - 1], g[i]]) { A.copy(o).addScaledVector(u, a[0]).addScaledVector(v, a[1]).addScaledVector(n, a[2]); A.x += k.n[t * 3] * .0025; A.y += k.n[t * 3 + 1] * .0025; A.z += k.n[t * 3 + 2] * .0025; A.applyMatrix4(k.back); P.push(A.x, A.y, A.z); U.push(a[0] / w / 2 + .5, a[1] / h / 2 + .5); }
+        for (let i = 2; i < g.length; i++) for (const a of [g[0], g[i - 1], g[i]]) { A.copy(o).addScaledVector(u, a[0]).addScaledVector(v, a[1]).addScaledVector(n, a[2]); A.x += k.n[t * 3] * .0025; A.y += k.n[t * 3 + 1] * .0025; A.z += k.n[t * 3 + 2] * .0025; A.applyMatrix4(k.back); P.push(A.x, A.y, A.z); U.push(a[0] / w / 2 + .5, a[1] / h / 2 + .5); U1.push(a[3], a[4]); N.set(a[5], a[6], a[7]).transformDirection(k.back); S.push(N.x, N.y, N.z); }
       }
-      if (!P.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.renderOrder = 2; m.userData.sticker = s; k.part.add(m); out.push(m);
+      if (P.length) take(k.part, { P, U, U1, S });
     }
-    return out;
   }
   /** Where a ray meets the skin, and which sticker is there. */
   hit(ray: THREE.Raycaster): { at: [number, number, number]; n: [number, number, number]; s: Sticker | null } | null {

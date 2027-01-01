@@ -57,7 +57,7 @@ def build():
     W = Wing(le, te, lambda q: .055 - .002 * q, ((0, 0, .22), (1, 0, 0), (0, 0, 1)), tip=.06, camber=.004, drop=lambda q: -.055 * max(0, q - 1.9))
     fl = [(0, -7.2 - .0), (1.95, -8.15), (6.35, -12.03), (6.78, -12.43)]   # behind the leading edge flap
     fr = [(0, -13.2), (1.95, -13.02), (5.72, -12.15), (6.78, -11.8)]       # hinge of the rear flaps
-    body2 = W.part('wing', 1.2, 2.05); parts = [body2, W.part('w', 2.05, 6.2, fl, fr), W.part('w', 6.2, 6.78), ]
+    body2 = W.part('wing', 1.2, 2.05); parts = [body2, W.part('w', 2.05, 5.6, fl, fr), W.part('w', 6.2, 6.78), ]  # one skin everywhere: two in one place flicker
     P['slatR'] = W.hinge(W.part('slatR', 2.05, 6.2, None, fl, nc=6, gap=.005), (2.05, -8.24), (6.2, -11.9))
     P['flapR'] = W.hinge(W.part('flapR', 2.05, 3.95, fr, None, nose=True, nc=6, gap=.006), (2.05, -13.0), (3.95, -12.56))
     P['ailR'] = W.hinge(W.part('ailR', 3.95, 5.6, fr, None, nose=True, nc=6, gap=.006), (3.95, -12.56), (5.6, -12.18))
@@ -120,7 +120,8 @@ def build():
     return P
 
 def bay_top(body, poly, z, name):
-    cut(body, prism('c', poly, z, 3)); w = prism(name, poly, z, .47, 'dark'); flip(w); bm = bmesh.new(); bm.from_mesh(w.data); bm.normal_update()
+    cut(body, prism('c', poly, z, 3)); w = prism(name, [(x * .99, y + (.006 if y < sum(q[1] for q in poly) / len(poly) else -.006)) for x, y in poly], z + .006, .47, 'dark'); flip(w)  # a hair inside the hole, or the two walls fight for the same points
+    bm = bmesh.new(); bm.from_mesh(w.data); bm.normal_update()
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.normal.z < -.5], context='FACES'); bm.to_mesh(w.data); bm.free(); return w
 
 if __name__ == '__main__':

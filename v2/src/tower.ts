@@ -9,6 +9,8 @@ export const digits = (n: number, k = 3) => String(Math.round(n)).padStart(k, '0
 export function wind(w: Flow) { const { x, z } = w.f.wind, v = Math.hypot(x, z), from = Math.round(((Math.atan2(-x, z) / D2R + 360) % 360) / 10) * 10 || 360; return v < 1.5 ? 'Shamol kuchsiz.' : `Shamol ${digits(from)}, ${ONES[Math.min(9, Math.round(v))]} metr.`; }
 /** Every flight has its own wind: mostly across the runway from the north, as the two directions are used one after the other, never more than a light push from behind. */
 export function breeze(r = Math.random) { const from = ((r() < .75 ? 347 : 167) + (r() * 2 - 1) * 28) * D2R, v = 1.5 + 4.5 * r(); return { x: -Math.sin(from) * v, z: Math.cos(from) * v }; }
+/** How the runway is, when it is not dry. */
+const state = (w: Flow) => w.f.wet > .6 ? ' Yo‘lak ho‘l, tormoz ta’siri o‘rtacha.' : w.f.wet > .1 ? ' Tuman, yo‘lak nam.' : '';
 const T = (text: string): Say => ({ who: 'Minora', text }), Y = (text: string): Say => ({ who: 'Siz', text });
 
 export function talk(w: Flow, id: string): Say[] {
@@ -17,11 +19,11 @@ export function talk(w: Flow, id: string): Say[] {
   switch (id) {
     case 'park': return [Y('Lochin bir, yurishga tayyorman.'), T('Lochin bir, nol yetti yo‘lagi oldigacha yurishga ruxsat. Sariq chiziq bo‘ylab yuring, yo‘lakka chiqmang.'), Y('Yo‘lak oldida to‘xtayman, Lochin bir.')];
     case 'hold': return [Y('Minora, Lochin bir, nol yetti yo‘lagi oldida, uchishga tayyorman.')];
-    case 'line': return [T(`Lochin bir, nol yetti yo‘lagini egallang, uchishga ruxsat. ${wind(w)}`), Y('Egallayman, uchishga ruxsat, Lochin bir.')];
+    case 'line': return [T(`Lochin bir, nol yetti yo‘lagini egallang, uchishga ruxsat. ${wind(w)}${state(w)}`), Y('Egallayman, uchishga ruxsat, Lochin bir.')];
     case 'out': return [T('Lochin bir, uchganingizni ko‘rdim. Chimqo‘rg‘on tomon, uch ming metr balandlikka chiqing.'), Y('Chimqo‘rg‘on, uch ming metr, Lochin bir.')];
     case 'back': if (w.missed) return [Y('Lochin bir, ikkinchi doiraga ketyapman.'), T('Lochin bir, ruxsat. Sakkiz yuz metrga chiqing, yo‘lakdan shimolda sharqqa uching.'), Y('Sakkiz yuz metr, sharqqa, Lochin bir.')]; return [Y('Minora, Lochin bir, nuqtadaman.'), T('Lochin bir, ortga qayting, sakkiz yuz metrga pasaying. Qo‘nish yo‘lagi yigirma besh.'), Y('Sakkiz yuz metr, yigirma besh, Lochin bir.')];
     case 'down': return [T('Lochin bir, yo‘lak ko‘rinsa, qo‘nishni davom ettiring. Shassini tekshiring.')];
-    case 'final': return [Y('Lochin bir, yo‘lak qarshimda, shassi chiqdi, uchta yashil.'), T(`Lochin bir, yigirma besh, qo‘nishga ruxsat. ${wind(w)}`), Y('Qo‘nishga ruxsat, Lochin bir.')];
+    case 'final': return [Y('Lochin bir, yo‘lak qarshimda, shassi chiqdi, uchta yashil.'), T(`Lochin bir, yigirma besh, qo‘nishga ruxsat. ${wind(w)}${state(w)}`), Y('Qo‘nishga ruxsat, Lochin bir.')];
     case 'vacate': return [T('Lochin bir, qo‘nishingizni ko‘rdim. Yo‘lak oxirigacha yuring, o‘ngga chiqing.'), Y('Oxirida o‘ngga, Lochin bir.')];
     case 'home': return [Y('Lochin bir, yo‘lakni bo‘shatdim.'), T('Lochin bir, angar oldigacha yurishga ruxsat. Xush kelibsiz.'), Y('Angargacha, rahmat, Lochin bir.')];
   }
@@ -33,6 +35,8 @@ export class Tower {
   constructor(private put: (s: Say, seconds: number) => void, private hide: () => void) {}
   /** A new step: what was still to be said about the one before is dropped. */
   step(w: Flow, id: string, t: number) { const s = talk(w, id); if (!s.length) return; this.q = s; this.next = Math.max(t + .9, this.end ? Math.min(this.end, t + 2) : 0); }
+  /** Something said in between, as by the second man in the F-14. */
+  add(s: Say) { this.q.push(s); }
   update(t: number) {
     if (this.end && t > this.end) { this.end = 0; this.hide(); }
     if (!this.q.length || t < this.next) return; const s = this.q.shift()!, l = 1.7 + s.text.length * .055; this.put(s, l); this.next = t + l + .5; this.end = this.q.length ? this.next + 9 : t + l + 1.2;

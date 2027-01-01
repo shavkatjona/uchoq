@@ -76,11 +76,13 @@ export class Pilot {
     // board on the thigh with the day's numbers
     { const s = f14 ? -1 : 1, [c, d] = canvas(300, 420); d.fillStyle = '#e9e6d8'; d.fillRect(0, 0, 300, 420); d.fillStyle = '#1b1d1e'; d.font = '700 30px "Share Tech Mono", monospace'; ['LOCHIN 1', '', 'GND   121.70', 'TWR   124.10', 'RWY 07   077°', 'CHQ    24 NM', 'ALT   9800 FT', 'SPD   400 KT', '', 'ILS 25  110.3', 'ALT   2600 FT'].forEach((t, i) => d.fillText(t, 22, 46 + i * 34)); d.strokeStyle = '#a33'; d.lineWidth = 3; d.strokeRect(10, 10, 280, 48); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const g = new THREE.Group(), p = mix(hip, knee, .66), a = Math.atan2(knee[1] - hip[1], hip[2] - knee[2]); g.position.set(p[0] * s, p[1] + .104, p[2]); g.rotation.set(a - .02, 0, 0); const plate = new THREE.Mesh(new RoundedBoxGeometry(.128, .010, .178, 2, .003), new THREE.MeshStandardMaterial({ color: 0x23261f, roughness: .6 })), card = new THREE.Mesh(new THREE.PlaneGeometry(.110, .154).rotateX(-Math.PI / 2).translate(0, .0058, .004), new THREE.MeshStandardMaterial({ map: t, roughness: .85 })), clip = new THREE.Mesh(new RoundedBoxGeometry(.05, .008, .016, 2, .003).translate(0, .008, -.080), steel); for (const q of [plate, card, clip]) { q.castShadow = q.receiveShadow = true; g.add(q); } matter.coat(plate.material, .5, .6); matter.coat(card.material, 0, .5); const band = new THREE.Mesh(new THREE.TorusGeometry(.088, .004, 6, 40).scale(1, 1, 5), new THREE.MeshStandardMaterial({ color: 0x3b3f33, roughness: .95 })); band.position.y = -.090; matter.coat(band.material, 0, 1.5, 24); g.add(band); this.root.add(g); }
     // arms
+    this.lax = put(gasHand()); this.lax.position.set(-.185, -.615, -.02); this.lax.visible = false;
     for (const s of [1, -1] as const) { const hold = s > 0 ? stick : lever, hand = put(s > 0 ? gripHand() : gasHand(), hold), wrist = s > 0 ? new THREE.Vector3(.033, .047, .137) : new THREE.Vector3(-.008, .112, .137); if (f14) hand.position.set(0, s > 0 ? .36 : .026, s > 0 ? 0 : .014); if (!f14 && s < 0) hand.position.y = .003; wrist.add(hand.position); const poke = put(pokeHand()); poke.visible = false; this.arms.push({ side: s, hold, hand, poke, wrist, low: put(sleeve()), high: put(sleeve()), shoulder: new THREE.Vector3(.215 * s, -.30, .12), pole: new THREE.Vector3(s * (f14 ? 1 : .55), -1, .35), k: 0, job: null, at: new THREE.Vector3(), q: new THREE.Quaternion(), done: () => {} }); }
   }
   /** Sends a hand to a switch; `then` runs when the finger is on it. */
   reach(a: Act, then: () => void) { const p = a.g.getWorldPosition(new THREE.Vector3()); this.root.worldToLocal(p); const h = this.arms[p.x > 0 ? 0 : 1]; if (h.job) { h.done(); } h.job = a; h.at.copy(p); h.done = then; if (h.k > .9) h.k = .6; return h; }
   get busy() { return this.arms.some((a) => a.job); }
+  /** The left hand lies on the thigh: nothing to hold on the throttles before the engines run. */ free = false; private lax!: THREE.Mesh; private ease = 0;
   private air = 0; private load = 1;
   update(dt: number, g = 1) {
     // breathing, quicker under load; the arms sag when they weigh more
@@ -89,7 +91,8 @@ export class Pilot {
       if (a.job && !this.root.visible) { a.done(); a.job = null; }
       const go = a.job ? 1 : 0; a.k = clamp(a.k + (go ? 1 : -1) * dt / (go ? .38 : .5)); const e = smooth(0, 1, a.k); if (a.job && a.k >= 1) { a.done(); a.job = null; }
       // where the wrist is: on the lever, or on the way to the switch
-      A.copy(a.wrist).applyMatrix4(M.copy(a.hold.matrix.compose(a.hold.position, a.hold.quaternion, a.hold.scale))); const away = e > .04; a.hand.visible = !away; a.poke.visible = away;
+      A.copy(a.wrist).applyMatrix4(M.copy(a.hold.matrix.compose(a.hold.position, a.hold.quaternion, a.hold.scale))); let off = false; if (a.side < 0) { this.ease = clamp(this.ease + (this.free ? 1 : -1) * dt / .7); const r = smooth(0, 1, this.ease); off = this.ease > .5; C.copy(this.lax.position); C.x -= .008; C.y += .112; C.z += .137; A.lerp(C, r); A.y += Math.sin(Math.PI * r) * .06; }
+      const away = e > .04; a.hand.visible = !away && !off; if (a.side < 0) this.lax.visible = !away && off; a.poke.visible = away;
       if (away) { // the finger points from the shoulder to the switch, the hand falls onto it from above
         B.copy(a.at).sub(a.shoulder).normalize(); B.y -= .25; B.normalize(); Q.setFromRotationMatrix(M.lookAt(U.set(0, 0, 0), B, UP)); a.poke.quaternion.copy(Q); a.poke.scale.set(a.side, 1, 1); C.set(.026 * a.side, -.003, .212).applyQuaternion(Q); B.copy(a.at).add(C); B.y += .012; const arc = Math.sin(Math.PI * e) * .07; A.lerp(B, e); A.y += arc; a.poke.position.copy(A).sub(C); }
       // elbow from the two lengths

@@ -83,9 +83,13 @@ for k, q in parts.items():
         for p in me.polygons:
             for li in p.loop_indices: v = me.vertices[me.loops[li].vertex_index].co; uv[li].uv = (v.y, v.x) if abs(p.normal.z) > .6 else uv[li].uv
     me.uv_layers.new(name='light')
-for o in objs: o.data.uv_layers.active_index = 1; o.select_set(True)
-bpy.context.view_layer.objects.active = objs[0]; bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=1.1, island_margin=0); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.average_islands_scale(); bpy.ops.object.mode_set(mode='OBJECT')
-for o in objs:
+FL = next(o for o in objs if o.name == 'floor'); rest = [o for o in objs if o is not FL]  # the floor has a light picture of its own, one piece without seams
+for l in FL.data.loops: v = FL.data.vertices[l.vertex_index].co; FL.data.uv_layers['light'].data[l.index].uv = (v.x / W + .5, v.y / D + .5)
+bpy.ops.object.select_all(action='DESELECT')
+for o in rest: o.data.uv_layers.active_index = 1; o.select_set(True)
+FL.data.uv_layers.active_index = 1
+bpy.context.view_layer.objects.active = rest[0]; bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=1.1, island_margin=0); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.average_islands_scale(); bpy.ops.object.mode_set(mode='OBJECT')
+for o in rest:
     s = {'steel': .22, 'lamp': .3, 'yellow': .5, 'red': .5, 'sheet': .55}.get(o.name); u = o.data.uv_layers['light'].data
     if s:
         for d in u: d.uv = d.uv * s
@@ -97,15 +101,18 @@ sc = bpy.context.scene; w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes 
 rel = math.radians(166.6 - 128); el = math.radians(38); d = Vector((math.sin(rel) * -1 * math.cos(el), math.cos(rel) * math.cos(el), math.sin(el))); d.x = -d.x if '--flip' in sys.argv else d.x
 sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN')); sun.data.energy = 3.6; sun.data.angle = .009; sun.data.color = (1, .95, .87); sun.rotation_euler = d.to_track_quat('Z', 'Y').to_euler(); sc.collection.objects.link(sun)
 S = 1024 if '--fast' in sys.argv else 2048; img = bpy.data.images.new('lm', S, S, float_buffer=True); sc.render.engine = 'CYCLES'; sc.cycles.samples = 24 if S == 1024 else 40; sc.cycles.max_bounces = 6; sc.cycles.diffuse_bounces = 5; sc.cycles.use_denoising = False
-for o in objs: nt = o.data.materials[0].node_tree; n = nt.nodes.new('ShaderNodeTexImage'); n.image = img; nt.nodes.active = n
-b = sc.render.bake; b.use_pass_direct = b.use_pass_indirect = True; b.use_pass_color = False; bpy.ops.object.bake(type='DIFFUSE', margin=4, use_clear=True)
-a = np.array(img.pixels[:], np.float32).reshape(S, S, 4)[..., :3]
-# the sun itself comes from the game, with the jets' shadows: here only what it throws back
-w.node_tree.nodes['Background'].inputs[1].default_value = 0; lm = bpy.data.materials['lamp'].node_tree.nodes['Principled BSDF'].inputs['Emission Strength']; lm.default_value = 0; b.use_pass_indirect = False; bpy.ops.object.bake(type='DIFFUSE', margin=4, use_clear=True)
-a = np.maximum(0, a - np.array(img.pixels[:], np.float32).reshape(S, S, 4)[..., :3])
 from scipy.ndimage import median_filter, gaussian_filter
-a = np.stack([median_filter(a[..., c], 3) for c in range(3)], 2); a = np.sqrt(np.clip(a / 4, 0, 1))  # the game squares it and multiplies by four
-Image.fromarray((a * 255 + .5).astype('u1')[::-1]).save(f'{OUT}/hangar-light.webp', quality=86, method=6); print('light', os.path.getsize(f'{OUT}/hangar-light.webp') // 1024)
+bk = sc.render.bake; bk.use_pass_direct = bk.use_pass_indirect = True; bk.use_pass_color = False; bg = w.node_tree.nodes['Background'].inputs[1]; lamp = bpy.data.materials['lamp'].node_tree.nodes['Principled BSDF'].inputs['Emission Strength']; lit = lamp.default_value
+def light(group, X, Y, samples, soft, name):
+    im = bpy.data.images.new(name, X, Y, float_buffer=True); bpy.ops.object.select_all(action='DESELECT')
+    for o in group: o.select_set(True); nt = o.data.materials[0].node_tree; n = nt.nodes.new('ShaderNodeTexImage'); n.image = im; nt.nodes.active = n
+    bpy.context.view_layer.objects.active = group[0]; got = []
+    for day in (1, 0):  # second time the sun alone: it comes from the game, with the jets' shadows; here only what it throws back
+        bg.default_value = .55 * day; lamp.default_value = lit * day; bk.use_pass_indirect = bool(day); sc.cycles.samples = samples if day else 24; bpy.ops.object.bake(type='DIFFUSE', margin=4, use_clear=True); got.append(np.array(im.pixels[:], np.float32).reshape(Y, X, 4)[..., :3])
+    bk.use_pass_indirect = True; bg.default_value = .55; lamp.default_value = lit; a = np.maximum(0, got[0] - got[1]); a = np.stack([median_filter(a[..., c], 3) for c in range(3)], 2)
+    if soft: a = np.stack([gaussian_filter(a[..., c], soft, mode='nearest') for c in range(3)], 2)
+    a = np.sqrt(np.clip(a / 4, 0, 1)); Image.fromarray((a * 255 + .5).astype('u1')[::-1]).save(f'{OUT}/{name}.webp', quality=90 if soft else 86, method=6); print(name, os.path.getsize(f'{OUT}/{name}.webp') // 1024)  # the game squares it and multiplies by four
+k_ = .25 if '--fast' in sys.argv else 1; light([FL], 1024, 420, int(900 * k_), 2.2, 'hangar-floor'); light(rest, S, S, int(130 * k_), 0, 'hangar-light')
 for o in (g, sun): bpy.data.objects.remove(o)
 for m in bpy.data.materials:
     for n in list(m.node_tree.nodes):

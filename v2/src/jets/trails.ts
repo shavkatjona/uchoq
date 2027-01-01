@@ -3,6 +3,7 @@ import { canvas, clamp, rng, smooth } from '../util';
 import type { Flight } from '../sim/flight';
 import type { JetId } from './model';
 import { AIR, air, SUN, SUNLIGHT } from '../world/sky';
+import { now } from '../world/weather';
 
 /** What a jet leaves in the air: mist over the wing in a hard pull, whirls from the roots and the tips, the cloud near the speed of sound, a white trail high up.
     Shapes follow photographs of these jets; how much load it takes is a judgement for a damp spring morning. */
@@ -12,7 +13,9 @@ const LOOKS: Record<JetId, Look> = {
   f22: { wing: [1.5, 7.6, 14.2, 6.2, 11.9, 12.9, .36], root: [1.25, .34, 6.6], end: [1.9, 1.35, 16], pipes: [[-.84, .04, 17.3], [.84, .04, 17.3]], middle: 11.4, wide: 5.6 },
   f14: { wing: [1.2, 7.3, 13.4, 5.2, 10.9, 13.3, .66], root: [.95, .62, 6.0], end: [1.9, 1.5, 15.5], pipes: [[-1.4, -.08, 17.7], [1.4, -.08, 17.7]], middle: 11.4, wide: 5.4 },
 };
-const WHITE = `vec3(1., .975, .94) * ${(SUNLIGHT * .30).toFixed(2)}`, SHADE = `vec3(.50, .56, .66) * ${(SUNLIGHT * .17).toFixed(2)}`;
+/** Under a closed cloud the mist is as grey as the day. */
+const lit = { uLit: { value: new THREE.Vector3(1, 1, 1) } };
+const WHITE = `uLit * vec3(1., .975, .94) * ${(SUNLIGHT * .30).toFixed(2)}`, SHADE = `uLit * vec3(.50, .56, .66) * ${(SUNLIGHT * .17).toFixed(2)}`;
 let grain: THREE.Texture | null = null;
 /** A soft torn ball: how dense in alpha. */
 function puff() {
@@ -20,7 +23,7 @@ function puff() {
   for (let i = 0; i < 90; i++) { const a = r() * 6.28, q = r() ** .7 * 32, x = 64 + Math.cos(a) * q, y = 64 + Math.sin(a) * q, s = 9 + r() * 16, g = d.createRadialGradient(x, y, 0, x, y, s); g.addColorStop(0, 'rgba(255,255,255,.17)'); g.addColorStop(1, 'rgba(255,255,255,0)'); d.fillStyle = g; d.fillRect(0, 0, 128, 128); }
   return grain = new THREE.CanvasTexture(c);
 }
-const FRAG = `varying vec2 v, q; varying vec3 w, up; varying float a; uniform sampler2D map; uniform vec3 tint;\n${AIR}
+const FRAG = `varying vec2 v, q; varying vec3 w, up; varying float a; uniform sampler2D map; uniform vec3 tint;\nuniform vec3 uLit;\n${AIR}
   void main() { float m = texture2D(map, v).a; m = smoothstep(.04, .62, m) * (1. - smoothstep(.55, 1., length(q))) * a; if (m < .004) discard; float l = clamp(.55 + .45 * dot(up, uSun), 0., 1.); vec3 c = mix(${SHADE}, ${WHITE}, l) * tint; gl_FragColor = vec4(hazed(c, cameraPosition, w), m);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -28,7 +31,7 @@ const FRAG = `varying vec2 v, q; varying vec3 w, up; varying float a; uniform sa
 /** Turns a square to the eye, each by an angle of its own; `up` is the way its rim would face if it were a ball. */
 const FACE = 'void face(vec3 c, float s, float turn) { float x = cos(turn), y = sin(turn); q = position.xy; v = mat2(x, y, -y, x) * q * .5 + .5; w = c; up = normalize((vec4(q, .6, 0.) * viewMatrix).xyz); vec4 p = viewMatrix * vec4(c, 1.); p.xy += q * s; gl_Position = projectionMatrix * p; }';
 const quad = (n: number) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0]), 3)); g.setIndex([0, 1, 2, 2, 1, 3]); g.instanceCount = n; return g; };
-const stuff = (vertexShader: string, more: Record<string, THREE.IUniform> = {}) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...air, map: { value: puff() }, tint: { value: new THREE.Color(1, 1, 1) }, ...more }, vertexShader: `varying vec2 v, q; varying vec3 w, up; varying float a;\n${FACE}\n${vertexShader}`, fragmentShader: FRAG });
+const stuff = (vertexShader: string, more: Record<string, THREE.IUniform> = {}) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...lit, ...air, map: { value: puff() }, tint: { value: new THREE.Color(1, 1, 1) }, ...more }, vertexShader: `varying vec2 v, q; varying vec3 w, up; varying float a;\n${FACE}\n${vertexShader}`, fragmentShader: FRAG });
 
 const N = 64, P1 = new THREE.Vector3(), P2 = new THREE.Vector3(), P3 = new THREE.Vector3();
 /** A band left behind in the air, face to the eye, thinner with age. */
@@ -36,7 +39,7 @@ class Band {
   mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; private at = Array.from({ length: N }, () => new THREE.Vector3()); private age = new Float32Array(N); private pw = new Float32Array(N); private n = 0; private p = new Float32Array(N * 6); private m = new Float32Array(N * 4);
   constructor(private life: number, private gap: number, private width: number, private grow: number) {
     const g = new THREE.BufferGeometry(), x: number[] = []; for (let i = 0; i + 1 < N; i++) x.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3); g.setIndex(x); g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('mist', new THREE.BufferAttribute(this.m, 2));
-    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...air }, vertexShader: 'attribute vec2 mist; varying vec2 m; varying vec3 w; void main() { m = mist; w = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }', fragmentShader: `varying vec2 m; varying vec3 w;\n${AIR}\nvoid main() { float q = 1. - m.x * m.x; gl_FragColor = vec4(hazed(${WHITE} * .9, cameraPosition, w), q * q * m.y);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 7; this.mesh.visible = false;
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...lit, ...air }, vertexShader: 'attribute vec2 mist; varying vec2 m; varying vec3 w; void main() { m = mist; w = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }', fragmentShader: `varying vec2 m; varying vec3 w;\nuniform vec3 uLit;\n${AIR}\nvoid main() { float q = 1. - m.x * m.x; gl_FragColor = vec4(hazed(${WHITE} * .9, cameraPosition, w), q * q * m.y);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 7; this.mesh.visible = false;
   }
   clear() { this.n = 0; this.mesh.visible = false; }
   update(dt: number, tip: THREE.Vector3, power: number, eye: THREE.Vector3) {
@@ -48,7 +51,7 @@ class Band {
 }
 
 export class Trails {
-  group = new THREE.Group(); private tips = [new Band(.85, 4, .045, .13), new Band(.85, 4, .045, .13)]; private cold = [new Band(26, 90, .9, .7), new Band(26, 90, .9, .7)];
+  group = new THREE.Group(); /** How wet the air is: 0 a clear day, 1 inside a cloud */ damp = 0; private tips = [new Band(.85, 4, .045, .13), new Band(.85, 4, .045, .13)]; private cold = [new Band(26, 90, .9, .7), new Band(26, 90, .9, .7)];
   private mist: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>; private bell: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; private own = { t: { value: 0 }, wing: { value: 0 }, whirl: { value: 0 }, shock: { value: 0 }, body: { value: new THREE.Matrix4() }, edge: { value: [new THREE.Vector4(), new THREE.Vector4()] }, root: { value: new THREE.Vector3() }, end: { value: new THREE.Vector3() }, ring: { value: new THREE.Vector3() } };
   private id: JetId | null = null;
   constructor() {
@@ -65,8 +68,8 @@ export class Trails {
         if (a < .003) { gl_Position = vec4(2.); return; } face((body * vec4(p, 1.)).xyz, s, turn); }`, this.own)); this.mist.frustumCulled = false; this.mist.renderOrder = 6; this.mist.visible = false;
     // Near the speed of sound: a smooth bell behind the thickest part, cut off sharply at its back, where the shock dries the air at once.
     const pts: THREE.Vector2[] = []; for (let i = 0; i <= 14; i++) { const u = i / 14; pts.push(new THREE.Vector2(.40 + .60 * Math.sqrt(u), u - 1)); } for (let i = 1; i <= 10; i++) pts.push(new THREE.Vector2(1 - .94 * i / 10, 0));
-    this.bell = new THREE.Mesh(new THREE.LatheGeometry(pts, 48).rotateX(Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...air, ...this.own }, vertexShader: 'varying vec3 w, n, o; uniform mat4 body; uniform vec3 ring; void main() { o = position; w = (body * vec4(position * vec3(ring.y, ring.y * .82, ring.y * .95) + vec3(0., .1, ring.x), 1.)).xyz; n = mat3(body) * normal; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }',
-      fragmentShader: `varying vec3 w, n, o; uniform float shock, t;
+    this.bell = new THREE.Mesh(new THREE.LatheGeometry(pts, 48).rotateX(Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...lit, ...air, ...this.own }, vertexShader: 'varying vec3 w, n, o; uniform mat4 body; uniform vec3 ring; void main() { o = position; w = (body * vec4(position * vec3(ring.y, ring.y * .82, ring.y * .95) + vec3(0., .1, ring.x), 1.)).xyz; n = mat3(body) * normal; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }',
+      fragmentShader: `uniform vec3 uLit; varying vec3 w, n, o; uniform float shock, t;
 ${AIR}
 void main() { float R = length(o.xy), g = atan(o.y, o.x), back = step(-.001, o.z), slant = abs(dot(normalize(n), normalize(w - cameraPosition))); float l = .5 + .28 * sin(g * 3. + t * 7.) * sin(g * 5. - t * 11.) + .22 * sin(g * 11. + o.z * 5. + t * 23.); float m = back > .5 ? smoothstep(.10, .34, R) * (1. - smoothstep(.30, .92, R + .34 * (l - .5))) * .8 : smoothstep(-1., -.45, o.z + .3 * (l - .5)) * (1. - smoothstep(-.30, -.02, o.z + .12 * (l - .5))) * smoothstep(.08, .75, slant) * .7; gl_FragColor = vec4(hazed(mix(${SHADE}, ${WHITE}, .62 + .3 * dot(normalize(vec3(0., o.y, 0.) + .001), uSun)), cameraPosition, w), m * mix(.65, 1., l) * shock);
 #include <tonemapping_fragment>
@@ -78,10 +81,12 @@ void main() { float R = length(o.xy), g = atan(o.y, o.x), back = step(-.001, o.z
   /** `root`: the jet as it stands in the world, zero at its nose. */
   update(dt: number, t: number, f: Flight, root: THREE.Object3D, eye: THREE.Vector3, bent = 0) {
     const L = LOOKS[f.s.id], o = this.own; if (this.id !== f.s.id) { this.id = f.s.id; this.clear(); const [x0, f0, b0, x1, f1, b1, y] = L.wing; o.edge.value[0].set(x0, f0, b0, y); o.edge.value[1].set(x1, f1, b1, y); o.root.value.fromArray(L.root); o.end.value.fromArray(L.end); }
-    root.updateWorldMatrix(true, false); const M = o.body.value.copy(root.matrixWorld), high = f.pos.y + 397, damp = clamp(1.25 - high / 4600), al = f.alpha * 57.3, live = !f.crashed;
-    o.t.value = t % 300; o.wing.value = live ? clamp((f.nz - 4) / 3.4) * damp * smooth(4.5, 8, al) : 0; o.whirl.value = live ? clamp((al - 9) / 9) * clamp((f.nz - 2.4) / 2.6) * damp : 0;
+    if (f.s.id === 'f14') { const a = (f.sweep - 20) / 57.3, [, , , x, z0, z1, y] = L.wing, at = (z: number) => [2.72 + (x - 2.72) * Math.cos(a) - (z - 10.55) * Math.sin(a), 10.55 + (x - 2.72) * Math.sin(a) + (z - 10.55) * Math.cos(a)], m = at(z0), n = at(z1); o.edge.value[1].set((m[0] + n[0]) / 2, m[1], Math.max(n[1], m[1] + 1), y); }
+    root.updateWorldMatrix(true, false); const M = o.body.value.copy(root.matrixWorld), high = f.pos.y + 397, D = this.damp, damp = Math.max(clamp(1.25 - high / 4600), D), al = f.alpha * 57.3, live = !f.crashed;
+    o.t.value = t % 300; o.wing.value = live ? clamp((f.nz - 4 + 1.7 * D) / 3.4) * damp * smooth(4.5, 8, al) : 0; o.whirl.value = live ? clamp((al - 9) / 9) * clamp((f.nz - 2.4 + .9 * D) / 2.6) * damp : 0;
+    { const g = (.30 + .70 * now.sun) * now.day.grey ** (1 - now.sun), c = 1 - now.sun; lit.uLit.value.set(g * (1 - .06 * c), g, g * (1 + .06 * c)); }
     const m = f.mach, come = clamp(.95 + .9 * Math.sin(t * 5.3) * Math.sin(t * 3.1 + 1) + .35 * Math.sin(t * 17)); o.shock.value = live ? clamp((m - .94) / .03) * clamp((1.03 - m) / .025) * clamp(damp * 1.5 - .2) * come : 0; o.ring.value.set(L.middle + 3.6 * clamp((m - .94) / .08), L.wide, 0); this.mist.visible = o.wing.value > .01 || o.whirl.value > .01; this.bell.visible = o.shock.value > .01;
-    const line = live && !f.onGround ? clamp((f.nz - 2.9) / 2.5) * clamp(damp + .25) * .75 : 0;
+    const line = live && !f.onGround ? clamp((f.nz - 2.9 + 1.3 * D) / 2.5) * clamp(damp + .25) * .75 : 0;
     for (const [i, b] of this.tips.entries()) { const e = i ? 1 : -1; if (f.s.id === 'f14') { const a = (f.sweep - 20) / 57.3, x = 9.72 - 2.72, z = 13.1 - 10.55; P3.set(e * (2.72 + x * Math.cos(a) - z * Math.sin(a)), .36, 10.55 + x * Math.sin(a) + z * Math.cos(a)); } else P3.set(e * f.s.tip[0], f.s.tip[2], f.s.tip[1] + .9); P3.y += bent; b.update(dt, P3.applyMatrix4(M), line, eye); }
     const ice = live ? smooth(7900, 9100, high) * clamp(f.engines[0].n * 2 - .6) * .7 : 0; for (const [i, b] of this.cold.entries()) { const p = L.pipes[i]; if (!p) continue; b.update(dt, P3.set(p[0], p[1], p[2] + 24).applyMatrix4(M), ice, eye); }
   }

@@ -1,3 +1,4 @@
+import { now } from '../world/weather';
 import * as THREE from 'three';
 import { canvas, PHONE, rng } from '../util';
 import { SUN } from '../world/sky';
@@ -19,7 +20,7 @@ export class Glare {
   }
   show(v: boolean) { for (const x of this.list) x.visible = v; }
   /** `open`: how much sun gets to the glass; none under a roof. */
-  update(open: number) { Q.setFromRotationMatrix(M.extractRotation(this.root.matrixWorld)).invert(); this.u.sun.value.copy(SUN).applyQuaternion(Q); this.u.jet.value.setFromMatrix4(M.makeRotationFromQuaternion(Q)); this.u.amount.value += (open - this.u.amount.value) * .2; }
+  update(open: number) { Q.setFromRotationMatrix(M.extractRotation(this.root.matrixWorld)).invert(); this.u.sun.value.copy(SUN).applyQuaternion(Q); this.u.jet.value.setFromMatrix4(M.makeRotationFromQuaternion(Q)); this.u.amount.value += (open * now.sun - this.u.amount.value) * .2; }
 }
 const Q = new THREE.Quaternion(), M = new THREE.Matrix4(); let one: THREE.Texture | null = null;
 /** Red and green: which way a scratch lies, blue: how deep, alpha: dust. */

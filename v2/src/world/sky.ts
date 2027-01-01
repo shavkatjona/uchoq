@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { D2R } from '../util';
+import { feel, now, sheet } from './weather';
 
 /** Where the sun stands: a spring morning, 128 degrees on the compass, 38 above the horizon (the hangar's light is baked for it). */
 const az = 128 * D2R, el = 38 * D2R;
@@ -14,14 +15,16 @@ vec2 depths(float h, float mu) { // air between height h and space in the direct
 vec3 thin(vec2 d) { return exp(-(BR * d.x + BO * d.x + BM * 1.1 * d.y)); }
 `;
 /** Shared by everything that stands outside: the haze between the eye and a thing takes the colour of the sky behind it. */
-export const air = { uSky: { value: null as THREE.Texture | null }, uSun: { value: SUN }, uHaze: { value: 1 } };
+export const air = { uSky: { value: null as THREE.Texture | null }, uSun: { value: SUN }, uHaze: { value: 1 }, ...sheet };
 export const AIR = /* glsl */`
-uniform sampler2D uSky; uniform vec3 uSun; uniform float uHaze;
+uniform sampler2D uSky; uniform vec3 uSun; uniform float uHaze; uniform vec4 uMist, uDay; uniform vec3 uWhite;
 vec2 skyUV(vec3 d) { float e = asin(clamp(d.y, -1., 1.)) / 1.5707963; return vec2(atan(d.x, -d.z) / 6.2831853 + .5, .5 + .5 * sign(e) * sqrt(abs(e))); }
 vec3 skyAt(vec3 d) { return texture2D(uSky, skyUV(d)).rgb; }
 float column(float a, float b, float H, float l) { float k = (b - a) / H; return l * exp(-max(a, 0.) / H) * (abs(k) < .03 ? 1. - k * .5 : (1. - exp(-clamp(k, -30., 30.))) / k); }
-vec3 through(vec3 eye, vec3 p) { float l = length(p - eye); return exp(-uHaze * (vec3(6.4e-6, 15.4e-6, 33.2e-6) * column(eye.y, p.y, 8000., l) + 8.5e-6 * column(eye.y, p.y, 1400., l))); }
-vec3 hazed(vec3 c, vec3 eye, vec3 p) { vec3 t = through(eye, p), d = normalize(p - eye); d.y = max(d.y, .012); return c * t + skyAt(normalize(d)) * (1. - t); }
+float clearOf(vec3 eye, vec3 p) { return uMist.x > 0. ? exp(-uMist.x * column(eye.y, p.y, uMist.y, length(p - eye))) : 1.; }
+vec3 airy(vec3 eye, vec3 p) { float l = length(p - eye); return exp(-uHaze * (vec3(6.4e-6, 15.4e-6, 33.2e-6) * column(eye.y, p.y, 8000., l) + 8.5e-6 * column(eye.y, p.y, 1400., l))); }
+vec3 through(vec3 eye, vec3 p) { return airy(eye, p) * clearOf(eye, p); }
+vec3 hazed(vec3 c, vec3 eye, vec3 p) { vec3 t = airy(eye, p), d = normalize(p - eye); d.y = max(d.y, .012); return mix(uWhite, c * t + skyAt(normalize(d)) * (1. - t), clearOf(eye, p)); }
 `;
 /** Puts a ready-made material into the air. */
 export function inAir<T extends THREE.Material>(m: T, more?: (s: THREE.WebGLProgramParametersWithUniforms) => void, key = ''): T {
@@ -43,14 +46,14 @@ export function inAir<T extends THREE.Material>(m: T, more?: (s: THREE.WebGLProg
 export const near = { value: new THREE.Vector4(0, 0, 0, 1) };
 
 export class Sky {
-  dome: THREE.Mesh; sun: THREE.DirectionalLight; env: THREE.Texture | null = null;
+  private lit = ''; dome: THREE.Mesh; sun: THREE.DirectionalLight; env: THREE.Texture | null = null;
   private rt = new THREE.WebGLRenderTarget(256, 192, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
   private paint: THREE.Mesh; private last = -1e9; private cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); private scene = new THREE.Scene();
   constructor(private gl: THREE.WebGLRenderer, scene: THREE.Scene) {
     this.paint = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-      uniforms: { uSun: { value: SUN }, h: { value: 400 } }, depthTest: false, depthWrite: false, toneMapped: false,
+      uniforms: { uSun: { value: SUN }, h: { value: 400 }, lid: { value: 0 }, grey: { value: 1 } }, depthTest: false, depthWrite: false, toneMapped: false,
       vertexShader: 'varying vec2 v; void main() { v = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-      fragmentShader: `varying vec2 v; uniform vec3 uSun; uniform float h;\n${SCATTER}
+      fragmentShader: `varying vec2 v; uniform vec3 uSun; uniform float h, lid, grey;\n${SCATTER}
       void main() {
         float a = (v.x - .5) * 6.2831853, s = (v.y - .5) * 2., e = sign(s) * s * s * 1.5707963; vec3 d = vec3(sin(a) * cos(e), sin(e), -cos(a) * cos(e));
         float r = RE + h, b = r * d.y, top = sqrt(max(0., b * b - r * r + (RE + 60000.) * (RE + 60000.))) - b, disc = b * b - r * r + RE * RE; bool low = d.y < 0. && disc > 0.; float L = low ? -b - sqrt(disc) : top;
@@ -61,7 +64,8 @@ export class Sky {
           vec2 o = od + m * dt * .5; od += m * dt; float up = (uSun.y * r + t * mu) / (RE + y); vec3 T = thin(o) * dt; vec3 S = thin(depths(y, up));
           sum += T * (S * (BR * m.x * pr + BM * m.y * pm) + (BR * m.x + BM * m.y) * vec3(.020, .026, .034) * 1.6); }
         vec3 c = sum; if (low) c += thin(od) * vec3(.17, .165, .12) * (thin(depths(0., uSun.y)) * uSun.y / 3.14159 + .05);
-        gl_FragColor = vec4(c * ${SUNLIGHT.toFixed(1)} * 1.15, 1.);
+        c *= ${(SUNLIGHT * 1.15).toFixed(3)}; vec3 g_ = vec3(1.50, 1.60, 1.74) * grey * (d.y > 0. ? .66 + .55 * smoothstep(0., .8, d.y) : .24 + .42 * smoothstep(-.12, 0., d.y)); // under closed cloud the light comes from overhead
+        gl_FragColor = vec4(mix(c, g_, lid), 1.);
       }` }));
     this.scene.add(this.paint); air.uSky.value = this.rt.texture;
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.ShaderMaterial({
@@ -73,10 +77,14 @@ export class Sky {
       float fbm(vec2 p) { float s = 0., a = .5; for (int i = 0; i < 5; i++) { s += a * n2(p); p = p * 2.13 + vec2(3.1, 7.7); a *= .5; } return s; }
       void main() {
         vec3 r = normalize(d), c = skyAt(r); float mu = dot(r, uSun);
-        if (r.y > .01) { // high ice cloud, combed by the wind
-          vec2 p = r.xz / (r.y + .06) * 1.15 + time * .00006; float w = fbm(p * vec2(.55, .6) + 3.); vec2 q = vec2(p.x * .8 + p.y * .6, p.y * .8 - p.x * .6); float s = fbm(q * vec2(.9, 5.) + w * 2.4);
-          float k = smoothstep(.42, .95, s * .75 + w * .5) * smoothstep(.01, .16, r.y); c = mix(c, vec3(1.9, 1.95, 2.05) * (1. + .9 * pow(max(mu, 0.), 12.)), k * .42); }
-        float s = acos(clamp(mu, -1., 1.)); c += disc * vec3(1., .94, .84) * (smoothstep(.0062, .0046, s) * 60. + .9 * exp(-s * 42.) + .22 * exp(-s * 9.));
+        float shut = 1. - uDay.z; if (r.y > .01 && shut > .01) { // high ice cloud, combed by the wind
+          vec2 p = r.xz / (r.y + .10) * .9 + time * .00006; vec2 q = vec2(p.x * .8 + p.y * .6, p.y * .8 - p.x * .6); // q.x along the wind
+          float where = smoothstep(.50, .74, fbm(q * vec2(.42, .7) + 11.3)), k = 0.; if (where > 0.) { float bend = fbm(q * vec2(.8, 1.1) + 5.), body = fbm(q * vec2(1.1, 2.2) + bend * 2.);
+          float hair = fbm(vec2(q.x * 1.5 + bend * 1.5, (q.y + bend * .55 + .12 * sin(q.x * 1.7)) * 9.)), fine = fbm(vec2(q.x * 4. + 9., (q.y + bend * .55) * 26.));
+          k = where * smoothstep(.34, .85, body * .55 + hair * .5 + (fine - .5) * .22) * smoothstep(.015, .2, r.y); } k += .10 * smoothstep(.45, .8, fbm(q * .5 + 31.)) * smoothstep(.03, .3, r.y); // a thin veil elsewhere
+          c = mix(c, vec3(2.0, 2.05, 2.15) * (1. + .9 * pow(max(mu, 0.), 12.)), min(k, 1.) * .55 * shut); }
+        float s = acos(clamp(mu, -1., 1.)); c += disc * shut * vec3(1., .94, .84) * (smoothstep(.0062, .0046, s) * 60. + .9 * exp(-s * 42.) + .22 * exp(-s * 9.));
+        if (uMist.x > 0.) c = mix(uWhite * (1. + .5 * shut * pow(max(mu, 0.), 6.)), c, exp(-uMist.x * uMist.y * exp(-max(cameraPosition.y, 0.) / uMist.y) / max(r.y + .01, .004)) * (1. - .55 * smoothstep(.0005, .002, uMist.x) * exp(-max(r.y, 0.) * 70.)));
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -87,11 +95,14 @@ export class Sky {
   shadows(size: number, span: number) { const s = this.sun.shadow; this.sun.castShadow = true; s.mapSize.set(size, size); Object.assign(s.camera, { left: -span, right: span, top: span, bottom: -span, near: 10, far: 700 }); s.camera.updateProjectionMatrix(); s.bias = -.00025; s.normalBias = .035; }
   /** Keeps the sharp shadows round p. */
   follow(p: THREE.Vector3) { const k = this.sun.shadow.camera.right * 2 / this.sun.shadow.mapSize.x * 4; const q = new THREE.Vector3(Math.round(p.x / k) * k, Math.round(p.y / k) * k, Math.round(p.z / k) * k); near.value.set(q.x, q.y, q.z, this.sun.shadow.camera.right); this.sun.target.position.copy(q); this.sun.position.copy(q).addScaledVector(SUN, 300); }
+  private of = ''; private seen = -9; private gen: THREE.PMREMGenerator | null = null; private envAt: THREE.WebGLRenderTarget | null = null;
   update(h: number, scene: THREE.Scene) {
-    if (Math.abs(h - this.last) < 60 + Math.abs(h) * .06) return;
-    this.last = h; (this.paint.material as THREE.ShaderMaterial).uniforms.h.value = Math.max(2, h) + 400; const t = this.gl.getRenderTarget(), a = this.gl.autoClear; this.gl.setRenderTarget(this.rt); this.gl.render(this.scene, this.cam); this.gl.setRenderTarget(t); this.gl.autoClear = a;
-    if (this.env) return;
-    const s = new THREE.Scene(), d = this.dome.clone(), m = (this.dome.material as THREE.ShaderMaterial).clone(); m.uniforms.uSky = air.uSky; m.uniforms.disc.value = 0; m.toneMapped = false; d.material = m; s.add(d);
-    const g = new THREE.PMREMGenerator(this.gl), tm = this.gl.toneMapping; this.gl.toneMapping = THREE.NoToneMapping; this.env = g.fromScene(s, 0, .1, 200).texture; this.gl.toneMapping = tm; scene.environment = this.env; g.dispose();
+    feel(h, SUN.y); this.sun.intensity = SUNLIGHT * .86 * now.sun;
+    if (this.of === now.kind && Math.abs(now.lid - this.seen) < .04 && Math.abs(h - this.last) < 60 + Math.abs(h) * .06) return;
+    this.last = h; (this.paint.material as THREE.ShaderMaterial).uniforms.h.value = Math.max(2, h) + 400; { const u = (this.paint.material as THREE.ShaderMaterial).uniforms; u.lid.value = now.lid; u.grey.value = now.day.grey; } const t = this.gl.getRenderTarget(), a = this.gl.autoClear; this.gl.setRenderTarget(this.rt); this.gl.render(this.scene, this.cam); this.gl.setRenderTarget(t); this.gl.autoClear = a;
+    // what shines reflects the sky of this weather; above and below closed cloud it differs
+    const key = now.kind + (now.lid > .5); if (this.env && this.of === now.kind && this.lit === key) { this.seen = now.lid; return; } this.of = now.kind; this.seen = now.lid; this.lit = key;
+    const s = new THREE.Scene(), d = this.dome.clone(), m = (this.dome.material as THREE.ShaderMaterial).clone(); Object.assign(m.uniforms, air); m.uniforms.disc.value = 0; m.toneMapped = false; d.material = m; s.add(d);
+    const g = this.gen ??= new THREE.PMREMGenerator(this.gl), tm = this.gl.toneMapping; this.gl.toneMapping = THREE.NoToneMapping; const old = this.envAt; this.envAt = g.fromScene(s, 0, .1, 200); this.env = this.envAt.texture; this.gl.toneMapping = tm; scene.environment = this.env; if (old) setTimeout(() => old.dispose(), 2000); m.dispose();
   }
 }
