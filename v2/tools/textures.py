@@ -25,7 +25,19 @@ for i in range(52000):
 a = np.asarray(im) / 255; save(a, 'grass', 76); save(normal(g(np.asarray(hh), .8), 2.2), 'grass-n', 72)
 # bare earth with clods and small stones
 b = noise(1.5, 2, 300, 11); cl = np.maximum(0, noise(.9, 20, 200, 12)); st = g((R.random((N, N)) > .9985).astype(float), 2.2); st = np.clip(st * 30, 0, 1); h = .5 * b + .8 * cl + 2 * st; v = .58 + .05 * b + .05 * cl; save(c3(v, (1, .84, .64)) * (1 - st[..., None]) + st[..., None] * .62, 'soil', 78); save(normal(h, .5), 'soil-n', 72)
-# worn floor of the hangar: sealed concrete with tyre marks and oil
-b = noise(2, 1, 30, 21); f = noise(.6, 30, 400, 22); oil = np.clip(noise(2.2, 1, 24, 23) - 1.5, 0, 1); v = .60 + .03 * b + .018 * f - .25 * oil; save(c3(v, (.99, 1, .98)), 'floor'); save(np.stack([np.ones((N, N)), np.clip(.30 + .05 * b + .04 * f - .12 * oil, .05, 1), np.zeros((N, N))], 2), 'floor-r', 75, 512)
+# worn floor of the hangar: sealed concrete, 8 m: cloudy wear, fine scratches, faint tyre arcs, a few small drips
+b = noise(2, 1, 30, 21); f = noise(.6, 30, 400, 22); wear = noise(1.5, 3, 120, 24); q = np.random.default_rng(31); S = 2; lines = Image.new('F', (N * S, N * S), 0); tyre = Image.new('F', (N, N), 0); drip = np.zeros((N, N)); dl = ImageDraw.Draw(lines); dt = ImageDraw.Draw(tyre)
+for i in range(420):
+    x, y = q.uniform(0, N * S, 2); a = q.normal(0, .5) + (1.57 if q.random() < .3 else 0); l = q.uniform(30, 420); t = q.uniform(.15, .8)
+    for ox in (-N * S, 0, N * S):
+        for oy in (-N * S, 0, N * S): dl.line((x + ox, y + oy, x + ox + l * np.cos(a), y + oy + l * np.sin(a)), t, 2)
+for x, y, r, a, e in ((180, 300, 620, 10, 62), (214, 300, 620, 12, 58), (700, 900, 900, 200, 228), (738, 900, 900, 202, 231)):
+    for ox in (-N, 0, N):
+        for oy in (-N, 0, N): dt.arc((x - r + ox, y - r + oy, x + r + ox, y + r + oy), a, e, 1, 15)
+yy, xx = np.mgrid[0:N, 0:N]
+for i in range(16):
+    x, y = q.uniform(0, N, 2); s = q.uniform(2, 7) * (1.6 if i < 2 else 1); dx = (xx - x + N / 2) % N - N / 2; dy = (yy - y + N / 2) % N - N / 2; drip = np.maximum(drip, q.uniform(.35, .9) * np.clip(1.3 - np.hypot(dx, dy) / s + .18 * wear, 0, 1))
+lines = np.asarray(lines.resize((N, N), 2)); tyre = g(np.asarray(tyre), 2.5) * np.clip(.55 + .35 * wear, 0, 1); oil = g(drip, .8)
+v = .60 + .022 * b + .016 * wear + .014 * f + .05 * lines - .07 * tyre - .17 * oil; save(c3(v, (.99, 1, .98)), 'floor'); save(np.stack([np.ones((N, N)), np.clip(.32 + .05 * b + .03 * wear + .03 * f + .10 * lines + .08 * tyre - .16 * oil, .05, 1), np.zeros((N, N))], 2), 'floor-r', 78, 512)
 # corrugated sheet: 1 m
 x = np.linspace(0, 1, N, endpoint=False); pro = np.clip(np.sin(x * 2 * np.pi * 4) * 2.2, -1, 1); h = np.tile(pro, (N, 1)); save(normal(h, 2.2), 'sheet-n', 80, 512); rust = np.clip(noise(1.7, 2, 200, 31) - 1.7, 0, 1); save(c3(.78 + .03 * noise(1.5, 1, 100, 32) - .06 * (h < 0), (1, 1, 1)) * (1 - rust[..., None] * .5) + c3(rust * .5, (.45, .28, .16)), 'sheet', 78, 512)
