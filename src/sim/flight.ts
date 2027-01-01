@@ -443,7 +443,8 @@ export class Flight {
     const lit = (this.turning(0) + this.turning(1)) / 2;
     this.fuel = Math.max(0, this.fuel - lit * (jet.burn[0] + jet.burn[1] * this.rpm + jet.burn[2] * this.afterburner) * dryLapse * dt);
     const dry = Math.min(this.rpm / AB_GATE, 1);
-    const military = ((this.fuel > 0 ? 2500 * lit : 0) + (jet.dryThrust - 2500) * Math.pow(dry, 1.4)) * dryLapse;
+    // A dead engine gives nothing at all: it only turns in the wind.
+    const military = ((this.fuel > 0 && !this.flameout ? 2500 * lit : 0) + (jet.dryThrust - 2500) * Math.pow(dry, 1.4)) * dryLapse;
     this.force.addScaledVector(this.fwd, military + (jet.burnerThrust * wetLapse - military) * this.afterburner);
 
     if (this.recoil) this.force.addScaledVector(this.fwd, -this.recoil);
