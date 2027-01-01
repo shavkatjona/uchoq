@@ -68,6 +68,7 @@ import { BEARING, LID, SUN_COLOR, SUN_DIR, WEATHER, WEATHERS, emerge, inDeck, se
 import { createHangar } from './world/hangar';
 import { CLOUDS, createClouds, createSky, inCloud } from './world/sky';
 import { createMeetScene } from './world/meet';
+import { larger } from './world/apart';
 import { createRaceScene } from './world/race';
 import { createStrikeScene } from './world/strike';
 import { Wakes } from './sim/wake';
@@ -482,7 +483,7 @@ function stir(dt: number) {
 function roughness() {
   const air = flight.onGround ? 0 : 1, [from, hard] = craft.plane.flight.ride?.buffet ?? [0.2, 1], buffet = hard * clamp((flight.alpha - from) / 0.12, 0, 1) * clamp((flight.speed / 120) ** 2, 0.3, 1);
   return calm * (shake + (1 - air) * Math.min(flight.speed / 90, 1) * (flight.onPavement() ? 0.22 : 1.2) + flight.afterburner * 0.15
-    + canopy.white * 0.45 + air * (buffet * 0.9 + flight.wash * 1.3 + (flight.recoil ? 0.4 : 0) + flight.dragged * 0.3 + (flight.stalling ? 0.4 : 0) + (flight.tooFast ? 1.1 : 0) + Math.max(0, flight.load - 5) * 0.1 * hard + haste() ** 2 * (0.25 + 0.5 * clamp(1 - flight.heightAboveGround / 500, 0, 1))));
+    + canopy.white * 0.45 + air * (buffet * 0.9 + flight.wash * 1.3 + (flight.recoil ? 0.4 : 0) + flight.dragged * 0.3 + Math.max(...flight.hurt) * 0.4 * Math.min(flight.indicated / 220, 1.2) ** 2 + (flight.stalling ? 0.4 : 0) + (flight.tooFast ? 1.1 : 0) + Math.max(0, flight.load - 5) * 0.1 * hard + haste() ** 2 * (0.25 + 0.5 * clamp(1 - flight.heightAboveGround / 500, 0, 1))));
 }
 /** Some people feel sick from a shaking picture and have told their device so. */
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.3 : 1;
@@ -542,8 +543,8 @@ const round = { x: 0, y: 0 };
 /** Turns the outside camera, and moves it back if it must, until the whole jet is on the screen and above the controls. */
 function frameJet() {
   const { cg, lamps: { red: [tip, y, z] } } = craft.plane.look;
-  // On an upright phone the numbers for speed and height stand across the top: the nose stays below them.
-  const top = 1 - 2 * (wide ? Math.min(0.12, 60 / canvasHeight) : Math.min(0.22, (skyTop() + 112) / canvasHeight)), side = 0.94;
+  // On an upright phone the numbers for speed and height stand across the top, and in most missions a second row: the nose stays below them.
+  const top = 1 - 2 * (wide ? Math.min(0.12, 60 / canvasHeight) : Math.min(0.28, (skyTop() + 112 + (['takeoff', 'landing', 'free', 'learn'].includes(mission) ? 0 : 46)) / canvasHeight)), side = 0.94;
   const bottom = wide ? -0.8 : 1 - 2 * Math.min(1, (controlsTop() - 8) / canvasHeight);
   const tan = Math.tan(eye.fov * Math.PI / 360);
   for (let i = 0; i < 7; i++) {
@@ -1012,13 +1013,18 @@ function quarry(turned_: boolean) {
 }
 
 /** The F-35's figures are in the helmet: when the head leaves the nose, and its symbols with it, the ones that matter stay before the eyes. */
-const visor = $('visor'), figures = [...visor.children] as HTMLElement[];
+const visor = $('visor'), figures = [...visor.querySelectorAll<HTMLElement>('i,b,span')];
 function glance(turned_: boolean) {
-  const k = turned_ && view.symbols.helmet && mode === 'flying' ? smooth((Math.max(Math.abs(gaze.side), gaze.up) - 0.3) / 0.2) : 0;
+  // The F-16's and F/A-18E's pilots have a small sight on the visor (JHMCS), of little use with goggles in front of it; the F-22 never got it
+  // (globalsecurity.org, "JHMCS", DOT&E 2004; speed, height and load in it: Wikipedia). Where its figures stand, and 20 degrees, are by judgement.
+  const small = !view.symbols.helmet; if (visor.classList.contains('sight') !== small) visor.classList.toggle('sight', small);
+  const k = turned_ && (small ? view.symbols.sight && tubes.hidden : true) && mode === 'flying' ? smooth((Math.max(Math.abs(gaze.side), gaze.up) - 0.3) / 0.2) : 0;
   visor.hidden = k === 0; if (!k) return;
   visor.style.opacity = k.toFixed(2);
+  if (small) visor.style.setProperty('--wide', `${Math.round(view.focal * 2 * Math.tan(Math.PI / 18))}px`);
   // Upright the radio's words stand at the height of the panel's edge, also while the head is turned: the figures stay above them.
-  visor.style.top = wide ? '' : `${Math.round(Math.min(canvasHeight * 0.4, hood() - 88))}px`;
+  visor.style.left = small ? `${Math.round(view.boresight.x)}px` : '';
+  visor.style.top = small ? `${Math.round(view.boresight.y)}px` : wide ? '' : `${Math.round(Math.min(canvasHeight * 0.4, hood() - 88))}px`;
   const to = Math.round(((flight.attitude().heading + BEARING - gaze.side) * 180 / Math.PI + 720) % 360) || 360, climb = Math.round(flight.vel.y * FEET * 60 / 50) * 50;
   [`${String(to).padStart(3, '0')}°`, String(Math.round(flight.indicated * KNOTS)), String(Math.round(flight.altitude * FEET / 10) * 10), `G ${flight.load.toFixed(1)}`, `${climb > 0 ? '+' : ''}${climb}`]
     .forEach((s, i) => { if (figures[i].textContent !== s) figures[i].textContent = s; });
@@ -1793,7 +1799,7 @@ function frame(now: number) {
   land.update(eye.position, ratio, clock);
   const flow = entry.on && entry.last ? dt * SLOW : dt;
   if (balloons.group.visible && mode !== 'paused') { balloons.update(dt, range, clock); if (mode !== 'flying') range.firing = false; }
-  if (rivals.group.visible && mode !== 'paused') { if (mode !== 'flying') { duel.firing = false; duel.shells.length = 0; } rivals.update(flow, duel, clock, renderer.domElement.height / 2, flight); }
+  if (rivals.group.visible && mode !== 'paused') { if (mode !== 'flying') { duel.firing = false; duel.shells.length = 0; } rivals.update(flow, duel, clock, renderer.domElement.height / 2, eye, flight); }
   const gun = mode === 'menu' ? null : gunner();
   gunfire.group.visible = !!gun;
   if (gun && mode !== 'paused') gunfire.update(dt, gun, flight, eye.position, gun === duel ? duel.shells : undefined);
@@ -1801,12 +1807,12 @@ function frame(now: number) {
     ground.update(dt, strike, renderer.domElement.height / 2);
     if (leader) {
       if (replay > 0) leader.group.visible = false;
-      leader.group.position.copy(strike.lead.pos); leader.group.quaternion.copy(strike.lead.quat);
+      leader.group.position.copy(strike.lead.pos); leader.group.scale.setScalar(larger(strike.lead.pos.distanceTo(eye.position), eye.projectionMatrix.elements[5] * renderer.domElement.height / 2)); leader.group.quaternion.copy(strike.lead.quat);
       leader.update(leading, clock); leader.bombs(strike.lead.dropped ? 1 : 2);
     }
   }
   if (course3.group.visible && mode !== 'paused') course3.update(dt, race, eye.position, clock);
-  if (big.group.visible && mode !== 'paused') big.update(dt, meet, flight);
+  if (big.group.visible && mode !== 'paused') big.update(dt, meet, flight, renderer.domElement.height / 2, eye);
   decoys.group.visible = ground.group.visible || rivals.group.visible;
   if (decoys.group.visible && mode !== 'paused') decoys.update(flow, mission === 'duel' ? duel.flares : [strike.flares], renderer.domElement.height / 2);
   smoke.points.visible = (watching && !!flight.crash) || balloons.group.visible || ground.group.visible || rivals.group.visible;
@@ -1926,4 +1932,4 @@ requestAnimationFrame(frame);
 // The voices come last. If a flight has begun meanwhile, the line on the air is heard from where it is.
 void sharp.then(() => { unseen = true; return sound.tune(); }).then(() => { if (mode === 'flying') radio.resume(); });
 
-if (import.meta.env.DEV) Object.assign(window, { sim: { hall, earth: land, get jet() { return craft.jet; }, flight, way, start, clamp, radio, sound, renderer, world, eye, range, strike, duel, race, meet, low, pilot, entry, medals, story, clouds: CLOUDS[0], craft: () => craft, dialog, fought, nextView, record, openFilm, writeFilm, filmSound, teacher, land: () => { stopped = 1; }, get film() { return film; } } });
+if (import.meta.env.DEV) Object.assign(window, { sim: { hall, earth: land, get jet() { return craft.jet; }, flight, way, start, prepare, clamp, radio, sound, renderer, world, eye, range, strike, duel, race, meet, low, pilot, entry, medals, story, clouds: CLOUDS[0], craft: () => craft, dialog, fought, nextView, record, openFilm, writeFilm, filmSound, teacher, land: () => { stopped = 1; }, get film() { return film; } } });

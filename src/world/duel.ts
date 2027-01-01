@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, BoxGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SphereGeometry, Sprite, SpriteMaterial, Vector3, type Color, type Texture,
+  AdditiveBlending, BoxGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SphereGeometry, Sprite, SpriteMaterial, Vector3, type Color, type PerspectiveCamera, type Texture,
 } from 'three';
 import type { JetFiles } from '../assets';
 import { createArm, createArms } from '../jet/arms';
@@ -7,13 +7,14 @@ import { createJet } from '../jet/model';
 import { PLANES } from '../planes';
 import type { Duel, Event, Foe } from '../sim/duel';
 import { Flight, clamp } from '../sim/flight';
+import { larger } from './apart';
 import { createBlast } from './blast';
 import { createLiner } from './liner';
 import type { createFlareScene } from './flares';
 import { haloPicture, missileShape, paint } from './strike';
 
 /** As many at once as the last fight has, and all missiles that can be in the air */
-const JETS = 2, MISSILES = 8, CHUTES = 3;
+const JETS = 3, MISSILES = 8, CHUTES = 3;
 
 /** The other jets, the missiles and what is left of those that were hit. They are F-16s in dark paint, as the squadrons fly them that play the enemy in training. */
 export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>) {
@@ -28,6 +29,7 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>) {
   const friend = new Flight(); friend.startInAir(3000, 240, 1); friend.gear = 0; friend.rpm = 0.85;
   const wing = new Vector3(), smoke = {}, trail = {};
   let jets: ReturnType<typeof createJet>[] = [];
+  const coatOf = new WeakMap<Foe, string>();
   const skins: MeshStandardMaterial[][] = [], coats: string[] = [];
   const pose = new Flight(); pose.startInAir(3000, 240, 1); pose.gear = 0; pose.rpm = 0.95;
   const forward = new Vector3(0, 0, 1);
@@ -60,16 +62,19 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>) {
     show(what: Event, at: Vector3) {
       if (what === 'kill') blast.burst(at, 'jet'); else if (what === 'wreck') blast.burst(at, 'wreck'); else if (what === 'air') blast.burst(at, 'air');
     },
-    /** `own`: the player's jet, which smokes once it is badly hurt */
-    update(dt: number, d: Duel, clock: number, high: number, own_?: Flight) {
+    /** `high`: half the picture's height in dots. `own`: the player's jet, which smokes once it is badly hurt */
+    update(dt: number, d: Duel, clock: number, high: number, eye: PerspectiveCamera, own_?: Flight) {
+      const sharp = eye.projectionMatrix.elements[5] * high, size_ = (at: Vector3) => larger(at.distanceTo(eye.position), sharp);
       if (own_ && d.health < 0.7 && d.phase === 'fight') ribbons.ribbon(trail, wing.set(0.8, 0.3, 7.5).applyQuaternion(own_.quat).add(own_.pos), dt, 2.6, 2 + 4 * (1 - d.health), d.health < 0.4); else ribbons.cut(trail);
       jets.forEach((j, i) => {
-        const e: Foe | undefined = d.foes[i];
+        // The last place is for one that still falls while the next ones come.
+        const e: Foe | undefined = i < JETS - 1 ? d.foes[i] : d.wrecks[d.wrecks.length - 1];
         j.group.visible = !!e && !e.gone;
         if (!e || e.gone) return;
-        j.group.position.copy(e.pos); j.group.quaternion.copy(e.quat);
+        const big = size_(e.pos);
+        j.group.position.copy(e.pos); j.group.quaternion.copy(e.quat); j.group.scale.setScalar(big);
         // The ace wears black; the others of his squadron are brown and blue-grey.
-        const coat = e.ace ? '#23211f' : i ? '#4a3f3a' : '#6f7f93';
+        const coat = coatOf.get(e) ?? (e.ace ? '#23211f' : i ? '#4a3f3a' : '#6f7f93'); coatOf.set(e, coat);
         if (coats[i] !== coat) { coats[i] = coat; for (const m of skins[i]) (m.color as Color).set(coat); }
         // The burner while it pulls hard, and wing flaps that follow the pull
         pose.rpm = e.life > 0 && e.load > 2.5 ? 1 : 0.7; pose.surfaces.elevator = -0.05 * Math.min(e.load, 6);
@@ -80,15 +85,15 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>) {
         k.life = e.life; k.flash = Math.max(0, k.flash - dt * 4);
         // Torn back along the jet, and longer the more it has taken
         k.parts.forEach((s, n) => {
-          s.visible = (hurt > 0.01 || k.flash > 0) && e.falling < 14;
+          s.visible = (hurt > 0.01 || k.flash > 0) && e.falling < 40;
           if (!s.visible) return;
           const size = (0.9 + 2.6 * hurt) * (1 - n * 0.16) * (0.8 + 0.4 * Math.random()) + (n ? 0 : 7 * k.flash);
-          s.scale.setScalar(size * 2.1); s.material.opacity = clamp(0.45 + hurt, 0, 1) * (1 - n * 0.2);
-          s.position.set(k.side * 1.5, 0.35, 1.6 + n * (0.8 + 2.6 * hurt)).applyQuaternion(e.quat).add(e.pos);
+          s.scale.setScalar(size * 2.1 * big); s.material.opacity = clamp(0.45 + hurt, 0, 1) * (1 - n * 0.2);
+          s.position.set(k.side * 1.5, 0.35, 1.6 + n * (0.8 + 2.6 * hurt)).multiplyScalar(big).applyQuaternion(e.quat).add(e.pos);
         });
         // Damp air turns white at the wing's tips while it pulls hard: a thread that shows which way it went.
         for (const [n, side] of [-1, 1].entries()) {
-          if (e.life > 0 && e.load > 4.6) ribbons.ribbon(k.tips[n], wing.set(side * 4.7, 0, 2).applyQuaternion(e.quat).add(e.pos), dt, 3.5, 4.6, false, true); else ribbons.cut(k.tips[n]);
+          if (e.life > 0 && e.load > 4.6) ribbons.ribbon(k.tips[n], wing.set(side * 4.7, 0, 2).multiplyScalar(big).applyQuaternion(e.quat).add(e.pos), dt, 3.5, 4.6, false, true); else ribbons.cut(k.tips[n]);
         }
         // Hit, it leaves a line of fuel, dark once it burns well; falling, a thick black one.
         if (e.life > 0 && e.life < 0.9) ribbons.ribbon(e, e.pos, dt, 3, e.life < 0.6 ? 2.6 : 1.4, e.life < 0.6);
@@ -99,7 +104,7 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>) {
       if (mate) {
         const m = d.mate; mate.group.visible = !m.gone;
         if (!m.gone) {
-          mate.group.position.copy(m.pos); mate.group.quaternion.copy(m.quat); friend.rpm = m.load > 3 ? 1 : 0.8; friend.surfaces.elevator = -0.04 * Math.min(m.load, 6); mate.update(friend, clock);
+          mate.group.position.copy(m.pos); mate.group.quaternion.copy(m.quat); mate.group.scale.setScalar(size_(m.pos)); friend.rpm = m.load > 3 ? 1 : 0.8; friend.surfaces.elevator = -0.04 * Math.min(m.load, 6); mate.update(friend, clock);
           if (m.life <= 0) ribbons.ribbon(m.quat, m.pos, dt, 1.8, 7, true); else if (d.peril > 0.55) ribbons.ribbon(m, m.pos, dt, 3, 1.8);
         }
       }

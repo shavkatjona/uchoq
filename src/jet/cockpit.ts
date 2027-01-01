@@ -38,14 +38,15 @@ export interface PanelSpec {
   /** Its screens, in the order in which they wake */
   screens: Screen[];
   /** The area where the green symbols may appear, and the box they are laid out in. */
-  symbols: { outline: [number, number][]; left: number; right: number; top: number; helmet: boolean; /** Writes the hardest pull of the flight on the glass */ peak?: boolean; /** Its ladder's lines point at the horizon, the more so the steeper */ bent?: boolean };
+  symbols: { outline: [number, number][]; left: number; right: number; top: number; helmet: boolean; /** Writes the hardest pull of the flight on the glass */ peak?: boolean; /** Its ladder's lines point at the horizon, the more so the steeper */ bent?: boolean; /** A small sight on the helmet's visor, by day */ sight?: boolean; /** Two arrows run together as the ground comes near */ chevrons?: boolean };
 }
 
 /** Head-up display on a glass plate, round gauges and two small screens. */
 export const CLASSIC: PanelSpec = {
-  boresight: { x: 557, y: 700 }, windowBottom: 1235, screensBottom: 1738, focal: 1.2375, wide: { top: 470, bottom: 1432 }, dials: { top: 1110, bottom: 1890 }, rails: 0, flood: '#2b3833', lit: 'cockpit-lit.webp', screens: [[106, 1483, 226, 244], [785, 1483, 226, 244]],
+  boresight: { x: 557, y: 700 }, windowBottom: 1235, screensBottom: 1738, focal: 1.2375, wide: { top: 470, bottom: 1432 }, dials: { top: 912, bottom: 1890 }, rails: 0, flood: '#2b3833', lit: 'cockpit-lit.webp', screens: [[106, 1483, 226, 244], [785, 1483, 226, 244]],
   parts: { map: [785, 1483, 226, 244], fuel: [921, 1296, 118, 118], state: [106, 1483, 226, 244] },
   symbols: {
+    sight: true, chevrons: true,
     outline: [[452, 509], [668, 509], [774, 642], [750, 760], [735, 900], [722, 1044], [592, 1044], [586, 1010], [530, 1010], [524, 1044], [396, 1044], [382, 900], [364, 760], [342, 642]],
     left: 368, right: 748, top: 505, helmet: false, peak: true,
   },
