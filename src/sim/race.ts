@@ -8,6 +8,8 @@ import { setGorge } from './terrain-height';
 export const RACE = { rings: 15, from: -46_700, to: -31_200, radius: 46, fine: 3 } as const;
 /** About 390 kt: a simulated thumb missed 8 of 14 rings at 430 kt and 4 or 5 of a dozen at 330 */
 const HASTY = 200;
+/** About 490 kt */
+const WILD = 250;
 /** Seconds between two saved places of the ghost, and numbers for each: place in decimetres, turn in thousandths */
 const EVERY = 0.2, PER = 7;
 /** The fastest flight: its time, what the clock said at each ring, and its way */
@@ -106,7 +108,9 @@ export class Race {
   hint(desk: boolean) {
     if (this.phase === 'wait') return this.best ? "The ghost jet is your best run. Beat it [Shaffof samolyot sizning eng tez parvozingiz. Undan o'zing]" : 'Fly through the gates. The clock starts at the first one [Halqalar ichidan uching. Vaqt birinchi halqadan boshlanadi]';
     const lost = this.rings[this.next - 1]?.state === 2, hasty = this.speed > HASTY;
-    if (lost && hasty && this.since > 1.2 && this.since < 5) return desk ? 'Too fast: slow down before the turn, hold Q [Juda tez: burilishdan oldin sekinlang, Q ni bosib turing]' : 'Too fast: slow down before the turn [Juda tez: burilishdan oldin tortqini tushiring]';
+    // Down from the ridge a jet gathers speed until no hand brings it through the last bends. Whoever misses nothing may go a little faster.
+    const wild = this.phase === 'run' && this.speed > (this.missed ? WILD : WILD + 30) && this.since > 1.6;
+    if (wild || (lost && hasty && this.since > 1.2 && this.since < 5)) return desk ? 'Too fast: slow down before the turn, hold Q [Juda tez: burilishdan oldin sekinlang, Q ni bosib turing]' : 'Too fast: slow down before the turn [Juda tez: burilishdan oldin tortqini tushiring]';
     if (this.since < 1.6 && lost) return `Gate missed: +${RACE.fine} seconds [Halqa o'tkazib yuborildi: +${RACE.fine} soniya]`;
     // The ridge: from one ring to the next the way goes up by more than 200 metres, and a jet that has just been slowed down for the bends runs out of speed on it.
     const up = this.phase === 'run' && this.next < RACE.rings ? this.ring.at.y - this.was.y : 0;

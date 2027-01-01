@@ -9,6 +9,9 @@ const PUSH = -1.5;
 /** Seconds that the load is asked for ahead of the bank */
 const LEAD = 0.3;
 
+/** How high over the line it would be after `t` seconds, straight on */
+const above = (f: Flight, line: (z: number) => [number, number], t: number) => f.pos.y + f.vel.y * t - line(f.pos.z + f.vel.z * t)[1];
+
 /**
  * Easy flying: the stick says where to go, not how the wings should roll. To the side: the jet banks and comes round by itself.
  * Up and down: its path rises or sinks. Near the runway with the wheels out it rounds out by itself. Let go, and it levels its wings and keeps its path. It works the same stick as the player's.
@@ -76,7 +79,8 @@ export class Assist {
     const least = PUSH * clamp((FEED * 0.6 - f.drained) / (FEED * 0.12), 0, 1);
     const g = 9.81, lift = line ? V * turn / g + Math.cos(now) : Math.max(V * turn / g + Math.cos(now), least);
     if (line) tilt = Math.atan2(across, Math.max(lift * g, 3));
-    this.over = !!line && roll && lift < (this.over ? -0.2 : -1.2);
+    // Rolling upright again takes a second, and bending the way up two more: on its back only while the way goes on down that long.
+    this.over = !!line && roll && lift < (this.over ? -0.2 : -1.2) && above(f, line, 2.2) > 30 && above(f, line, 3.2) > 10;
     if (this.over) { tilt = Math.atan2(across, lift * g); if (Math.abs(tilt - bank) > Math.PI) tilt += Math.sign(bank) * 2 * Math.PI; }
     // Aside and down at once is a turn that goes down: the wing keeps pulling to the side and the bank grows past the vertical, instead of a push that stops the turn.
     const side = Math.tan(Math.abs(tilt)), slice = !line && !danger && y < 0 ? clamp((side - 0.2) * 2.5, 0, 1) : 0, down = Math.max(lift, side < 1.5 ? 0.45 - 0.5 * side : -0.2 * side);
