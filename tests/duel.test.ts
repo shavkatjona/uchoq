@@ -97,3 +97,14 @@ it('a partner who flies into the ground is lost, and is not counted as an enemy 
   for (let i = 0; i < 20; i++) { f.update(1 / 30); d.update(1 / 30, f, false, () => {}, () => {}); }
   expect(d.mate.life).toBe(0); expect(d.downed).toBe(before); expect(d.feats).toHaveLength(0);
 });
+
+it('the partner flies on his own wings: no jerks in his roll, near his leader in a hard turn, and never into him', () => {
+  const f = new Flight(), d = new Duel(groundHeight, dice(3)); f.spec = PLANES.f35.flight; d.start(f, PLANES.f35.gun);
+  let near = 1e9, far = 0, jerk = 0, last = 0, tilt = 0;
+  for (let i = 0; i < 16 * 60; i++) {
+    const t = i / 60; f.fuel = 4000; f.controls.throttle = 0.85; f.controls.roll = clamp(((t > 3 && t < 13 ? 1.3 : 0) - f.attitude().bank) * 1.6, -1, 1); f.controls.pitch = t > 3 && t < 13 ? 0.55 : 0;
+    f.update(1 / 60); d.update(1 / 60, f, false, () => {}, () => {}); if (d.role !== 'wing') break;
+    const gap = d.mate.pos.distanceTo(f.pos); near = Math.min(near, gap); far = Math.max(far, gap); jerk = Math.max(jerk, Math.abs(d.mate.spin - last)); last = d.mate.spin; tilt = Math.max(tilt, d.mate.tilt);
+  }
+  expect(near).toBeGreaterThan(25); expect(far).toBeLessThan(120); expect(jerk).toBeLessThan(0.5); expect(tilt).toBeGreaterThan(0.12);
+});

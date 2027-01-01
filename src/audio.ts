@@ -106,6 +106,8 @@ export class Sound {
   private cabin!: GainNode;
   private tyres!: GainNode;
   private buffet!: GainNode;
+  /** How quickly the shaking beats: slower air, slower lumps */
+  private lumps!: AudioParam;
   /** The mask: air drawn through the valve, and let out. `next`: when the next breath is due */
   private breath!: GainNode; private valve!: BiquadFilterNode;
   private next = 0;
@@ -225,7 +227,7 @@ export class Sound {
     // Air that breaks away from the wing beats on the tail about eleven times a second.
     const beat = ctx.createGain(), shake = ctx.createOscillator(), depth = ctx.createGain();
     shake.type = 'triangle'; shake.frequency.value = 11; depth.gain.value = 0.9;
-    shake.connect(depth).connect(beat.gain); beat.connect(this.flight); shake.start();
+    shake.connect(depth).connect(beat.gain); beat.connect(this.flight); shake.start(); this.lumps = shake.frequency;
     [this.buffet] = this.hiss('bandpass', 480, 1.2, beat);
     [this.wind, this.windTone] = this.hiss('bandpass', 1600, 0.4, this.hood);
     // Air that no longer lies smoothly along the jet comes in gusts, a dozen or so a second and no two alike.
@@ -302,7 +304,8 @@ export class Sound {
     set(this.engine.gain, (outside ? 1.35 : 1.05 - 0.37 * Math.min(f.speed / 150, 1)) * thin ** 0.6 * running * near, f.fuel > 0 ? 0.08 : 1.2);
     set(this.cabin.gain, outside ? 0 : 0.17 * f.power);
     set(this.tyres.gain, f.onGround ? (pass ? 0.2 * near : 0.7) * Math.min(f.speed / 75, 1) ** 1.3 : 0);
-    set(this.buffet.gain, f.onGround ? 0 : 1.2 * Math.min(1, Math.max(0, f.alpha - (f.spec.ride?.buffet[0] ?? 0.2)) / 0.12) * Math.min(1, thin * (f.speed / 120) ** 2) * (pass ? 0.3 * near : 1));
+    set(this.lumps, 11 * Math.min(1.1, Math.max(0.5, f.speed / 130)));
+    set(this.buffet.gain, f.onGround ? 0 : 1.2 * Math.min(1, Math.max(0, f.alpha - (f.spec.ride?.buffet[0] ?? 0.2)) / 0.12) * Math.min(1, thin * (f.speed / 120) ** (2 - Math.min(1, Math.max(0, f.alpha - 0.38) / 0.17))) * (pass ? 0.3 * near : 1));
     // Lighting the burner is an event: a thump, then the roar.
     if (ab > 0.02 && !this.lit) { this.lit = true; if (!this.muted) this.burst('lowpass', outside ? 1500 : 1000, (outside ? 2.2 : 1.8) * thin ** 0.6, 0.55); }
     else if (ab < 0.005) this.lit = false;

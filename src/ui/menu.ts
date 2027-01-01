@@ -1,9 +1,11 @@
 import { fileUrl, outdated } from '../files';
-import { both, en, put } from '../words';
 import { worded, type Hands } from './hands';
 import { PLANES, type Plane, type PlaneId } from '../planes';
 import type { Mission } from './coach';
-import { TRIALS, isTrial, type Trial } from '../sim/trial';
+import { isTrial, type Trial } from '../sim/trial';
+import { both, en, put } from '../words';
+import { ALL, SECTIONS, current, entriesOf, find, nextOf, reached, sectionOf, type Entry, type Filter, type Section } from './catalog';
+import { OUTLINES } from './outlines';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -29,7 +31,7 @@ export const MISSIONS: Card[] = [
     keys: [NOSE, TURN, POWER, [['Enter'], 'next card [keyingi izoh]']], touch: [STICK_T, POWER_T],
   },
   {
-    id: 'takeoff', name: 'Takeoff [Uchish]', about: "Start the engine, taxi to the runway yourself and take off. [Dvigatelni yoqib, yo'lakkacha o'zingiz borasiz va havoga ko'tarilasiz.]", level: 1, time: 'No limit [Cheklanmagan]',
+    id: 'takeoff', name: 'Takeoff [Uchib chiqish]', about: "Start the engine, taxi to the runway yourself and take off. [Dvigatelni yoqib, yo'lakkacha o'zingiz borasiz va havoga ko'tarilasiz.]", level: 1, time: 'No limit [Cheklanmagan]',
     goal: "Take off from the runway. [Yo'lakdan havoga ko'tariling.]",
     tasks: ['Push the throttle all the way up [Tortqini oxirigacha oshiring]', "When the hint shows, gently raise the nose [Yozuv chiqqanda burunni ohista ko'taring]", "Bring the gear up [Shassini, ya'ni g'ildiraklarni yig'ing]"],
     keys: [POWER, NOSE, TURN, [['G'], "gear up [shassini yig'ish]"]], touch: [POWER_T, STICK_T, [['key'], "Gear button: brings the wheels up [Shassi tugmasi: g'ildiraklarni yig'adi]"]],
@@ -92,24 +94,18 @@ export const MISSIONS: Card[] = [
 
 /** Top speed level and low (1000 m) with the burner lit, as the flight model really reaches it; checked in tests/menu.test.ts */
 export const TOP_SPEED: Record<PlaneId, number> = { f16: 1480, f35: 1225, f18: 1380, f22: 1515 };
-const SAID: Record<PlaneId, string> = {
-  f16: "Light, and the most agile. It lands faster and needs your attention. [Yengil va eng chaqqoni. Qo'nishda tezroq keladi, e'tibor so'raydi.]",
-  f35: "The new generation. Its instruments are on one big screen and inside the helmet. [Yangi avlod. Ko'rsatkichlar katta ekranda va shlemning oynasida.]",
-  f18: "Twin engines, heavy. The slowest and calmest to land. [Ikki dvigatelli, og'ir. Eng sekin va bosiq qo'nadi.]",
-  f22: "The most powerful. Its nozzles turn to lift the nose with ease. [Eng kuchlisi. Soplosi burilib, burunni oson ko'taradi.]",
-};
-/** Modes that are flown in one jet only, and why */
-const ONLY: Partial<Record<Mission, [PlaneId, string]>> = {
-  strike: ['f18', 'This mission is flown in the F/A-18E only: it carries the bombs. [Bu missiya faqat F/A-18E bilan uchiladi: bombalar shunga osilgan.]'],
-  duel: ['f35', 'The dogfight is flown in the F-35A: its helmet shows the targets. [Havo jangi F-35A bilan uchiladi: nishon belgilari uning shlemida.]'],
-  race: ['f35', 'The race is flown in the F-35A, so that all times compare. [Poyga F-35A bilan uchiladi: hamma natija bir xil samolyotda solishtiriladi.]'],
-  low: ['f35', 'Low flying is done in the F-35A, so that all scores compare. [Past parvoz F-35A bilan uchiladi: natijalar bir xil samolyotda solishtiriladi.]'],
-  escort: ['f35', 'This mission is flown in the F-35A. [Bu vazifa F-35A bilan uchiladi.]'],
-  refuel: ['f35', "This mission is flown in the F-35A: its fuel port is on its back. [Bu vazifa F-35A bilan uchiladi: yoqilg'i og'zi uning orqasida.]"],
-};
+/** Modes that are flown in one jet only: their bombs, helmet signs or records belong to it */
+const ONLY: Partial<Record<Mission, PlaneId>> = { strike: 'f18', duel: 'f35', race: 'f35', low: 'f35', escort: 'f35', refuel: 'f35' };
 /** Modes whose weather can be chosen */
 const SKIES: Mission[] = ['takeoff', 'landing', 'free', 'range'];
-const SKY: [string, string][] = [['Day [Kunduz]', ''], ['Dawn [Tong]', 'dawn'], ['Night [Tun]', 'night'], ["Rain [Yomg'ir]", 'rain'], ['Fog [Tuman]', 'fog']];
+const SKY: [string, string][] = [['Clear day [Ochiq kun]', 'clear'], ['Dawn [Tong]', 'dawn'], ['Night [Tun]', 'night'], ['Rain [Yomg\'ir]', 'rain'], ['Fog [Tuman]', 'fog']];
+const SKY_ICON: Record<string, string> = {
+  clear: '<circle cx="12" cy="12" r="4.200"/><path d="M12 2v2.500M12 19.500V22M2 12h2.500M19.500 12H22M5 5l1.700 1.700M17.300 17.300 19 19M19 5l-1.700 1.700M6.700 17.300 5 19"/>',
+  dawn: '<path d="M2 18h20M6 18a6 6 0 0 1 12 0M12 5v4M4.500 10.500l1.500 1.300M19.500 10.500 18 11.800M7 21.500h10"/>',
+  night: '<path d="M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10z"/>',
+  rain: '<path d="M7 14a4 4 0 0 1 .5-8 5 5 0 0 1 9.500 1.500A3.300 3.300 0 0 1 17 14zM8 17.500 7 21M12.500 17.500l-1 3.500M17 17.500 16 21"/>',
+  fog: '<path d="M7 11.500a3.500 3.500 0 0 1 .5-7 5 5 0 0 1 9.500 1.500 2.800 2.800 0 0 1 0 5.500M3 15.500h18M5 19.500h14"/>',
+};
 const comma = (x: number) => x.toFixed(1);
 
 /** Name, the figure as people say it, and the share of its bar, which starts from nothing */
@@ -174,16 +170,14 @@ export const help = (desk: boolean, hands: Hands) => ways(desk ? ALL_KEYS : ALL_
 interface Hooks {
   saved(key: string): string | null;
   save(key: string, value: string): void;
-  /** The best result so far in words, or nothing */
-  best(m: Mission, jet: PlaneId): string;
   /** Puts this jet on the runway. False if it could not be fetched. */
   choose(id: PlaneId): Promise<boolean>;
   /** Fetches the other jets quietly, so that they appear at once */
   fetchJets(): void;
   /** Whatever a flight needs that is not here yet */
   prepare(m: Mission): Promise<boolean>;
-  /** The story: its card, and its page */
-  tale: { card(): { label: string; picture: string }; open(): void };
+  /** Opens the story at one chapter */
+  tale(n: number): void;
   /** The weather that is chosen for flights over the valley */
   weather(m: Mission): string;
   /** Says that this version is no longer on the server */
@@ -197,86 +191,180 @@ interface Hooks {
 /** The pictures of the modes, fetched ahead. Never fails: a missing picture only leaves its card plain. */
 export const menuPictures = () => Promise.all(MISSIONS.map(({ id }) => new Promise<void>((done) => { const i = new Image(); i.onload = i.onerror = () => done(); i.src = fileUrl(`mode-${id}.webp`); })));
 
-/** One screen: the jet and the mode are chosen side by side, and one button leads on. The first time a mode is flown, a card says how. */
+/** The hangar: the jet, the mission and one button. The jets and the missions have a page each; the first time a mode is flown, a card says how. */
 export function createMenu(hooks: Hooks) {
-  const root = $('menu'), jets = $('jets'), modes = $('modes'), about = $('about'), next = $<HTMLButtonElement>('next'), brief = $('brief'), go = $<HTMLButtonElement>('brief-go');
+  const root = $('menu'), pick = $('pick'), next = $<HTMLButtonElement>('next'), flyNow = $<HTMLButtonElement>('pick-fly'), brief = $('brief'), go = $<HTMLButtonElement>('brief-go'), yard = $('yard'), skies = $('skies');
   const known = (m: string | null): m is Mission => MISSIONS.some((c) => c.id === m), jetName = (p: string | null): p is PlaneId => !!p && p in PLANES;
   let busy = false, wrong = '';
   let mission: Mission = 'learn', plane: PlaneId = 'f16';
   { const m = hooks.saved('mission'), p = hooks.saved('plane'); if (known(m)) mission = m; if (jetName(p)) plane = p; }
-  const card = () => MISSIONS.find((c) => c.id === mission)!;
+  const card = () => MISSIONS.find((c) => c.id === mission)!, entry = () => current(mission, hooks.saved);
   /** The mission is flown in one jet only; the player's own choice comes back afterwards. */
-  const jet = (): PlaneId => (ONLY[mission]?.[0] ?? plane);
+  const jet = (): PlaneId => (ONLY[mission] ?? plane);
+  const parked = () => hooks.saved('begin') !== 'runway', shown = () => hooks.saved('landing-by') === 'teacher';
+  const trial = (): Trial => { const t = hooks.saved('trial'); return isTrial(t) ? t : ''; };
+  const icon = (inside: string, cls = '') => { const s = document.createElement('span'); s.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"${cls && ` class="${cls}"`}>${inside}</svg>`; return s.firstElementChild!; };
+  const text = (tag: string, cls: string, words: string) => { const e = el(tag, cls); put(e, words); return e; };
 
-  function radio(pick: () => void, ...inside: (Node | string)[]) {
+  function radio(pick_: () => void, ...inside: Node[]) {
     const b = el('button', '', ...inside) as HTMLButtonElement;
-    b.type = 'button'; b.setAttribute('role', 'radio');
-    b.addEventListener('click', pick);
+    b.type = 'button'; b.setAttribute('role', 'radio'); b.addEventListener('click', pick_);
     return b;
   }
-  // Made once, so that the pictures and the place of the row stay when something else is chosen
-  const jetButtons = (Object.keys(PLANES) as PlaneId[]).map((id) => ({ id, b: radio(() => pickPlane(id), document.createTextNode(PLANES[id].name)) }));
-  const modeButtons = MISSIONS.map(({ id, name }) => {
-    const b = radio(() => pickMission(id), el('small'), el('b', '', name));
-    b.style.backgroundImage = `url(${fileUrl(`mode-${id}.webp`)})`;
-    return { id, b };
+  const button = (press: () => void, cls: string, ...inside: Node[]) => { const b = el('button', cls, ...inside) as HTMLButtonElement; b.type = 'button'; b.addEventListener('click', press); return b; };
+
+  // ---- the jets, each by its outline from above
+  const jetButtons = (Object.keys(PLANES) as PlaneId[]).map((id) => {
+    const shape = document.createElement('span'); shape.innerHTML = `<svg viewBox="-28 0 56 80" aria-hidden="true"><path d="${OUTLINES[id]}"/></svg>`;
+    return { id, b: radio(() => pickPlane(id), shape.firstElementChild!, document.createTextNode(PLANES[id].name)) };
   });
-  jets.replaceChildren(...jetButtons.map((x) => x.b)); 
-  // The story comes first. It is no mode to choose: its card opens the next chapter at once.
-  const tale = el('button', 'tale', el('small'), el('b', '', 'Story [Hikoya]')) as HTMLButtonElement; tale.type = 'button'; tale.addEventListener('click', () => hooks.tale.open());
-  modes.replaceChildren(tale, ...modeButtons.map((x) => x.b));
+  $('jets').replaceChildren(...jetButtons.map((x) => x.b));
+  function openYard() { yard.hidden = false; root.classList.add('yard'); refresh(); if (hooks.desk()) $('yard-done').focus({ preventScroll: true }); }
+  function shutYard() { if (yard.hidden) return; yard.hidden = true; root.classList.remove('yard'); refresh(); if (hooks.desk()) $('jet-open').focus({ preventScroll: true }); }
+  $('jet-open').addEventListener('click', openYard); $('yard-done').addEventListener('click', shutYard); $('yard-close').addEventListener('click', shutYard);
+  // A finger drawn across the hangar brings the next jet.
+  { let from: { x: number; y: number } | null = null; const space = $('space');
+    space.addEventListener('pointerdown', (e) => { from = { x: e.clientX, y: e.clientY }; });
+    addEventListener('pointerup', (e) => {
+      if (!from) return; const dx = e.clientX - from.x, dy = e.clientY - from.y; from = null;
+      if (Math.hypot(dx, dy) < 45 || (ONLY[mission] && yard.hidden) || root.hidden) return;
+      // The screen may be turned by the game itself: then along it is up and down.
+      const turned = $('stage').classList.contains('turned'), along = turned ? dy : dx; if (Math.abs(along) < Math.abs(turned ? dx : dy)) return;
+      step(along < 0 ? 1 : -1);
+    }); }
+  const step = (way: number) => { const all = Object.keys(PLANES) as PlaneId[]; pickPlane(all[(all.indexOf(jet()) + way + all.length) % all.length]); };
+
+  // ---- the weather, one button in the corner
+  const sky = $('sky');
+  sky.addEventListener('click', () => {
+    if (!skies.hidden) { shutSky(); return; }
+    const now = hooks.weather(mission), box = skies.querySelector('div')!;
+    box.replaceChildren(...SKY.filter(([, id]) => mission !== 'range' || (id !== 'night' && id !== 'fog')).map(([name, id]) => { const b = radio(() => { hooks.save('weather', id); shutSky(); refresh(); }, icon(SKY_ICON[id]), text('span', '', name)); b.setAttribute('aria-checked', String(id === now)); return b; }));
+    skies.hidden = false; if (hooks.desk()) box.querySelector<HTMLElement>('[aria-checked=true]')?.focus({ preventScroll: true });
+  });
+  const shutSky = () => { if (skies.hidden) return; skies.hidden = true; if (hooks.desk()) sky.focus({ preventScroll: true }); };
+  $('sky-close').addEventListener('click', shutSky);
 
   function draw() {
-    const { label, picture } = hooks.tale.card(); put(tale.firstElementChild!, label); tale.style.backgroundImage = `url(${fileUrl(picture)})`;
-    const c = card(), p = PLANES[jet()], only = ONLY[mission];
-    for (const { id, b } of jetButtons) { const on = id === jet(); b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; b.disabled = !!only && !on; }
-    for (const { id, b } of modeButtons) { const on = id === mission; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; put(b.firstElementChild!, hooks.best(id, plane)); }
-    $('jet-name').textContent = p.name;
-    put($('jet-said'), only ? only[1] : SAID[jet()]);
-    $('figures').replaceChildren(...figures(p).filter((_, i) => i !== 1 && i !== 4).map(([n, v]) => el('div', '', el('dt', '', n), el('dd', '', v))));
-    const words = el('p', wrong ? 'wrong' : '', wrong || c.about);
-    if (wrong) words.setAttribute('role', 'alert');
-    about.replaceChildren(words, el('dl', '', level(c.level), line('Time [Vaqti]', c.time)), ...(mission === 'learn' ? [part()] : mission === 'takeoff' ? [from_()] : mission === 'landing' ? [by()] : []), ...(SKIES.includes(mission) ? [sky()] : []));
-    for (const b of [next, go]) { b.setAttribute('aria-busy', String(busy)); put(b.firstElementChild!, busy ? 'Loading [Yuklanmoqda]' : wrong ? 'Try again [Qayta urinish]' : 'Fly [Boshlash]'); }
+    const e = entry(), id = jet(), p = PLANES[id];
+    for (const { id: k, b } of jetButtons) { const on = k === id; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }
+    for (const h of root.querySelectorAll('.jet-name')) put(h, p.name);
+    const numbers = figures(p), rows: [string, string][] = [['Top speed [Eng katta tezlik]', numbers[0][1].replace('km/soat', 'km/h')], ['Landing [Qo\'nish]', numbers[3][1].replace('km/soat', 'km/h')], ['Rounds [O\'q]', String(p.gun.rounds)]];
+    $('figures').replaceChildren(...rows.map(([n, v]) => el('div', '', el('dd', '', v), text('dt', '', n))));
+    put($('jet-only'), ONLY[mission] ? `${en(e.name)} is flown in the ${p.name}. With another jet you go on to free flight. [Bu topshiriq ${p.name} bilan uchiladi. Boshqasini tanlasangiz, erkin parvozga o'tasiz.]` : ''); $('jet-only').hidden = !ONLY[mission];
+    put($('mission').querySelector('span')!, wrong || e.name); $('mission').classList.toggle('wrong', !!wrong);
+    if (wrong) $('mission').setAttribute('role', 'alert'); else $('mission').removeAttribute('role');
+    sky.hidden = !SKIES.includes(mission) || (mission === 'landing' && !!e.set?.['landing-by']); sky.firstElementChild!.innerHTML = SKY_ICON[hooks.weather(mission)] ?? SKY_ICON.clear;
+    for (const b of [next, go, flyNow]) { b.setAttribute('aria-busy', String(busy)); put(b.firstElementChild!, busy ? 'Loading [Yuklanmoqda]' : wrong ? 'Try again [Qayta urinish]' : 'Fly [Boshlash]'); }
+    if (!pick.hidden) pages();
   }
 
-  /** Take-off: from the parking place with a cold engine, or straight from the runway */
-  const parked = () => hooks.saved('begin') !== 'runway';
-  const from_ = () => either('Where to start [Qayerdan boshlash]', 'begin', [["From parking [To'xtash joyidan]", 'parking', parked()], ["From the runway [Yo'lakdan]", 'runway', !parked()]]);
-  /** The lesson: which of its parts. After a part the next one is already chosen. */
-  const part = () => either('Which part [Qaysi qism]', 'lesson-part', ['Stick [Dastak]', 'Symbols [Belgilar]', 'Screens [Ekranlar]', 'Buttons [Tugmalar]', "Landing [Qo'nish]"].map((name, i) => [name, String(i), (Number(hooks.saved('lesson-part')) || 0) === i]));
-  /** Landing: with one's own hands, or looked at once while the instructor explains it */
-  const shown = () => hooks.saved('landing-by') === 'teacher';
-  const trial = (): Trial => { const t = hooks.saved('trial'); return isTrial(t) ? t : ''; };
-  /** One row: alone, one of the trials, or the instructor */
-  const by = () => {
-    const box = either("How to land [Qanday qo'nish]", 'landing-how', [...TRIALS.map(([name, id]): [string, string, boolean] => [name, id, !shown() && trial() === id]), ['Instructor [Ustoz]', 'teacher', shown()]], () => {
-      const how = hooks.saved('landing-how') ?? '', t = how === 'teacher'; hooks.save('landing-by', t ? 'teacher' : ''); if (!t) hooks.save('trial', how); refresh();
-    });
-    return box;
-  };
-  const sky = () => either('Weather [Havo]', 'weather', SKY.filter(([, id]) => mission !== 'range' || (id !== 'night' && id !== 'fog')).map(([name, id]) => [name, id, hooks.weather(mission) === (id || 'clear')]));
-  function either(label: string, key: string, ways: [string, string, boolean][], then = refresh) {
-    const box = el('div'); box.className = 'from'; box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', en(label));
-    for (const [name, value, on] of ways) {
-      const b = radio(() => { hooks.save(key, value); then(); }, ...both(name));
-      b.setAttribute('aria-checked', String(on)); box.append(b);
-    }
+  // ---- the missions: sections, their chapters, and the search; one page on a phone, side by side on a wide screen
+  let view: 'cats' | 'list' | 'find' = 'cats', section: Section = SECTIONS[0], chosen: Entry = ALL[0];
+  const unfolded = new Set<string>(), filter: Filter = { text: '', plane: '', level: 0, result: '' };
+  const STAR = '<path d="M12 2.500l2.900 6.300 6.900.8-5.100 4.700 1.400 6.800L12 17.700l-6.100 3.400 1.400-6.800L2.200 9.600l6.900-.8z"/>';
+  const at = (e: Entry) => reached(e, hooks.saved, plane);
+  function mark(e: Entry) {
+    const r = at(e), box = el('span', 'end');
+    if (r.locked) box.append(icon('<rect x="5" y="11" width="14" height="10"/><path d="M8 11V7.500a4 4 0 0 1 8 0V11"/>', 'line'));
+    else if (r.stars !== null) for (let i = 0; i < 3; i++) box.append(icon(STAR, i < r.stars ? 'star on' : 'star'));
+    else if (r.done) box.append(icon('<path d="M4 12.500l5.500 5.500L20 6"/>', 'line'));
     return box;
   }
+  function row(e: Entry, n: number, long = false) {
+    const locked = at(e).locked, b = radio(() => select(e), ...(n ? [el('small', '', String(n))] : []), text('b', '', locked ? 'Locked [Hali yopiq]' : e.name), ...(long ? [text('small', 'of', en(sectionOf(e).name))] : []), mark(e));
+    b.className = `row${long ? ' long' : ''}`; b.disabled = locked; b.setAttribute('aria-checked', String(e === chosen));
+    return b;
+  }
+  const count = (list: Entry[]) => `${list.filter((e) => at(e).done).length} / ${list.length}`;
+  function sections() {
+    $('pick-cats').replaceChildren(...SECTIONS.map((s) => {
+      const all = entriesOf(s), i = el('i'); i.style.backgroundImage = `url(${fileUrl(s.picture)})`;
+      const b = button(() => enter(s), 'cat', i, text('b', '', s.name), el('span', 'end', all.length > 1 ? count(all) : '')); b.setAttribute('aria-current', String(s === section && view !== 'cats')); return b;
+    }));
+  }
+  /** A chapter that is finished, or not begun yet, is one line; the one that is being flown stands open. */
+  function chapters() {
+    let n = 0;
+    $('pick-list').replaceChildren(...section.parts.flatMap((p, i) => {
+      const from = n, key = `${section.id}/${i}`, open = section.parts.length === 1 || unfolded.has(key); n += p.entries.length;
+      const rows = open ? p.entries.map((e, k) => row(e, from + k + 1)) : [];
+      if (section.parts.length === 1) return rows;
+      const h = button(() => { if (open) unfolded.delete(key); else unfolded.add(key); chapters(); }, 'fold', text('b', '', p.name), el('span', 'end', count(p.entries), icon('<path d="M5 9l7 7 7-7"/>', 'line')));
+      h.setAttribute('aria-expanded', String(open)); return [h, ...rows];
+    }));
+  }
+  const LEVEL = ['Any level [Daraja]', ...LEVELS];
+  function results() {
+    const list = find(filter, hooks.saved, plane), chip = (name: string, on: boolean, press: () => void) => { const b = button(() => { press(); results(); }, 'chip', text('span', '', name)); b.setAttribute('aria-pressed', String(on)); return b; }, ids = ['', ...Object.keys(PLANES)] as Filter['plane'][];
+    $('pick-chips').replaceChildren(
+      chip(filter.plane ? `${PLANES[filter.plane].name} [Samolyot]` : 'Any jet [Samolyot]', !!filter.plane, () => { filter.plane = ids[(ids.indexOf(filter.plane) + 1) % ids.length]; }),
+      chip(LEVEL[filter.level], !!filter.level, () => { filter.level = (filter.level + 1) % 4 as Filter['level']; }),
+      chip(filter.result === 'new' ? 'Not flown [Uchilmagan]' : filter.result ? 'Flown [Uchilgan]' : 'Any result [Natija]', !!filter.result, () => { filter.result = ({ '': 'new', new: 'done', done: '' } as const)[filter.result]; }));
+    put($('pick-count'), list.length ? `${list.length} ${list.length === 1 ? 'mission' : 'missions'} [${list.length} ta topshiriq]` : 'Nothing found. Try another word. [Topilmadi. Boshqa so\'z yozib ko\'ring.]');
+    $('pick-found').replaceChildren(...list.slice(0, 200).map((e) => row(e, 0, true)));
+  }
+  function pages() {
+    const lead = view === 'cats' && !hooks.desk(), e = lead ? nextOf(hooks.saved, plane) : chosen, c = MISSIONS.find((x) => x.id === e.mission)!;
+    pick.dataset.view = view;
+    put($('pick-title'), view === 'cats' || hooks.desk() ? 'Missions [Topshiriqlar]' : view === 'find' ? 'Search [Qidirish]' : section.name);
+    $('pick-now').querySelector('i')!.style.backgroundImage = `url(${fileUrl(e.picture)})`;
+    $('pick-next').hidden = e !== nextOf(hooks.saved, plane);
+    put($('pick-name'), e.name);
+    $('pick-facts').replaceChildren(...[e.minutes ? `${e.minutes} min` : '', PLANES[e.plane ?? ONLY[e.mission] ?? plane].name, LEVELS[e.level - 1]].filter(Boolean).map((t) => text('span', '', t)));
+    put($('pick-about'), e.chapter === undefined ? e.about ?? c.about : '');
+  }
+  function show(v: typeof view) {
+    view = v; sections(); if (v === 'find') results(); else chapters();
+    pages();
+    if (v === 'find') $('pick-text').focus({ preventScroll: true });
+    else if (v === 'list') { $('pick-list').scrollTop = 0; $('pick-list').querySelector('[aria-checked=true]')?.scrollIntoView({ block: 'nearest' }); }
+  }
+  function enter(s: Section) {
+    section = s;
+    const all = entriesOf(s);
+    if (!all.includes(chosen)) select(all.find((e) => { const r = at(e); return !r.done && !r.locked; }) ?? all[0], false);
+    // The chapter with the chosen mission stands open.
+    s.parts.forEach((p, i) => { if (p.entries.includes(chosen)) unfolded.add(`${s.id}/${i}`); });
+    show('list');
+  }
+  /** Writes the mission down with everything that belongs to it; its jet is brought in behind the page. A chapter of the story only opens its scene. */
+  function select(e: Entry, draw_ = true) {
+    chosen = e;
+    if (e.chapter === undefined) { for (const [k, v] of Object.entries(e.set ?? {})) hooks.save(k, v); pickMission(e.mission); }
+    if (draw_) for (const b of pick.querySelectorAll('[role=radio]')) b.setAttribute('aria-checked', 'false');
+    if (draw_ && !pick.hidden) { if (view === 'find') results(); else chapters(); pages(); }
+  }
+  function openPick() {
+    chosen = entry(); section = sectionOf(chosen); pick.hidden = false;
+    section.parts.forEach((p, i) => { if (p.entries.includes(chosen)) unfolded.add(`${section.id}/${i}`); });
+    show(hooks.desk() ? 'list' : 'cats'); $('pick-cats').scrollTop = 0;
+    if (hooks.desk()) flyNow.focus({ preventScroll: true });
+  }
+  function drop() { if (pick.hidden) return; pick.hidden = true; refresh(); if (hooks.desk()) $('mission').focus({ preventScroll: true }); }
+  /** One page back, and from the first one to the hangar */
+  function back() { if (view === 'find') show(hooks.desk() ? 'list' : 'cats'); else if (view === 'list' && !hooks.desk()) show('cats'); else drop(); }
+  $('mission').addEventListener('click', () => { if (wrong) { wrong = ''; draw(); } openPick(); });
+  $('pick-close').addEventListener('click', back);
+  $('pick-find').addEventListener('click', () => (view === 'find' ? back() : show('find')));
+  $<HTMLInputElement>('pick-text').addEventListener('input', (e) => { filter.text = (e.target as HTMLInputElement).value; results(); });
+  $('pick-now').parentElement!.addEventListener('submit', (e) => e.preventDefault());
+  flyNow.addEventListener('click', () => {
+    if (view === 'cats' && !hooks.desk()) select(nextOf(hooks.saved, plane), false);
+    if (chosen.chapter !== undefined) { hooks.tale(chosen.chapter); return; }
+    void fly();
+  });
 
-  function level(n: number) {
-    const marks = el('span', 'level'); marks.setAttribute('aria-hidden', 'true');
-    for (let i = 1; i <= 3; i++) marks.append(el('i', i <= n ? 'on' : ''));
-    const row = line('Difficulty [Qiyinligi]', LEVELS[n - 1]);
-    row.lastElementChild!.prepend(marks);
-    return row;
+  /** Two or more words side by side, one of them chosen */
+  function either(label: string, key: string, ways_: [name: string, value: string, on: boolean][], then: () => void) {
+    const box = el('div', 'from'); box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', label);
+    for (const [name, value, on] of ways_) { const b = radio(() => { hooks.save(key, value); then(); }, document.createTextNode(name)); b.setAttribute('aria-checked', String(on)); box.append(b); }
+    return box;
   }
 
   function refresh() { draw(); hooks.moved(); }
-  const show = (smooth = true) => modeButtons.find((x) => x.id === mission)!.b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: smooth ? 'smooth' : 'instant' });
-  function pickMission(m: Mission) { const before = jet(); mission = m; wrong = ''; hooks.save('mission', m); if (jet() !== before) void fetchPick(); else refresh(); show(); }
-  function pickPlane(id: PlaneId) { plane = id; hooks.save('plane', id); void fetchPick(); }
+  function pickMission(m: Mission) { const before = jet(); mission = m; wrong = ''; hooks.save('mission', m); if (jet() !== before) void fetchPick(); else refresh(); }
+  function pickPlane(id: PlaneId) { if (ONLY[mission] && ONLY[mission] !== id) { mission = 'free'; hooks.save('mission', 'free'); } plane = id; hooks.save('plane', id); void fetchPick(); }
 
   /** Work that has to be fetched: the button says so, and says when it failed. */
   async function wait(work: Promise<boolean>) {
@@ -333,18 +421,18 @@ export function createMenu(hooks: Hooks) {
     flying = false;
     if (!ready || root.hidden || m !== mission) return;
     if (!(m === 'landing' && shown())) hooks.save(`seen-${m}`, '1');
+    if (m !== 'learn') hooks.save(`seen-${entry().id}`, '1');
     (document.activeElement as HTMLElement | null)?.blur();
     if (!brief.hidden && !hooks.saved('stick')) hooks.save('stick', 'down');
-    brief.hidden = true; asked = false;
+    brief.hidden = true; asked = false; pick.hidden = yard.hidden = skies.hidden = true; root.classList.remove('yard');
     hooks.start(m);
   }
 
   next.addEventListener('click', () => void fly());
   go.addEventListener('click', () => void fly());
-  $('guide').addEventListener('click', explain);
   $('brief-close').addEventListener('click', shut);
 
-  // Keyboard: left and right through the modes, up and down through the jets, Enter flies.
+  // Keyboard: left and right through the jets, up and down through the buttons, Enter flies.
   /** Up and down through the buttons of a panel */
   const walk = (box: HTMLElement, way: number) => {
     const all = [...box.querySelectorAll<HTMLButtonElement>('button')].filter((b) => !b.disabled && b.offsetParent);
@@ -362,15 +450,20 @@ export function createMenu(hooks: Hooks) {
     if (!dialog.hidden) { if (way) { stop(); walk($('actions'), way); } return; }
     if (root.hidden) return;
     if (!brief.hidden) { if (e.key === 'Escape') { stop(); shut(); } else if (way) { stop(); walk(brief, way); } return; }
+    if (!skies.hidden) { if (e.key === 'Escape') { stop(); shutSky(); } else if (way) { stop(); walk(skies, way); } return; }
+    if (!pick.hidden) {
+      if (e.key === 'Escape') { stop(); back(); } else if (way && !(e.target instanceof HTMLInputElement && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'))) { stop(); walk(pick, way); }
+      else if (e.target instanceof HTMLInputElement) e.stopPropagation();
+      return;
+    }
+    if (e.key === 'Escape' && !yard.hidden) { stop(); shutYard(); return; }
     if (way) {
       stop();
-      const row = e.key === 'ArrowLeft' || e.key === 'ArrowRight' ? modeButtons : jetButtons, all = row.map((x) => x.b).filter((b) => !b.disabled);
-      const b = all[(all.findIndex((x) => x.getAttribute('aria-checked') === 'true') + way + all.length) % all.length];
-      b.focus({ preventScroll: true }); if (all.length > 1) b.click();
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') step(way); else walk(yard.hidden ? $('home') : yard, way);
     } else if (e.key === 'Enter' && !e.repeat) {
       const on = document.activeElement;
-      if (on instanceof HTMLButtonElement && on.offsetParent && !jets.contains(on) && !modes.contains(on)) return; // the button's own press
-      stop(); next.click();
+      if (on instanceof HTMLButtonElement && on.offsetParent) return; // the button's own press
+      stop(); (yard.hidden ? next : $('yard-done')).click();
     }
   }, true);
 
@@ -391,15 +484,13 @@ export function createMenu(hooks: Hooks) {
       const left = brief.offsetLeft + brief.offsetWidth;
       return left < root.offsetWidth - 200 ? { x: left, y: root.offsetHeight * 0.2, w: root.offsetWidth - left, h: root.offsetHeight * 0.6 } : { x: 0, y: 50, w: root.offsetWidth, h: Math.max(120, brief.offsetTop - 60) };
     },
-    /** Before the flight the camera comes nearer. */
-    get near() { return !brief.hidden; },
     open() {
-      root.hidden = false; brief.hidden = true; wrong = ''; draw(); if (hooks.saved('mission')) show(false); else modes.scrollLeft = 0; void fetchPick();
+      root.hidden = false; brief.hidden = pick.hidden = yard.hidden = skies.hidden = true; root.classList.remove('yard'); wrong = ''; draw(); void fetchPick();
       // The other jets come quietly once the first picture stands.
-      setTimeout(hooks.fetchJets, 1500);
+      setTimeout(() => { hooks.fetchJets(); void menuPictures(); }, 1500);
     },
     refresh: draw,
     /** The task of the day: its mode and jet are chosen, and the card says how it is flown. */
-    take(m: Mission, id: PlaneId) { mission = m; plane = id; wrong = ''; hooks.save('mission', m); hooks.save('plane', id); void fetchPick(); show(); explain(); },
+    take(m: Mission, id: PlaneId) { mission = m; plane = id; wrong = ''; hooks.save('mission', m); hooks.save('plane', id); void fetchPick(); pick.hidden = true; explain(); },
   };
 }
