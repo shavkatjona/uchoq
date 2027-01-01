@@ -62,6 +62,8 @@ export type CrashReason = 'terrain' | 'hard' | 'gear' | 'bank' | 'nose' | 'offRu
 /** So much of the jet's tilt the springs of the legs take up, the wheels staying on the ground */
 export const GIVE = (pitch: number, bank: number) => ({ pitch: clamp(pitch, -0.032, 0.007), bank: clamp(bank, -0.035, 0.035) });
 
+/** How fast the air swings the nose round to the path: radians a second for each metre a second. By judgement, near what a fighter does at 100 m/s. */
+const SWING = 0.021;
 /** What ends a landing without breaking the jet to pieces: it slides on */
 const SLIDES: CrashReason[] = ['grass', 'offRunway', 'gear', 'bank', 'nose', 'hard'];
 
@@ -398,12 +400,16 @@ export class Flight {
     this.inv.copy(this.quat).invert();
     this.vb.copy(this.wind).applyQuaternion(this.inv);
     const moving = V > 3;
-    this.alpha = moving ? Math.atan2(-this.vb.y, Math.max(-this.vb.z, 0.01)) : 0;
-    this.beta = moving ? Math.atan2(this.vb.x, Math.max(-this.vb.z, 0.01)) : 0;
+    // A jet that slides back tail first has the air along its body again, from behind: no angle, hardly any drag.
+    const along = Math.max(this.onGround ? -this.vb.z : Math.abs(this.vb.z), 0.01);
+    this.alpha = moving ? Math.atan2(-this.vb.y, along) : 0;
+    this.beta = moving ? Math.atan2(this.vb.x, along) : 0;
     this.mach = Va / Math.sqrt(1.4 * 287.05 * temperature);
     // What the speed needle feels: the pressure of the oncoming air, not the speed over the ground.
     const pressure = rho * 287.05 * temperature / 101_325;
-    this.indicated = 340.29 * Math.sqrt(5 * (Math.pow(pressure * (Math.pow(1 + 0.2 * this.mach ** 2, 3.5) - 1) + 1, 2 / 7) - 1));
+    // Air from behind does not press on it at all.
+    const ahead = this.onGround ? 1 : clamp(-this.vb.z / Math.max(Va, 1) * 3, 0, 1);
+    this.indicated = ahead * 340.29 * Math.sqrt(5 * (Math.pow(pressure * (Math.pow(1 + 0.2 * this.mach ** 2, 3.5) - 1) + 1, 2 / 7) - 1));
 
     this.fwd.set(0, 0, -1).applyQuaternion(this.quat);
     this.up.set(0, 1, 0).applyQuaternion(this.quat);
@@ -701,6 +707,12 @@ export class Flight {
     return clamp((load - lean) * perG + miss / (miss * this.carried < 0 ? ride!.settle * (1.4 + ride!.hold * this.eased * clamp(1.8 - Math.abs(miss) / 0.1, 0, 1)) : ride!.settle) + beyond, -0.7, 0.7);
   }
 
+  /** 0 to 1: how far the jet is out of its pilot's hands, because it has no speed left or the air comes at it from behind */
+  private loose() {
+    const Va = this.wind.length();
+    return Math.max(clamp((28 - Va) / 10, 0, 1), clamp((this.vb.z / Math.max(Va, 1) + 0.3) * 4, 0, 1));
+  }
+
   private rotate(dt: number, V: number, q: number) {
     const c = this.controls, jet = this.spec;
     const { pitch, bank } = this.attitude();
@@ -787,7 +799,7 @@ export class Flight {
       // The nose follows the air, and drops when the wing stops flying.
       // Rolling turns the jet about its path, not about its nose, so it does not slide sideways.
       rc += (this.beta * 1.4 + this.rates.roll * Math.tan(clamp(this.alpha, -0.3, 0.9))) * authority;
-      if (this.alpha > jet.maxAlpha - 0.04) qc -= (this.alpha - jet.maxAlpha + 0.04) * 3;
+      if (this.alpha > jet.maxAlpha - 0.04) qc -= Math.min((this.alpha - jet.maxAlpha + 0.04) * 3, 1.2);
       if (this.alpha < -0.26) qc += Math.min(1, (-0.26 - this.alpha) * 3);
       qc -= (1 - authority) * 0.3 * this.up.y;
       // The torn wing carries less and drops, the more the harder the jet pulls. In level flight the computer holds it.
@@ -798,6 +810,7 @@ export class Flight {
     }
 
     this.steer(dt, { pitch: qc, roll: pc, yaw: rc }, V, q);
+    const loose = this.onGround ? 0 : this.loose(), { pitch: wasPitch, roll: wasRoll, yaw: wasYaw } = this.rates;
     const k = dt / (this.onGround ? 0.12 : jet.answer[1]);
     this.rates.pitch += (qc - this.rates.pitch) * k;
     // The ailerons need a moment to reach out, so a roll gathers way instead of starting at once. To stop it the air helps them: that goes quicker.
@@ -806,6 +819,16 @@ export class Flight {
       this.rates.roll += (this.rolled - this.rates.roll) * dt / jet.answer[0] * (this.rolled * this.rates.roll < this.rates.roll ** 2 ? 1.7 : 1);
     }
     this.rates.yaw += (rc - this.rates.yaw) * k;
+    if (loose) {
+      // Nothing steers a jet that hangs in the air without speed: it keeps the turn it has. The air, once there is some, swings the nose round
+      // to where the jet is going, weakly at first and harder with the square of the speed, and the nose swings past and back like a pendulum.
+      const Va = this.wind.length(), push = (SWING * Va) ** 2, bite = (0.05 + 0.7 * SWING * Va) * dt, by = this.vb.y / Math.max(Va, 1), bx = this.vb.x / Math.max(Va, 1);
+      // Nozzles that swing up and down turn the jet without any air.
+      const jets = jet.steered ? this.rpm ** 2 * clamp((c.pitch * 0.6 - wasPitch) * 2, -1.2, 1.2) : 0;
+      this.rates.pitch += (wasPitch + (push * by + jets) * dt - wasPitch * bite - this.rates.pitch) * loose;
+      this.rates.yaw += (wasYaw + push * bx * dt - wasYaw * bite - this.rates.yaw) * loose;
+      this.rates.roll += (wasRoll - wasRoll * (0.3 * dt + bite) - this.rates.roll) * loose;
+    }
 
     this.dq.set(this.rates.pitch * dt / 2, -this.rates.yaw * dt / 2, -this.rates.roll * dt / 2, 1);
     this.quat.multiply(this.dq).normalize();
