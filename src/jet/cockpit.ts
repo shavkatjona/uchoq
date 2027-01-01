@@ -1,3 +1,4 @@
+import { createMirrors } from './mirrors';
 import { Quaternion, Vector3 } from 'three';
 import { drawBoot, type Screen } from './boot';
 import { readings } from './readings';
@@ -35,6 +36,8 @@ export interface PanelSpec {
   glass?: string;
   /** How far down the struts sit that carry the picture's sides on to the edge of a wide screen. */
   rails: number;
+  /** It has mirrors on the canopy bow, see mirrors.ts */
+  mirrors?: boolean;
   /** What is left of the panel at night without the screens' light. Round gauges have lamps of their own, which here light the whole panel a little. */
   flood?: string;
   /** Picture of its letters and scales, which are lit from behind at night */
@@ -128,7 +131,7 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
   const image = document.getElementById('panel') as HTMLImageElement;
   const shade = document.getElementById('shade')!, glow = document.getElementById('glow')!, sweep = document.getElementById('sweep')!, spill = document.getElementById('spill') as HTMLCanvasElement, ghost = document.getElementById('ghost')!, lit = document.getElementById('lit') as HTMLImageElement, spread = createSpill(spill, spec.dials, spec.flood);
   const rails = document.getElementById('rails')!, bows = document.getElementById('bows')!, frame = document.getElementById('frame')!;
-  const canvas = document.getElementById('dials') as HTMLCanvasElement;
+  const canvas = document.getElementById('dials') as HTMLCanvasElement, mirrors = createMirrors();
   const g = canvas.getContext('2d')!;
   let k = 1, rest = 0, small = false;
   const inv = new Quaternion(), sun = new Vector3(); const washed = { most: 0, mid: 0, tone: '' };
@@ -170,6 +173,7 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
       canvas.style.top = `${spec.dials.top * scale}px`;
       canvas.style.height = `${(spec.dials.bottom - spec.dials.top) * scale}px`;
       k = scale * ratio;
+      mirrors.fit(scale, ratio, !!spec.mirrors && !wide);
       canvas.width = Math.round(GRID.w * k);
       canvas.height = Math.round((spec.dials.bottom - spec.dials.top) * k);
       return {
@@ -181,6 +185,8 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
     },
 
     get small() { return small; },
+    /** Snow lies on the land behind */
+    snow(on: boolean) { mirrors.snow = on; },
     high: !!spec.raise,
     map: spec.parts.map, state: spec.parts.state,
 
@@ -209,6 +215,7 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
       g.setTransform(k, 0, 0, k, 0, -spec.dials.top * k);
 
       drawPanel(g, f, small);
+      mirrors.draw(f);
       if (washed.most > 0.01) wash(g, spec.screens, washed);
       if (f.power > 0) drawBoot(g, spec.screens, readings.awake);
       spill.hidden = ghost.hidden = !WEATHER.uNight.value; lit.hidden = spill.hidden || !spec.lit;
@@ -219,6 +226,7 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
     /** The sun stands still in the world, so its light moves over the panel as the jet turns. */
     /** `mist`: how deep in a cloud, 0 to 1. In there the light comes from everywhere and nothing throws a shadow. */
     light(quat: Quaternion, mist = 0) {
+      mirrors.mist = mist;
       sun.copy(SUN_DIR).applyQuaternion(inv.copy(quat).invert());
       const lit = clamp(sun.y * 0.9 + 0.15, 0, 1) * clamp(0.75 + sun.z * 0.45, 0.25, 1);
       // At night the light comes from the screens, see createSpill. Lightning shows it for a moment.
