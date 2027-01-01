@@ -322,6 +322,9 @@ function tower(b: Builder, x: number, z: number) {
   for (const [px, pz, h] of [[1.5, 1, 7], [-2, -1, 5], [0, -3, 3.5]]) b.bar([px, 35.8, pz], [px, 35.8 + h, pz], 0.12, plain(0.5, 0.08, 0.05));
 }
 
+/** Stretches of a shelter from its mouth inwards, and how much daylight each gets */
+const BAYS: [number, number, number][] = [[0, -4, 0.46], [-4, -9, 0.33], [-9, -17, 0.21], [-17, -33, 0.10]];
+
 /** Half-buried concrete shelter; its mouth faces +x before turning. */
 function shelter(b: Builder, x: number, z: number, turn: number) {
   b.at(x, z, turn);
@@ -331,9 +334,12 @@ function shelter(b: Builder, x: number, z: number, turn: number) {
     const [z0, y0] = on(k, r), [z1, y1] = on(k + 1, r), [a0, c0] = on(k, r - 1.1), [a1, c1] = on(k + 1, r - 1.1);
     b.quad([0, y0, z0], [-deep, y0, z0], [-deep, y1, z1], [0, y1, z1], skin);
     b.quad([0, c0, a0], [0, y0, z0], [0, y1, z1], [0, c1, a1], { ...skin, tint: [1, 0.97, 0.88] });
-    b.quad([-9, c0, a0], [0, c0, a0], [0, c1, a1], [-9, c1, a1], { ...skin, tint: [0.34, 0.33, 0.31] });
-    b.quad([-9, 0, a0], [-9, 0, a1], [-9, c1, a1], [-9, c0, a0], { ...skin, tint: [0.05, 0.05, 0.05] });
-    b.quad([-9, 0, a1], [-9, 0, a0], [-9, c0, a0], [-9, c1, a1], black);
+    // Daylight comes in at the mouth and dies away towards the back, on the vault as on the floor
+    BAYS.forEach(([from, to, light], i) => {
+      b.quad([to, c0, a0], [from, c0, a0], [from, c1, a1], [to, c1, a1], { ...skin, tint: [light, light * 0.97, light * 0.9] });
+      if (!k) b.quad([to, 0.03, r - 1.2], [from, 0.03, r - 1.2], [from, 0.03, 1.2 - r], [to, 0.03, 1.2 - r], { layer: M.SLABS, size: [6, 6], tint: [light * (i ? 1 : 1.5), light * (i ? 0.97 : 1.45), light * (i ? 0.9 : 1.35)] });
+    });
+    b.quad([1 - deep, 0, a1], [1 - deep, 0, a0], [1 - deep, c0, a0], [1 - deep, c1, a1], { ...skin, tint: [0.10, 0.097, 0.09] });
     b.quad([-deep, 0, z1], [-deep, 0, z0], [-deep, y0, z0], [-deep, y1, z1], skin);
   }
   // Earth heaped against the sides: steep above, running out flat below, sloping down at both ends
@@ -800,7 +806,7 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
     /** The sun stands elsewhere now, or not at all */
     sun() { shade.quad.visible = !WEATHER.uRain.value && !WEATHER.uFog.value && !WEATHER.uNight.value; if (shade.quad.visible) shade.draw(); },
     update(eye: Vector3, pixelRatio: number, time: number, jet: { pos: Vector3; quat: Quaternion; heightAboveGround: number }, plane: PlaneId, way: Route) {
-      wind.time.value = time; life.update(eye, time);
+      wind.time.value = time; life.update(eye, time, jet.pos);
       lamps.geometry.setDrawRange(0, WEATHER.uRain.value || WEATHER.uFog.value || WEATHER.uNight.value || WEATHER.uDawn.value ? Infinity : standing);
       wet.visible = WEATHER.uRain.value > 0 && eye.y < 160 && Math.abs(eye.x) < 6000 && Math.abs(eye.z) < 6000;
       const { x, y, z, w } = jet.quat;
