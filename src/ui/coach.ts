@@ -216,7 +216,8 @@ function homeward(f: Flight) {
   const { heading } = f.attitude(), { x, z } = f.pos, far = Math.hypot(x, z - GATE), nm = Math.max(1, Math.round(Math.hypot(x, z) / 1852)), a = asks(f);
   // Aimed straight at that place, a jet that cannot turn tightly enough circles round it for ever. So it goes past the field beside the runway first,
   // and turns in from there; one that comes from that side anyway turns in at once. (Six kilometres aside: a gentle turn at 250 kt is that wide.)
-  if (a.inbound ? z < 4500 : z > GATE + 2500 || (z > 7000 + Math.abs(x) * 0.36 && Math.cos(heading) > 0.3)) a.inbound = !a.inbound;
+  // Turned in from far aside it would meet the line close to the field and be sent round again: it turns in only where it meets the line eleven kilometres out.
+  if (a.inbound ? z < 4500 : (z > GATE + 2500 && z - Math.abs(x) / 1.96 > 11_000) || (z > 8500 + Math.abs(x) * 0.5 && Math.cos(heading) > 0.3)) a.inbound = !a.inbound;
   // Onto the line of the runway, the more steeply the farther off it is
   const to = a.inbound ? -Math.max(-1.1, Math.min(1.1, x / 3000)) : Math.atan2((x < 0 ? -6000 : 6000) - x, z - GATE - 5000);
   const turn = Math.atan2(Math.sin(to - heading), Math.cos(to - heading)), near = far < 15_000;
