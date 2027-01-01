@@ -5,7 +5,7 @@ import { Errand } from './ladder';
 import { People } from './world/people';
 import { asks, keep, prefs, shape, where, type Ask, type Spot } from './pads';
 import { clamp, D2R, lerp, load, PHONE, opened, setAnisotropy, smooth, tex, toward, TOUCH, turn, wait } from './util';
-import { Sky } from './world/sky';
+import { Sky } from './world/sky'; import { frontFirst } from './world/order';
 import { Land } from './world/land';
 import { Base, field, HANGAR, world, YAW } from './world/base';
 import { JetModel, REST, type JetId, type Pose } from './jets/model';
@@ -46,8 +46,8 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const ICON = { sound: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 010 7M19 6a9 9 0 010 12"/></svg>', silent: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>', help: '<svg viewBox="0 0 24 24"><path d="M8 9a4 4 0 118 0c0 2.6-4 3-4 5.5M12 18.5v.1"/></svg>', menu: '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>', cam: '<svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg>', full: '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>', small: '<svg viewBox="0 0 24 24"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg>' };
 
 // ---------------------------------------------------------------- the picture
-const gl = new THREE.WebGLRenderer({ canvas: $('#view') as HTMLCanvasElement, antialias: true, powerPreference: 'high-performance' });
-gl.toneMapping = THREE.CustomToneMapping; gl.toneMappingExposure = .86; gl.shadowMap.enabled = true; gl.localClippingEnabled = true; gl.shadowMap.type = THREE.PCFShadowMap; setAnisotropy(Math.min(PHONE ? 4 : 8, gl.capabilities.getMaxAnisotropy()));
+const gl = new THREE.WebGLRenderer({ canvas: $('#view') as HTMLCanvasElement, antialias: true, stencil: true, powerPreference: 'high-performance' });
+gl.toneMapping = THREE.CustomToneMapping; gl.toneMappingExposure = .86; gl.shadowMap.enabled = true; frontFirst(gl); gl.localClippingEnabled = true; gl.shadowMap.type = THREE.PCFShadowMap; setAnisotropy(Math.min(PHONE ? 4 : 8, gl.capabilities.getMaxAnisotropy()));
 let ratio = Math.min(devicePixelRatio || 1, PHONE ? 1.6 : 2); const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(50, 1, .1, 300000), sky = new Sky(gl, scene), sound = new Sound(), ui = $('#ui');
 sky.shadows(PHONE ? 1536 : 2048, 40); let wide = true;
 const size = () => { gl.setPixelRatio(ratio); const v = gl.domElement, W = v.clientWidth || innerWidth, H = v.clientHeight || innerHeight; gl.setSize(W, H, false); cam.aspect = W / H; wide = cam.aspect > 1; cam.updateProjectionMatrix(); }; addEventListener('resize', size); size();

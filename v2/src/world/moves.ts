@@ -1,5 +1,6 @@
 import { STAND } from './things';
 import * as THREE from 'three';
+import { LAID } from './order';
 import { clamp } from '../maths';
 import { Kit, LX, LZ, hull, type Skin } from './kit';
 import { inAir } from './sky';
@@ -51,7 +52,7 @@ export class Moves {
   private pave() {
     const P: number[] = [], W: number[] = [], I: number[] = []; for (const { p, w } of ROADS) { let run = 0; const half = w / 2 + 1, L = p.map((e, i) => { const d = (a: P2, b: P2) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; }, a = i ? d(p[i - 1], e) : d(e, p[1]), b = i + 1 < p.length ? d(e, p[i + 1]) : a, n = [a[1] + b[1], -a[0] - b[0]], k = 2 / (n[0] * n[0] + n[1] * n[1]); return [n[0] * k, n[1] * k]; }); const whole = p.slice(1).reduce((s, e, i) => s + Math.hypot(e[0] - p[i][0], e[1] - p[i][1]), 0); p.forEach((e, i) => { if (i) run += Math.hypot(e[0] - p[i - 1][0], e[1] - p[i - 1][1]); const n = P.length / 3; for (const s of [-1, 1]) { P.push(e[0] + L[i][0] * half * s, 0, -e[1] - L[i][1] * half * s); W.push(half * s, run, w / 2, whole); } if (i) I.push(n - 2, n - 1, n + 1, n - 2, n + 1, n); }); }
     // long strips are cut, so that the lift by distance below holds all along them
-    const g0 = new THREE.BufferGeometry(); g0.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g0.setAttribute('way', new THREE.Float32BufferAttribute(W, 4)); g0.setIndex(I); const g = cut(g0, 14), m = new THREE.Mesh(g, inAir(new THREE.MeshStandardMaterial({ roughness: .93, blending: THREE.CustomBlending, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -6 }), (s) => {
+    const g0 = new THREE.BufferGeometry(); g0.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g0.setAttribute('way', new THREE.Float32BufferAttribute(W, 4)); g0.setIndex(I); const g = cut(g0, 14), m = new THREE.Mesh(g, inAir(new THREE.MeshStandardMaterial({ roughness: .93, blending: THREE.CustomBlending, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -6, ...LAID }), (s) => {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 way; varying vec4 vW; varying vec2 vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = way; vG = position.xz; transformed.y += distance(cameraPosition, (modelMatrix * vec4(position, 1.)).xyz) * .0009;').replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0., 1., 0.);');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
         varying vec4 vW; varying vec2 vG; float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); } float n21(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); } float gWet = 0.;`).replace('#include <color_fragment>', `#include <color_fragment>
