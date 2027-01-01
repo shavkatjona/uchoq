@@ -118,6 +118,8 @@ export class Flow {
   aside() { const f = this.f; if (!f.onGround) return ''; const v = field(f.pos)[1], out = v * (Math.abs(turn(f.heading, 76.6)) < 90 ? 1 : -1), to = out > 0 ? 'o‘ngga' : 'chapga', d = Math.abs(v); return d > RUNWAY.width / 2 + 1 ? (this.step.id === 'roll' ? `, yo‘lakdan chiqdingiz: gazni yoping, ${to} qayting` : `, yo‘lakdan chiqdingiz: ${to} qayting`) : d > 7 ? `, ${to} oling` : ''; }
   /** The last seconds before the wheels touch. The nose comes up first and the power goes last: closed at 20 m, the F-14 comes down hard enough to break its gear. */
   flare() { const f = this.f, u = field(f.pos)[0]; if (f.onGround || f.agl > 22 || u > 1700) return ''; const e = beam(f).v, side = Math.abs(e) > 9 ? `, ${beam(f).loc > 0 ? 'o‘ngga' : 'chapga'} oling` : ''; return (this.kt < f.s.app - 12 && f.agl > 6 ? 'Tezlik kam, gaz bering' : f.agl > 6 ? 'Burunni 3° ko‘taring, gazga tegmang' : 'Burunni ushlang, gazni yoping') + side; }
+  /** On the way out: height and speed, when they are far from what the card asks. */
+  pace() { const f = this.f, h = f.pos.y, want = f.s.id === 'f14' ? 500 : 400; return (h > 3700 ? ', pastroq tushing' : h < 2300 && f.vel.y < 4 ? ', balandroq chiqing' : '') + (this.kt > want + 60 ? ', gazni kamaytiring' : this.kt < want - 90 && f.vel.y < 15 ? ', gaz bering' : ''); }
   /** In the air: which way to turn for the place the needles point at. */
   way() { const e = turn(this.f.track, this.nav().brg), d = Math.round(Math.abs(e) / 5) * 5; return Math.abs(e) < 7 ? ', yo‘nalish to‘g‘ri' : d > 150 ? ', orqaga buriling' : `, ${d}° ${e > 0 ? 'o‘ngga' : 'chapga'}`; }
   /** The line under the task while the jet rolls in. */
