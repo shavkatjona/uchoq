@@ -38,7 +38,7 @@ export interface PanelSpec {
   /** Its screens, in the order in which they wake */
   screens: Screen[];
   /** The area where the green symbols may appear, and the box they are laid out in. */
-  symbols: { outline: [number, number][]; left: number; right: number; top: number; helmet: boolean; /** Writes the hardest pull of the flight on the glass */ peak?: boolean; /** Its ladder's lines point at the horizon, the more so the steeper */ bent?: boolean; /** A small sight on the helmet's visor, by day */ sight?: boolean; /** Two arrows run together as the ground comes near */ chevrons?: boolean };
+  symbols: { outline: [number, number][]; /** Outer side of the plate's bright cut edge, where the picture has one */ rim?: [number, number][]; left: number; right: number; top: number; helmet: boolean; /** Writes the hardest pull of the flight on the glass */ peak?: boolean; /** Its ladder's lines point at the horizon, the more so the steeper */ bent?: boolean; /** A small sight on the helmet's visor, by day */ sight?: boolean; /** Two arrows run together as the ground comes near */ chevrons?: boolean };
 }
 
 /** Head-up display on a glass plate, round gauges and two small screens. */
@@ -47,6 +47,7 @@ export const CLASSIC: PanelSpec = {
   parts: { map: [785, 1483, 226, 244], fuel: [921, 1296, 118, 118], state: [106, 1483, 226, 244] },
   symbols: {
     sight: true, chevrons: true,
+    rim: [[316, 645], [427, 485], [687, 485], [802, 645], [774, 645], [668, 509], [452, 509], [342, 645]],
     outline: [[452, 509], [668, 509], [774, 642], [750, 760], [735, 900], [722, 1044], [592, 1044], [586, 1010], [530, 1010], [524, 1044], [396, 1044], [382, 900], [364, 760], [342, 642]],
     left: 368, right: 748, top: 505, helmet: false, peak: true,
   },
