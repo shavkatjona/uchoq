@@ -213,6 +213,10 @@ function groundMaterial(a: Assets) {
       uniform float snow, thrift; uniform sampler2D near, mid, far, detail, land, town, field, cliff, shade, thrown;
       ${AIR}
       /** Bushes strewn over a slope: x how much of this spot is leaf, y how much is their shadow. Too small to see, they melt into an even tone. */
+      // Outside the better pictures every stretch of farms has its own habits: which way the strips run, how narrow they are, what is mostly sown.
+      vec3 habit(vec2 cell, float m){ return m < 23000.0 ? vec3(0.0, 1.0, 1.0) : vec3(step(0.5, fract(sin(dot(floor(cell / vec2(9.0, 5.0)), vec2(39.3, 11.1))) * 917.3)), 0.6 + 1.3 * fract(sin(dot(floor((cell + 3.0) / vec2(13.0, 7.0)), vec2(17.9, 53.7))) * 611.7), 0.45 + 1.7 * fract(sin(dot(floor((cell + 5.0) / vec2(11.0, 8.0)), vec2(71.1, 23.9))) * 373.1)); }
+      // How much of a pixel a line covers that is this far away and this wide to each side
+      float line(float away, float wide, float px){ return clamp((wide - away) / max(px, 0.3) + 0.5, 0.0, 1.0) * min(1.0, 2.0 * wide / px); }
       vec2 scrub(vec2 p, float size, float share, float pixel){
         vec2 cell = floor(p / size), q = p / size - cell;
         float h = fract(sin(dot(cell, vec2(127.1, 311.7))) * 4375.85), h2 = fract(h * 57.31), h3 = fract(h * 311.7);
@@ -347,8 +351,9 @@ function groundMaterial(a: Assets) {
         // Beyond 8 km none of this can be made out, and skipping it keeps phones cool.
         // Outside the better pictures the fields go on far beyond the reach of their furrows: plain strips of colour, as long as they are wider than a pixel.
         if (m > 22000.0 && d > 5000.0 && d < 32000.0 && plain > 0.0 && pixel < 320.0) {
-          vec2 cell = floor(q2 / vec2(200.0, 320.0)); float pick = fract(sin(dot(cell, vec2(12.7, 78.2))) * 437.5), strips = 1.0 + floor(pick * 3.99), strip = floor((q2.x / 200.0 - cell.x) * strips), sown = fract(pick * 31.0 + strip * 0.37);
-          vec2 mid2 = (cell + vec2((strip + 0.5) / strips, 0.5)) * vec2(200.0, 320.0);
+          vec2 cell = floor(q2 / vec2(200.0, 320.0)); float pick = fract(sin(dot(cell, vec2(12.7, 78.2))) * 437.5), strips, strip, sown; vec3 own = habit(cell, m); vec2 in2 = q2 / vec2(200.0, 320.0) - cell;
+          strips = 1.0 + floor(pick * 3.99 * own.y); strip = floor(mix(in2.x, in2.y, own.x) * strips); sown = pow(fract(pick * 31.0 + strip * 0.37), own.z);
+          vec2 mid2 = (cell + mix(vec2((strip + 0.5) / strips, 0.5), vec2(0.5, (strip + 0.5) / strips), own.x)) * vec2(200.0, 320.0);
           vec3 soft = textureLod(far, vec2(${COS.toFixed(6)} * mid2.x + ${SIN.toFixed(6)} * mid2.y, -${SIN.toFixed(6)} * mid2.x + ${COS.toFixed(6)} * mid2.y) / ${FAR.toFixed(1)} + 0.5, 0.5).rgb;
           soft /= 1.0 + 2.2 * max(dot(soft, vec3(0.3, 0.6, 0.1)) - 0.12, 0.0);
           soft = mix(soft * (0.8 + 0.4 * fract(sown * 9.0)), sown < 0.3 ? vec3(0.085, 0.135, 0.035) : sown < 0.5 ? vec3(0.14, 0.17, 0.05) : sown < 0.72 ? vec3(0.20, 0.135, 0.08) : sown < 0.88 ? vec3(0.30, 0.24, 0.13) : vec3(0.045, 0.075, 0.025), mix(0.6, 0.4, smoothstep(6000.0, 14000.0, d)));
@@ -367,13 +372,13 @@ function groundMaterial(a: Assets) {
         vec2 cell = floor(q2 / vec2(200.0, 320.0)), in2 = q2 - cell * vec2(200.0, 320.0);
         float pick = fract(sin(dot(cell, vec2(12.7, 78.2))) * 437.5);
         // Every strip of a field has one crop: the colour the satellite saw in its middle, with a clean border.
-        float strips = 1.0 + floor(pick * 3.99), strip = floor(in2.x / 200.0 * strips);
-        vec2 mid2 = (cell + vec2((strip + 0.5) / strips, 0.5)) * vec2(200.0, 320.0);
+        vec3 own = habit(cell, m); float strips = 1.0 + floor(pick * 3.99 * own.y), strip = floor(mix(in2.x / 200.0, in2.y / 320.0, own.x) * strips);
+        vec2 mid2 = (cell + mix(vec2((strip + 0.5) / strips, 0.5), vec2(0.5, (strip + 0.5) / strips), own.x)) * vec2(200.0, 320.0);
         vec2 at = vec2(${COS.toFixed(6)} * mid2.x + ${SIN.toFixed(6)} * mid2.y, -${SIN.toFixed(6)} * mid2.x + ${COS.toFixed(6)} * mid2.y);
         vec3 soft = mix(textureLod(near, at / ${NEAR.toFixed(1)} + 0.5, 2.5).rgb, textureLod(mid, at / ${MID.toFixed(1)} + 0.5, 1.5).rgb, step(9800.0, max(abs(at.x), abs(at.y))));
         if (m > 22000.0) soft = mix(soft, textureLod(far, at / ${FAR.toFixed(1)} + 0.5, 0.5).rgb, smoothstep(22000.0, 23500.0, m));
         soft /= 1.0 + 2.2 * max(dot(soft, vec3(0.3, 0.6, 0.1)) - 0.12, 0.0);
-        float sown = fract(pick * 31.0 + strip * 0.37);
+        float sown = pow(fract(pick * 31.0 + strip * 0.37), own.z);
         vec3 kind = sown < 0.3 ? vec3(0.085, 0.135, 0.035) : sown < 0.5 ? vec3(0.14, 0.17, 0.05) : sown < 0.72 ? vec3(0.20, 0.135, 0.08) : sown < 0.88 ? vec3(0.30, 0.24, 0.13) : vec3(0.045, 0.075, 0.025);
         soft = mix(soft * (0.8 + 0.4 * fract(sown * 9.0)), kind, 0.6);
         vec3 crop = texture2D(field, (pick < 0.5 ? q2 : q2.yx) / 128.0).rgb;
@@ -388,6 +393,25 @@ function groundMaterial(a: Assets) {
         c = mix(c, farm, (1.0 - built) * plain * mix(smoothstep(8000.0, 5200.0, d), smoothstep(0.21, 0.56, exp(-d / 5200.0)), charted));
         c = mix(c, street, built * smoothstep(0.12, 0.5, close));
         } else flat_ = plain * (1.0 - built) * (1.0 - smoothstep(0.004, 0.02, slope));
+        // Roads with rows of trees and small streams with green banks wind through the farms out there, made up.
+        if (m > 23000.0 && d < 32000.0 && plain > 0.0) {
+          vec2 r1 = mat2(0.82, -0.57, 0.57, 0.82) * p + 380.0 * vec2(sin(p.y / 2300.0) + 0.5 * sin(p.y / 870.0 + 1.0), sin(p.x / 2700.0 + 2.0) + 0.5 * sin(p.x / 990.0)), px = max(fwidth(r1), 0.3), G = vec2(2100.0, 2900.0), id = floor(r1 / G), e = abs(r1 - (id + 0.5) * G);
+          float here = plain * smoothstep(23000.0, 24500.0, m) * (1.0 - smoothstep(0.01, 0.05, slope)) * smoothstep(32000.0, 18000.0, d);
+          for (int i = 0; i < 2; i++) {
+            float along = i == 0 ? r1.y : r1.x, off = i == 0 ? e.x : e.y, w1 = i == 0 ? px.x : px.y, n1 = i == 0 ? id.x : id.y + 40.0;
+            if (off > 60.0 + 2.0 * w1) continue;
+            // Single crowns from close by, a broken dark line from far off; here and there on one side only
+            float lot = fract(sin(floor(along / 310.0) * 12.99 + n1 * 7.7) * 437.5), part = (i == 0 ? r1.x - (id.x + 0.5) * G.x : r1.y - (id.y + 0.5) * G.y) > 0.0 ? step(0.30, lot) : step(lot, 0.62);
+            float gap = floor(along / 9.0), tall = 2.6 + 1.9 * fract(sin(gap * 3.7 + n1) * 91.7), rows = part * mix(smoothstep(tall + 0.6, tall - 0.6, length(vec2(off - 13.5, along - (gap + 0.5) * 9.0))), 0.62 * line(abs(off - 13.5), 4.5, w1), smoothstep(1.5, 5.0, pixel));
+            c = mix(c, vec3(0.045, 0.070, 0.026) * (0.8 + 0.8 * a1.g), rows * here * 0.85 * smoothstep(400.0, 1000.0, d));
+            c = mix(c, vec3(0.19, 0.175, 0.155), line(off, 4.0, w1) * here * 0.8);
+          }
+          float bend = sin(p.x / 2300.0 + 1.3 * sin(p.y / 1900.0)) + sin(p.y / 2000.0 + 1.1 * sin(p.x / 1500.0 + 2.0)) + 0.10 * sin(p.x / 310.0 + p.y / 430.0), wet = abs(bend) * 1300.0 + 40.0 * a3.r, w2 = max(fwidth(bend) * 1300.0, 0.3);
+          if (wet < 160.0 + 2.0 * w2) {
+            c = mix(c, vec3(0.055, 0.085, 0.030) * (0.75 + 0.9 * a2.g + 0.9 * a1.r + 0.5 * a3.b), line(wet, 60.0 + 90.0 * a3.g, max(w2, 14.0)) * here * 0.9);
+            c = mix(c, vec3(0.070, 0.095, 0.090), line(wet, 6.0, w2) * here);
+          }
+        }
         // Orchards and gardens: thick round a village, so that it has no cut edge, and between its houses
         float garden = smoothstep(0.02, 0.14, textureLod(land, p / ${MID.toFixed(1)} + 0.5, 2.5).r + 0.22 * a3.g + 0.12 * a2.g) * plain * charted * smoothstep(9000.0, 6000.0, d);
         if (garden > 0.01) {
