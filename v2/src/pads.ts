@@ -5,21 +5,23 @@ import { clamp } from './maths';
 export interface Ask { gas: -1 | 0 | 1; brake: boolean; stick: 0 | 1 | 2; }
 export interface Now { step: string; /** knots over the ground and through the air */ gs: number; kt: number; lever: number; ground: boolean; agl: number; app: number; cruise: number; /** something else holds the speed */ held: boolean; braking: boolean; airbrake: boolean; /** metres to the stop line */ line: number; }
 const GROUND = /^(taxi|line|vacate|home)$/;
-export function asks(n: Now): Ask {
+/** `was` is the last call: one that stands goes out only at a second limit further on, so that it does not flicker when the speed hovers at the first. */
+export function asks(n: Now, was: Ask | null = null): Ask {
+  const fast = !!was && (was.gas < 0 || was.brake), weak = !!was && was.gas > 0;
   const a: Ask = { gas: 0, brake: false, stick: 0 }, s = n.step, open = n.lever > .03;
   /** Too fast: first the throttle, and only once it is shut the brake. */
   const slower = (brake = true) => { if (open) a.gas = -1; else a.brake = brake; };
   if (s === 'check') a.stick = 1;
-  else if (GROUND.test(s) && n.ground) { if (n.gs > 27) slower(); else if (n.gs < 3 && n.lever < .1) a.gas = 1; }
+  else if (GROUND.test(s) && n.ground) { if (n.gs > (fast ? 22 : 27)) slower(); else if (n.gs < 3 && n.lever < .1) a.gas = 1; }
   else if (s === 'hold') { if (n.line > 45 && n.gs < 3 && n.lever < .1) a.gas = 1; else if (n.line < 45) { if (open) a.gas = -1; a.brake = true; } }
   else if (s === 'run') { a.brake = !n.braking; if (n.lever < .4) a.gas = 1; }
   else if (s === 'roll') { if (n.lever < .95) a.gas = 1; }
   else if (s === 'rotate') a.stick = 2;
   else if (s === 'slow' || s === 'stand') { if (open) a.gas = -1; a.brake = !n.braking; }
   else if (!n.ground && !n.held) {
-    if (s === 'out') { if (n.kt < n.cruise - 90 && n.lever < .6) a.gas = 1; }
-    else if (s === 'back' || s === 'down') { if (n.kt > (s === 'down' ? 250 : 320)) slower(!n.airbrake); else if (n.kt < n.app + 15 && n.lever < .5) a.gas = 1; }
-    else if (s === 'final') { if (n.agl < 6) { if (open) a.gas = -1; } else if (n.kt > n.app + 14 && n.agl > 22) slower(!n.airbrake); else if (n.kt < n.app - 7) a.gas = 1; }
+    if (s === 'out') { if (n.kt < n.cruise - (weak ? 70 : 90) && n.lever < .6) a.gas = 1; }
+    else if (s === 'back' || s === 'down') { if (n.kt > (s === 'down' ? 250 : 320) - (fast ? 15 : 0)) slower(!n.airbrake); else if (n.kt < n.app + (weak ? 25 : 15) && n.lever < .5) a.gas = 1; }
+    else if (s === 'final') { if (n.agl < 6) { if (open) a.gas = -1; } else if (n.kt > n.app + (fast ? 7 : 14) && n.agl > 22) slower(!n.airbrake); else if (n.kt < n.app - (weak ? 2 : 7)) a.gas = 1; }
   }
   return a;
 }
