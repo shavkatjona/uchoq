@@ -10,6 +10,7 @@ import { fuelFlow, horizon } from './panorama';
 export const HORNET: PanelSpec = {
   boresight: { x: 557, y: 625 }, windowBottom: 1150, screensBottom: 1738, focal: 1.2375, wide: { top: 425, bottom: 1425 }, dials: { top: 775, bottom: 1705 }, rails: 0, lit: 'f18-lit.webp', screens: [[437, 1032, 244, 205], [139, 1117, 214, 213], [764, 1117, 220, 213], [205, 1444, 166, 139], [442, 1461, 235, 233]], sides: '44%',
   parts: { map: [442, 1461, 235, 233], fuel: [205, 1444, 166, 139], state: [139, 1117, 214, 213] },
+  raise: 72,
   symbols: {
     sight: true,
     outline: [[454, 476], [664, 476], [750, 566], [734, 640], [708, 890], [590, 890], [588, 854], [528, 854], [526, 890], [408, 890], [384, 640], [366, 566]],
