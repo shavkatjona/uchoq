@@ -1,6 +1,6 @@
 import { SIGHT } from './nightsight';
 import { AdditiveBlending, BufferAttribute, BufferGeometry, CustomBlending, DoubleSide, Group, Mesh, MinEquation, OneFactor, ShaderMaterial, Vector4, type DataArrayTexture, type Vector3 } from 'three';
-import { STANDS } from '../sim/field';
+import { PARKING, STANDS } from '../sim/field';
 import { WEATHER } from './air';
 import { HALL, Builder, M, solidMaterial, type Skin } from './solid';
 
@@ -51,6 +51,16 @@ function person(b: Builder, suit: Skin, vest: Skin | null, pose: 'walk' | 'stand
   b.box(-0.125, 1.695 - low, 0, 0.09, 0.014, 0.13, cap);
 }
 
+/** Where the crew chief waits before a parked jet, and where he goes when it rolls: to the side away from its turn */
+export const CHIEF = { ahead: [250, PARKING.z - 2.6], aside: [248, PARKING.z - 11.5] };
+/** x, z, the way he faces and the swing of his legs: he walks as the jet comes on, so that it never reaches him */
+export function chiefAt(jet?: { x: number; z: number }): [number, number, number, number] {
+  const near = jet && Math.abs(jet.z - PARKING.z) < 30 && jet.x > 215 && jet.x < 275, k = near ? Math.min(Math.max((jet.x - PARKING.x - 0.6) / 5, 0), 1) : jet ? 1 : 0;
+  const [x0, z0] = CHIEF.ahead, [x1, z1] = CHIEF.aside, x = x0 + (x1 - x0) * k, z = z0 + (z1 - z0) * k, far = Math.hypot(x1 - x0, z1 - z0), going = k > 0 && k < 1;
+  const [dx, dz] = going ? [x1 - x0, z1 - z0] : near ? [jet.x - x, jet.z - z] : [PARKING.x - x, PARKING.z - z];
+  return [x, z, Math.atan2(dz, -dx), going ? 0.6 * Math.sin(k * far * 4.3) || 1e-4 : 0];
+}
+
 /** The life of the airfield: people at the jets and on their way, vehicles on their rounds, the turning radar. All of it is one draw call, its shadows another. */
 export function createBustle(materials: DataArrayTexture, shade: Parameters<typeof solidMaterial>[1], build: { wheels: (b: Builder, xs: number[], half: number, r: number, mid?: number, thick?: number) => void; truck: (b: Builder, x: number, z: number, turn: number, paint: Skin, load: 'tank' | 'box' | 'fire') => void; car: (b: Builder, x: number, z: number, turn: number, paint: Skin) => void }) {
   const b = new Builder(), ones: One[] = [], ends: number[] = [];
@@ -87,6 +97,9 @@ export function createBustle(materials: DataArrayTexture, shade: Parameters<type
     add({ at: [330.6, z - 3.4 - (i % 2) * 0.6, 2.2 + i * 0.4] }, () => person(b, blue, null, i % 3 ? 'stand' : 'kneel', white));
     if (i % 2) add({ at: [322.5, z + 0.9, Math.PI + 0.2] }, () => person(b, olive, orange, 'stand', orange));
   });
+  // The crew chief before the player's jet, arms up, and a man with the fire bottle beside the shelter
+  const chief: One = { at: [CHIEF.ahead[0], CHIEF.ahead[1], 0] }; add(chief, () => person(b, sage, yellow, 'hold', olive));
+  add({ at: [228.5, PARKING.z - 9.6, Math.PI / 2 - 0.5] }, () => { person(b, olive, orange, 'stand', orange); b.lathe(0.5, 0.9, [[0.16, 0.05], [0.16, 0.85], [0.05, 1.0]], plain(0.5, 0.03, 0.02, 0.3), 7); });
   // Three at work in the open hangar
   b.indoors = true;
   add({ at: [HALL[0] + 12, HALL[1] - 6.2, 2.1] }, () => person(b, blue, null, 'hold', white)); add({ at: [HALL[0] + 16.5, HALL[1] + 13.6, 0.4] }, () => person(b, sage, yellow, 'kneel', olive)); add({ at: [HALL[0] + 7.5, HALL[1] + 5.5, 2.7] }, () => person(b, olive, null, 'stand', olive));
@@ -151,7 +164,7 @@ export function createBustle(materials: DataArrayTexture, shade: Parameters<type
   group.add(bodies, cast, lamps);
   return {
     group,
-    update(eye: Vector3, time: number) {
+    update(eye: Vector3, time: number, jet?: Vector3) {
       // From four kilometres a truck is about a pixel.
       group.visible = Math.hypot(eye.x - 400, eye.z - 200) < 4000 && eye.y < 3000;
       if (!group.visible) return;
@@ -160,6 +173,7 @@ export function createBustle(materials: DataArrayTexture, shade: Parameters<type
       cast.visible = !WEATHER.uRain.value && !WEATHER.uFog.value && !WEATHER.uNight.value;
       lamps.visible = !!(WEATHER.uNight.value || WEATHER.uRain.value || WEATHER.uFog.value || WEATHER.uDawn.value); lamps.material.uniforms.time.value = time;
       ones.forEach((o, i) => {
+        if (o === chief) { const [x, z, a, s] = chiefAt(jet); poses[i].set(x, z, Math.cos(a), Math.sin(a)); swing[i] = s; return; }
         if (o.way) {
           const s = (o.from ?? 0) + time * o.speed!, half = o.walks ? 0.4 : 2.4, [x0, z0] = place(o.way, s - half), [x1, z1] = place(o.way, s + half), l = Math.hypot(x1 - x0, z1 - z0) || 1;
           poses[i].set((x0 + x1) / 2, (z0 + z1) / 2, (x0 - x1) / l, (z1 - z0) / l);
