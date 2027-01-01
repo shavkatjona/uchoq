@@ -41,7 +41,7 @@ export function createSky(detail: Texture, far: Texture) {
         }
         // Beyond the edge of the map the haze goes on below the horizon; the ground is seen only far down in it.
         c = mix(c, vec3(0.20, 0.19, 0.13) * uLit, smoothstep(-0.08, -0.5, v.y));
-        if (cameraPosition.y > 1200.0 && v.y < -0.004 && winter < 0.5 && uDeck < 0.5) {
+        if (cameraPosition.y > 1200.0 && v.y < -0.004 && winter < 0.5 && uDeck + uFog < 0.5) {
           float away = cameraPosition.y / -v.y; vec2 q = cameraPosition.xz + v.xz * away;
           if (max(abs(q.x), abs(q.y)) > ${(WIDE / 2 - 1500).toFixed(1)}) {
             // As the ground's own shader treats the picture from far off
@@ -51,7 +51,7 @@ export function createSky(detail: Texture, far: Texture) {
             c = mix(skyColor(v), veil(g * uLit, v * away, cameraPosition.y), smoothstep(0.0, -0.075, v.y));
           }
         }
-        if (uFog > 0.0) c = mix(FOGGY * mix(1.25, 1.0, smoothstep(-40.0, 260.0, ${FOG_TOP.toFixed(1)} - cameraPosition.y)), c, cameraPosition.y > ${FOG_TOP.toFixed(1)} ? smoothstep(-0.03, 0.02, v.y) : exp(-(${FOG_TOP.toFixed(1)} - cameraPosition.y) / max(v.y, 0.0005) / ${FOG_THICK.toFixed(1)}));
+        if (uFog > 0.0) c = mix(mist(v, cameraPosition.y), c, cameraPosition.y > ${FOG_TOP.toFixed(1)} ? smoothstep(-0.03, 0.02, v.y) : exp(-(${FOG_TOP.toFixed(1)} - cameraPosition.y) / max(v.y, 0.0005) / ${FOG_THICK.toFixed(1)}));
         if (uDeck > 0.0 && cameraPosition.y > ${LID.toFixed(1)}) {
           float y = cameraPosition.y, deep = v.y > 0.0 ? max(${ROOF.toFixed(1)} - y, 0.0) : min(y, ${ROOF.toFixed(1)}) - ${LID.toFixed(1)};
           c = mix(murk(v, y), c, exp(-deep / max(abs(v.y), 0.0005) / 130.0));
