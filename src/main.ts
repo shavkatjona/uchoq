@@ -26,7 +26,7 @@ import { PLANES, type PlaneId } from './planes';
 import { FEED, FEET, Flight, KNOTS, clamp, scoreLanding, type CrashReason, type LandingScore, type Touchdown } from './sim/flight';
 import { RUNWAY, drawnHeight, groundHeight, setRelief } from './sim/terrain-height';
 import { Tape, createCameras, cut, find, hold, lengthOf, type Pose, type Shot } from './film';
-import { hand, makeMovie } from './movie';
+import { hand, makeMovie, muxing } from './movie';
 import { Radio } from './radio';
 import { Route } from './sim/field';
 import { outdated } from './files';
@@ -2103,6 +2103,6 @@ changeWind();
 menu();
 requestAnimationFrame(frame);
 // The voices come last. If a flight has begun meanwhile, the line on the air is heard from where it is.
-void sharp.then(() => { unseen = true; return sound.tune(); }).then(() => { if (mode === 'flying') radio.resume(); });
+void sharp.then(() => { unseen = true; void muxing().catch(() => { /* asked for again when a film is saved */ }); return sound.tune(); }).then(() => { if (mode === 'flying') radio.resume(); });
 
 if (import.meta.env.DEV) Object.assign(window, { sim: { hall, earth: land, get jet() { return craft.jet; }, flight, way, start, prepare, clamp, radio, sound, renderer, world, eye, range, strike, duel, race, meet, low, pilot, entry, medals, story, clouds: CLOUDS[0], craft: () => craft, dialog, fought, nextView, record, openFilm, writeFilm, filmSound, teacher, land: () => { stopped = 1; }, get film() { return film; } } });
