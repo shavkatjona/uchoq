@@ -16,6 +16,13 @@ export type Sign = '' | 'ahead' | 'left' | 'right' | 'slow' | 'stop' | 'cut';
 const arms = (s: Sign, t: number): [number[], number[]] => {
   const o = .5 - .5 * Math.cos(t * 4.4), come = [.15, 1.32, .45 + 1.45 * o], out = [0, 1.52, 0], down = [0, .06, 0];
   return s === 'ahead' ? [come, come] : s === 'left' ? [out, come] : s === 'right' ? [come, out] : s === 'slow' ? [[.1, .42 + .5 * o, 0], [.1, .42 + .5 * o, 0]] : s === 'stop' ? [[.12, 2.68, 1.12], [.02, 2.68, 1.12]] : s === 'cut' ? [[.1, 1.2, 3.35, -.5 + .22 * Math.sin(t * 5)], down] : [down, down]; };
+/** Corners closer than 3 cm become one. */
+function coarse(g: THREE.BufferGeometry, olive: boolean, size: number) {
+  const p = g.getAttribute('position'), n = g.getAttribute('normal'), c = g.getAttribute('color'), ix = g.index!, at = new Map<string, number>(), P: number[] = [], N: number[] = [], C: number[] = [], M: number[] = [], I: number[] = [], to: number[] = [], e = .03 / size; // packed corners have a measure of their own
+  for (let i = 0; i < p.count; i++) { let [r, h, b] = [c.getX(i), c.getY(i), c.getZ(i)]; if (olive) { if (h > .08 && b < .05 && r > .08) { [r, h, b] = [.05, .062, .03]; } else if (b > r * 1.25 && b > .03) { const k = (r + h + b) / .17; [r, h, b] = [.062 * k, .074 * k, .034 * k]; } else if (r > .15 && h < .03) [r, h, b] = [.02, .022, .016]; }
+    const k = [p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v / e)).join() + (r * 30 | 0) + ',' + (h * 30 | 0); let j = at.get(k); if (j === undefined) { at.set(k, j = M.length); P.push(0, 0, 0); N.push(0, 0, 0); C.push(r, h, b, c.itemSize > 3 ? c.getW(i) : 1); M.push(0); } P[j * 3] += p.getX(i); P[j * 3 + 1] += p.getY(i); P[j * 3 + 2] += p.getZ(i); N[j * 3] += n.getX(i); N[j * 3 + 1] += n.getY(i); N[j * 3 + 2] += n.getZ(i); M[j]++; to.push(j); }
+  for (let i = 0; i < ix.count; i += 3) { const [a, b, d] = [to[ix.getX(i)], to[ix.getX(i + 1)], to[ix.getX(i + 2)]]; if (a !== b && b !== d && a !== d) I.push(a, b, d); } const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(P.map((v, i) => v / M[Math.floor(i / 3)]), 3)); o.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); o.normalizeNormals(); o.setAttribute('color', new THREE.Float32BufferAttribute(C, 4)); o.setIndex(I); return o;
+}
 /** The crew chief: walks where he is sent, looks at you, salutes before you roll. Shapes come from tools/people.py. */
 export class Chief {
   root = new THREE.Group(); goal = new THREE.Vector3(); face = new THREE.Vector3(); private p: Record<string, THREE.Object3D> = {}; private beat = 0; private go = 0; private hand = 0; private till = -1; private yaw = 0; private t = 0;
@@ -47,7 +54,12 @@ export class Chief {
 /** Pilots for the seats, wedges for the wheels, and the chief. */
 export class People {
   private mat = paint(); private src: Record<string, THREE.Mesh> = {}; chief!: Chief;
-  async load() { const g = await glb('land/people.glb'); g.updateMatrixWorld(true); const l: THREE.Mesh[] = []; g.traverse((o) => { if ((o as THREE.Mesh).isMesh) l.push(o as THREE.Mesh); }); for (const o of l) { const n = o.name || o.parent!.name, q = new THREE.Mesh(o.geometry, this.mat); q.name = n; o.matrixWorld.decompose(q.position, q.quaternion, q.scale); this.src[n] = q; } this.chief = new Chief(this.src); return this; }
+  async load() { const g = await glb('land/people.glb'); g.updateMatrixWorld(true); const l: THREE.Mesh[] = []; g.traverse((o) => { if ((o as THREE.Mesh).isMesh) l.push(o as THREE.Mesh); }); for (const o of l) { const n = o.name || o.parent!.name, q = new THREE.Mesh(o.geometry, this.mat); q.name = n; o.matrixWorld.decompose(q.position, q.quaternion, q.scale); this.src[n] = q; } this.chief = this.another(); /* from copies: he moves the parts he is made of */ return this; }
+  /** One more of them, for whoever walks about outside. */
+  another() { return new Chief(this.parts()); }
+  private parts() { return Object.fromEntries(Object.keys(this.src).map((n) => [n, this.copy(n)])); }
+  /** For whoever walks about outside: far fewer faces, and in olive if he is a soldier. */
+  passer(soldier: boolean) { const p = this.parts(); for (const n in p) { const k = n + soldier; p[n].geometry = this.thin.get(k) ?? this.thin.set(k, coarse(p[n].geometry, soldier, p[n].scale.x)).get(k)!; } return new Chief(p); } private thin = new Map<string, THREE.BufferGeometry>();
   private copy(n: string) { const q = this.src[n].clone(); q.castShadow = true; return q; }
   /** Somebody in each seat; `heads` turn with the pilot's look. */
   crew(s: Spec) { const g = new THREE.Group(), heads: THREE.Object3D[] = [], f14 = s.id === 'f14'; for (const e of f14 ? [s.eye, [0, 1.07, 6.75]] : [s.eye]) { const q = new THREE.Group(), h = this.copy(s.id === 'f35' ? 'headB' : 'headA'); q.position.set(e[0], e[1], e[2]); q.add(this.copy(f14 ? 'pilotC' : 'pilotS'), h); heads.push(h); g.add(q); } return { g, heads }; }

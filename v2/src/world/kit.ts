@@ -10,7 +10,9 @@ export interface Skin { c: number; k?: Kind; a?: number; b?: number }
 type V3 = [number, number, number];
 /** Where a thing's top throws its shadow, per metre of height, in the world's own axes. */
 export const SX = -SUN.x / SUN.y, SZ = -SUN.z / SUN.y;
-const sunL = SUN.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -A), LX = -sunL.x / sunL.y, LZ = -sunL.z / sunL.y;
+const sunL = SUN.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -A);
+/** The same in the axes of the field. */
+export const LX = -sunL.x / sunL.y, LZ = -sunL.z / sunL.y;
 /** Outline of a cloud of points. */
 export function hull(l: [number, number][]) {
   const q = l.sort((a, b) => a[0] - b[0] || a[1] - b[1]), cr = (o: number[], a: number[], b: number[]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), half = (l: [number, number][]) => { const h: [number, number][] = []; for (const p of l) { while (h.length > 1 && cr(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop(); h.push(p); } h.pop(); return h; };
