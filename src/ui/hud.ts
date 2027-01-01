@@ -401,8 +401,8 @@ export function createHud(canvas: HTMLCanvasElement) {
       if (f.onGround || far > 14_000) return;
       const place = placing(eye, high), at = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([a, b]) => place(dir.set(a * RUNWAY.halfWidth, 0, b * RUNWAY.halfLength)));
       if (at.some((p) => p.behind)) return;
-      g.save(); g.beginPath(); g.rect(0, 0, w, view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale - 42); g.clip();
-      g.strokeStyle = ink; g.shadowColor = edge; g.shadowBlur = blur; g.lineWidth = 2; g.lineJoin = 'round';
+      g.save(); g.beginPath(); g.rect(0, 0, w, view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale - 42); apart();
+      g.strokeStyle = ink; g.shadowColor = edge; g.shadowBlur = blur; /* far off both sides fall together */ g.lineWidth = clamp(Math.hypot(at[1].x - at[0].x, at[1].y - at[0].y) / 5, 1, 2); g.lineJoin = 'round';
       g.beginPath(); at.forEach((p, i) => { if (i) g.lineTo(p.x, p.y); else g.moveTo(p.x, p.y); }); g.closePath(); g.stroke();
       g.restore();
     },
