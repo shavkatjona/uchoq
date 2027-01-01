@@ -686,7 +686,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       }
 
       // Words that must stay legible are written last, on a cleared spot.
-      let last = () => {}, held = false;
+      let last = () => {}, held = false, said: [number, number, number, number] | null = null;
       // Flight path marker
       if (f.speed > 15) {
         const p = project(dir.copy(f.vel).normalize());
@@ -715,6 +715,7 @@ export function createHud(canvas: HTMLCanvasElement) {
           places.bracket = [swapped ? x - 8 * u : x - 46 * u, mid - tall - 2 * u, 54 * u, 2 * tall + 4 * u];
           g.save(); g.lineWidth *= good ? 1.7 : 1;
           g.beginPath(); g.moveTo(x - 5 * u * side, mid - tall); g.lineTo(x, mid - tall); g.lineTo(x, mid + tall); g.lineTo(x - 5 * u * side, mid + tall); g.moveTo(x, mid); g.lineTo(x - 5 * u * side, mid); g.stroke(); g.restore();
+          said = [left + wide / 2, mid, wide * 0.72, 15 * u];
           last = () => { font(10.5, 700); g.clearRect(left, mid - 7 * u, wide + 4 * u, 14 * u); text(word, x + 5 * u * side, mid + 4 * u, swapped ? 'left' : 'right'); };
         }
       }
@@ -833,6 +834,12 @@ export function createHud(canvas: HTMLCanvasElement) {
         const pale = WEATHER.uDawn.value + WEATHER.uFog.value > 0, deep = !pale ? 0.42 : f.controls.gearDown ? 0.05 : WEATHER.uFog.value > 0 ? 0.36 : 0.18;
         shade.addColorStop(0, `rgba(6,16,20,${deep})`); shade.addColorStop(1, 'rgba(6,16,20,0)');
         g.save(); g.translate(0, y * 0.2); g.scale(1, 0.8); g.fillStyle = shade; g.fillRect(cx - r, y - r, 2 * r, 2 * r); g.restore();
+        // On final that is too little for the figures before a bright sky. Soft shade behind them and the landing word only: the runway between them keeps its lamps.
+        // A real display is turned up instead; here green cannot get brighter than the screen.
+        if (pale && f.controls.gearDown) for (const [x, y, a, b] of [[lx + 22 * u, boxY + (tight ? 8 : glass.helmet ? 20 : 12) * u, 46 * u, (tight ? 34 : glass.helmet ? 62 : 46) * u], [rx + 23 * u, boxY + 8 * u, 46 * u, 46 * u], [cx, tl.y + 20 * u, gw * 0.42, 22 * u], ...(said ? [said] : [])]) {
+          const soft = g.createRadialGradient(0, 0, 0.45, 0, 0, 1); const most = glass.helmet ? 0.36 : 0.22; for (const [d, part] of [[0, 1], [0.35, 0.82], [0.7, 0.3], [1, 0]]) soft.addColorStop(d, `rgba(6,16,20,${most * part})`);
+          g.save(); g.translate(x, y); g.scale(a * 1.25, b * 1.25); g.fillStyle = soft; g.fillRect(-1, -1, 2, 2); g.restore();
+        }
       }
 
       g.restore();
