@@ -3,7 +3,7 @@ import * as Skel from 'three/addons/utils/SkeletonUtils.js';
 import { glb, tex } from '../util';
 import { clamp } from '../maths';
 import { spot } from './contact';
-import { misty } from './sky';
+import { lit, misty } from './sky';
 import type { Spec } from '../jets/specs';
 
 /** People: real bodies, clothes and faces from tools/folk.py, moved by bones whose axes stand straight while the arms hang. Right is +x, ahead is -z. */
@@ -84,7 +84,7 @@ export class Chief {
 export class People {
   private src: Record<string, THREE.Object3D> = {}; private mats: Record<string, THREE.MeshStandardMaterial> = {}; private wedge!: THREE.Mesh; private wood = misty(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, metalness: 0 })); chief!: Chief; private n = 0;
   async load() {
-    await Promise.all([...(['chief', 'man', 'pilot'] as Kind[]).map(async (k) => { const [a, b, c, n, r] = await Promise.all([glb(`land/${k}.glb`), glb(`land/${k}-far.glb`), tex(`land/${k}-c.webp`, { srgb: true }), tex(`land/${k}-n.webp`), tex(`land/${k}-r.webp`)]); this.src[k] = a; this.src[k + '-far'] = b; this.mats[k] = misty(new THREE.MeshStandardMaterial({ map: c, normalMap: n, aoMap: r, roughnessMap: r, metalnessMap: r, metalness: 1, roughness: 1, aoMapIntensity: .6, alphaTest: .5 })); }),
+    await Promise.all([...(['chief', 'man', 'pilot'] as Kind[]).map(async (k) => { const [a, b, c, n, r] = await Promise.all([glb(`land/${k}.glb`), glb(`land/${k}-far.glb`), tex(`land/${k}-c.webp`, { srgb: true }), tex(`land/${k}-n.webp`), tex(`land/${k}-r.webp`)]); this.src[k] = a; this.src[k + '-far'] = b; this.mats[k] = lit(misty(new THREE.MeshStandardMaterial({ map: c, normalMap: n, aoMap: r, roughnessMap: r, metalnessMap: r, metalness: 1, roughness: 1, aoMapIntensity: .6, alphaTest: .5 }))); }),
       glb('land/chock.glb').then((g) => { g.updateMatrixWorld(true); g.traverse((o) => { if ((o as THREE.Mesh).isMesh && (o.name === 'chock' || o.parent!.name === 'chock')) { const q = this.wedge = new THREE.Mesh((o as THREE.Mesh).geometry, this.wood); o.matrixWorld.decompose(q.position, q.quaternion, q.scale); q.castShadow = true; } }); })]); this.chief = this.another(); this.chief.coarse(true); return this; }
   private body(k: Kind, size = 1) { return new Folk(this.src[k], this.src[k + '-far'], this.mats[k], size); }
   /** One more of them, for whoever walks about outside. */
