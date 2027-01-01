@@ -88,6 +88,17 @@ describe('the fight in the air', () => {
     expect(fast).toBeLessThan(290); expect(slow).toBeGreaterThan(130);
   });
 
+  it('a jet that is shot down often loses a wing and rolls towards that side; one that flies into the ground does not', () => {
+    let lost = 0;
+    for (let n = 1; n <= 60; n++) {
+      const d = new Duel(() => 0, dice(n)); d.start(new Flight(), PLANES.f35.gun);
+      const e = d.foes[0]; expect(e.shorn).toBe(0); (d as any).harm(e, 1, () => {}, n % 2 ? 'gun' : 'missile');
+      if (e.shorn) { lost++; expect(Math.sign(e.roll)).toBe(e.shorn); } else expect(Math.abs(e.roll)).toBeLessThan(0.46);
+    }
+    expect(lost).toBeGreaterThan(25); expect(lost).toBeLessThan(55);
+    const d = new Duel(() => 0, dice(3)); d.start(new Flight(), PLANES.f35.gun); (d as any).harm(d.foes[0], 1, () => {}, 'ground'); expect(d.foes[0].shorn).toBe(0);
+  });
+
   it('a jet that hangs on its nose is told to gather speed, until it has', () => {
     const f = new Flight(), d = new Duel(() => -1e5, dice(3)); f.spec = PLANES.f35.flight; d.start(f, PLANES.f35.gun); (d as any).told.awake = true;
     const said = (kt: number, alpha: number, s: number) => { for (let t = 0; t < s; t += 0.1) { f.indicated = kt / 1.944; f.alpha = alpha; d.health = 1; d.update(0.1, f, false, () => {}, () => {}); } return (d as any).hung >= 3; };

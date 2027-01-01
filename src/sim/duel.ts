@@ -47,6 +47,8 @@ export interface Foe {
   pos: Vector3; vel: Vector3; quat: Quaternion; up: Vector3; load: number;
   /** 1 whole, 0 lost; then it falls */
   life: number; falling: number; gone: boolean;
+  /** The wing it lost when it was shot down: 1 the right one, -1 the left one, 0 none */
+  shorn: number;
   turn: number; wary: number; patience: number; after: Prey; ace: boolean; passed: boolean;
   decoys: Flares; firing: boolean; burst: number; aimed: number; wait: number; weave: number; roll: number;
   /** How fast it rolls now, and how far its nose stands above its path, radians */
@@ -156,7 +158,7 @@ export class Duel extends Gun {
   }
 
   private jet(kind: Kind, pos: Vector3, vel: Vector3): Foe {
-    return { ...kind, ace: !!kind.ace, passed: false, pos, vel, quat: new Quaternion(), up: UP.clone(), load: 1, life: 1, falling: 0, gone: false,
+    return { ...kind, ace: !!kind.ace, passed: false, pos, vel, quat: new Quaternion(), up: UP.clone(), load: 1, life: 1, falling: 0, gone: false, shorn: 0,
       decoys: new Flares([0.6, -0.7, 5], this.random), firing: false, burst: 0, aimed: 0, wait: 9, weave: this.random() * 6, roll: 0, spin: 0, tilt: 0 };
   }
 
@@ -422,7 +424,9 @@ export class Duel extends Gun {
     if (e.ace && much >= 1 && e.life > 0.6) { much = 0.6; this.told.luck = true; e.after = 'you'; e.wait = 5; on('hit', e.pos); if (by === 'missile') this.feat("QUZG'UN IS HIT [QUZG'UN YARALANDI]", 'One more will do it [Yana bir zarba kerak]', WORTH.luck); }
     e.life -= much;
     if (e.life > 0.001) return;
-    e.life = 0; e.firing = false; this.downed++; if (by !== 'mate') this.mine++; if (by === 'gun') this.gunned++; e.roll = (this.random() < 0.5 ? -1 : 1) * (0.2 + 0.8 * this.random()); on('kill', e.pos); this.eject(e);
+    e.life = 0; e.firing = false; this.downed++; if (by !== 'mate') this.mine++; if (by === 'gun') this.gunned++; e.roll = (this.random() < 0.5 ? -1 : 1) * (0.2 + 0.8 * this.random());
+    // It rolls fast because one wing is gone, and towards that side: the other one still lifts. How often is by judgement, about two in three.
+    e.shorn = by !== 'ground' && Math.abs(e.roll) > 0.45 ? Math.sign(e.roll) : 0; on('kill', e.pos); this.eject(e);
     if (this.target === e) { this.target = null; this.lock = 0; }
     const own = by !== 'mate', saves = own && e.after === 'mate' && this.role === 'chased';
     this.feat(!own ? 'BURGUT GOT ONE [BURGUT URIB TUSHIRDI]' : by === 'ground' ? 'BANDIT HIT THE GROUND [RAQIB YERGA URILDI]' : e.ace ? "QUZG'UN IS DOWN [QUZG'UN URIB TUSHIRILDI]" : 'SPLASH ONE [URIB TUSHIRILDI]',

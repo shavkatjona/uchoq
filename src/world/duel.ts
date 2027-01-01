@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, BoxGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SphereGeometry, Sprite, SpriteMaterial, Vector3, type Color, type PerspectiveCamera, type Texture,
+  AdditiveBlending, ConeGeometry, CylinderGeometry, DoubleSide, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SphereGeometry, Sprite, SpriteMaterial, Vector3, type Color, type PerspectiveCamera, type Texture,
 } from 'three';
 import type { JetFiles } from '../assets';
 import { createArm, createArms } from '../jet/arms';
@@ -8,6 +8,7 @@ import { createVapour } from '../jet/vapour';
 import { PLANES } from '../planes';
 import type { Duel, Event, Foe } from '../sim/duel';
 import { Flight, clamp } from '../sim/flight';
+import { drawnHeight } from '../sim/terrain-height';
 import { larger } from './apart';
 import { createBlast } from './blast';
 import { createLiner } from './liner';
@@ -16,6 +17,8 @@ import { haloPicture, missileShape, paint } from './strike';
 
 /** As many at once as the last fight has, and all missiles that can be in the air */
 const JETS = 3, MISSILES = 8, CHUTES = 3;
+/** How long a missile's motor burns, s */
+const BURNS = 4.2;
 
 /** The other jets, the missiles and what is left of those that were hit. They are F-16s in dark paint, as the squadrons fly them that play the enemy in training. */
 export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>, detail: Texture) {
@@ -39,6 +42,14 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>, de
   // Fire where the rounds struck: a small one beside the wing's root, which every hit makes larger, and a flash with each hit
   const fires = Array.from({ length: JETS }, () => ({ parts: Array.from({ length: 3 }, (_, i) => { const s = new Sprite(new SpriteMaterial({ map: halo, color: i ? '#ff8a35' : '#ffd08a', blending: AdditiveBlending, depthWrite: false, transparent: true })); s.visible = false; group.add(s); return s; }), life: 1, flash: 0, side: 1, tips: [{}, {}], foe: null as Foe | null }));
   const scraps = createScraps(); group.add(scraps.mesh);
+  // Wings that broke off fall on their own, turning over and over and trailing smoke
+  const wings: { piece: ReturnType<ReturnType<typeof createJet>['looseWing']>; way: Vector3; axis: Vector3; age: number }[] = [], turning = new Quaternion();
+  const lose = (jet: ReturnType<typeof createJet>, e: Foe, big: number) => {
+    const w = wings.reduce((a, b) => b.age > a.age ? b : a), side = e.shorn, { group: g } = w.piece;
+    w.piece.from(side, g.position).multiplyScalar(big).applyQuaternion(e.quat).add(e.pos); g.quaternion.copy(e.quat); w.piece.show(side);
+    // Thrown outwards and up, over the back of the jet. Speeds by judgement.
+    w.way.set(side * 9, 14, 0).applyQuaternion(e.quat).addScaledVector(e.vel, 0.94); w.axis.set(0.35 * (Math.random() - 0.5), 0.3 * side, side).normalize(); w.age = 0; ribbons.cut(w);
+  };
   return {
     group,
     get ready() { return jets.length > 0; },
@@ -58,9 +69,12 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>, de
         });
         j.group.visible = false; group.add(j.group);
         mists[i].fit(PLANES.f16.look); j.group.add(mists[i].onJet);
+        // A broken wing lets one see inside.
+        for (const m of skins[i]) m.side = DoubleSide;
       }
+      for (let i = 0; i < 2; i++) { const piece = jets[0].looseWing(); group.add(piece.group); wings.push({ piece, way: new Vector3(), axis: new Vector3(), age: Infinity }); }
     },
-    clear() { blast.clear(); scraps.clear(); for (const k of fires) k.foe = null; },
+    clear() { blast.clear(); scraps.clear(); for (const w of wings) { w.age = Infinity; w.piece.group.visible = false; ribbons.cut(w); } for (const k of fires) k.foe = null; },
     /** Puts bays and rails on the player's jet, the first time it goes into this fight. Elsewhere they are out of sight. */
     fit(jet: Group, sky: Texture) { arms ??= createArms(jet, halo, sky); arms.group.visible = true; },
     strip() { if (arms) arms.group.visible = false; },
@@ -83,10 +97,10 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>, de
         if (coats[i] !== coat) { coats[i] = coat; for (const m of skins[i]) (m.color as Color).set(coat); }
         // The burner while it pulls hard; tail, ailerons and wings work as its turn asks
         const pose = poses[i]; pose.rpm += clamp((e.life > 0 && e.load > 2.5 ? 1 : 0.7) - pose.rpm, -0.5 * dt, 0.5 * dt); pose.mime(e.quat, e.load, e.tilt, e.vel.length(), dt);
-        j.update(pose, clock); pose.pos.copy(e.pos); mists[i].update(dt, pose, eye.position, clock, j.flex());
+        j.shear(e.shorn); j.update(pose, clock); pose.pos.copy(e.pos); mists[i].update(dt, pose, eye.position, clock, j.flex());
         const k = fires[i], hurt = 1 - e.life;
         if (k.foe !== e) { Object.assign(k, { foe: e, life: e.life, flash: 0, side: Math.random() < 0.5 ? -1 : 1 }); for (const t of k.tips) ribbons.cut(t); }
-        if (e.life < k.life) { k.flash = 1; if (e.life <= 0) scraps.scatter(e.pos, e.vel, 16); else scraps.scatter(e.pos, e.vel, 2); }
+        if (e.life < k.life) { k.flash = 1; if (e.life <= 0) { scraps.scatter(e.pos, e.vel, 16); if (e.shorn) { k.side = e.shorn; lose(j, e, big); } } else scraps.scatter(e.pos, e.vel, 2); }
         k.life = e.life; k.flash = Math.max(0, k.flash - dt * 4);
         // Torn back along the jet, and longer the more it has taken
         k.parts.forEach((s, n) => {
@@ -106,6 +120,14 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>, de
       });
       fires.forEach((k, i) => { if (!jets[i]?.group.visible) for (const s of k.parts) s.visible = false; });
       scraps.update(dt);
+      for (const w of wings) {
+        const g = w.piece.group; if (!g.visible) continue;
+        // Flat and light, the air stops it soon; then it comes down at about 45 m/s, spinning like a maple seed. By judgement.
+        w.age += dt; w.way.multiplyScalar(Math.exp(-dt * 0.22 * Math.max(1, w.way.length() / 90))); w.way.y -= 9.81 * dt; g.position.addScaledVector(w.way, dt);
+        g.quaternion.multiply(turning.setFromAxisAngle(w.axis, dt * (5 + 3 * Math.exp(-w.age)))); g.scale.setScalar(size_(g.position));
+        if (w.age < 7) ribbons.ribbon(w, g.position, dt, 1.6, 2.2, true); else ribbons.cut(w);
+        if (w.age > 40 || g.position.y < drawnHeight(g.position.x, g.position.z)) { w.age = Infinity; g.visible = false; ribbons.cut(w); }
+      }
       if (mate) {
         const m = d.mate; mate.group.visible = !m.gone;
         if (!m.gone) {
@@ -131,12 +153,17 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>, de
         if (!m || b.age < 0) continue;
         m.visible = true; m.position.copy(b.at); m.quaternion.setFromUnitVectors(forward, b.way);
         if (b.foe) {
-          const flame = m.children[m.children.length - 1], burnt = b.age - (b.kind === 'radar' ? 0.45 : 0), on = b.lit && b.age < 4.2;
+          const flame = m.children[m.children.length - 1], burnt = b.age - (b.kind === 'radar' ? 0.45 : 0), on = b.lit && b.age < BURNS;
           // The motor lights with a flash.
           flame.visible = on; flame.scale.setScalar(2.4 + 9 * Math.exp(-burnt * 9) + Math.random() * 0.5);
+        } else {
+          // One that comes at the player: a flash as it leaves, then a hard bright point that the eye finds from kilometres away, until the motor
+          // has burnt out. From then on it comes on in silence, without smoke, as real ones do. Size of the point by judgement.
+          const flame = m.children[m.children.length - 1];
+          flame.visible = b.age < BURNS; flame.scale.setScalar((5.5 + 16 * Math.exp(-b.age * 6) + Math.random()) * Math.max(1, b.at.distanceTo(eye.position) * 9 / sharp / 5.5));
         }
         // Its motor smokes only while it burns.
-        if (b.foe ? b.lit && b.age < 4.2 : true) ribbons.ribbon(b, b.foe ? wing.copy(b.at).addScaledVector(b.way, -2.6) : b.at, dt, b.own && b.age < 1.3 ? 0.5 : 1.4, 4);
+        if (b.lit && b.age < BURNS) ribbons.ribbon(b, b.foe ? wing.copy(b.at).addScaledVector(b.way, -2.6) : b.at, dt, b.own && b.age < 1.3 ? 0.5 : 1.4, 4);
       }
       arms?.update(d.bays, d.left, d.missiles.find((m) => m.own && m.kind === 'radar' && m.age < 0)?.side ?? 0);
       blast.update(dt, high);
@@ -146,7 +173,14 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>, de
 
 /** What a jet breaks up into: bent plates of its skin, thrown along with it, that turn over as they fall */
 function createScraps() {
-  const COUNT = 48, mesh = new InstancedMesh(new BoxGeometry(1, 0.06, 1), new MeshStandardMaterial({ color: '#2b2c2d', roughness: 0.7, metalness: 0.4 }), COUNT);
+  // Torn skin has no straight edges: a flat piece with seven corners, each at its own distance, a little bent
+  const shape = new CylinderGeometry(0.5, 0.5, 0.05, 7), spots = shape.getAttribute('position'), reach = [1, 0.62, 1.15, 0.8, 0.55, 1.1, 0.7];
+  for (let i = 0; i < spots.count; i++) {
+    const x = spots.getX(i), z = spots.getZ(i), k = reach[(Math.round(Math.atan2(x, z) / (Math.PI * 2) * 7) + 7) % 7];
+    spots.setXYZ(i, x * k, spots.getY(i) + 0.25 * x * k * x * k, z * k);
+  }
+  shape.computeVertexNormals();
+  const COUNT = 48, mesh = new InstancedMesh(shape, new MeshStandardMaterial({ color: '#2b2c2d', roughness: 0.7, metalness: 0.4 }), COUNT);
   mesh.frustumCulled = false; mesh.count = 0;
   const all: { at: Vector3; way: Vector3; spin: Vector3; size: Vector3; age: number }[] = [], m = new Matrix4(), q = new Quaternion(), e = new Euler(), R = () => Math.random() - 0.5;
   return {
@@ -155,7 +189,7 @@ function createScraps() {
     scatter(at: Vector3, way: Vector3, count: number) {
       for (let i = 0; i < count; i++) {
         if (all.length >= COUNT) all.shift();
-        const big = 0.35 + Math.random() ** 2 * 2.1;
+        const big = 0.3 + Math.random() ** 2 * 1.5;
         all.push({ at: at.clone().add(new Vector3(R() * 5, R() * 2, R() * 8)), way: way.clone().multiplyScalar(0.72 + Math.random() * 0.25).add(new Vector3(R() * 60, R() * 46 + 10, R() * 60)), spin: new Vector3(R() * 26, R() * 12, R() * 26), size: new Vector3(big, 1 + Math.random(), big * (0.4 + Math.random())), age: 0 });
       }
     },
