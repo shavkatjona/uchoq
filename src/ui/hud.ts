@@ -591,6 +591,9 @@ export function createHud(canvas: HTMLCanvasElement) {
       glass.outline.forEach(([x, y], i) => {
         if (i) pane.lineTo(view.left + x * view.scale, view.top + y * view.scale); else pane.moveTo(view.left + x * view.scale, view.top + y * view.scale);
       });
+      // The glass itself reaches down to the hood, the signs end a little above it.
+      const plate = glass.foot ? new Path2D() : pane;
+      if (glass.foot) { const all = [...glass.outline.filter(([, y]) => y < 800), ...glass.foot]; all.sort((a, b) => Math.atan2(a[1] - 700, a[0] - 557) - Math.atan2(b[1] - 700, b[0] - 557)); all.forEach(([x, y], i) => { if (i) plate.lineTo(view.left + x * view.scale, view.top + y * view.scale); else plate.moveTo(view.left + x * view.scale, view.top + y * view.scale); }); }
       // By day the plate's cut edge catches the light. At night there is none to catch.
       if (glass.rim && WEATHER.uNight.value > 0) {
         const edges = new Path2D(); glass.rim.forEach(([x, y], i) => { if (i) edges.lineTo(view.left + x * view.scale, view.top + y * view.scale); else edges.moveTo(view.left + x * view.scale, view.top + y * view.scale); });
@@ -605,7 +608,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       const tight = !glass.helmet && plain < 0.78, u = tight ? 0.8 : plain;
       const night = WEATHER.uNight.value > 0;
       tint = `rgba(6,14,12,${night ? 0.055 : tight ? 0.2 : 0.238})`;
-      tinted = tight || !glass.helmet && !night ? pane : null;
+      tinted = tight || !glass.helmet && !night ? plate : null;
       const cx = (tl.x + br.x) / 2;
       g.strokeStyle = g.fillStyle = ink;
       g.lineWidth = Math.max(1.4, 1.7 * u);
@@ -624,6 +627,20 @@ export function createHud(canvas: HTMLCanvasElement) {
       const centre = Math.round(pitch / DEG / 5) * 5;
       font(11);
       const span = glass.helmet ? 10 : 15;
+      // With room for everything the ladder breaks off at the boxes, the lists, the glide path, the landing word and a warning.
+      const keep: number[][] = [];
+      if (!tight && !glass.helmet) {
+        const down = f.controls.gearDown, low = f.heightAboveGround < 450;
+        keep.push([tl.x + 3 * u, nose.y - 24 * u, 38 * u, 36 * u], [tl.x + 3 * u, nose.y + 12 * u, 50 * u, (down ? 30 : 43) * u], [br.x - 47 * u, nose.y - 24 * u, 46 * u, 36 * u], [br.x - 47 * u, nose.y + 12 * u, 46 * u, (low ? 30 : 16) * u]);
+        if (down && !f.onGround) {
+          const p = project(dir.copy(f.vel).normalize()), off = (f.alpha - f.spec.approach.angle) / DEG, mid = p.y - clamp(off * 5.2, -30, 30) * u;
+          keep.push([br.x - 62 * u, nose.y - 31 * u, 16 * u, 62 * u], [p.x - 66 * u, mid - 14 * u, 54 * u, 28 * u]);
+        }
+        if (warning(f)[1] >= 15) keep.push([cx - 42 * u, Math.max(nose.y - 34 * u, tl.y + 48 * u) - 18 * u, 84 * u, 24 * u]);
+      }
+      const kept = (x: number, y: number) => keep.some(([a, b, wide, tall]) => x > a - 8 * u && x < a + wide + 8 * u && y > b - 6 * u && y < b + tall + 6 * u);
+      g.save();
+      for (const [a, b, wide, tall] of keep) { g.beginPath(); g.rect(0, 0, w, h); g.rect(a, b, wide, tall); g.clip('evenodd'); }
       const beside = (y: number) => tight && y > nose.y - 24 * u && y < nose.y + 44 * u;
       for (let d = centre - span; d <= centre + span; d += 5) {
         if (Math.abs(d) > 85) continue;
@@ -640,10 +657,10 @@ export function createHud(canvas: HTMLCanvasElement) {
           }
           g.stroke();
           // The figures lie along their line, so upside down they stand on their heads.
-          if (d && !beside(b.y)) { g.save(); g.translate(b.x, b.y); g.rotate(Math.atan2((b.y - a.y) * s, (b.x - a.x) * s)); text(String(Math.abs(d)), s * 8 * u, 4 * u); g.restore(); }
+          if (d && !beside(b.y) && !kept(b.x + Math.cos(bank) * s * 8 * u, b.y - Math.sin(bank) * s * 8 * u)) { g.save(); g.translate(b.x, b.y); g.rotate(Math.atan2((b.y - a.y) * s, (b.x - a.x) * s)); text(String(Math.abs(d)), s * 8 * u, 4 * u); g.restore(); }
         }
       }
-      g.setLineDash([]);
+      g.restore(); g.setLineDash([]);
 
       { const a = at(0, 0); places.horizon = [cx - gw * 0.42, a.y - 9 * u, gw * 0.84, 18 * u]; places.nose = [nose.x - 11 * u, nose.y - 6 * u, 22 * u, 14 * u]; }
 
@@ -795,8 +812,6 @@ export function createHud(canvas: HTMLCanvasElement) {
       }
       // Behind everything written so far, so that a cleared spot is shaded as well
       g.globalCompositeOperation = 'destination-over'; g.shadowBlur = 0;
-      // The plate takes a little of the daylight, and the signs stand out by it.
-      if (tinted) { g.fillStyle = tint; g.fillRect(tl.x - gw, tl.y - gw, gw * 3, gw * 5); }
       // Against snow a pilot lowers the dark visor: a shade behind the signs, without an edge, so that green can be read on white.
       if (snowy) {
         const r = gw * 0.72, y = view.boresight.y + 32 * u, shade = g.createRadialGradient(cx, y, r * 0.35, cx, y, r);
@@ -807,6 +822,8 @@ export function createHud(canvas: HTMLCanvasElement) {
       }
 
       g.restore();
+      // The plate takes a little of the daylight, and the signs stand out by it.
+      if (tinted) { g.save(); g.clip(tinted); g.globalCompositeOperation = 'destination-over'; g.fillStyle = tint; g.fillRect(0, 0, w, h); g.restore(); }
     },
   };
 }

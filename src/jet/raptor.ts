@@ -1,6 +1,7 @@
 import { kilopounds, pounds, pph } from '../ui/units';
-import { clamp, type Flight } from '../sim/flight';
+import { clamp } from '../sim/flight';
 import { readings } from './readings';
+import { messages } from './messages';
 import type { DrawPanel, PanelSpec } from './cockpit';
 import { fuelFlow, horizon } from './panorama';
 
@@ -11,26 +12,13 @@ export const RAPTOR: PanelSpec = {
   symbols: {
     // As wide as tools/glass22.py makes the glass
     outline: [[258, 515], [310, 489], [400, 470], [500, 462], [614, 462], [714, 470], [804, 489], [856, 515], [862, 540], [853, 905], [261, 905], [252, 540]],
+    foot: [[850, 967], [733, 940], [693, 933], [634, 929], [480, 929], [421, 933], [381, 940], [264, 967]],
     left: 296, right: 818, top: 474, helmet: false,
   },
 };
 
 const WHITE = '#eef2ee', DIM = '#8fa3a0', LINE = '#33464a', GREEN = '#4dff88', AMBER = '#ffc145', RED = '#ff5340', BLUE = '#62b8ff';
 type G = CanvasRenderingContext2D;
-
-/** Everything the jet has to say, the worst first: warnings, cautions, advisories */
-export function messages(f: Flight): [string, 'warning' | 'caution' | 'advisory'][] {
-  const list: [string, 'warning' | 'caution' | 'advisory'][] = [];
-  if (f.pullUp) list.push(['PULL UP', 'warning']);
-  if (f.flameout || f.starved) list.push(['ENG FAIL', 'warning']);
-  if (f.stalling) list.push(['STALL', 'warning']);
-  if (f.wheelsForgotten) list.push(['GEAR UP', 'warning']);
-  if (f.tooFast) list.push(['OVRSPD', 'warning']);
-  if (f.gearJammed) list.push(['GEAR', 'caution']); else if (f.gearTooFast) list.push(['GEAR SPD', 'caution']);
-  if (f.lowFuel) list.push(['FUEL LO', 'caution']);
-  if (f.controls.brake && !f.onGround) list.push(['SPD BRK', 'advisory']);
-  return list;
-}
 
 export function raptorPanel(map: HTMLCanvasElement): DrawPanel {
   const burn = fuelFlow();

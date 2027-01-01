@@ -40,7 +40,7 @@ export interface PanelSpec {
   /** Its screens, in the order in which they wake */
   screens: Screen[];
   /** The area where the green symbols may appear, and the box they are laid out in. */
-  symbols: { outline: [number, number][]; /** Outer side of the plate's bright cut edge, where the picture has one */ rim?: [number, number][]; left: number; right: number; top: number; helmet: boolean; /** Writes the hardest pull of the flight on the glass */ peak?: boolean; /** Its ladder's lines point at the horizon, the more so the steeper */ bent?: boolean; /** A small sight on the helmet's visor, by day */ sight?: boolean; /** Two arrows run together as the ground comes near */ chevrons?: boolean };
+  symbols: { outline: [number, number][]; /** The edge of the hood from right to left, where the glass goes on below the signs */ foot?: [number, number][]; /** Outer side of the plate's bright cut edge, where the picture has one */ rim?: [number, number][]; left: number; right: number; top: number; helmet: boolean; /** Writes the hardest pull of the flight on the glass */ peak?: boolean; /** Its ladder's lines point at the horizon, the more so the steeper */ bent?: boolean; /** A small sight on the helmet's visor, by day */ sight?: boolean; /** Two arrows run together as the ground comes near */ chevrons?: boolean };
 }
 
 /** Head-up display on a glass plate, round gauges and two small screens. */
