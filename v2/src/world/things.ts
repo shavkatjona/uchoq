@@ -21,7 +21,7 @@ const fighter = (k: Kit, c: readonly number[]) => { fleet.add('fighter', c, k.he
 const transport = (k: Kit) => { fleet.add('transport', PAINT.white, k.here()); k.hullOf([[11, 2.2], [1.2, 3.85, 14.6], [1.2, 3.85, -14.6], [.1, 3.85, 14.6], [.1, 3.85, -14.6], [-12.8, 8.6], [-12, 4.3, 4.9], [-12, 4.3, -4.9]]); };
 const copter = (k: Kit) => { fleet.add('copter', PAINT.white, k.here()); k.only(10, 2.9, 2.6); };
 /** Someone standing. pose: 0 at ease, 1 pointing, 2 hands on hips, 3 carrying a case. */
-const cone = (k: Kit) => { k.box(0, 0, 0, .4, .04, .4, dark); k.drum([0, .04, 0], [0, .3, 0], .16, { c: 0xd94a12 }, 10, .1); k.bar([0, .3, 0], [0, .44, 0], .1, { c: 0xe8e6de }, 10, .07); k.drum([0, .44, 0], [0, .66, 0], .07, { c: 0xd94a12 }, 10, .025); };
+const cone = (k: Kit) => { const o: Skin = { c: 0xd0501c, k: 'rubber' }, w: Skin = { c: 0xd9d6cb, k: 'rubber' }; k.box(0, 0, 0, .4, .035, .4, { c: 0x2c2d2e, k: 'rubber' }); k.bar([0, .035, 0], [0, .065, 0], .175, o, 18, .155); k.bar([0, .065, 0], [0, .3, 0], .155, o, 18, .1); k.bar([0, .3, 0], [0, .44, 0], .1, w, 18, .07); k.bar([0, .44, 0], [0, .64, 0], .07, o, 18, .03); k.drum([0, .64, 0], [0, .66, 0], .03, o, 12, .022, { c: 0x1a1512 }); };
 const bottle = (k: Kit) => { k.drum([0, .35, 0], [0, 1.25, 0], .17, P(0xb31a12), 12); k.drum([0, 1.25, 0], [0, 1.45, 0], .17, P(0xb31a12), 12, .05); for (const s of [-1, 1]) k.drum([-.16, .2, s * .22], [-.16, .2, s * .29], .2, tyre, 10); k.bar([-.16, .3, 0], [-.42, 1.15, 0], .025, steel, 6); k.bar([.1, 1.3, 0], [.2, .6, .1], .02, dark, 6); };
 
 /** People who stand about: u, v, where they look, 0 talking, 1 pointing, 2 hands on hips, 3 arms folded, and whether they belong to the ground crew. */
