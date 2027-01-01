@@ -112,7 +112,7 @@ export function createHud(canvas: HTMLCanvasElement) {
    *  figures of speed and height: on the dark hood under a helmet's picture, under a glass plate, on the panel's edge. */
   /** How far down an arrow may reach: on an upright phone the counters stand on the F-35's hood */
   const sill = (view: View) => { const end = view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale - 42; return w > h || !view.symbols.helmet ? end : Math.min(end, view.top + HOOD * view.scale); };
-  const corner = (across: number, top: number, view: View | null) => (w > h ? [w - 12 - across, top + 60] : [(w - across) / 2, !view ? top + 110 : view.symbols.helmet ? view.top + HOOD * view.scale + 4 : view.top + (Math.max(...view.symbols.outline.map((p) => p[1])) + 6) * view.scale]);
+  const corner = (across: number, top: number, view: View | null) => (w > h ? [w - 12 - across, top + 60] : [(w - across) / 2, !view ? top + 110 : view.symbols.helmet ? view.top + HOOD * view.scale - 2 : view.top + (Math.max(...view.symbols.outline.map((p) => p[1])) + 6) * view.scale]);
 
   type Place = (p: Vector3) => { x: number; y: number; behind: boolean };
   /** Where a point of the world is on the screen */
