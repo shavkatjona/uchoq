@@ -24,7 +24,7 @@ import { DAYLIGHT, exposure } from './world/nightsight';
 import { createVapour } from './jet/vapour';
 import { PLANES, type PlaneId } from './planes';
 import { FEED, FEET, Flight, KNOTS, clamp, scoreLanding, type CrashReason, type LandingScore, type Touchdown } from './sim/flight';
-import { RUNWAY, groundHeight, setRelief } from './sim/terrain-height';
+import { RUNWAY, drawnHeight, groundHeight, setRelief } from './sim/terrain-height';
 import { Tape, createCameras, cut, find, hold, lengthOf, type Pose, type Shot } from './film';
 import { hand, makeMovie } from './movie';
 import { Radio } from './radio';
@@ -478,7 +478,7 @@ const kept: boolean[] = [];
 function drawOwn() {
   const { jet, room } = craft, { near, far } = eye, under = world.children;
   under.forEach((o, i) => { kept[i] = o.visible; o.visible = o === jet.group || (o as DirectionalLight).isLight === true; });
-  room.visible = true; FLOOD.value = WEATHER.uNight.value * 0.9; eye.near = 0.06; eye.far = 60; eye.updateProjectionMatrix();
+  room.visible = true; room.getObjectByName('feet')!.visible = !wide; FLOOD.value = WEATHER.uNight.value * 0.9; eye.near = 0.06; eye.far = 60; eye.updateProjectionMatrix();
   renderer.clearDepth(); renderer.render(world, eye);
   eye.near = near; eye.far = far; eye.updateProjectionMatrix(); room.visible = false; FLOOD.value = 0;
   under.forEach((o, i) => { o.visible = kept[i]; });
@@ -1011,7 +1011,7 @@ function crashed(reason: CrashReason) {
   if (canyon(mission)) { words(); return; }
   if (reason === 'terrain') {
     if (!wreck) { wreck = createBlast(); world.add(wreck.group); }
-    wreck.group.visible = true; wreck.clear(); wreck.burst(v.copy(flight.pos).setY(groundHeight(flight.pos.x, flight.pos.z) + 1), 'wreck');
+    wreck.group.visible = true; wreck.clear(); wreck.burst(v.copy(flight.pos).setY(drawnHeight(flight.pos.x, flight.pos.z) + 1), 'wreck');
   }
   watch(2.6, words);
 }
@@ -1857,7 +1857,7 @@ function frame(now: number) {
   const after = epilogue(); $('entry').classList.toggle('after', after); $('entry').hidden = !entry.on && !after;
   // A jet that came down wrong ploughs on for a moment before it stands.
   sliding = mode === 'over' && watching && flight.crash ? flight.skate(dt) : 0;
-  if (sliding > 4 && (dusty += dt) > 0.05) { dusty = 0; const r = flight.onPavement() ? 0.35 : 1; smoke.puff(v.copy(flight.pos).setY(groundHeight(flight.pos.x, flight.pos.z) + 0.3), push.copy(flight.vel).multiplyScalar(0.25).setY(1.5), 1.6 + r, 2.2, 4 * r + 1.5, 0.42 * r); }
+  if (sliding > 4 && (dusty += dt) > 0.05) { dusty = 0; const r = flight.onPavement() ? 0.35 : 1; smoke.puff(v.copy(flight.pos).setY(drawnHeight(flight.pos.x, flight.pos.z) + 0.3), push.copy(flight.vel).multiplyScalar(0.25).setY(1.5), 1.6 + r, 2.2, 4 * r + 1.5, 0.42 * r); }
   // In the hangar nothing else is drawn; the airfield is drawn once behind it whenever something of it is new, so that the flight begins without a stop.
   if (mode === 'menu' && !(unseen && behind())) { indoors(dt); return; }
   if (craft.jet.group.parent !== world) roll();
@@ -1872,7 +1872,7 @@ function frame(now: number) {
   if (wreck?.group.visible) {
     wreck.group.visible = watching;
     // It burns on: soot keeps rising from the spot.
-    for (smoulder += dt; smoulder > 0.13; smoulder -= 0.13) wreck.burst(v.copy(flight.pos).setY(groundHeight(flight.pos.x, flight.pos.z) + 1), 'soot');
+    for (smoulder += dt; smoulder > 0.13; smoulder -= 0.13) wreck.burst(v.copy(flight.pos).setY(drawnHeight(flight.pos.x, flight.pos.z) + 1), 'soot');
     wreck.update(dt, renderer.domElement.height / 2);
   }
   // From the cockpit the shadow is only in sight close to the ground.

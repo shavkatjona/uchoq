@@ -17,6 +17,7 @@ import { createTraffic } from './traffic';
 import { bridged, createSpans, crossings } from './spans';
 import { onLake } from '../sim/lakes';
 import { RIVERS } from '../sim/rivers';
+import { yards } from './yards';
 import { BLOCK, COS, SIN, LANES, TURN, GRID, houses, local, straight, world } from './village';
 
 /** Pixels across detail.webp */
@@ -986,9 +987,9 @@ type Trees = ReturnType<typeof setRelief>;
 export function createTerrain(a: Assets, lone: Trees) {
   const group = new Group();
   const material = groundMaterial(a), cast = villageShade(); material.uniforms.thrown.value = cast.texture;
-  const mapped = townMap(a), townAt = (x: number, z: number) => (onLake(x, z, 70) || inRiver(x, z, 25) ? 0 : mapped(x, z)), crossed = crossings(townAt, (x, z) => inRiver(x, z, 20)), road = bridged(crossed), close = bushes(a, townAt, road.near), homes = houses(townAt), low = [...scrub(a, townAt), gardens(a, townAt)], masts = powerLines(townAt), cars = createTraffic(townAt, (x, z) => inRiver(x, z, 10) || onLake(x, z, 15), road.at), spans = createSpans(crossed);
+  const mapped = townMap(a), townAt = (x: number, z: number) => (onLake(x, z, 70) || inRiver(x, z, 25) ? 0 : mapped(x, z)), crossed = crossings(townAt, (x, z) => inRiver(x, z, 20)), road = bridged(crossed), close = bushes(a, townAt, road.near), homes = houses(townAt), kept = yards(townAt), low = [...scrub(a, townAt), gardens(a, townAt)], masts = powerLines(townAt), cars = createTraffic(townAt, (x, z) => inRiver(x, z, 10) || onLake(x, z, 15), road.at), spans = createSpans(crossed);
   const land = [ground(FAR, FAR / CELLS.outer, 16, NEAR / 2, material), ground(NEAR, NEAR / CELLS.inner, 8, 0, material)];
-  group.add(cars.mesh, ...land, trees(a, lone.filter(([x, z]) => !inRiver(x, z) && !onLake(x, z, 10))), ...homes.meshes, close.mesh, ...low.map((l) => l.mesh), masts.group, spans.group);
+  group.add(cars.mesh, ...land, trees(a, lone.filter(([x, z]) => !inRiver(x, z) && !onLake(x, z, 10))), ...homes.meshes, ...kept.meshes, close.mesh, ...low.map((l) => l.mesh), masts.group, spans.group);
   let lamps: Points | null = null;
   const finer = material.clone(); let patch: Group | null = null, wood: ReturnType<typeof spruces> | null = null, winter = false;
   // The clone reads the same pictures, not copies of them.
@@ -1010,6 +1011,6 @@ export function createTerrain(a: Assets, lone: Trees) {
     /** Lamps in the streets and windows, made when the first night falls */
     night(on: boolean) { if (on && !lamps) group.add(lamps = streetLamps(townAt)); if (lamps) lamps.visible = on; },
     /** `scale`: pixels of the picture for a point of the screen */
-    update(eye: Vector3, scale = 1, time = 0) { for (const g of land) g.userData.update(eye, winter); cast.update(); cars.update(eye, time); spans.update(eye); spans.group.visible = !winter; if (winter) cars.mesh.visible = false; if (lamps) (lamps.material as ShaderMaterial).uniforms.scale.value = scale; for (const l of [close, homes, masts, ...low]) l.update(eye); if (winter) wood?.update(eye); if (winter) { for (const l of [close, ...low]) l.mesh.visible = false; } },
+    update(eye: Vector3, scale = 1, time = 0) { for (const g of land) g.userData.update(eye, winter); cast.update(); cars.update(eye, time); spans.update(eye); spans.group.visible = !winter; if (winter) cars.mesh.visible = false; if (lamps) (lamps.material as ShaderMaterial).uniforms.scale.value = scale; for (const l of [close, homes, kept, masts, ...low]) l.update(eye); if (winter) wood?.update(eye); if (winter) { for (const l of [close, ...low]) l.mesh.visible = false; } },
   };
 }

@@ -102,12 +102,12 @@
 /* What stays before the eyes in the F-35 when the head turns away from the nose: where the eyes point, speed, height, load, climb */
 #visor{position:absolute;left:50%;top:40%;width:min(74%,400px);height:120px;translate:-50% -50%;pointer-events:none;color:#62ff9c;font:700 19px Arial,sans-serif;font-variant-numeric:tabular-nums;text-shadow:0 0 4px #00240e,0 0 2px #00240e}
 #visor[hidden]{display:none}#visor>*{position:absolute;font-style:normal;white-space:nowrap}
-#visor i{left:50%;top:118px;translate:-50% 0}
+#visor i{left:50%;top:14px;translate:-50% 0}
 #visor em{display:none;left:50%;top:0;width:22px;height:22px;translate:-50% -50%;background:linear-gradient(currentColor,currentColor) 50%/2px 100% no-repeat,linear-gradient(currentColor,currentColor) 50%/100% 2px no-repeat;mask:radial-gradient(circle,#0000 3px,#000 4px)}
 /* The F-16's and F/A-18E's: one small round picture of 20 degrees, a cross to aim with in its middle */
 #visor.sight{width:var(--wide);height:0;font-size:15px;text-shadow:0 0 3px #00240e,0 0 3px #00240e,0 0 7px #00240e}#visor.sight em{display:block}#visor.sight b{top:-12px;min-width:38px;padding:3px 4px;border-width:1.5px;background:#00180a40}#visor.sight span{top:17px;font-size:13px}#visor.sight i{top:-62px}#visor.sight span:nth-of-type(2){display:none}
 #visor b{top:42px;min-width:52px;padding:4px 6px;text-align:center;border:2px solid;line-height:1.1;box-shadow:0 0 4px #00240e}#visor b:nth-of-type(2){right:0}
-#visor small{left:50%;top:0;translate:-50% 0;font-size:16px}#visor small:empty{display:none}
+#visor small{left:50%;top:-10px;translate:-50% 0;font-size:16px}#visor small:empty{display:none}
 #visor span{top:82px;font-size:15px}#visor span:nth-of-type(2){right:0}
 #track svg{order:-1;width:22px;height:22px}#track[hidden]{display:none}#track.on,#track:active{--deep:var(--cap);box-shadow:0 0 0 1px #05070a,0 0 0 3px var(--lit),0 0 18px var(--lit)}
 #rocket:disabled,#decoy:disabled{--cap:#2a3035;--deep:#1b2024;color:#8c979e}

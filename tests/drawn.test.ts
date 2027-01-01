@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
+import { Flight, GEAR_LENGTH } from '../src/sim/flight';
 import { CELLS, INNER, drawnHeight, groundHeight, setRelief } from '../src/sim/terrain-height';
 
 setRelief(JSON.parse(readFileSync('public/terrain.json', 'utf8')));
@@ -21,4 +22,14 @@ it('runs straight inside a triangle and without a step over its sides', () => {
   }
   expect(INNER % CELLS.inner).toBe(0);
   expect(INNER / 2 % CELLS.inner).toBe(0);
+});
+
+it('lets a jet touch the land where it is seen', () => {
+  // The spot, away from the runway, where the drawn ground lies furthest from the measured one
+  let x = 0, z = 0, most = 0;
+  for (let i = 0; i < 20_000; i++) { const a = i * 7919 % 16_000 - 8000, c = i * 6007 % 16_000 - 8000, d = Math.abs(drawnHeight(a, c) - groundHeight(a, c)); if (d > most) { most = d; x = a; z = c; } }
+  expect(most).toBeGreaterThan(2);
+  const f = new Flight(); f.pos.set(x, drawnHeight(x, z) + 50, z); f.gear = 0;
+  expect(f.heightAboveGround).toBeCloseTo(50 - GEAR_LENGTH, 3);
+  for (let a = -300; a <= 300; a += 30) for (let c = -2200; c <= 2200; c += 50) expect(drawnHeight(a, c)).toBe(0);
 });

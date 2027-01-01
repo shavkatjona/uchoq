@@ -35,7 +35,7 @@ const PLACE = `attribute vec4 at, size; varying vec3 q, w; flat varying vec3 hal
   }`;
 
 /** Whitewash, clay, yellow brick, grey blocks: the walls of the valley's villages (tones by judgement, not measured) */
-const WALLS = `
+export const WALLS = `
   float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 4375.85); }
   vec3 plaster(float n){ return n < 0.34 ? vec3(0.62, 0.59, 0.52) : n < 0.60 ? vec3(0.40, 0.315, 0.215) : n < 0.82 ? vec3(0.47, 0.36, 0.22) : n < 0.93 ? vec3(0.36, 0.35, 0.33) : vec3(0.42, 0.50, 0.50); }
   float puffs(vec2 p){ vec2 i = floor(p), f = p - i; f *= f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y); }
@@ -86,6 +86,8 @@ function houseMaterial() {
           // No shed but a vine on a frame of pipes, as it shades nearly every yard here: leaves above, posts and deep shade below
           bool above = part > 1.5 && part < 2.5; vec2 s = above ? q.xz : vec2(q.x + q.z, q.y * 1.3); float px = max(length(dFdx(s)), length(dFdy(s)));
           float leaf = mix(0.5, puffs(s * 2.1 + own * 50.0), smoothstep(0.9, 0.2, px)) * 0.6 + mix(0.5, puffs(s * 6.3 + own * 20.0), smoothstep(0.35, 0.08, px)) * 0.4;
+          // Shoots hang over the edge and leave gaps: no vine ends in a straight line.
+          vec2 rim = half_.xz * 1.12 - abs(q.xz); if (above ? min(rim.x, rim.y) < 0.75 * (1.0 - leaf) * (1.0 - leaf) * 1.6 || leaf < 0.16 : q.y > half_.y - 0.5 && q.y < half_.y - 0.5 + 0.9 * (0.62 - leaf)) discard;
           c = mix(vec3(0.040, 0.062, 0.020), vec3(0.135, 0.175, 0.058), smoothstep(0.22, 0.80, leaf)) * (0.85 + 0.3 * own);
           if (!above) {
             float a = part < 0.5 ? q.x + half_.x : q.z + half_.z, wide = 2.0 * (part < 0.5 ? half_.x : half_.z), step_ = wide / max(floor(wide / 2.4), 1.0), post = abs(mod(a + 0.5 * step_, step_) - 0.5 * step_);
@@ -164,6 +166,9 @@ function fenceMaterial() {
         vec3 ray = w - cameraPosition, n = normalize(cross(dFdx(ray), dFdy(ray))); if (dot(n, ray) > 0.0) n = -n;
         float a = part > 0.5 && part < 1.5 ? q.z : q.x, px = 0.5 * max(length(vec2(dFdx(a), dFdy(a))), length(vec2(dFdx(q.y), dFdy(q.y))));
         vec3 c = plaster(part < 0.5 ? 0.2 + 0.75 * fract(own * 3.7) : 0.36 + 0.5 * fract(own * 9.1)) * (0.93 + 0.10 * hash(floor(vec2(a, q.y) * vec2(0.7, 2.0)) + own));
+        // Rain has washed it in streaks, here and there the plaster is gone down to the clay, and a row of bricks lies on top.
+        float fine = smoothstep(0.25, 0.05, px), stain = puffs(vec2(a * 0.55, q.y * 0.8) + own * 40.0), run = mix(0.5, puffs(vec2(a * 5.0, q.y * 0.5) + own * 17.0), fine);
+        c *= 0.66 + 0.42 * stain + 0.30 * run * smoothstep(0.4, 2.2, q.y); c = mix(c, vec3(0.30, 0.225, 0.15), 0.7 * smoothstep(0.62, 0.72, mix(0.5, puffs(vec2(a * 1.3, q.y * 1.7) + own * 90.0), fine)) * step(0.45, fract(own * 6.7)));
         c = mix(c, vec3(0.24, 0.20, 0.155), 0.6 * smoothstep(0.8, 0.0, q.y));
         if (part < 0.5) {
           // The gate for a car, two leaves of painted steel

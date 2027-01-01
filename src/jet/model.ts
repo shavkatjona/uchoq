@@ -8,7 +8,7 @@ import {
 import type { JetFiles } from '../assets';
 import type { LookSpec, Plane } from '../planes';
 import { clamp, type Flight, GIVE } from '../sim/flight';
-import { groundHeight } from '../sim/terrain-height';
+import { drawnHeight } from '../sim/terrain-height';
 import { SUN_DIR, WEATHER } from '../world/air';
 import { FLOOD, floodlit } from './inside';
 
@@ -533,7 +533,7 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
       underneath.visible = f.onGround; 
       if (f.onGround) {
         // The dark spots lie flat on the ground, whatever the jet above them does.
-        flat.copy(f.quat).invert(); underneath.position.set(0, groundHeight(f.pos.x, f.pos.z) + 0.03 - f.pos.y, 0).applyQuaternion(flat);
+        flat.copy(f.quat).invert(); underneath.position.set(0, drawnHeight(f.pos.x, f.pos.z) + 0.03 - f.pos.y, 0).applyQuaternion(flat);
         underneath.quaternion.copy(flat).multiply(course.setFromAxisAngle(UP, -f.attitude().heading));
       }
       // On the wheels with the flaps out the rudders stand inwards and press the tail down; they straighten while the nose comes up.
