@@ -110,6 +110,12 @@ it('a skip after touchdown does not change the words', () => {
   f.airTime = 1.5; const late = hint(f, PLANES.f35, 'landing', 30); expect(late).toMatch(/Settle down/); expect(late).not.toMatch(/throttle/);
 });
 
+it('without an engine the coach asks for no power', () => {
+  const f = new Flight(); f.spec = PLANES.f16.flight; f.startGliding(); f.controls.gearDown = true; f.controls.throttle = 0.4;
+  f.vel.set(0, -0.5, -70); f.pos.set(0, 6, 700); const early = hint(f, PLANES.f16, 'landing', 30); expect(early).toMatch(/Settle down gently: hold/);
+  f.pos.z = -700; expect(hint(f, PLANES.f16, 'landing', 30)).toMatch(/Put it down now/);
+});
+
 it('the F-16 is slowed by its wing first', () => {
   const f = new Flight(); f.spec = PLANES.f16.flight; f.startOnFinal(300); const c = f.controls; c.throttle = 0.3; const heard = new Set<string>();
   for (let t = 0; t < 60 && !f.crash && !(f.touchdown && f.speed < 30); t += 1 / 60) {

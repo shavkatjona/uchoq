@@ -68,10 +68,13 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
 
   // Past the touchdown marks and still in the air: what is left of the runway must be enough to come down and stop (3.2 m/s2 dry, 1.8 wet, as the jets do here).
   if ((mission === 'landing' || mission === 'free') && c.gearDown && c.throttle < 0.75 && togo <= 0 && left > 0 && Math.abs(side) < 60 && Math.abs(Math.cos(heading)) > 0.9 && ft < 200 && f.vel.y < 1.5) {
+    // Without an engine nobody goes around: the jet has to come down here.
+    const dead = f.flameout || f.starved;
+    if (dead && left < f.speed ** 2 / (f.wet ? 3.6 : 6.4) + 200) return "Put it down now, then brake [Hozir yerga o'tiring, keyin tormozlang]";
     if (left < f.speed ** 2 / (f.wet ? 3.6 : 6.4) + 200) return by("Not enough runway left: full throttle, go around [Yo'lak yetmaydi: tortqini oxirigacha suring, qayta aylanamiz]", "Not enough runway left: hold Shift, go around [Yo'lak yetmaydi: Shift ni bosib turing, qayta aylanamiz]");
     // From higher up the power has to stay on until the round-out.
     if (ft > 45) return "Come down gently, keep the speed [Ohista pasaying, tezlikni ushlang]";
-    if (c.throttle <= 0.05) return "Settle down gently: hold the nose [Ohista o'tiring: burunni ushlang]";
+    if (dead || c.throttle <= 0.05) return "Settle down gently: hold the nose [Ohista o'tiring: burunni ushlang]";
     return by("Settle down gently: throttle back, hold the nose [Ohista o'tiring: tortqini tushiring, burunni ushlang]", "Settle down gently: throttle back with Q, hold the nose [Ohista o'tiring: Q bilan tortqini tushiring, burunni ushlang]");
   }
   const approach = togo < 12_000 && lined && ft < 3500;
