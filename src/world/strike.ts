@@ -2,7 +2,7 @@ import {
   AdditiveBlending, BoxGeometry, CanvasTexture, ConeGeometry, CylinderGeometry, Group, Mesh, MeshLambertMaterial, Sprite, SpriteMaterial, Vector3, type BufferGeometry, LatheGeometry, Vector2, Shape, ExtrudeGeometry, CircleGeometry,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { STRIKE, type Burst, type Missile, type Strike } from '../sim/strike';
+import { SAM, STRIKE, type Burst, type Missile, type Strike } from '../sim/strike';
 import { withAir } from './air';
 import { createBlast } from './blast';
 import { concreteSkin, createBridges } from './bridges';
@@ -108,7 +108,8 @@ export function createStrikeScene(smoke: ReturnType<typeof createSmoke>) {
         m.visible = !!b;
         if (!b) return;
         m.position.copy(b.at); m.quaternion.setFromUnitVectors(forward, b.way);
-        trail(b, b.at, 13, (p) => smoke.puff(p, still, 3.4, 3.6, 4.6, 0.9));
+        // No flame and no smoke once the motor has burnt out
+        m.children[m.children.length - 1].visible = b.age < SAM.burn; if (b.age < SAM.burn) trail(b, b.at, 13, (p) => smoke.puff(p, still, 3.4, 3.6, 4.6, 0.9));
       });
     },
   };

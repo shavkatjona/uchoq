@@ -1,4 +1,5 @@
 import { Euler, Quaternion, Vector3 } from 'three';
+import { guide, meet } from './missile';
 import { clamp, type Flight } from './flight';
 import { Flares, type Flare } from './flares';
 import { RUN, SITES, floor, gorge, met, middle } from './gorge';
@@ -15,13 +16,13 @@ const GRACE = 0.5;
 /** Where a failed mission can be taken up again: the beginning, behind the first bridges, before the ridge. One more lies after the hit. */
 const MARKS = [RUN.start, -43_500, -39_700], ESCAPE = MARKS.length;
 
-/** A missile's speed, how fast it can turn in radians a second, seconds it burns, and how near it has to come */
-const FAST = 430, TURN = 0.62, BURN = 9, FUSE = 13;
+/** A missile's motor and fins, the seconds it flies, and how near it has to come. It starts from the ground, so it is pushed harder than one from a jet. */
+export const SAM = { push: 190, burn: 3.4, most: 30, late: 0.42 }; const LIFE = 12, FUSE = 13, SPENT = 170;
 /** A flare draws a missile off while it is this young, if the missile is this near */
 const HOT = 4, LURE = 2000;
 
 export type Bomb = { at: Vector3; way: Vector3; help: Vector3; own: boolean };
-export type Missile = { at: Vector3; way: Vector3; age: number; after: Flare | null };
+export type Missile = { at: Vector3; way: Vector3; /** The load it pulls, m/s2 */ pull: Vector3; speed: number; age: number; after: Flare | null };
 export type Lost = 'seen' | 'late' | 'missed' | 'hit';
 
 /** What went off: a missile, a bomb beside the target, the leader's bomb on its roof, or the player's inside it */
@@ -166,7 +167,7 @@ export class Strike {
       const ready = this.sites.filter((s) => { const d = s.distanceTo(f.pos); return d > 900 && d < 5200; });
       if (ready.length) {
         const from = ready[(this.launched * 3 + 1) % ready.length];
-        this.missiles.push({ at: from.clone().add(new Vector3(0, 6, 0)), way: new Vector3(0, 1.4, 0).add(f.pos.clone().sub(from).normalize()).normalize(), age: 0, after: null });
+        this.missiles.push({ at: from.clone().add(new Vector3(0, 6, 0)), way: new Vector3(0, 1.4, 0).add(f.pos.clone().sub(from).normalize()).normalize(), pull: new Vector3(), speed: 60, age: 0, after: null });
         this.launched++; this.wait = 2.6; onLaunch(from);
       } else if (f.pos.z > RUN.wall + 2500) this.launched = STRIKE.missiles;
     }
@@ -175,15 +176,15 @@ export class Strike {
       m.age += dt;
       const far = m.at.distanceTo(f.pos);
       if (!m.after && far < LURE) m.after = this.flares.find((a) => a.age < HOT && a.at.distanceTo(m.at) < LURE) ?? null;
-      let gone = m.age > BURN;
+      let gone = m.age > LIFE;
       for (let k = 0; k < n && !gone; k++) {
         const h = dt / n, goal = m.after ? m.after.at : f.pos, move = m.after ? m.after.way : f.vel, to = goal.clone().addScaledVector(move, (k + 1) * h - dt).sub(m.at), d = to.length();
-        const speed = FAST * clamp(0.25 + m.age * 1.1, 0, 1), lead = Math.min(d / speed, 3) * 0.8;
-        to.addScaledVector(move, lead).normalize();
-        const angle = m.way.angleTo(to);
-        if (angle > 1e-4) m.way.lerp(to, Math.min(1, TURN * h / angle)).normalize();
-        m.at.addScaledVector(m.way, speed * h);
-        if (d < FUSE + speed * h * 0.5) { gone = true; if (!m.after) { onBurst(m.at, 'air'); this.lose('hit'); return; } }
+        to.addScaledVector(move, meet(to, move, Math.max(m.speed, 300))).normalize();
+        m.speed = guide(m.way, m.pull, m.speed, m.age, SAM, to, h);
+        // Too slow to follow anybody, or already past: it does not come round for a second try.
+        if (m.age > SAM.burn && m.speed < SPENT || m.age > 1.5 && m.way.dot(to) < 0) gone = true;
+        m.at.addScaledVector(m.way, m.speed * h);
+        if (d < FUSE + m.speed * h * 0.5) { gone = true; if (!m.after) { onBurst(m.at, 'air'); this.lose('hit'); return; } }
         else if (m.at.y < groundHeight(m.at.x, m.at.z) && m.age > 0.6) gone = true;
       }
       if (gone) { onBurst(m.at, 'air'); this.missiles.splice(i, 1); }
