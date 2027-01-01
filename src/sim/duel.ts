@@ -1,7 +1,7 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import type { Plane } from '../planes';
 import { Flares, type Flare } from './flares';
-import { clamp, type Flight } from './flight';
+import { AB_GATE, clamp, type Flight } from './flight';
 import { Gun, type Ball } from './gun';
 
 /** Missiles as a real F-35A carries them: four led by radar in the bays, two that see heat on the wings. Presses of flares, and what is added before each act. */
@@ -625,6 +625,9 @@ export class Duel extends Gun {
     if (this.missiles.some((m) => m.own && m.foe === e && !m.after)) return 'Missile away! Wait for the hit [Uchdi! Tegishini kuting]';
     if (this.ready(f)) return z.far < z.sure ? (desk ? 'Now! Press R: missile [Hozir! R ni bosing: raketa]' : 'Now! Tap Missile [Hozir! Raketani bosing]') : 'In range, but closer is surer [Yetadi, lekin yaqinroqdan aniqroq tegadi]';
     if (this.onTarget(f)) return desk ? 'Hold Space: fire [Probelni bosib turing: oting]' : 'Hold Fire [Otishni bosib turing]';
+    // Every fight is flown with the burner; without it a hard turn eats the speed and it does not come back.
+    if (f.controls.throttle <= AB_GATE && f.fuel > 800 && (this.hung >= 3 || (f.indicated < 160 && f.controls.pitch > 0.45))) return desk ? (this.hung >= 3 ? "Too slow to turn: hold Shift for the burner, let go of S [Burilish uchun juda sekin: Shift ni bosib turing, S ni qo'yib yuboring]" : 'Losing speed: hold Shift for the burner [Tezlik tushyapti: Shift ni bosib turing, tortqi oxirigacha chiqsin]')
+      : this.hung >= 3 ? "Too slow to turn: throttle all the way up, ease the stick [Burilish uchun juda sekin: tortqini oxirigacha suring, dastakni bo'shating]" : 'Losing speed: throttle all the way up [Tezlik tushyapti: tortqini oxirigacha suring]';
     if (this.hung >= 3) return 'Too slow to turn: ease the stick, let the speed build [Burilish uchun juda sekin: dastakni bo\'shating, tezlik yig\'ilsin]';
     if (far < REACH && (!this.missilesLeft || far < z.least)) return 'Put the circle on the jet [Doirachani samolyot ustiga keltiring]';
     if (this.lock >= 1) return far > z.most ? 'Locked. Get closer [Ushlandi. Yaqinroq boring]' : 'Locked [Ushlandi]';

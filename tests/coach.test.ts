@@ -34,10 +34,10 @@ test('a newcomer left on his back in free flight is told how to come level, and 
   for (const id of ['f16', 'f35', 'f18', 'f22'] as const) for (const side of [-1, 1]) {
     const f = new Flight(), said: string[] = []; f.spec = PLANES[id].flight; f.startInAir(3000, 230, 0.75);
     for (let t = 0; t < 25; t += 1 / 60) {
-      const text = hint(f, PLANES[id], 'free', t + 1), c = f.controls; if (text !== said.at(-1)) said.push(text);
+      const text = hint(f, PLANES[id], side > 0 ? 'free' : 'takeoff', t + 1), c = f.controls; if (text !== said.at(-1)) said.push(text);
       // Rolls over, lets go and waits, then does what is said for as long as it is said
       c.roll = t < 1.1 ? side : t < 4 ? 0 : text.includes('stick left') ? -0.14 : text.includes('stick right') ? 0.14 : 0; f.update(1 / 60);
     }
-    expect(said[0]).toContain('bank'); expect(said.some((s) => /upside down|on your side/.test(s))).toBe(true); expect(Math.abs(f.attitude().bank)).toBeLessThan(1.2);
+    if (side > 0) expect(said[0]).toContain('bank'); expect(said.some((s) => /upside down|on your side/.test(s))).toBe(true); expect(Math.abs(f.attitude().bank)).toBeLessThan(1.2);
   }
 });
