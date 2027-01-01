@@ -18,6 +18,9 @@ function sheet(count: number, corners: number[], seeds: number) {
   return g;
 }
 
+/** Where the ground is looked at for the height of the mountains round about */
+const ROUND = [350, 1100].flatMap((d) => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [d * Math.cos(i * Math.PI / 4), d * Math.sin(i * Math.PI / 4)]));
+
 /**
  * High up the ground hardly seems to move, however fast the jet is. The eye needs things close by:
  * specks in the air that streak past, and torn shreds of cloud. Both stand still in the world;
@@ -49,8 +52,8 @@ export function createSpeed() {
   }));
   const mist = new Mesh(sheet(90, [-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 4), new ShaderMaterial({
     transparent: true, depthWrite: false, side: DoubleSide,
-    uniforms: { ...WEATHER, uAt: { value: new Vector3() } },
-    vertexShader: `attribute vec4 seed; uniform vec3 uAt; uniform float uFog, uRain; varying vec2 u; varying vec3 ray; varying float a, own;
+    uniforms: { ...WEATHER, uAt: { value: new Vector3() }, uTop: { value: 0 } },
+    vertexShader: `attribute vec4 seed; uniform vec3 uAt; uniform float uFog, uRain, uTop; varying vec2 u; varying vec3 ray; varying float a, own;
       const vec3 BOX = vec3(${MIST.x.toFixed(1)}, ${MIST.y.toFixed(1)}, ${MIST.z.toFixed(1)});
       void main(){
         // In fog the shreds are small and close: thicker wisps drift past, the only thing there that shows speed.
@@ -63,6 +66,7 @@ export function createSpeed() {
         // Only between the warm air near the ground and the tops of the big clouds; on a dry day not below the height where clouds form
         float y = cameraPosition.y + p.y;
         a = (1.0 - smoothstep(900.0, 1500.0, d)) * smoothstep(size * 0.3, size * 1.3, d) * mix(smoothstep(1100.0, 1700.0, y), smoothstep(350.0, 750.0, y), uRain) * (1.0 - smoothstep(2500.0, 3300.0, y));
+        a *= smoothstep(uTop, uTop + 200.0, y - 0.55 * size); // a mountainside would cut it off in a straight line
         if (uFog > 0.0) a = (1.3 * (1.0 - smoothstep(160.0, 390.0, d)) * smoothstep(size * 0.4, size * 1.2, d) * smoothstep(25.0, 70.0, y) * smoothstep(${(FOG_TOP + 25).toFixed(1)}, ${(FOG_TOP - 25).toFixed(1)}, y));
         gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * ray, 1.0);
       }`,
@@ -88,6 +92,10 @@ export function createSpeed() {
       // Small numbers for the graphics chip: only the place within one box matters.
       dust.material.uniforms.uAt.value.set(wrap(eye.x, DUST), wrap(eye.y, DUST), wrap(eye.z, DUST));
       mist.material.uniforms.uAt.value.set(wrap(eye.x, MIST.x), wrap(eye.y, MIST.y), wrap(eye.z, MIST.z));
+      let top = groundHeight(eye.x, eye.z);
+      for (const [x, z] of ROUND) top = Math.max(top, groundHeight(eye.x + x, eye.z + z));
+      // It follows slowly, so that no wisp goes out at once.
+      mist.material.uniforms.uTop.value += (top - mist.material.uniforms.uTop.value) * (Math.abs(top - mist.material.uniforms.uTop.value) > 1500 ? 1 : 0.03);
       shared.uVel.value.copy(velocity).negate(); shared.uVel.value.y -= 9 * rain;
       shared.uSize.value.set(width, height);
       // Dust and chaff hang low: from some 300 m up dry air is empty. Nothing lights the specks at night.
