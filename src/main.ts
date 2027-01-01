@@ -1770,7 +1770,7 @@ function frame(now: number) {
   if (mode === 'flying' && !entry.on && !(mission === 'learn' && lesson.still)) {
     elapsed += dt;
     if (!taught) controls.update(dt);
-    if (!taught && easy() && !flight.onGround && pilot.out <= 0) { const { x, y } = controls.hand(); assist.fly(flight, x, y, dt, mission !== 'strike' && mission !== 'race' && mission !== 'low', mission === 'race' || (mission === 'strike' && strike.phase === 'run') ? GORGE : null); } else assist.reset();
+    if (!taught && easy() && !flight.onGround && pilot.out <= 0) { const { x, y } = controls.hand(); assist.fly(flight, x, y, dt, mission === 'strike' ? strike.passed || strike.phase === 'home' : mission !== 'race' && mission !== 'low', mission === 'race' || (mission === 'strike' && strike.led(flight)) ? GORGE : null, mission === 'race' || strike.phase === 'attack'); } else assist.reset();
     const wide = taught || pilot.out > 0 ? null : mission === 'duel' ? duel.miss(flight, apart_) : mission === 'range' ? range.miss(flight, apart_) : null; if (wide) steady.aim(flight, wide.right, wide.up, dt); else steady.reset();
     if (pilot.out > 0) Object.assign(flight.controls, { pitch: 0, roll: 0, yaw: 0 });
     // Between rock walls it is switched off, as its pilots may: it only knows the way straight on, and would pull out of every bend.
