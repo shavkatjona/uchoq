@@ -125,6 +125,12 @@ it.each(Object.keys(PLANES) as PlaneId[])('%s never falls over in easy flying, h
   for (let i = 0; i < 720; i++) { a.fly(f, 1, 1, 1 / 60); f.update(1 / 60); expect(Math.abs(f.attitude().bank)).toBeLessThan(1.4); expect(f.attitude().pitch).toBeLessThan(1.3); }
 });
 
+it.each(Object.keys(PLANES) as PlaneId[])('%s climbs on with the stick held back for a minute, and never runs out of speed', (id) => {
+  const f = new Flight(), a = new Assist(); f.spec = PLANES[id].flight; f.startInAir(600, 200, 0.75);
+  for (let i = 0; i < 1800; i++) { a.fly(f, 0, 1, 1 / 30); f.update(1 / 30); expect(f.stalling).toBe(false); expect(f.vel.y).toBeGreaterThan(-3); }
+  expect(f.pos.y).toBeGreaterThan(2200); expect(f.indicated).toBeGreaterThan(f.spec.approach.speed);
+});
+
 describe('the steadying hand in the air fight', () => {
   const fly = (right: number, up: number, hand = 0) => { const f = new Flight(), s = new Steady(); f.startInAir(3000, 230, 0.8); for (let i = 0; i < 30; i++) { Object.assign(f.controls, { pitch: hand, roll: 0, yaw: 0 }); s.aim(f, right, up, 1 / 60); } return f.controls; };
   it('moves the nose towards a jet close to the ring, and leaves one far from it alone', () => {
