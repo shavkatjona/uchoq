@@ -99,6 +99,17 @@ describe('the fight in the air', () => {
     const d = new Duel(() => 0, dice(3)); d.start(new Flight(), PLANES.f35.gun); (d as any).harm(d.foes[0], 1, () => {}, 'ground'); expect(d.foes[0].shorn).toBe(0);
   });
 
+  it('the player\'s own jet does not stop in the air when it is shot down: it flies on, falls and strikes the ground', () => {
+    const f = new Flight(), d = new Duel(() => 0, dice(5)); d.start(f, PLANES.f35.gun); f.pos.y = 1500; f.vel.set(0, 0, -230);
+    d.health = 0; d.update(1 / 30, f, false, () => {}, () => {}); expect(d.phase).toBe('lost'); d.down(f);
+    const from = f.pos.clone(), met: Event[] = []; expect(Math.abs(d.fate!.shorn)).toBe(1);
+    for (let t = 0; t < 1; t += 1 / 30) d.drift(1 / 30, f, (what) => met.push(what));
+    expect(f.pos.distanceTo(from)).toBeGreaterThan(180); expect(d.chutes.length).toBe(1); expect(Number.isFinite(f.quat.x)).toBe(true);
+    for (let t = 0; t < 60; t += 1 / 30) d.drift(1 / 30, f, (what) => met.push(what));
+    expect(met).toEqual(['wreck']); expect(d.fate!.gone).toBe(true); expect(f.pos.y).toBeLessThan(5);
+    d.start(f, PLANES.f35.gun); expect(d.fate).toBeNull();
+  });
+
   it('a jet that hangs on its nose is told to gather speed, until it has', () => {
     const f = new Flight(), d = new Duel(() => -1e5, dice(3)); f.spec = PLANES.f35.flight; d.start(f, PLANES.f35.gun); (d as any).told.awake = true;
     const said = (kt: number, alpha: number, s: number) => { for (let t = 0; t < s; t += 0.1) { f.indicated = kt / 1.944; f.alpha = alpha; d.health = 1; d.update(0.1, f, false, () => {}, () => {}); } return (d as any).hung >= 3; };

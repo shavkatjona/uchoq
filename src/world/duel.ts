@@ -40,12 +40,19 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>, de
   const mists = poses.map(() => createVapour(detail)), haze = createVapour(detail);
   const forward = new Vector3(0, 0, 1);
   // Fire where the rounds struck: a small one beside the wing's root, which every hit makes larger, and a flash with each hit
-  const fires = Array.from({ length: JETS }, () => ({ parts: Array.from({ length: 3 }, (_, i) => { const s = new Sprite(new SpriteMaterial({ map: halo, color: i ? '#ff8a35' : '#ffd08a', blending: AdditiveBlending, depthWrite: false, transparent: true })); s.visible = false; group.add(s); return s; }), life: 1, flash: 0, side: 1, tips: [{}, {}], foe: null as Foe | null }));
+  const fires = Array.from({ length: JETS + 1 }, () => ({ parts: Array.from({ length: 3 }, (_, i) => { const s = new Sprite(new SpriteMaterial({ map: halo, color: i ? '#ff8a35' : '#ffd08a', blending: AdditiveBlending, depthWrite: false, transparent: true })); s.visible = false; group.add(s); return s; }), life: 1, flash: 0, side: 1, tips: [{}, {}], foe: null as Foe | null }));
+  /** One of the three flames of a fire on `e` */
+  const blaze = (s: Sprite, n: number, k: { side: number; flash: number }, e: Foe, big: number) => {
+    const hurt = 1 - e.life, size = (0.9 + 2.6 * hurt) * (1 - n * 0.16) * (0.8 + 0.4 * Math.random()) + (n ? 0 : 7 * k.flash);
+    s.scale.setScalar(size * 2.1 * big); s.material.opacity = clamp(0.45 + hurt, 0, 1) * (1 - n * 0.2);
+    s.position.set(k.side * 1.5, 0.35, 1.6 + n * (0.8 + 2.6 * hurt)).multiplyScalar(big).applyQuaternion(e.quat).add(e.pos);
+  };
   const scraps = createScraps(); group.add(scraps.mesh);
   // Wings that broke off fall on their own, turning over and over and trailing smoke
+  const ownWing = new WeakMap<object, ReturnType<ReturnType<typeof createJet>['looseWing']>>();
   const wings: { piece: ReturnType<ReturnType<typeof createJet>['looseWing']>; way: Vector3; axis: Vector3; age: number }[] = [], turning = new Quaternion();
-  const lose = (jet: ReturnType<typeof createJet>, e: Foe, big: number) => {
-    const w = wings.reduce((a, b) => b.age > a.age ? b : a), side = e.shorn, { group: g } = w.piece;
+  const lose = (jet: ReturnType<typeof createJet>, e: Foe, big: number, w = wings.reduce((a, b) => b.age > a.age ? b : a)) => {
+    const side = e.shorn, { group: g } = w.piece;
     w.piece.from(side, g.position).multiplyScalar(big).applyQuaternion(e.quat).add(e.pos); g.quaternion.copy(e.quat); w.piece.show(side);
     // Thrown outwards and up, over the back of the jet. Speeds by judgement.
     w.way.set(side * 9, 14, 0).applyQuaternion(e.quat).addScaledVector(e.vel, 0.94); w.axis.set(0.35 * (Math.random() - 0.5), 0.3 * side, side).normalize(); w.age = 0; ribbons.cut(w);
@@ -69,8 +76,7 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>, de
         });
         j.group.visible = false; group.add(j.group);
         mists[i].fit(PLANES.f16.look); j.group.add(mists[i].onJet);
-        // A broken wing lets one see inside.
-        for (const m of skins[i]) m.side = DoubleSide;
+        j.brittle();
       }
       for (let i = 0; i < 2; i++) { const piece = jets[0].looseWing(); group.add(piece.group); wings.push({ piece, way: new Vector3(), axis: new Vector3(), age: Infinity }); }
     },
@@ -78,6 +84,12 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>, de
     /** Puts bays and rails on the player's jet, the first time it goes into this fight. Elsewhere they are out of sight. */
     fit(jet: Group, sky: Texture) { arms ??= createArms(jet, halo, sky); arms.group.visible = true; },
     strip() { if (arms) arms.group.visible = false; },
+    /** The player's own jet is lost: it breaks up like the others */
+    wreck(jet: ReturnType<typeof createJet>, e: Foe) {
+      let piece = ownWing.get(jet); if (!piece) { piece = jet.looseWing(); ownWing.set(jet, piece); group.add(piece.group); }
+      const w = wings.find((o) => o.piece === piece) ?? { piece, way: new Vector3(), axis: new Vector3(), age: Infinity }; if (!wings.includes(w)) wings.push(w);
+      blast.burst(e.pos, 'jet'); scraps.scatter(e.pos, e.vel, 20); jet.shear(e.shorn); fires[JETS].side = e.shorn; lose(jet, e, 1, w);
+    },
     show(what: Event, at: Vector3) {
       if (what === 'kill') blast.burst(at, 'jet'); else if (what === 'wreck') blast.burst(at, 'wreck'); else if (what === 'air') blast.burst(at, 'air');
     },
@@ -105,10 +117,7 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>, de
         // Torn back along the jet, and longer the more it has taken
         k.parts.forEach((s, n) => {
           s.visible = (hurt > 0.01 || k.flash > 0) && e.falling < 40;
-          if (!s.visible) return;
-          const size = (0.9 + 2.6 * hurt) * (1 - n * 0.16) * (0.8 + 0.4 * Math.random()) + (n ? 0 : 7 * k.flash);
-          s.scale.setScalar(size * 2.1 * big); s.material.opacity = clamp(0.45 + hurt, 0, 1) * (1 - n * 0.2);
-          s.position.set(k.side * 1.5, 0.35, 1.6 + n * (0.8 + 2.6 * hurt)).multiplyScalar(big).applyQuaternion(e.quat).add(e.pos);
+          if (s.visible) blaze(s, n, k, e, big);
         });
         // Damp air turns white at the wing's tips while it pulls hard: a thread that shows which way it went.
         for (const [n, side] of [-1, 1].entries()) {
@@ -118,7 +127,10 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>, de
         if (e.life > 0 && e.life < 0.9) ribbons.ribbon(e, e.pos, dt, 3, e.life < 0.6 ? 2.6 : 1.4, e.life < 0.6);
         if (e.life <= 0) ribbons.ribbon(e.quat, e.pos, dt, 1.8, 7, true);
       });
-      fires.forEach((k, i) => { if (!jets[i]?.group.visible) for (const s of k.parts) s.visible = false; });
+      const fate = d.fate, mine = fires[JETS];
+      if (fate && !fate.gone) { ribbons.ribbon(fate, fate.pos, dt, 1.8, 7, true); mine.parts.forEach((s, n) => { s.visible = true; blaze(s, n, mine, fate, 1); }); }
+      else for (const s of mine.parts) s.visible = false;
+      fires.forEach((k, i) => { if (i < JETS && !jets[i]?.group.visible) for (const s of k.parts) s.visible = false; });
       scraps.update(dt);
       for (const w of wings) {
         const g = w.piece.group; if (!g.visible) continue;

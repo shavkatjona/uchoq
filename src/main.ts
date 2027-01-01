@@ -674,10 +674,12 @@ function watchPass(dt: number) {
 
 /** After a landing or a crash the camera walks round the jet, or round the smoke where it was. */
 function watchEnd() {
-  const lost = !craft.jet.group.visible, far = lost ? 95 : wide ? 27 : 34, a = ending + (clock - ended) * 0.07;
-  eye.position.set(flight.pos.x + Math.sin(a) * far, flight.pos.y + (lost ? 30 : 3.4), flight.pos.z + Math.cos(a) * far);
+  // When the airliner is lost, it is the airliner that one wants to see.
+  const humo = mission === 'duel' && duel.phase === 'lost' && duel.why === 'plane', at = humo ? duel.plane.pos : flight.pos;
+  const lost = !craft.jet.group.visible, falls = !lost && duel.fate && mission === 'duel', far = lost ? 95 : falls ? 55 + 7 * Math.min(clock - ended, 8) : wide ? 27 : 34, a = ending + (clock - ended) * 0.07;
+  eye.position.set(at.x + Math.sin(a) * far, at.y + (lost ? 30 : falls ? 12 : 3.4), at.z + Math.cos(a) * far);
   eye.position.y = Math.max(eye.position.y, groundHeight(eye.position.x, eye.position.z) + 1.8);
-  eye.up.set(0, 1, 0); eye.lookAt(flight.pos.x, flight.pos.y + (lost ? 12 : 0.4), flight.pos.z);
+  eye.up.set(0, 1, 0); eye.lookAt(at.x, at.y + (lost ? (humo ? 0 : 12) : 0.4), at.z);
 }
 
 /** How far the outside camera has dropped back, 0 to 1 */
@@ -840,7 +842,7 @@ function start(m: Mission, from = 0, show = false) {
   const parked = m === 'takeoff' && !from && cold();
   way.start(parked);
   if (parked) flight.startParked(); else if (m === 'takeoff') flight.startOnRunway(); else if (taught) teacher.begin(flight); else if (trial === 'glide') flight.startGliding(); else if (m === 'landing') flight.startOnFinal(from ? SHORT : undefined); else if (m !== 'learn') flight.startInAir(420, 235, 0.75); // low and fast, where speed is seen
-  mode = 'flying'; replay = 0; record.clear();
+  mode = 'flying'; replay = 0; record.clear(); duel.fate = null; craft.jet.shear(0);
   elapsed = risen_ = 0; shake = bangs.length = 0; snap = true; outside = false;
   wasOnGround = flight.onGround;
   vapour.clear(); wakes.clear(); others.clear(); flight.wash = 0; target.group.visible = m === 'landing';
@@ -869,7 +871,7 @@ function start(m: Mission, from = 0, show = false) {
 function menu() {
   leaveAce(); lesson.stop(); way.active = false;
   mode = 'menu'; chapter = -1; stumbled = 0; snap = true; outside = false; radio.silence(); daily.draw();
-  balloons.group.visible = ground.group.visible = rivals.group.visible = course3.group.visible = big.group.visible = false; rivals.strip(); contacts.length = 0; land.gorge(false); sky.material.uniforms.winter.value = 0; smoke.clear();
+  duel.fate = null; craft.jet.shear(0); balloons.group.visible = ground.group.visible = rivals.group.visible = course3.group.visible = big.group.visible = false; rivals.strip(); contacts.length = 0; land.gorge(false); sky.material.uniforms.winter.value = 0; smoke.clear();
   if (leader) leader.group.visible = mist.group.visible = false;
   flight.startOnRunway();
   $('dialog').hidden = true; $('flight').hidden = true; target.group.visible = false;
@@ -1275,8 +1277,8 @@ function fought() {
       watch(5, () => dialog("Humo had to make an emergency landing [Humo majburiy qo'nishga ketdi]", [el('p', "Quzg'un damaged it badly. Go for the bandit next to HUMO first: when you get close, he leaves Humo and turns on you. [Quzg'un uni qattiq shikastladi. Avval HUMO yonidagi raqibga uching: siz yaqinlashsangiz, u Humoni qo'yib, sizga buriladi.]"), ...honours, ...offer(duel.downed < 4)], false, goOn()));
       return;
     }
-    sound.crash(); thump('heavy'); rivals.show('kill', flight.pos);
-    watch(2.4, () => dialog(duel.why === 'hit' ? 'Missile hit [Raketa tegdi]' : 'You were shot down [Samolyotingiz urib tushirildi]', [el('p', duel.why === 'hit' ? 'When the missile gets close, drop flares and break hard. [Raketa yaqinlashganda tuzoq tashlang va keskin buriling.]' : "The bandit got on your six. When you see him, break hard at once: he can't hold his aim. [Raqib orqangizga o'tib oldi. Uni ko'rsangiz, darhol keskin buriling: u nishonga ololmay qoladi.]"), ...honours, ...offer(duel.downed < 4)], false, goOn()));
+    sound.crash(); thump('heavy'); duel.down(flight); rivals.wreck(craft.jet, duel.fate!);
+    watch(4.5, () => dialog(duel.why === 'hit' ? 'Missile hit [Raketa tegdi]' : 'You were shot down [Samolyotingiz urib tushirildi]', [el('p', duel.why === 'hit' ? 'When the missile gets close, drop flares and break hard. [Raketa yaqinlashganda tuzoq tashlang va keskin buriling.]' : "The bandit got on your six. When you see him, break hard at once: he can't hold his aim. [Raqib orqangizga o'tib oldi. Uni ko'rsangiz, darhol keskin buriling: u nishonga ololmay qoladi.]"), ...honours, ...offer(duel.downed < 4)], false, goOn()));
     return;
   }
   mode = 'over';
@@ -1474,8 +1476,9 @@ const pose: Pose = { pos: new Vector3(), look: new Vector3(), up: new Vector3(),
 
 function openFilm() {
   if (record.count < 60) return;
-  const shots = cut(record), give = hold(flight), shown = craft.jet.group.visible, burning = !!wreck?.group.visible;
-  film = { shots, long: lengthOf(shots), at: 0, t: -1, take: -1, clock: 0, cameras: createCameras(record), back() { give(); craft.jet.group.visible = shown; if (wreck) wreck.group.visible = burning; vapour.clear(); } };
+  const shots = cut(record), give = hold(flight), shown = craft.jet.group.visible, torn = duel.fate?.shorn ?? 0, burning = !!wreck?.group.visible;
+  craft.jet.shear(0);
+  film = { shots, long: lengthOf(shots), at: 0, t: -1, take: -1, clock: 0, cameras: createCameras(record), back() { give(); craft.jet.shear(torn); craft.jet.group.visible = shown; if (wreck) wreck.group.visible = burning; vapour.clear(); } };
   $('radio').hidden = true; heardLast = ''; put($('radio').lastElementChild!, '');
   $('dialog').hidden = true; craft.cockpit.show(false); hud.clear(); faceFront(); sight.open();
   $('flight').hidden = true;
@@ -1871,6 +1874,7 @@ function frame(now: number) {
   if (mode === 'menu') { watching = false; verdict = null; }
   if (verdict && clock > due) { verdict(); verdict = null; }
   const after = epilogue(); $('entry').classList.toggle('after', after); $('entry').hidden = !entry.on && !after;
+  if (mode === 'over' && watching && mission === 'duel' && duel.phase === 'lost') duel.drift(dt, flight, (what, at) => { rivals.show(what, at); if (what === 'wreck') { snap = true; sound.blast(true); } });
   // A jet that came down wrong ploughs on for a moment before it stands.
   sliding = mode === 'over' && watching && flight.crash ? flight.skate(dt) : 0;
   if (sliding > 4 && (dusty += dt) > 0.05) { dusty = 0; const r = flight.onPavement() ? 0.35 : 1; smoke.puff(v.copy(flight.pos).setY(drawnHeight(flight.pos.x, flight.pos.z) + 0.3), push.copy(flight.vel).multiplyScalar(0.25).setY(1.5), 1.6 + r, 2.2, 4 * r + 1.5, 0.42 * r); }
@@ -1891,7 +1895,7 @@ function frame(now: number) {
   jet.update(flight, clock); jet.bombs(mode === 'menu' ? 2 : flight.stores); jet.gun(dt, mode === 'flying' && !!gunner()?.firing);
 
   const inside = mode !== 'menu' && !outside;
-  jet.group.visible = !inside && !(watching && (flight.crash === 'terrain' || (mission === 'duel' && duel.phase === 'lost')));
+  jet.group.visible = !inside && !(watching && (flight.crash === 'terrain' || (mission === 'duel' && duel.phase === 'lost' && (!duel.fate || duel.fate.gone))));
   if (wreck?.group.visible) {
     wreck.group.visible = watching;
     // It burns on: soot keeps rising from the spot.
