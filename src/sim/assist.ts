@@ -19,7 +19,9 @@ export class Assist {
   private trim = 0;
   /** How fast the speed changes, m/s2, and the speed a step before */
   private gain = 0; private was = 0;
-  reset() { this.path = null; this.trim = this.gain = this.was = 0; }
+  /** Seconds since the hand let go, and whether the jet is on its way out of a dive */
+  private free = 0; private out = false;
+  reset() { this.path = null; this.out = false; this.free = this.trim = this.gain = this.was = 0; }
 
   /**
    * `x`, `y`: the hand, -1 to 1, right and pull. `save`: pulls away from the ground by itself.
@@ -50,8 +52,11 @@ export class Assist {
     const ease = f.spec.ride && !line ? (f.load * Math.cos(bank) - Math.cos(now)) * 9.81 / V * 0.5 * (1 - f.gear) : 0;
     const want = danger ? 0.5 : Math.abs(y) > 0.04 ? null : Math.min(top, (this.path ??= Math.abs(now) < 0.05 && !c.gearDown ? 0 : clamp(now + ease, -1.1, 1.1)));
     if (want === null || danger) this.path = want === null || Math.abs(y) > 0.04 ? null : 0; // saved from the ground it flies on level, not down the old way again
+    // Let go in a steep dive it comes level by itself, after a moment in which a short pause of the thumb changes nothing. A gentle way down is kept: it is meant.
+    this.free = Math.hypot(x, y) > 0.04 ? 0 : this.free + dt; if (!this.free) this.out = false;
+    if (this.free > 1 && this.path !== null && !line && !c.gearDown && (this.path < -0.17 || this.out)) { this.path = Math.min(0, this.path + 0.11 * dt); this.out = this.path < 0; }
     // With the hand on the stick the path bends as fast as it asks, but never over the top.
-    const room = y > 0 ? clamp((top - now) * 3, -0.5, 1) : clamp((0.95 + now) * 3, 0, 1); let turn = want === null ? y * Math.abs(y) ** 0.4 * (0.10 + 0.20 * quick) * room * (y < 0 && !line ? Math.max(Math.cos(bank), 0.35) : 1) : clamp((want - now) * 1.4, -0.12, danger ? 0.45 : 0.16);
+    const room = y > 0 ? clamp((top - now) * 3, -0.5, 1) : clamp((0.95 + now) * 3, 0, 1); let turn = want === null ? y * Math.abs(y) ** 0.4 * (0.10 + 0.20 * quick) * room * (y < 0 && !line ? Math.max(Math.cos(bank), 0.35) : 1) : clamp((want - now) * (danger || line || c.gearDown ? 1.4 : 0.8), -0.12, danger ? 0.45 : 0.16);
     // Wheels out and the ground close: the lower, the slower it may sink, down to a soft touch. A hand that rounds out more than that still decides.
     // Both are taken a second ahead, since the wing needs that long to answer.
     const h = f.heightAboveGround, soon = now + (f.load - Math.cos(now)) * 9.81 / V * 0.7, floor = save && c.gearDown && h < 45 ? Math.asin(clamp(-(1 + Math.max(0, h + f.vel.y * 1.1) * 0.2) / V, -1, 0)) : -2;
