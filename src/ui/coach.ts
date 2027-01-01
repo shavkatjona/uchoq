@@ -44,7 +44,7 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   // Fast, a balloon goes by before the ring is on it; slow, the nose no longer comes round.
   if (mission === 'range' && kt > 440 && c.throttle > 0.3) return by('Too fast to aim: throttle back [Nishonga olish uchun tezsiz: tortqini tushiring]', 'Too fast to aim: hold Q [Nishonga olish uchun tezsiz: Q ni bosing]');
   if (mission === 'range' && kt < 210 && c.throttle < 0.8) return by('Getting slow: add throttle [Tezlik kamayyapti: tortqini oshiring]', 'Getting slow: hold Shift [Tezlik kamayyapti: Shift ni bosing]');
-  if (mission !== 'strike' && mission !== 'race' && mission !== 'duel' && Math.hypot(f.pos.x, f.pos.z) > 38_000) return `The airfield is far behind. ${homeward(f)}`.replace('[', '[Aerodrom uzoqda qoldi. ');
+  if (mission !== 'strike' && mission !== 'race' && mission !== 'duel' && Math.hypot(f.pos.x, f.pos.z) > 38_000) return `The airfield is far behind. ${homeward(f, desk)}`.replace('[', '[Aerodrom uzoqda qoldi. ');
 
   if (f.fuel <= 0 && !f.onGround) return "Out of fuel: keep the nose a little low and glide to flat ground [Yoqilg'i tugadi: burunni pastroq tutib, tekis joyga sirpanib boring]";
 
@@ -117,8 +117,9 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   const off = Math.atan2(Math.sin(heading), Math.cos(heading)), across = mission === 'landing' && dir > 0 && togo > 2500 && (Math.abs(side) > 500 || Math.abs(off) > (off * bank < -0.05 ? 0.12 : 0.3));
   // Short of fuel, or with the wheels out again: the way home, one step at a time
   const homing = mission === 'free' && (f.lowFuel || (c.gearDown && elapsed > 30));
+  if (homing && c.brake && !f.onGround && kt < 265 && ft > 300) return by('Slow enough: tap Brake, close it [Tezlik yetarli: Brake ni yana bosib yoping]', 'Slow enough: press B, close the brake [Tezlik yetarli: B ni yana bosib tormozni yoping]');
   // (On that way the height, the speed and the line come first: from too high up, too fast or still across the line, nobody gets down in time.)
-  const approach = togo < 12_000 && lined && ft < 3500 && !across && (!homing || c.gearDown || (f.pos.y < togo * 0.08 && kt < 300 && Math.abs(side + f.vel.x * dir * 10) < 700 && Math.abs(Math.sin(heading)) < 0.25));
+  const approach = togo < 12_000 && lined && ft < 3500 && !across && (!homing || c.gearDown || (f.pos.y < togo * 0.1 && kt < 300 && Math.abs(side + f.vel.x * dir * 10) < 700 && Math.abs(Math.sin(heading)) < 0.25));
   if (approach && (mission === 'landing' || c.gearDown || homing)) {
     // (The way home is flown at 250 kt; the doors stand 300.)
     if (!c.gearDown && kt > (homing ? 265 : 235)) return c.throttle > 0.12 ? 'Too fast for the gear: throttle back to 10% [Shassi uchun tezsiz: tortqini 10% ga tushiring]'
@@ -177,7 +178,7 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   if (homing && !approach) {
     // Over the runway and too high to come down on it: nobody turns away at this height with the wheels out. First straight ahead and up.
     if (c.gearDown && togo < 600 && left > -1500 && Math.abs(side) < 400 && Math.cos(heading) * dir > 0.9 && ft < 700) return c.throttle < 0.7 && kt < 190 ? by("Too high: full throttle, go around [Juda baland: tortqini oxirigacha suring, qayta aylanamiz]", "Too high: hold Shift, go around [Juda baland: Shift ni bosib turing, qayta aylanamiz]") : 'Go around: climb straight ahead [Qayta aylanamiz: to\'g\'ri balandlang]';
-    const say = homeward(f);
+    const say = homeward(f, desk);
     return f.lowFuel ? `Low fuel. ${say}`.replace('[', "[Yoqilg'i kam. ") : say;
   }
   // Past the runway: a round of the field and another try, with the wheels out and no faster than they can bear
@@ -212,12 +213,12 @@ const held = (was: boolean, now: number, from: number, to: number) => now > (was
 
 /** Which way to turn to come home: first to the place where the way in begins, then along the runway. Near it the speed and the height come along with the turn,
     one at a time: a fast jet only circles round the place, and a high one flies over the field. */
-function homeward(f: Flight) {
+function homeward(f: Flight, desk: boolean) {
   const { heading } = f.attitude(), { x, z } = f.pos, far = Math.hypot(x, z - GATE), nm = Math.max(1, Math.round(Math.hypot(x, z) / 1852)), a = asks(f);
   // Aimed straight at that place, a jet that cannot turn tightly enough circles round it for ever. So it goes past the field beside the runway first,
   // and turns in from there; one that comes from that side anyway turns in at once. (Six kilometres aside: a gentle turn at 250 kt is that wide.)
   // Turned in from far aside it would meet the line close to the field and be sent round again: it turns in only where it meets the line eleven kilometres out.
-  if (a.inbound ? z < 4500 : (z > GATE + 2500 && z - Math.abs(x) / 1.96 > 11_000) || (z > 8500 + Math.abs(x) * 0.5 && Math.cos(heading) > 0.3) || (z > 8000 && Math.abs(x) > 7500 && Math.abs(x) < 16_000)) a.inbound = !a.inbound;
+  if (a.inbound ? z < 4500 : (z > GATE + 2500 && z - Math.abs(x) / 1.96 > 11_000) || (z > 8500 + Math.abs(x) * 0.5 && Math.cos(heading) > 0.3) || (z > 8000 && Math.abs(x) > 7500 && Math.abs(x) < 16_000)) { a.inbound = !a.inbound; a.high = false; }
   // Onto the line of the runway, the more steeply the farther off it is
   // From aside and not far enough out it goes round a place beside the line, so that the line is not met too close to the field.
   const aside = Math.abs(x), to = a.inbound ? -Math.sign(x) * (aside > 3500 ? Math.max(1.1, Math.atan2(aside - 2500, z - 15_000)) : Math.min(1.1, aside / 3000)) : Math.atan2((x < 0 ? -6000 : 6000) - x, z - GATE - 5000);
@@ -234,6 +235,11 @@ function homeward(f: Flight) {
   a.low = f.heightAboveGround * 3.281 < (a.low ? 1400 : 900);
   const way = a.turn ? [`turn ${turn < 0 ? 'left' : 'right'}${a.much ? '' : ' a little'}`, `${a.much ? '' : 'biroz '}${turn < 0 ? 'chapga' : "o'ngga"} buriling`] : ["keep flying straight", "to'g'ri uching"];
   // Once the throttle is back, height and speed go down together: one after the other, a fast jet comes to the line too high and has to go round.
+  // Much too fast with the throttle back already: that is what the speed brake is for. Opened, it is closed again in good time (`hint`).
+  if (near && !out && !f.controls.brake && kt > 330 && f.controls.throttle <= 0.15) {
+    const [en, uz] = way[0] === 'keep flying straight' ? ['', ''] : [`${way[0]}, `, `${way[1]}, `];
+    return desk ? `Runway ${nm} NM: too fast, ${en}press B: speed brake [Yo'lakkacha ${nm} NM: juda tez, ${uz}B ni bosing: tormoz]` : `Runway ${nm} NM: too fast, ${en}tap Brake [Yo'lakkacha ${nm} NM: juda tez, ${uz}Brake ni bosing]`;
+  }
   const also = a.slow || (a.low && f.controls.throttle < 0.45 && kt < 220) ? (a.low ? ['add throttle and climb', "tortqini oshirib, ko'tariling"] : ['add throttle to 200 kt', 'tortqini oshiring, 200 kt yetadi'])
     // With the wheels out the speed comes first: their doors tear off long before the height is reached.
     : out && a.fast && f.controls.throttle > 0.3 ? [`throttle back to ${V} kt`, `tezlikni ${V} kt gacha tushiring`]
