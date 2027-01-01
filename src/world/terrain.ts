@@ -306,6 +306,14 @@ function groundMaterial(a: Assets) {
         // From far off the grain of the picture would show as a pattern, so broad patches take over.
         float crown = l.y < 0.05 ? 0.5 : mix(texture2D(detail, p / 74.0).g + 0.6 * texture2D(detail, p.yx / 27.0).r * f2 - 0.3 * f2, 0.5 + 0.9 * b3.r + 0.5 * b4.b, smoothstep(2.0, 9.0, max(length(dFdx(p)), length(dFdy(p))))), cover = smoothstep(0.62, 0.30, crown + 0.55 - l.y * 0.95) * smoothstep(0.05, 0.35, l.y) * mix(0.35, 0.93, smoothstep(700.0, 2800.0, d));
         c = mix(c, vec3(0.034, 0.044, 0.032) * (0.7 + 0.8 * crown), cover);
+        if (d < 6000.0 && steep < 0.3 && l.x < 0.95 && cover < 0.95) {
+          // The snow on the valley floor is not a tablecloth: waves and hollows the wind left, and close by its sharp ridges, each bright towards the sun and blue behind
+          vec2 to = normalize(SUN.xz), q3 = vec2(0.8 * p.x + 0.6 * p.y, 0.8 * p.y - 0.6 * p.x) + 5.0 * b2.rg;
+          float wide = max(3.2, log2(max(pixel, 0.01) * ${(DETAIL / 640).toFixed(3)}) + 0.5), lee = textureLod(detail, (q3 - to * 11.0) / vec2(430.0, 900.0), wide).g - textureLod(detail, (q3 + to * 11.0) / vec2(430.0, 900.0), wide).g;
+          float ridge = 0.0, fine_ = log2(max(pixel, 0.005) * ${(DETAIL / 13).toFixed(3)});
+          if (d < 900.0) ridge = (textureLod(detail, q3 / vec2(13.0, 74.0), fine_).r - textureLod(detail, (q3 + vec2(0.9, 0.5)) / vec2(13.0, 74.0), fine_).r) * smoothstep(900.0, 600.0, d);
+          sunny = clamp(sunny * (1.0 - clamp(0.08 + 4.2 * lee * smoothstep(6000.0, 3500.0, d) + 1.3 * ridge * exp(-d / 420.0), -0.05, 0.6) * smoothstep(0.3, 0.12, steep) * (1.0 - cover)), 0.0, 1.25);
+        }
         c *= vec3(1.10, 1.03, 0.92) * sunny * 0.98 + vec3(0.16, 0.25, 0.34) * (0.75 + 0.25 * n.y); c *= vec3(0.92, 1.0, 1.01);
         float high = smoothstep(260.0, 560.0, w.y + 300.0 * b4.g + 120.0 * b3.r);
         return mix(base, c, max(high, step(1.0, l.z)));
