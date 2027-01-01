@@ -20,7 +20,9 @@ export class Sound {
     const n = f.engines.reduce((a, e) => Math.max(a, e.n), 0), p = smooth(f.s.idle, 1, n), b = f.engines[0].burn, lit = f.engines.some((e) => e.on) ? 1 : n, q = clamp(f.qbar / 30000), v = f.vel.length();
     this.to('wind', (1 - inside) * .03); this.to('blast', (.05 * lit + .30 * p) * near, 220 + 900 * p); this.to('burn', b * .8 * near, 90 + 40 * b); this.to('whine', n > .03 ? (.012 + .02 * n) * (1 - .4 * p) * near : 0, 300 + n * (f.s.id === 'f14' ? 3100 : 2500)); this.to('whine2', n > .03 ? .010 * n * near : 0, 180 + n * 1640); this.to('hum', n > .1 ? .05 * n : 0, 55 + n * 62);
     this.to('air', q * .34 + clamp(v / 300) * .05 + f.buffet * .12 + f.gear * q * .2, 500 + v * 4); this.to('roll', f.onGround ? clamp(v / 60) * .42 : 0, 90 + v * 2.4); this.to('apu', apu * (1 - p) * .05, 1200 + apu * 900); this.to('breath', inside > .5 ? Math.max(0, Math.sin(t * 1.55)) ** 2 * .022 : 0, 1100 + 300 * Math.sin(t * 1.55));
-    if (f.onGround && !this.was.wow) { this.thump(.9); this.squeal(); } this.was.wow = f.onGround; if ((f.gear === 0 || f.gear === 1) !== (this.was.gear === 0 || this.was.gear === 1)) this.thump(.5); this.was.gear = f.gear;
+    if (f.onGround && !this.was.wow) this.thump(.35 + .35 * Math.min(4, Math.abs(f.touch.vs))); this.was.wow = f.onGround;
+    // each tyre cries out when the ground spins it up; over the joints of the slabs there is a knock
+    for (let i = 0; i < 3; i++) { const r = f.rub[i] > 10; if (r && !this.cry[i]) this.squeal(clamp(f.rub[i] / 60) * (i ? .6 : .3), i ? 1500 - i * 130 : 1750); this.cry[i] = r; } this.way += v * Math.min(.05, Math.max(0, t - this.at)); this.at = t; if (this.way > 6) { this.way %= 6; if (f.wow[0] && v > 1.5 && v < 28 && f.paved[0]) { this.burst('lowpass', 75, 1.2, .07, .16); this.burst('lowpass', 75, 1.2, .07, .22, 6 / v * .85 % 6); } } if ((f.gear === 0 || f.gear === 1) !== (this.was.gear === 0 || this.was.gear === 1)) this.thump(.5); this.was.gear = f.gear;
     if (warn && t > this.was.warn) { this.was.warn = t + (warn === 'PULL UP' ? .55 : 1.1); this.beep(warn === 'PULL UP' ? 960 : 620, .16, .10); if (warn === 'PULL UP') this.beep(1280, .14, .10, .18); }
   }
   private beep(f: number, l: number, v: number, at = 0) { const c = this.ctx!; const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + at; o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .01); g.gain.setValueAtTime(v, t + l - .02); g.gain.linearRampToValueAtTime(0, t + l); o.connect(g).connect(this.out); o.start(t); o.stop(t + l); }
@@ -30,7 +32,8 @@ export class Sound {
   step() { this.burst('lowpass', 260, 1, .11, .55); this.burst('highpass', 3200, .5, .05, .05, .02); }
   ladder() { this.burst('bandpass', 720, 9, .16, .9); }
   thump(v: number) { this.burst('lowpass', 90, 1.5, .35, v * 1.6); }
-  private squeal() { this.burst('bandpass', 1500, 6, .32, .6, 0, 900); }
+  private cry = [false, false, false]; private way = 0; private at = 0;
+  private squeal(v: number, f: number) { this.burst('bandpass', f, 6, .32, v, 0, f * .6); }
   /** Radio: a click, a little hiss, a click. */
   radio(l: number) { this.burst('highpass', 1800, 1, .05, .3); this.burst('bandpass', 1900, 1.2, Math.min(3, l), .05, .05); this.burst('highpass', 1500, 1, .06, .25, Math.min(3, l)); }
   good() { if (this.ctx) { const c = this.ctx; for (const [f, a] of [[660, 0], [880, .09]]) { const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + a; o.frequency.value = f; g.gain.setValueAtTime(.09, t); g.gain.exponentialRampToValueAtTime(.001, t + .25); o.connect(g).connect(this.out); o.start(t); o.stop(t + .26); } } }
