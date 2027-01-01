@@ -37,7 +37,7 @@ function shape() {
 }
 
 /** Cars in the streets of the villages and on the tracks between the fields. One draw call; each stands on its own patch of shade. */
-export function createTraffic(townAt: (x: number, z: number) => number, wet: (x: number, z: number) => boolean) {
+export function createTraffic(townAt: (x: number, z: number) => number, wet: (x: number, z: number) => boolean, bridge: (u: number, v: number) => { x: number; z: number; y: number; turn: number; rise: number } | null) {
   const count = 300, g = shape(), at = new InstancedBufferAttribute(new Float32Array(count * 4), 4), size = new InstancedBufferAttribute(new Float32Array(count * 4), 4), tint = new InstancedBufferAttribute(new Float32Array(count * 3), 3);
   g.setAttribute('at', at); g.setAttribute('size', size); g.setAttribute('tint', tint); g.instanceCount = 0;
   let seed = 77; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
@@ -56,9 +56,10 @@ export function createTraffic(townAt: (x: number, z: number) => number, wet: (x:
     side: DoubleSide, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, uniforms: { ...WEATHER },
     vertexShader: `attribute vec4 at, face; attribute vec4 size; attribute vec3 tint, van, lorry; uniform float uNight; varying vec3 w, c, m, s; varying vec4 f; varying vec2 turn; varying float lit;
       void main(){
-        vec3 q = size.y > 2.4 ? lorry : size.y > 1.6 ? van : position; f = face; c = tint; s = size.xyz; lit = size.w; vec3 p = m = q * s; p.y += 0.02;
+        vec3 q = size.y > 2.4 ? lorry : size.y > 1.6 ? van : position; f = face; c = tint; s = size.xyz; lit = step(5.0, size.w); vec3 p = m = q * s; p.y += 0.02;
         // At night a lamp dazzles: from far off it looks larger than it is.
         if (face.z > 2.5 && face.z < 4.5 && uNight * lit > 0.0) { vec3 lamp = vec3(q.x, size.y > 2.4 ? 0.28 : size.y > 1.6 ? 0.38 : 0.43, sign(q.z) * 0.38) * s; p = lamp + (p - lamp) * (1.0 + clamp(distance(cameraPosition, at.xyz) / 70.0, 0.0, 7.0)) + vec3(sign(q.x) * 0.1, 0.0, 0.0); } if (face.z > 4.5) p = m = vec3(mix(-0.5 * s.x - 5.0, 0.5 * s.x + 34.0, face.x), 0.12, 18.0 * (0.5 - face.y));
+        p.y += p.x * (size.w - 10.0 * lit);
         float a = cos(at.w), b = sin(at.w); turn = vec2(a, b);
         w = at.xyz + vec3(a * p.x + b * p.z, p.y, a * p.z - b * p.x);
         // The light on the road is drawn a little nearer than the road, where no slope can hide it; by day there is none.
@@ -128,10 +129,13 @@ export function createTraffic(townAt: (x: number, z: number) => number, wet: (x:
         const pitch = car.field ? (car.along ? 320 : 200) : car.along ? BLOCK / 4 : BLOCK, rows = Math.round(SPAN / pitch), centre = Math.round((car.along ? ev : eu) / pitch), row = centre + (((car.row - centre) % rows) + rows) % rows - Math.floor(rows / 2);
         const across = car.field || !car.along ? row * pitch : Math.floor(row / 4) * BLOCK + LANES[((row % 4) + 4) % 4], side = (car.field ? 0 : car.parked ? 2.7 : car.along ? 0.98 : 2) * car.way;
         // Everybody keeps to the right.
-        const [u, v] = car.along ? [long, across + side] : [across - side, long], [x, z] = world(u, v), here = townAt(x, z);
-        const off = car.field ? here > 0.2 || wet(x, z) || Math.max(Math.abs(x), Math.abs(z)) > 21_000 || Math.abs(groundHeight(x + 30, z) - groundHeight(x, z)) > 1 || (Math.abs(x) < 800 && Math.abs(z) < 2600) : here < 0.36;
+        const [u, v] = car.along ? [long, across + side] : [across - side, long], on = car.along ? bridge(u, v) : null, [x, z] = on ? [on.x, on.z] : world(u, v), here = townAt(x, z);
+        const off = on ? false : car.field ? here > 0.2 || wet(x, z) || Math.max(Math.abs(x), Math.abs(z)) > 21_000 || Math.abs(groundHeight(x + 30, z) - groundHeight(x, z)) > 1 || (Math.abs(x) < 800 && Math.abs(z) < 2600) : here < 0.36;
         if (off) continue;
-        size.setXYZW(n, ...car.big, car.parked ? 0 : 1); tint.setXYZ(n, ...car.paint); at.setXYZW(n++, x, groundHeight(x, z), z, heading(u, v, !car.along) + (car.way > 0 ? 0 : Math.PI));
+        const turn = (on ? on.turn : heading(u, v, !car.along)) + (car.way > 0 ? 0 : Math.PI);
+        // It lies on its road as steeply as the road does.
+        const c = Math.cos(turn) * 2, k = -Math.sin(turn) * 2, a = on ? 0 : groundHeight(x + c, z + k), b = on ? 0 : groundHeight(x - c, z - k), rise = on ? on.rise * car.way : (a - b) / 4;
+        size.setXYZW(n, ...car.big, rise + (car.parked ? 0 : 10)); tint.setXYZ(n, ...car.paint); at.setXYZW(n++, x, on ? on.y : (a + b) / 2, z, turn);
       }
       // Only those that are really there are drawn.
       g.instanceCount = n; at.needsUpdate = size.needsUpdate = tint.needsUpdate = true;
