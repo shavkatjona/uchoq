@@ -152,6 +152,22 @@ vec3 air(vec3 c, vec3 ray, float eyeY){
   return veil(c * light, ray, eyeY);
 }`.replaceAll('%TOP%', FOG_TOP.toFixed(1)).replaceAll('%THICK%', FOG_THICK.toFixed(1)).replaceAll('%LID%', LID.toFixed(1)).replaceAll('%ROOF%', ROOF.toFixed(1));
 
+/** What the airfield's own lamps light on the ground at night: rounds under the runway's edge lamps, the bars before it, the blue ones of the taxiways. Only for the ground and the paving. */
+export const SPILL = `vec3 spill(vec2 p){
+  float x = abs(p.x), z = mod(p.y + 1430.0, 60.0) - 30.0, r2 = (x - 25.0) * (x - 25.0) + z * z;
+  vec3 l = vec3(0.0);
+  if (abs(p.y) < 1420.0) {
+    l = vec3(1.0, 0.82, 0.52) * 3.2 / (r2 + 5.0) * exp(-r2 / 130.0);
+    z = mod(p.y + 1360.0, 40.0) - 20.0; r2 = min((p.x - 139.0) * (p.x - 139.0), (p.x - 161.0) * (p.x - 161.0) + 400.0 * step(abs(p.y), 360.0)) + z * z;
+    l += vec3(0.10, 0.24, 1.0) * 2.4 / (r2 + 5.0) * exp(-r2 / 60.0);
+  } else if (p.y > 0.0 && p.y < 2320.0) {
+    z = mod(p.y - 1415.0, 30.0) - 15.0; float out_ = max(x - 2.8, 0.0); r2 = out_ * out_ + z * z;
+    l = vec3(1.0, 0.93, 0.80) * 9.0 / (r2 + 12.0) * exp(-r2 / 170.0);
+  }
+  z = abs(p.y) - 1403.0; r2 = z * z + max(x - 23.0, 0.0) * max(x - 23.0, 0.0);
+  return l + (p.y > 0.0 ? vec3(0.08, 0.9, 0.32) : vec3(1.0, 0.12, 0.07)) * 2.0 / (r2 + 5.0) * exp(-r2 / 70.0);
+}`;
+
 /** Puts the same air in front of a built-in three.js material. */
 export function withAir<T extends Material>(m: T, more?: (s: WebGLProgramParametersWithUniforms) => void): T {
   m.onBeforeCompile = (s) => {
