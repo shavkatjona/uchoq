@@ -25,7 +25,7 @@ const WALLS = `
   float within(float a, float from, float to, float px){ return smoothstep(from - px, from + px, a) * smoothstep(to + px, to - px, a); }
   vec3 lit(vec3 c, vec3 n, float open){
     float sun = max(dot(n, SUN), 0.0) * open * (1.0 - uRain) * mix(1.0, 0.8, uDawn);
-    return c * (vec3(1.0, 0.92, 0.79) * sun * 1.75 + mix(vec3(0.42, 0.50, 0.60), vec3(0.86, 0.85, 0.84), uRain) * (0.62 + 0.38 * n.y) * (0.75 + 0.25 * open) + vec3(0.10, 0.085, 0.06) * max(0.3 - n.y, 0.0));
+    return c * (vec3(1.0, 0.92, 0.79) * sun * 1.75 + mix(vec3(0.42, 0.50, 0.60), vec3(0.70, 0.715, 0.73), uRain) * (0.62 + 0.38 * n.y) * (0.75 + 0.25 * open) + vec3(0.10, 0.085, 0.06) * max(0.3 - n.y, 0.0));
   }`;
 
 /** A house of one unit: four walls, two slopes of roof and the triangles at its ends, which a hipped roof bends inwards. */

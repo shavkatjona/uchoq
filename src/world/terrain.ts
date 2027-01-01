@@ -601,6 +601,16 @@ function groundMaterial(a: Assets) {
         float sunny = mix(clamp(dot(normalize(nrm), SUN) * (1.0 + 1.9 * uDawn), 0.0, 1.0), 0.5, max(uRain, 0.18 * uDawn));
         c *= vec3(1.0,0.93,0.82) * 0.98 * mix(0.6, 1.34, sunny * 1.05) + vec3(0.060,0.084,0.092);
         c *= mix(vec3(1.0), vec3(0.50, 0.56, 0.66), texture2D(shade, p / 76000.0 + 0.5).r * (1.0 - uRain) * (1.0 - 0.6 * uDawn));
+        if (uRain > 0.0) {
+          // Rain soaks in: bare earth and dirt tracks turn dark, dry grass loses its straw yellow. Water stands in the ruts and hollows and shows the sky.
+          float bare = smoothstep(0.98, 1.20, c.r / max(c.g, 0.002)) * (1.0 - wet), grey = dot(c, vec3(0.3, 0.6, 0.1));
+          c = mix(c, vec3(grey) * vec3(0.96, 1.02, 0.86), 0.28 * uRain) * mix(vec3(1.0), mix(vec3(0.84, 0.88, 0.90), vec3(0.60, 0.57, 0.56), bare), uRain);
+          float stand = bare * (1.0 - rock) * smoothstep(0.03, 0.008, slope) * smoothstep(2600.0, 900.0, d) * uRain * (1.0 - lawn) * smoothstep(0.15, 0.19, 0.36 * a2.b + 0.42 * a3.g + 0.52 * a1.b * f1);
+          if (stand > 0.0) {
+            vec3 look = normalize(ray); look.y = abs(look.y);
+            c = mix(c, mix(c * 0.8 + vec3(0.03, 0.03, 0.028), skyColor(look) / max(uLit, 0.004), 0.16 + 0.70 * pow(1.0 - look.y, 4.0)), stand * 0.85);
+          }
+        }
         vec3 pool = vec3(0.0);
         if (uNight > 0.0 && built > 0.0 && d < 6000.0) {
           // What the street lamps light: a warm round on the road under each
@@ -827,6 +837,7 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, 
         c = mix(c, vec3(0.075, 0.095, 0.045), smoothstep(1500.0, 4500.0, distance(w, cameraPosition)) * 0.8);
         // A crown is round: the half towards the sun is bright, and against a low sun it stands dark.
         float facing = clamp(side.y * sqrt(max(1.0 - side.x * side.x, 0.0)) + side.z * side.x + 0.55 * SUN.y, 0.0, 1.0);
+        c *= mix(vec3(1.0), vec3(0.70, 0.74, 0.78), uRain); // wet leaves, no sun on them
         c *= mix(vec3(1.0), mix(vec3(0.42, 0.45, 0.50), vec3(1.34, 1.30, 1.20), facing), (0.5 + 0.5 * uDawn) * (1.0 - uRain) * (1.0 - uNight) * (1.0 - uFog) * (1.0 - 0.6 * dry));
         gl_FragColor = vec4(air(c, w - cameraPosition, cameraPosition.y), 1.0);
         #include <tonemapping_fragment>
