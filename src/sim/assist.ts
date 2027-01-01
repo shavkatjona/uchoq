@@ -51,15 +51,17 @@ export class Assist {
     const need = line ? (lift < 0.3 && Math.abs(across) < 12 ? Math.max(lift, -1.4) : Math.hypot(across / g, Math.max(lift, 0.3)) * clamp(Math.cos(tilt - bank), 0.2, 1)) : lift / Math.max(Math.cos(bank), 0.35), miss = need - f.load;
     c.roll = clamp((tilt - bank) * (line ? 2.2 : 1.5) - f.rates.roll * 0.22, -1, 1);
     // A jet whose stick asks for load is asked for it outright; only what is left over has to be found by trying. Else it nods when let go.
-    const asks = f.spec.ride && !line ? 1 - f.gear : 0, level = 1 / Math.max(Math.cos(bank), 0.42);
+    const wheels = line ? 0 : f.gear, asks = f.spec.ride && !line ? 1 - f.gear : 0, level = 1 / Math.max(Math.cos(bank), 0.42);
     // While the wings still roll the load is asked for the bank that is coming, as a pilot pulls into a turn: else the nose sinks first and nods after.
     const soonBank = clamp(bank + f.rates.roll * LEAD, Math.min(bank, tilt), Math.max(bank, tilt)), ahead = asks * (lift / Math.max(Math.cos(soonBank), 0.35) - lift / Math.max(Math.cos(bank), 0.35)),
       ask = (need + ahead - level) / Math.max(need + ahead > level ? f.most - level : level - f.spec.minLoad, 1);
-    this.trim = clamp(this.trim + miss * dt * ((line ? 0.6 : 0.35) - (0.35 - 0.2 * clamp(1 - Math.abs(miss), 0, 1)) * asks), -0.5 + 0.35 * asks, (line ? 0.9 : 0.7) - 0.5 * asks);
+    this.trim = clamp(this.trim + miss * dt * ((line ? 0.6 : 0.35) - (0.35 - 0.2 * clamp(1 - Math.abs(miss), 0, 1)) * asks) * (1 - 0.7 * wheels), -0.5 + 0.35 * asks, (line ? 0.9 : 0.7) - 0.5 * asks);
     // Never further than the wing still lifts, even in a jet that can go on: there the nose would stand upright and the jet fall over.
     const slow = f.alpha > Math.min(f.spec.maxAlpha, 0.5) - 0.10 || f.stalling;
     // Over the runway the tail hangs low: the nose is held below the angle at which it would scrape.
     const high = c.gearDown && f.heightAboveGround < 25 ? clamp((f.spec.tail - 0.045 - f.attitude().pitch) * 12, -0.3, 1) : 1;
-    c.pitch = clamp(ask * asks + miss * (0.22 - 0.17 * asks) + this.trim - f.rates.pitch * 0.3 * (1 - asks), -1, Math.min(slow ? 0.1 : 1, high));
+    // With the wheels out the stick turns the nose instead: it is asked for the turn of the path, and for what the wing still lacks in angle.
+    const nose = (turn + miss * 0.18) / Math.min(0.36, 78 / Math.max(V, 60));
+    c.pitch = clamp(ask * asks + miss * (0.22 - 0.17 * asks) * (1 - wheels) + nose * wheels + this.trim - f.rates.pitch * 0.3 * (1 - asks) * (1 - wheels), -1, Math.min(slow ? 0.1 : 1, high));
   }
 }
