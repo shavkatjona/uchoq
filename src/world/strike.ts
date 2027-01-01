@@ -1,6 +1,7 @@
 import {
-  AdditiveBlending, BoxGeometry, CanvasTexture, ConeGeometry, CylinderGeometry, Group, Mesh, MeshLambertMaterial, Sprite, SpriteMaterial, Vector3, type BufferGeometry,
+  AdditiveBlending, BoxGeometry, CanvasTexture, ConeGeometry, CylinderGeometry, Group, Mesh, MeshLambertMaterial, Sprite, SpriteMaterial, Vector3, type BufferGeometry, LatheGeometry, Vector2, Shape, ExtrudeGeometry, CircleGeometry,
 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { STRIKE, type Burst, type Missile, type Strike } from '../sim/strike';
 import { withAir } from './air';
 import { createBlast } from './blast';
@@ -36,9 +37,18 @@ function launcher(green: MeshLambertMaterial, white: MeshLambertMaterial) {
 }
 
 export function missileShape(white: MeshLambertMaterial, dark: MeshLambertMaterial, halo: CanvasTexture) {
-  const m = new Group(), add = (g: BufferGeometry, s: MeshLambertMaterial) => m.add(new Mesh(g, s));
-  add(new CylinderGeometry(0.3, 0.3, 5.4, 12).rotateX(Math.PI / 2), white); add(new ConeGeometry(0.3, 1.2, 12).rotateX(Math.PI / 2).translate(0, 0, 3.3), dark);
-  add(new BoxGeometry(2.2, 0.05, 0.9).translate(0, 0, -2.2), dark); add(new BoxGeometry(0.05, 2.2, 0.9).translate(0, 0, -2.2), dark);
+  const m = new Group(), parts = new Map<MeshLambertMaterial, BufferGeometry[]>([[white, []], [dark, []]]), add = (g: BufferGeometry, s: MeshLambertMaterial) => parts.get(s)!.push(g.index ? g.toNonIndexed() : g);
+  // A slim body with a drawn-out nose, a dark seeker at its tip and a dark ring where the motor begins
+  const line = [[0.15, -2.75], [0.19, -2.7], [0.2, -2.4], [0.2, 2.1], [0.185, 2.5], [0.15, 2.95], [0.1, 3.3]].map(([x, y]) => new Vector2(x, y));
+  add(new LatheGeometry(line, 14).rotateX(Math.PI / 2), white);
+  add(new LatheGeometry([[0.1, 3.3], [0.07, 3.5], [0.03, 3.66], [0, 3.7]].map(([x, y]) => new Vector2(x, y)), 10).rotateX(Math.PI / 2), dark);
+  add(new CylinderGeometry(0.206, 0.206, 0.16, 14, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.9), dark); add(new CircleGeometry(0.17, 12).rotateY(Math.PI).translate(0, 0, -2.73), dark);
+  // Four swept fins at the tail and four small ones behind the nose, thin and with raked tips
+  for (let i = 0; i < 4; i++) for (const [root, tip, reach, back, at] of [[1.05, 0.5, 0.72, 0.45, -1.6], [0.5, 0.18, 0.42, 0.3, 2.0]]) {
+    const plan = new Shape([new Vector2(0.15, at), new Vector2(0.2 + reach, at - back), new Vector2(0.2 + reach, at - back - tip), new Vector2(0.15, at - root)]);
+    add(new ExtrudeGeometry(plan, { depth: 0.03, bevelEnabled: false }).translate(0, 0, -0.015).rotateX(Math.PI / 2).rotateZ(Math.PI / 4 + i * Math.PI / 2), at < 0 ? white : dark);
+  }
+  for (const [s, g] of parts) m.add(new Mesh(mergeGeometries(g), s)); // two draws for the whole missile
   const flame = new Sprite(new SpriteMaterial({ map: halo, color: '#ffb560', blending: AdditiveBlending, depthWrite: false, transparent: true }));
   flame.position.z = -4; flame.scale.setScalar(7); m.add(flame);
   m.visible = false; m.scale.setScalar(1.3);

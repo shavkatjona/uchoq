@@ -36,6 +36,8 @@ const HOT = 4, LURE = 2000;
 /** Seconds one of their rounds is followed */
 const SHELL = 1.9;
 
+/** Seconds from the handle until the parachute streams out of the seat. Real seats take one to three, by height and speed. */
+export const CHUTE = 1.5;
 /** Points: for a jet, for the ace, for hitting the ace the first time, more for the gun, for the partner saved from the one on his tail */
 export const WORTH = { jet: 100, ace: 300, luck: 100, gun: 50, saved: 100 } as const;
 /** What has just been done, in words for the middle of the screen */
@@ -77,6 +79,10 @@ export class Duel extends Gun {
   readonly shells: Ball[] = [];
   /** Jets of an earlier act that are still on their way down */
   readonly wrecks: Foe[] = [];
+  /** The player's own jet once it is lost: it burns and falls like the others */
+  fate: Foe | null = null;
+  /** Only the player's falling jet is there, and no fight */
+  solo = false;
   /** Which fight, from 0. Also the place from which it can be taken up again. */
   mark = 0;
   downed = 0; time = 0;
@@ -127,7 +133,7 @@ export class Duel extends Gun {
     f.startInAir(2600, 245, 0.9);
     this.arm(gun);
     this.phase = 'fight'; this.mine = this.gunned = 0; this.mark = from; this.points = from ? this.bank[from] : 0; this.feats.length = 0; this.downed = FIGHTS.slice(0, from).reduce((n, l) => n + l.length, 0);
-    this.wide = this.hung = 0; this.time = this.lock = this.rest = this.news = this.thrown = 0; this.health = 1; this.torn.fill(0); this.sore.left = 0; this.sore.seen.fill(false); if (!from) this.hits = 0; this.target = null;
+    this.fate = null; this.solo = false; this.wide = this.hung = 0; this.time = this.lock = this.rest = this.news = this.thrown = 0; this.health = 1; this.torn.fill(0); this.sore.left = 0; this.sore.seen.fill(false); if (!from) this.hits = 0; this.target = null;
     this.left.radar = DUEL.radar; this.left.heat = DUEL.heat; this.bays.fill(0); this.chosen = 'radar'; this.decoys.reset(DUEL.flares);
     this.missiles.length = this.shells.length = this.chutes.length = this.foes.length = this.wrecks.length = 0;
     // The partner stays lost if he was lost before this act.
@@ -299,7 +305,7 @@ export class Duel extends Gun {
     while (this.wrecks[0]?.gone) this.wrecks.shift();
     this.see(dt, f);
     if (this.role !== 'out' || !this.mate.gone) { for (let i = 0; i < n; i++) this.follow(dt / n, f, on); this.mate.decoys.update(dt, this.mate); }
-    for (const c of this.chutes) { c.age += dt; c.move.multiplyScalar(Math.max(0, 1 - dt * 1.1)); c.at.addScaledVector(c.move, dt); if (c.at.y > this.ground(c.at.x, c.at.z)) c.at.y -= (c.age < 1 ? 20 : 6) * dt; }
+    this.sink(dt, f.breeze);
     this.seek(dt, f);
     this.chase(dt, f, on);
     for (const e of this.alive) for (let i = this.balls.length - 1; i >= 0 && e.life > 0; i--) {
@@ -331,6 +337,29 @@ export class Duel extends Gun {
     for (const k of ['radar', 'heat'] as const) this.left[k] = Math.min(DUEL[k], this.left[k] + DUEL.more[k]);
     this.health = Math.min(1, this.health + 0.35); for (let i = 0; i < 4; i++) this.torn[i] = this.health >= 1 ? 0 : Math.max(0, this.torn[i] - 0.35);
     this.enter(f);
+  }
+
+  /** The player's jet after the last hit: it does not stop in the air, it flies on as a burning wreck. The seat leaves it after a moment. */
+  down(f: Flight) {
+    const side = this.random() < 0.5 ? -1 : 1, up = UP.clone().applyQuaternion(f.quat);
+    this.fate = { ...this.foes[0], pos: f.pos.clone(), vel: f.vel.clone(), quat: f.quat.clone(), up, load: f.load, tilt: f.alpha, spin: 0, life: 0, falling: 0, gone: false, ace: false, firing: false, roll: side * (0.55 + 0.35 * this.random()), shorn: side };
+  }
+
+  /** The same away from the air fight, where no other jets are about */
+  fell(f: Flight) {
+    this.missiles.length = this.shells.length = this.chutes.length = this.foes.length = this.wrecks.length = 0; this.health = this.plane.health = 1; this.why = 'hit';
+    this.down(f); this.solo = true;
+  }
+
+  /** After the fight is lost, until the page is left: the wreck falls, and the seat comes down under its parachute */
+  drift(dt: number, f: Flight, on: (what: Event, at: Vector3) => void) {
+    // The airliner goes down in a long glide, towards a field.
+    if (this.why === 'plane') { this.centre.y -= 9 * dt; this.cruise(dt); return; }
+    const e = this.fate; if (!e || e.gone || dt <= 0) return;
+    const was = e.falling, n = Math.max(1, Math.ceil(dt / 0.034));
+    for (let i = 0; i < n && !e.gone; i++) this.tumble(e, dt / n, on);
+    if (was < 0.7 && e.falling >= 0.7) this.eject(e);
+    this.sink(dt, f.breeze); f.pos.copy(e.pos); f.vel.copy(e.vel); f.quat.copy(e.quat); f.load = e.load; f.rpm = Math.max(0.2, f.rpm - dt * 0.5);
   }
 
   private feat(text: string, more: string, points: number) { this.points += points; this.feats.push({ text, more, points }); }
@@ -414,6 +443,17 @@ export class Duel extends Gun {
     const lead = this.role === 'guard' ? this.plane : f;
     if (this.leader !== lead) { this.leader = lead; this.led.set(0, 0, 0); } else if (dt > 0) this.led.lerp(this.before.negate().add(lead.vel).divideScalar(dt).clampLength(0, 90), Math.min(1, dt / 0.25));
     this.before.copy(lead.vel);
+  }
+
+  private sink(dt: number, air: Vector3) {
+    for (const c of this.chutes) {
+      c.age += dt;
+      // The seat is thrown up and falls in a curve, slowed by the air; once the canopy has filled, he sinks at about 6.5 m/s and the wind takes him along.
+      const open = clamp((c.age - CHUTE) / 1.1, 0, 1), down = c.at.y > this.ground(c.at.x, c.at.z) + 2.6;
+      if (!down) { c.move.set(0, 0, 0); continue; }
+      const hold = 1 - Math.exp(-dt * (0.45 + 2.2 * open));
+      c.move.x += (air.x - c.move.x) * hold; c.move.z += (air.z - c.move.z) * hold; c.move.y += -9.81 * dt * (1 - open) + (-6.5 - c.move.y) * hold * open; c.at.addScaledVector(c.move, dt);
+    }
   }
 
   private eject(e: Foe) { this.chutes.push({ at: e.pos.clone(), move: e.vel.clone().multiplyScalar(0.55).addScaledVector(UP, 25), age: 0 }); }

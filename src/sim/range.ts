@@ -73,6 +73,8 @@ export class Range extends Gun {
 
   update(dt: number, f: Flight, fire: boolean, onShot: () => void, onBurst: (at: Vector3, colour: number) => void) {
     this.left = Math.max(0, this.left - dt); this.since += dt;
+    // A balloon has no will of its own: it goes where the air goes, which up here moves about half as fast again as over the runway.
+    for (const b of this.balloons) b.at.addScaledVector(f.breeze, 1.5 * dt);
     this.shoot(dt, f, fire && this.left > 0, onShot);
     const reached = new Set<Balloon>();
     for (let i = this.flying.length - 1; i >= 0; i--) {

@@ -243,17 +243,17 @@ function flexible(s: { vertexShader: string; uniforms: Record<string, { value: u
  * Light from the sky on the skin. Where the jet itself hides the sky, the light that is left has bounced off
  * grey paint and tarmac and is no longer blue; and close to the ground the belly sees mostly its own shadow.
  */
-/** How far from the middle a wing breaks off, m: just outside its root, where the load is greatest */
-const BREAK = '1.75';
+/** How far outside its root a wing breaks off, m: the load is greatest there */
+const BREAK = 0.7;
 /** From the seat the front of the model is left out, because the cockpit's picture stands there: x, all above this height, y, all ahead of this place, both only ahead of z; in the body's own measures */
 export const CUT = { value: new Vector3(1e3, -1e3, 0) };
-/** `shorn`: x, the side whose wing is off, 0 for none; y, 1 on the jet itself and -1 on the wing that came away */
-function shadeSkin(m: MeshStandardMaterial, low: { value: number }, glow: { value: Vector4 }, bends: Bends, shorn: { value: Vector2 }) {
+/** `shorn`: x, the side whose wing is off, 0 for none; y, 1 on the jet itself and -1 on the wing that came away; z, how far from the middle it broke, m */
+function shadeSkin(m: MeshStandardMaterial, low: { value: number }, glow: { value: Vector4 }, bends: Bends, shorn: { value: Vector3 }) {
   m.onBeforeCompile = (s) => {
     flexible(s, bends);
     s.uniforms.uLow = low; s.uniforms.uGlow = glow; s.uniforms.uFlood = FLOOD; s.uniforms.uCut = CUT; s.uniforms.uShorn = shorn; s.fragmentShader = floodlit(s.fragmentShader, 0.3);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float shade; varying float vShade, vSpan; varying vec3 vRaw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = shade; vRaw = position; vSpan = bend.z;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vShade, vSpan; uniform vec2 uShorn; uniform float uLow; uniform vec4 uGlow; uniform vec3 uCut; varying vec3 vRaw;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vRaw.z < uCut.z && (vRaw.y > uCut.x || vRaw.z < uCut.y)) discard;\nfloat charred = 0.0; if (uShorn.x != 0.0) { float off = vSpan * uShorn.x - ' + BREAK + ' - 0.16 * sin(vRaw.z * 3.7) - 0.06 * sin(vRaw.z * 11.3 + vRaw.y * 9.0); if (off * uShorn.y > 0.0) discard; charred = smoothstep(0.9, 0.1, abs(off)); }')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vShade, vSpan; uniform vec3 uShorn; uniform float uLow; uniform vec4 uGlow; uniform vec3 uCut; varying vec3 vRaw;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vRaw.z < uCut.z && (vRaw.y > uCut.x || vRaw.z < uCut.y)) discard;\nfloat charred = 0.0; if (uShorn.x != 0.0) { float off = vSpan * uShorn.x - uShorn.z - 0.16 * sin(vRaw.z * 3.7) - 0.06 * sin(vRaw.z * 11.3 + vRaw.y * 9.0); if (off * uShorn.y > 0.0) discard; charred = smoothstep(0.9, 0.1, abs(off)); }')
       // Where the wing broke off the skin is burnt, and the hollow inside is black.
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 1.0 - 0.93 * charred;\n#ifdef DOUBLE_SIDED\nif (uShorn.x != 0.0 && !gl_FrontFacing) diffuseColor.rgb = vec3(0.02);\n#endif').replace('#include <aomap_fragment>', `
       float open = texture2D(aoMap, vAoMapUv).r * vShade;
@@ -388,7 +388,7 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
   const low = { value: 0 };
   const blaze = { value: new Vector4() };
   const rise = { value: new Vector3() }, right = { value: new Vector3() }, left = { value: new Vector3() }, bent3: Bends = { rise, right, left }, [root] = look.wing, tip = look.lamps.red[0];
-  const shorn = { value: new Vector2(0, 1) };
+  const shorn = { value: new Vector3(0, 1, look.wing[0] + BREAK) };
   shadeSkin(skin, low, blaze, bent3, shorn);
   const depth = new MeshDepthMaterial(); depth.onBeforeCompile = (s) => flexible(s, bent3);
   const glass = new MeshStandardMaterial({ ...look.glass, roughness: 0.04, transparent: true, depthWrite: false });
@@ -488,7 +488,7 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
   // The nozzle's petals hinge at the root: the further back a point lies, the more it moves in or out.
   const petals = mesh('nozzle').geometry.getAttribute('position') as InterleavedBufferAttribute, rest = petals.data.array.slice() as Float32Array;
   let before = 0;
-  let burns = true, flash = 0, toe = 0, flex = 0, pace = 0;
+  let hollow = false, burns = true, flash = 0, toe = 0, flex = 0, pace = 0;
   const beam = new Vector3();
   let front = Infinity, back = -Infinity, set = 1;
   for (let i = 2; i < rest.length; i += STEP) { front = Math.min(front, rest[i]); back = Math.max(back, rest[i]); }
@@ -514,10 +514,15 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
     /** Opens the lid of the gun while it fires */
     gun(dt: number, firing: boolean) { port?.update(dt, firing); },
     /** Takes one wing off, 1 the right one and -1 the left one; 0 makes the jet whole */
-    shear(side: number) { shorn.value.x = side; tips.forEach((o, i) => { o.visible = side !== (i < 2 ? -1 : 1); }); },
+    shear(side: number) { shorn.value.x = side; tips.forEach((o, i) => { o.visible = side !== (i < 2 ? -1 : 1); });
+      // What hung on it is gone with it, and through the break one sees inside.
+      for (const o of (group.userData.hung ?? []) as Object3D[]) o.scale.setScalar(side && Math.sign(o.position.x) === side ? 1e-4 : 1);
+      const both = side || hollow ? DoubleSide : FrontSide; if (skin.side !== both) { skin.side = both; skin.needsUpdate = true; } },
+    /** Ready to lose a wing in the middle of a fight, without the stop that new shaders would cost there */
+    brittle() { hollow = true; skin.side = DoubleSide; },
     /** A wing that has come away, turning about its own middle. It is drawn from the jet's own mesh. */
     looseWing() {
-      const loose = { value: new Vector2(1, -1) }, still = () => ({ value: new Vector3() }), paint = skin.clone(), wing = new Group(), all_ = new Group(), middle = (root + tip) / 2;
+      const loose = { value: new Vector3(1, -1, root + BREAK) }, still = () => ({ value: new Vector3() }), paint = skin.clone(), wing = new Group(), all_ = new Group(), middle = (root + tip) / 2;
       shadeSkin(paint, { value: 0 }, { value: new Vector4() }, { rise: still(), right: still(), left: still() }, loose);
       const pieces = [...parts].filter(([name]) => /^(body|tag|flap|ail|slat)/.test(name)).map(([name, p]) => { const m = new Mesh(p.mesh.geometry, paint); m.position.copy(p.home); m.renderOrder = 4.8; m.receiveShadow = true; m.userData.side = /(flap|ail|slat).*R$/.test(name) ? 1 : /(flap|ail|slat).*L$/.test(name) ? -1 : 0; all_.add(m); return m; });
       wing.add(all_); wing.visible = false;
