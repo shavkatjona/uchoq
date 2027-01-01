@@ -1,7 +1,7 @@
 import { SIGHT } from './nightsight';
 import {
   BufferAttribute, BufferGeometry, Color, Group, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh,
-  DataTexture, DoubleSide, LinearFilter, LineBasicMaterial, RGFormat, LineSegments, Matrix4, Mesh, MeshLambertMaterial, AdditiveBlending, Points, Quaternion, ShaderMaterial, Sphere, Vector3, Vector4,
+  DataTexture, DoubleSide, LinearFilter, LineBasicMaterial, RGFormat, RedFormat, LinearMipmapLinearFilter, LineSegments, Matrix4, Mesh, MeshLambertMaterial, AdditiveBlending, Points, Quaternion, ShaderMaterial, Sphere, Vector3, Vector4,
 } from 'three';
 import { WINTER, loadWinter, type Assets } from '../assets';
 import { RUN, creek, floor, gorge, middle } from '../sim/gorge';
@@ -24,6 +24,8 @@ import { BLOCK, COS, SIN, LANES, TURN, GRID, houses, local, straight, world } fr
 /** Pixels across detail.webp */
 const DETAIL = 512;
 const NEAR = INNER * 2, MID = 49_152, FAR = WIDE;
+/** Side of the map of the towns, land.webp: dots of 48 m, see tools/find_villages.py */
+const LAND = 2134 * 48;
 
 /** One square of ground, cut into blocks so that the ones behind the pilot are skipped. */
 function ground(span: number, cells: number, blocks: number, hole: number, material: ShaderMaterial) {
@@ -235,7 +237,7 @@ function groundMaterial(a: Assets) {
   // Read up to six times for one spot, so each reading has to be cheap.
   WINTER.rock.anisotropy = 2;
   return new ShaderMaterial({
-    uniforms: { ...WEATHER, thrift: THRIFT, near: { value: a.near }, mid: { value: a.mid }, far: { value: a.far }, detail: { value: a.detail }, land: { value: a.land }, town: { value: a.town }, field: { value: a.field }, sheet: { value: a.materials }, cliff: { value: WINTER.rock }, shade: { value: cloudShade() }, thrown: { value: null }, river: { value: riverMap() }, cut: { value: new Vector4() }, snow: { value: 0 } },
+    uniforms: { ...WEATHER, thrift: THRIFT, near: { value: a.near }, mid: { value: a.mid }, far: { value: a.far }, detail: { value: a.detail }, land: { value: null }, town: { value: a.town }, field: { value: a.field }, sheet: { value: a.materials }, cliff: { value: WINTER.rock }, shade: { value: cloudShade() }, thrown: { value: null }, river: { value: riverMap() }, cut: { value: new Vector4() }, snow: { value: 0 } },
     // Under a finer piece of ground the coarse one sinks out of sight.
     vertexShader: `attribute vec4 lie; varying vec3 w, nrm; varying vec4 l; uniform vec4 cut;
       void main(){ w = position; nrm = normal; l = lie; if (all(greaterThan(w.xz, cut.xy)) && all(lessThan(w.xz, cut.zw))) w.y -= 1500.0; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
@@ -424,9 +426,9 @@ function groundMaterial(a: Assets) {
         // Flying low: the satellite's blur gives way to painted streets and roofs, or to crop rows and tracks.
         // Rivers: a wide bed of gravel, and in it two or three threads of water that wander.
         vec2 course = m < 24500.0 ? texture2D(river, p / ${MID.toFixed(1)} + 0.5).rg * 255.0 - vec2(180.0, 255.0) : vec2(-180.0); float inside = course.x, ragged = inside + 34.0 * a3.g + 16.0 * a2.r + 4.0 * a1.g * f1, bed = smoothstep(-3.0 - pixel, 3.0 + pixel, ragged);
-        float plain = (1.0 - lawn) * (1.0 - bed), charted = 1.0 - smoothstep(22000.0, 24000.0, m); // the map of the towns ends there, the fields go on
+        float plain = (1.0 - lawn) * (1.0 - bed), charted = 1.0 - smoothstep(22000.0, 24000.0, m); // the finer picture ends there
         vec2 q2 = gridded(p);
-        float lived = texture2D(land, p / ${MID.toFixed(1)} + 0.5).r * smoothstep(135.0, 165.0, beyond), built = smoothstep(0.25, 0.42, lived * (1.0 + (2.2 * a3.g + 1.6 * a2.g) * smoothstep(700.0, 1800.0, d))) * plain * charted;
+        float lived = texture2D(land, p / ${LAND.toFixed(1)} + 0.5).r * smoothstep(135.0, 165.0, beyond), built = smoothstep(0.25, 0.42, lived * (1.0 + (2.2 * a3.g + 1.6 * a2.g) * smoothstep(700.0, 1800.0, d))) * plain * smoothstep(50600.0, 50000.0, m);
         float close = 0.0, flat_ = 0.0, sunk = 0.0, rut = 0.0, riffle = 0.0;
         // What each of these branches adds fades to nothing at its border, so the coarse pixels there do not show.
         // Beyond 8 km none of this can be made out, and skipping it keeps phones cool.
@@ -438,7 +440,7 @@ function groundMaterial(a: Assets) {
           vec3 soft = textureLod(far, mapped(mid2) / ${FAR.toFixed(1)} + 0.5, 0.5).rgb;
           soft /= 1.0 + 2.2 * max(dot(soft, vec3(0.3, 0.6, 0.1)) - 0.12, 0.0);
           soft = mix(soft * (0.8 + 0.4 * fract(sown * 9.0)), sown < 0.3 ? vec3(0.085, 0.135, 0.035) : sown < 0.5 ? vec3(0.14, 0.17, 0.05) : sown < 0.72 ? vec3(0.172, 0.136, 0.098) : sown < 0.88 ? vec3(0.30, 0.24, 0.13) : vec3(0.045, 0.075, 0.025), mix(0.6, 0.4, smoothstep(6000.0, 14000.0, d)));
-          c = mix(c, soft, 0.82 * plain * smoothstep(22000.0, 23500.0, m) * (1.0 - smoothstep(0.006, 0.03, slope)) * smoothstep(5000.0, 6500.0, d) * smoothstep(32000.0, 20000.0, d) * smoothstep(320.0, 110.0, pixel));
+          c = mix(c, soft, 0.82 * plain * (1.0 - built) * smoothstep(22000.0, 23500.0, m) * (1.0 - smoothstep(0.006, 0.03, slope)) * smoothstep(5000.0, 6500.0, d) * smoothstep(32000.0, 20000.0, d) * smoothstep(320.0, 110.0, pixel));
         }
         if (d < 8000.0 && plain > 0.0) {
         close = exp(-d / 3600.0);
@@ -499,7 +501,7 @@ function groundMaterial(a: Assets) {
         // Roads with rows of trees and small streams with green banks wind through the farms out there, made up.
         if (m > 23000.0 && d < 32000.0 && plain > 0.0) {
           vec2 r1 = mat2(0.82, -0.57, 0.57, 0.82) * p + 380.0 * vec2(sin(p.y / 2300.0) + 0.5 * sin(p.y / 870.0 + 1.0), sin(p.x / 2700.0 + 2.0) + 0.5 * sin(p.x / 990.0)), px = max(fwidth(r1), 0.3), G = vec2(2100.0, 2900.0), id = floor(r1 / G), e = abs(r1 - (id + 0.5) * G);
-          float here = plain * smoothstep(23000.0, 24500.0, m) * (1.0 - smoothstep(0.01, 0.05, slope)) * smoothstep(32000.0, 18000.0, d);
+          float here = plain * (1.0 - built) * smoothstep(23000.0, 24500.0, m) * (1.0 - smoothstep(0.01, 0.05, slope)) * smoothstep(32000.0, 18000.0, d);
           for (int i = 0; i < 2; i++) {
             float along = i == 0 ? r1.y : r1.x, off = i == 0 ? e.x : e.y, w1 = i == 0 ? px.x : px.y, n1 = i == 0 ? id.x : id.y + 40.0;
             if (off > 60.0 + 2.0 * w1) continue;
@@ -516,7 +518,7 @@ function groundMaterial(a: Assets) {
           }
         }
         // Orchards and gardens: thick round a village, so that it has no cut edge, and between its houses
-        float garden = smoothstep(0.02, 0.14, textureLod(land, p / ${MID.toFixed(1)} + 0.5, 2.5).r + 0.22 * a3.g + 0.12 * a2.g) * plain * charted * smoothstep(9000.0, 6000.0, d);
+        float garden = smoothstep(0.02, 0.14, textureLod(land, p / ${LAND.toFixed(1)} + 0.5, 2.5).r + 0.22 * a3.g + 0.12 * a2.g) * plain * smoothstep(50600.0, 50000.0, m) * smoothstep(9000.0, 6000.0, d);
         if (garden > 0.01) {
           // Close by real trees stand there; from far off only the tone of many crowns is left.
           float dense = mix(0.75 + 1.2 * a3.r, 0.45, built), far_ = smoothstep(500.0, 1100.0, d);
@@ -591,7 +593,7 @@ function groundMaterial(a: Assets) {
           carve = (cut * mix(1.0, 0.7, by) + rill) * hilly; c *= clamp(1.0 + mix(2.0, 1.65, by) * carve, 0.45, 1.6);
         }
         // Out here one satellite pixel covers 50 m, and its colours turn into gaudy blots close by.
-        c = mix(c, dot(c, vec3(0.3, 0.6, 0.1)) * vec3(1.12, 1.0, 0.74), 0.55 * smoothstep(24000.0, 27000.0, m) * smoothstep(12000.0, 3000.0, d) * (1.0 - 0.7 * flat_));
+        c = mix(c, dot(c, vec3(0.3, 0.6, 0.1)) * vec3(1.12, 1.0, 0.74), 0.55 * smoothstep(24000.0, 27000.0, m) * smoothstep(12000.0, 3000.0, d) * (1.0 - 0.7 * max(flat_, built)));
         // Too steep for soil: bare rock in tilted layers, projected from the side so that it does not smear
         float rock = smoothstep(0.24, 0.44, slope + 0.25 * a3.g);
         // Ledges and boulders come through the grass of steeper hills too
@@ -970,20 +972,41 @@ function townMap(a: Assets) {
   const c = document.createElement('canvas'); c.width = c.height = n;
   const g = c.getContext('2d', { willReadFrequently: true })!;
   g.drawImage(image, 0, 0);
-  const data = g.getImageData(0, 0, n, n).data;
-  return (x: number, z: number) => {
-    const i = Math.floor((x / MID + 0.5) * n), j = Math.floor((z / MID + 0.5) * n);
-    return i < 0 || j < 0 || i >= n || j >= n || Math.hypot(Math.max(Math.abs(x) - 330, 0), Math.max(Math.abs(z) - 1750, 0)) < 150 || underLights(x, z, 150) ? 0 : data[(j * n + i) * 4] / 255;
+  // One byte for a dot, in memory and on the graphics chip: as a picture it would take four.
+  const data = new Uint8Array(n * n), rows = 256;
+  for (let j = 0; j < n; j += rows) { const part = g.getImageData(0, j, n, Math.min(rows, n - j)).data; for (let k = 0; k < part.length; k += 4) data[j * n + k / 4] = part[k]; }
+  const texture = new DataTexture(data, n, n, RedFormat);
+  texture.unpackAlignment = 1; texture.generateMipmaps = true; texture.minFilter = LinearMipmapLinearFilter; texture.magFilter = LinearFilter; texture.anisotropy = a.land.anisotropy; texture.needsUpdate = true;
+  c.width = c.height = 0;
+  // Squares of 384 m with anything in them or beside them, so that empty country is passed over at once
+  const wide = Math.ceil(n / 8), some = new Uint8Array(wide * wide);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (data[j * n + i] > 10) some[(j >> 3) * wide + (i >> 3)] = 1;
+  const near = (x: number, z: number) => {
+    const i = Math.floor((x / LAND + 0.5) * n / 8), j = Math.floor((z / LAND + 0.5) * n / 8);
+    for (let b = Math.max(j - 1, 0); b <= Math.min(j + 1, wide - 1); b++) for (let a = Math.max(i - 1, 0); a <= Math.min(i + 1, wide - 1); a++) if (some[b * wide + a]) return true;
+    return false;
   };
+  return { texture, near, at: (x: number, z: number) => {
+    const i = Math.floor((x / LAND + 0.5) * n), j = Math.floor((z / LAND + 0.5) * n);
+    if (i < 0 || j < 0 || i >= n || j >= n) return 0;
+    const here = data[j * n + i]; if (!here) return 0;
+    return Math.hypot(Math.max(Math.abs(x) - 330, 0), Math.max(Math.abs(z) - 1750, 0)) < 150 || underLights(x, z, 150) ? 0 : here / 255;
+  } };
 }
 
 /** Every lamp of the towns as one point: rows along the streets, windows between them, and lone farms out in the fields */
-function streetLamps(townAt: (x: number, z: number) => number) {
-  const at: number[] = [], tint: number[] = [], rnd = random(11), half = MID / 2;
+function streetLamps(townAt: (x: number, z: number) => number, near: (x: number, z: number) => boolean) {
+  const at: number[] = [], tint: number[] = [], rnd = random(11), half = LAND / 2;
   const put = (x: number, z: number, high: number, r: number, g: number, b: number) => { at.push(x, groundHeight(x, z) + high, z); tint.push(r, g, b); };
   // One lamp every 64 m beside each street, where the ground shows its pool of light; lit windows and yards between them
   const STREET = 64, far = Math.ceil(half * 1.4 / BLOCK) * BLOCK, mod = (a: number, n: number) => ((a % n) + n) % n;
-  for (let u = -far + 32; u < far; u += STREET) for (let k = -far; k < far; k += STREET) {
+  const farm = (x: number, z: number, wide: number) => { x += (rnd() - 0.5) * wide; z += (rnd() - 0.5) * wide; if (groundHeight(x, z) < 900 && !(Math.abs(x) < 800 && Math.abs(z) < 3500)) put(x, z, 4, 0.75, 0.5, 0.24); };
+  for (let u0 = -far; u0 < far; u0 += BLOCK) for (let v0 = -far; v0 < far; v0 += BLOCK) {
+    const [mx, mz] = world(u0 + BLOCK / 2, v0 + BLOCK / 2); if (Math.abs(mx) > half || Math.abs(mz) > half) continue;
+    if (!near(mx, mz)) { if (rnd() < 0.03) farm(mx, mz, BLOCK); continue; }
+    // The main street, which runs the other way, white lamps every 32 m
+    for (let v = v0 + 16; v < v0 + BLOCK; v += 32) { const [x, z] = world(u0, v); if (townAt(x, z) > 0.3) put(x, z, 9, 0.84, 0.78, 0.68); }
+    for (let u = u0 + 32; u < u0 + BLOCK; u += STREET) for (let k = v0; k < v0 + BLOCK; k += STREET) {
     const lane = Math.round(mod(k, BLOCK) / STREET) % 4, block = Math.floor(k / BLOCK), v = block * BLOCK + LANES[lane] + 3.6, [x, z] = world(u, v), here = townAt(x, z);
     if (here > 0.3) {
       // Some lamps are dead and some streets dark, others have got white ones, as the pools on the ground show.
@@ -991,10 +1014,9 @@ function streetLamps(townAt: (x: number, z: number) => number) {
       const dead = mod(Math.floor(post / 4) * 5 + street * 11, 13) < 2.5 || mod(post * 3 + street * 5, 11) < 0.5, pale = mod(street * 7 + Math.floor(post / 16) * 3, 5) < 0.5;
       if (!dead) put(x, z, 7, ...(pale ? [0.90 * own, 0.84 * own, 0.74 * own] : [own, 0.60 * own, 0.23 * own]) as [number, number, number]);
       for (let i = 0; i < 2; i++) if (rnd() < 0.42) { const a = x + (rnd() - 0.5) * 62, b = z + (rnd() - 0.5) * 62, white = rnd() < 0.3, dim = 0.15 + 0.6 * rnd() * rnd(); put(a, b, 2.5, dim, (white ? 1.05 : 0.66) * dim, (white ? 1.2 : 0.32) * dim); }
-    } else if (rnd() < (here > 0.04 ? 0.05 : 0.002) && groundHeight(x, z) < 900 && !(Math.abs(x) < 800 && Math.abs(z) < 3500)) put(x + (rnd() - 0.5) * 60, z + (rnd() - 0.5) * 60, 4, 0.75, 0.5, 0.24);
+    } else if (rnd() < (here > 0.04 ? 0.05 : 0.002)) farm(x, z, 60);
+    }
   }
-  // The main streets, which run the other way, white lamps every 32 m
-  for (let u = -far; u < far; u += BLOCK) for (let v = -far + 16; v < far; v += 32) { const [x, z] = world(u, v); if (townAt(x, z) > 0.3) put(x, z, 9, 0.84, 0.78, 0.68); }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3)); g.setAttribute('tint', new BufferAttribute(new Float32Array(tint), 3));
   const p = new Points(g, new ShaderMaterial({
@@ -1015,7 +1037,8 @@ type Trees = ReturnType<typeof setRelief>;
 export function createTerrain(a: Assets, lone: Trees) {
   const group = new Group();
   const material = groundMaterial(a), cast = villageShade(); material.uniforms.thrown.value = cast.texture;
-  const mapped = townMap(a), townAt = (x: number, z: number) => (onLake(x, z, 70) || inRiver(x, z, 25) ? 0 : mapped(x, z)), crossed = crossings(townAt, (x, z) => inRiver(x, z, 20)), road = bridged(crossed), close = bushes(a, townAt, road.near), homes = houses(townAt), kept = yards(townAt), rocks = createRocks((x, z) => !onLake(x, z, 10) && !inRiver(x, z) && !inGorge(x, z)), low = [...scrub(a, townAt), gardens(a, townAt)], masts = powerLines(townAt), cars = createTraffic(townAt, (x, z) => inRiver(x, z, 10) || onLake(x, z, 15), road.at), spans = createSpans(crossed);
+  const mapped = townMap(a); material.uniforms.land.value = mapped.texture;
+  const townAt = (x: number, z: number) => { const t = mapped.at(x, z); return t && (onLake(x, z, 70) || inRiver(x, z, 25)) ? 0 : t; }, crossed = crossings(townAt, (x, z) => inRiver(x, z, 20)), road = bridged(crossed), close = bushes(a, townAt, road.near), homes = houses(townAt), kept = yards(townAt), rocks = createRocks((x, z) => !onLake(x, z, 10) && !inRiver(x, z) && !inGorge(x, z)), low = [...scrub(a, townAt), gardens(a, townAt)], masts = powerLines(townAt), cars = createTraffic(townAt, (x, z) => inRiver(x, z, 10) || onLake(x, z, 15), road.at), spans = createSpans(crossed);
   const land = [ground(FAR, FAR / CELLS.outer, 16, NEAR / 2, material), ground(NEAR, NEAR / CELLS.inner, 8, 0, material)];
   group.add(cars.mesh, ...land, trees(a, lone.filter(([x, z]) => !inRiver(x, z) && !onLake(x, z, 10))), ...homes.meshes, ...kept.meshes, rocks.group, close.mesh, ...low.map((l) => l.mesh), masts.group, spans.group);
   let lamps: Points | null = null;
@@ -1037,7 +1060,7 @@ export function createTerrain(a: Assets, lone: Trees) {
       if (p) material.uniforms.cut.value.set(p.x0 + 100, p.z0 + 100, p.x0 + (p.nx - 1) * p.step - 100, p.z0 + (p.nz - 1) * p.step - 100); else material.uniforms.cut.value.set(0, 0, 0, 0);
     },
     /** Lamps in the streets and windows, made when the first night falls */
-    night(on: boolean) { if (on && !lamps) group.add(lamps = streetLamps(townAt)); if (lamps) lamps.visible = on; },
+    night(on: boolean) { if (on && !lamps) group.add(lamps = streetLamps(townAt, mapped.near)); if (lamps) lamps.visible = on; },
     /** `scale`: pixels of the picture for a point of the screen */
     update(eye: Vector3, scale = 1, time = 0) { for (const g of land) g.userData.update(eye, winter); cast.update(); cars.update(eye, time); spans.update(eye); spans.group.visible = !winter; if (winter) cars.mesh.visible = false; if (lamps) (lamps.material as ShaderMaterial).uniforms.scale.value = scale; kept.update(eye, THRIFT.value); for (const l of [close, homes, rocks, masts, ...low]) l.update(eye); if (winter) rocks.group.visible = false; // the gorge has crags of its own
       if (winter) wood?.update(eye); if (winter) { for (const l of [close, ...low]) l.mesh.visible = false; } },
