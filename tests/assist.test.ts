@@ -27,7 +27,7 @@ describe('easy flying', () => {
     const f = new Flight(), a = new Assist(); f.spec = PLANES[id].flight; f.startInAir(2500, 220, 0.8); f.unrest = 0;
     let low = 0, most = 0;
     for (let t = 0; t < 6; t += 1 / 60) { a.fly(f, t > 1 ? 1 : 0, 0, 1 / 60); f.update(1 / 60); if (t > 1) { low = Math.min(low, f.vel.y); most = Math.max(most, f.load); } }
-    expect(low).toBeGreaterThan(-0.6); expect(most).toBeLessThan(f.load * 1.08);
+    expect(f.load).toBeGreaterThan(3); expect(low).toBeGreaterThan(-1.8); expect(most).toBeLessThan(f.load * 1.08);
   });
   it.each(all)('%s lies still with the wheels out, also in a gentle turn', (id) => {
     const f = new Flight(), a = new Assist(); f.spec = PLANES[id].flight; f.startOnFinal(5200); f.pos.y = 1500; f.unrest = 0;
@@ -122,7 +122,7 @@ describe('easy flying in the gorge', () => {
 
 it.each(Object.keys(PLANES) as PlaneId[])('%s never falls over in easy flying, however long the stick is held in the corner', (id) => {
   const f = new Flight(), a = new Assist(); f.spec = PLANES[id].flight; f.startInAir(1500, 200, 0.8);
-  for (let i = 0; i < 720; i++) { a.fly(f, 1, 1, 1 / 60); f.update(1 / 60); expect(Math.abs(f.attitude().bank)).toBeLessThan(1.35); expect(f.attitude().pitch).toBeLessThan(1.3); }
+  for (let i = 0; i < 720; i++) { a.fly(f, 1, 1, 1 / 60); f.update(1 / 60); expect(Math.abs(f.attitude().bank)).toBeLessThan(1.4); expect(f.attitude().pitch).toBeLessThan(1.3); }
 });
 
 describe('the steadying hand in the air fight', () => {

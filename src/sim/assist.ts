@@ -36,7 +36,7 @@ export class Assist {
     const danger = save && f.pullUp && !c.gearDown;
     // In the gorge the hand asks for a push to the side and one up or down; bank and load follow from both, so that neither spoils the other.
     const across = line ? clamp(x, -1, 1) * HARD * quick : 0;
-    let tilt = danger ? 0 : clamp(x, -1, 1) * (0.42 + 0.72 * quick);
+    let tilt = danger ? 0 : clamp(x, -1, 1) * (0.42 + 0.72 * quick + 0.17 * quick * Math.abs(x) ** 3);
     // Let go under load, the path goes on bending while the load runs out: it is kept where it comes to rest, not where the hand left it.
     const ease = f.spec.ride && !line ? (f.load * Math.cos(bank) - Math.cos(now)) * 9.81 / V * 0.5 * (1 - f.gear) : 0;
     const want = danger ? 0.5 : Math.abs(y) > 0.04 ? null : (this.path ??= Math.abs(now) < 0.05 && !c.gearDown ? 0 : clamp(now + ease, -1.1, 1.1));
@@ -47,15 +47,22 @@ export class Assist {
     // Both are taken a second ahead, since the wing needs that long to answer.
     const h = f.heightAboveGround, soon = now + (f.load - Math.cos(now)) * 9.81 / V * 0.7, floor = save && c.gearDown && h < 45 ? Math.asin(clamp(-(1 + Math.max(0, h + f.vel.y * 1.1) * 0.2) / V, -1, 0)) : -2;
     if (floor > -2) { turn = Math.max(turn, clamp((floor - soon) * 1.6, -0.12, 0.2)); if (this.path !== null) this.path = Math.max(this.path, floor); }
+    // Wheels in and the nose held down: the nearer the ground, the flatter the way, so that it ends level some 60 m up instead of in leaps
+    // between the hand that pushes and the rescue that pulls. Hills ahead are still the rescue's.
+    if (save && !danger && !c.gearDown && !line) {
+      const least = Math.asin(clamp(-Math.max(0, h + f.vel.y * 0.8 - 80) / 7 / V, -1, 0));
+      if (least > now - 0.35) turn = Math.max(turn, clamp((least - soon) * 1.3, -0.12, 0.25));
+      if (this.path !== null) this.path = Math.max(this.path, least);
+    }
     // What the wing must carry: the turn of the path, and the weight, more of it in a bank.
     const g = 9.81, lift = line ? V * turn / g + Math.cos(now) : Math.max(V * turn / g + Math.cos(now), PUSH);
     if (line) tilt = Math.atan2(across, Math.max(lift * g, 3));
-    const need = line ? (lift < 0.3 && Math.abs(across) < 12 ? Math.max(lift, -1.4) : Math.hypot(across / g, Math.max(lift, 0.3)) * clamp(Math.cos(tilt - bank), 0.2, 1)) : lift / Math.max(Math.cos(bank), 0.35), miss = need - f.load;
+    const need = line ? (lift < 0.3 && Math.abs(across) < 12 ? Math.max(lift, -1.4) : Math.hypot(across / g, Math.max(lift, 0.3)) * clamp(Math.cos(tilt - bank), 0.2, 1)) : lift / Math.max(Math.cos(bank), 0.24), miss = need - f.load;
     c.roll = clamp((tilt - bank) * (line ? 2.2 : 1.5) - f.rates.roll * 0.22, -1, 1);
     // A jet whose stick asks for load is asked for it outright; only what is left over has to be found by trying. Else it nods when let go.
-    const wheels = line ? 0 : f.gear, asks = f.spec.ride && !line ? 1 - f.gear : 0, level = 1 / Math.max(Math.cos(bank), 0.42);
+    const wheels = line ? 0 : f.gear, asks = f.spec.ride && !line ? 1 - f.gear : 0, level = 1 / Math.max(Math.cos(bank), 0.24);
     // While the wings still roll the load is asked for the bank that is coming, as a pilot pulls into a turn: else the nose sinks first and nods after.
-    const soonBank = clamp(bank + f.rates.roll * LEAD, Math.min(bank, tilt), Math.max(bank, tilt)), ahead = asks * (lift / Math.max(Math.cos(soonBank), 0.35) - lift / Math.max(Math.cos(bank), 0.35)),
+    const soonBank = clamp(bank + f.rates.roll * LEAD, Math.min(bank, tilt), Math.max(bank, tilt)), ahead = asks * (lift / Math.max(Math.cos(soonBank), 0.24) - lift / Math.max(Math.cos(bank), 0.24)),
       ask = (need + ahead - level) / Math.max(need + ahead > level ? f.most - level : level - f.spec.minLoad, 1);
     this.trim = clamp(this.trim + miss * dt * ((line ? 0.6 : 0.35) - (0.35 - 0.2 * clamp(1 - Math.abs(miss), 0, 1)) * asks) * (1 - 0.7 * wheels), -0.5 + 0.35 * asks, (line ? 0.9 : 0.7) - 0.5 * asks);
     // Never further than the wing still lifts, even in a jet that can go on: there the nose would stand upright and the jet fall over.
