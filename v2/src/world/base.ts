@@ -4,6 +4,7 @@ import { canvas, clamp, glb, rng, tex } from '../util';
 import { inAir } from './sky';
 import { A, field, HANGAR, OX, OZ, world } from './field';
 import { ROUTES } from '../flow';
+import { edges } from './edge';
 import type { Flat } from './blades';
 import { Site } from './site';
 import { sheet } from './weather';
@@ -52,13 +53,13 @@ export class Base {
            if (near_ > 0.) { // what shows only from close by
           vec2 id = mod(cell, 173.), loc = vP - (cell + .5) * 6., e3 = 3. - abs(loc); float k1 = h31(id + 1.7), k2 = h31(id + 4.1), k3 = h31(id + 8.6), edge = min(e3.x, e3.y), ragged = n31(vP * 2.1), grit = n31(vP * 7.3);
           c *= 1. + (k3 - .5) * .13; // each slab was poured on its own day
-          c = mix(c, vec3(.05, .048, .045), .7 * near_ * smoothstep(.05 + .05 * ragged, .0, edge) * smoothstep(.45, .7, n31(vP * .4 + 11.))); // tar that ran over
+          if (edge < .2) { c = mix(c, vec3(.05, .048, .045), .7 * near_ * smoothstep(.05 + .05 * ragged, .0, edge) * smoothstep(.45, .7, n31(vP * .4 + 11.))); // tar that ran over
           c = mix(c, vec3(.34, .295, .22), .55 * near_ * smoothstep(.16 * grit + .02, .0, edge - .012) * smoothstep(.5, .75, n31(vP * .23 + 3.))); // sand blown into the joints, and weeds that live on it
-          c = mix(c, vec3(.075, .095, .03) * (.6 + .8 * grit), near_ * smoothstep(.06 + .09 * n31(vP * 19.), .0, edge) * smoothstep(.62, .8, n31(vP * .6 + 40.)) * step(.45, n31(vP * 13.)));
-          float a = k1 * 6.283, w = max(fw, .004); vec2 d = vec2(cos(a), sin(a)); float bend = (n31(vP * .9 + k2 * 40.) - .5) * 1.1 + (ragged - .5) * .28 + (grit - .5) * .07, cr = abs(dot(loc, d) + (k2 - .5) * 2.4 + bend), on = step(.70, k3); // a crack across
+          c = mix(c, vec3(.075, .095, .03) * (.6 + .8 * grit), near_ * smoothstep(.06 + .09 * n31(vP * 19.), .0, edge) * smoothstep(.62, .8, n31(vP * .6 + 40.)) * step(.45, n31(vP * 13.))); }
+          if (k3 > .70 || k3 < .11) {float a = k1 * 6.283, w = max(fw, .004); vec2 d = vec2(cos(a), sin(a)); float bend = (n31(vP * .9 + k2 * 40.) - .5) * 1.1 + (ragged - .5) * .28 + (grit - .5) * .07, cr = abs(dot(loc, d) + (k2 - .5) * 2.4 + bend), on = step(.70, k3); // a crack across
           float thin = .25 + .75 * smoothstep(.3, .7, n31(vP * 1.3 + 30.)), line = (1. - smoothstep(w * .5, w * 1.3 + .003, cr + (n31(vP * 23.) - .5) * .022)) * on * thin; c *= 1. - .1 * on * (1. - smoothstep(.0, .12, cr)); vec2 s_ = vec2(k1 < .5 ? 1. : -1., k2 < .5 ? 1. : -1.); float cut_ = abs(6. - dot(loc, s_) - .7 - k2 * .7 + (ragged - .5) * .3 + (grit - .5) * .1), broke = step(k3, .11); line = max(line, broke * (1. - smoothstep(w * .5, w * 1.6 + .006, cut_)));
-          if (broke > .5 && 6. - dot(loc, s_) < .7 + k2 * .7) c *= .84; c = mix(c, vec3(.06, .057, .052), line * .8 * near_);
-          vec2 g2 = vP / .9, gi = floor(g2); float much = smoothstep(.56, .76, n31(vP * .085 + 21.)), h1 = h31(mod(gi, 191.)), h2 = h31(mod(gi, 191.) + 5.5); vec2 off = fract(g2) - .5 - (vec2(h1, h2) - .5) * .55; float rad = .03 + .2 * h2 * h2 * h2, spot = (1. - smoothstep(rad * .45, rad * 1.15 + fw, length(off * vec2(1., .8 + .5 * h1)) + (grit - .5) * .09 + (n31(vP * 17.) - .5) * .05)) * step(h31(mod(gi, 191.) + 9.1), .12 + .5 * much); c = mix(c, c * vec3(.42, .40, .38), spot * .75 * near_); // drips under parked machines
+          if (broke > .5 && 6. - dot(loc, s_) < .7 + k2 * .7) c *= .84; c = mix(c, vec3(.06, .057, .052), line * .8 * near_); }
+          vec2 g2 = vP / .9, gi = floor(g2); float much = smoothstep(.56, .76, n31(vP * .085 + 21.)), h1 = h31(mod(gi, 191.)), h2 = h31(mod(gi, 191.) + 5.5); vec2 off = fract(g2) - .5 - (vec2(h1, h2) - .5) * .55; float rad = .03 + .2 * h2 * h2 * h2; if (length(off) < rad * 2. + .1 + fw && h31(mod(gi, 191.) + 9.1) < .12 + .5 * much) { float spot = (1. - smoothstep(rad * .45, rad * 1.15 + fw, length(off * vec2(1., .8 + .5 * h1)) + (grit - .5) * .09 + (n31(vP * 17.) - .5) * .05)); c = mix(c, c * vec3(.42, .40, .38), spot * .75 * near_); } // drips under parked machines
           if (vP.y > 185. && vP.y < 297.) { vec2 t2 = mod(cell, 2.); if (t2.x + t2.y < .5) { float r = length(loc); c = mix(c, c * vec3(.74, .58, .44), .6 * near_ * smoothstep(.42, .1, length(loc * vec2(1., .55) + vec2(0., .1)) + (grit - .5) * .16)); c = mix(c, vec3(.17, .155, .14), near_ * (1. - smoothstep(.095, .1 + fw, r))); pit = 1. - smoothstep(.065, .068 + fw, r); c = mix(c, vec3(.02), pit * near_); c = mix(c, vec3(.30, .27, .24), near_ * (1. - smoothstep(.009, .01 + fw, abs(loc.y))) * step(r, .07)); } } // rings to tie down and to earth, sunk in the slab
         }`}
         ${runway ? `float U = abs(vP.x), V = abs(vP.y), e = 1240. - U, w = max(fw * 1.2, .06); // e: metres from the near end
@@ -74,11 +75,11 @@ export class Base {
         diffuseColor.rgb = c;`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, mix(.42, .06, gPool), uDay.y);').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, uDay.y * mix(.55, .985, gPool)));');
     }, `slab${runway}${tone}`);
     const rw = new THREE.PlaneGeometry(2480, 40, 62, 1).rotateX(-Math.PI / 2), rm = new THREE.Mesh(rw, slab(true, .62)); rm.receiveShadow = true; rm.renderOrder = -.9; g.add(rm);
-    const flats: Flat[] = []; const old = slab(false, .74), fresh = slab(false, 1.02), lay = (pts: (readonly [number, number])[], m: THREE.Material, hole?: [number, number][]) => { flats.push({ p: pts }); const s = new THREE.Shape(pts.map(([u, v]) => new THREE.Vector2(u, v))); if (hole) s.holes.push(new THREE.Path(hole.map(([u, v]) => new THREE.Vector2(u, v)))); const q = new THREE.Mesh(this.fine(new THREE.ShapeGeometry(s)).rotateX(-Math.PI / 2), m); q.receiveShadow = true; q.renderOrder = -1; g.add(q); };
+    const flats: Flat[] = []; const old = slab(false, .74), fresh = slab(false, 1.02), lay = (pts: (readonly [number, number])[], m: THREE.Material, hole?: [number, number][], order = -1) => { flats.push({ p: pts }); const s = new THREE.Shape(pts.map(([u, v]) => new THREE.Vector2(u, v))); if (hole) s.holes.push(new THREE.Path(hole.map(([u, v]) => new THREE.Vector2(u, v)))); const sg = this.fine(new THREE.ShapeGeometry(s)).rotateX(-Math.PI / 2), up = sg.getAttribute('position'); sg.setAttribute('uv', new THREE.Float32BufferAttribute(Array.from({ length: up.count }, (_, i) => [up.getX(i), up.getZ(i)]).flat(), 2)); sg.computeVertexNormals(); const q = new THREE.Mesh(sg, m); q.receiveShadow = true; q.renderOrder = order; g.add(q); };
     for (const p of PAVE) lay(p.map(([x, y]) => px(x, y)), old);
     for (const [w, p] of WAYS) { flats.push({ p: p.map(([x, y]) => px(x, y)), w }); const q = new THREE.Mesh(this.ribbon(p.map(([x, y]) => px(x, y)), w), w > 30 ? fresh : old); q.receiveShadow = true; q.renderOrder = -1; g.add(q); }
     // the hangar's own forecourt and the yellow line to the runway
-    lay([[-945, 300], [-855, 300], [-855, 430], [-945, 430]], old, [[HANGAR.u - 39, HANGAR.v - 16], [HANGAR.u - 39, HANGAR.v + 16], [HANGAR.u + 39, HANGAR.v + 16], [HANGAR.u + 39, HANGAR.v - 16]]); // the hangar has its own floor
+    lay([[-945, 300], [-855, 300], [-855, 430], [-945, 430]], old, [[HANGAR.u - 39, HANGAR.v - 16], [HANGAR.u - 39, HANGAR.v + 16], [HANGAR.u + 39, HANGAR.v + 16], [HANGAR.u + 39, HANGAR.v - 16]], -1.02); // the hangar has its own floor
     { const a = Math.atan2(113, 302), c = Math.cos(a), q = Math.sin(a); lay([[-166, -25], [166, -25], [166, 22], [-166, 22]].map(([x, y]) => [-61 + x * c - y * q, 611 + x * q + y * c] as const), old); } // under the white roof
     lay([[-857, 326], [-812, 326], [-812, 413], [-857, 413]], old);
     const yellow = inAir(new THREE.MeshStandardMaterial({ color: 0xf2b210, roughness: .7, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16 }), (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvY = vec2(position.x, -position.z); transformed.y += distance(cameraPosition, (modelMatrix * vec4(position, 1.)).xyz) * .0015;'); 
@@ -92,7 +93,7 @@ export class Base {
     }, 'worn');
     for (const [i, r] of ROUTES.entries()) { const all = new THREE.CatmullRomCurve3(r.map(([u, v]) => new THREE.Vector3(u, v, 0)), false, 'centripetal').getSpacedPoints(190), q = this.ribbon((i === 1 ? all : all.slice(0, 50)).map((p) => [p.x, p.y] as const), 8), P = q.getAttribute('position'), W: number[] = []; let run = 0; for (let k = 0; k < P.count; k += 2) { if (k) run += Math.hypot((P.getX(k) + P.getX(k + 1) - P.getX(k - 1) - P.getX(k - 2)) / 2, (P.getZ(k) + P.getZ(k + 1) - P.getZ(k - 1) - P.getZ(k - 2)) / 2); W.push(-4, run, 0, 4, run, 0); } for (let k = 2; k < W.length; k += 3) W[k] = run; q.setAttribute('way', new THREE.Float32BufferAttribute(W, 3)); const m = new THREE.Mesh(q, worn); m.renderOrder = -.85; g.add(m); }
     { const [hu, hv] = [-1230, 52]; for (const o of [0, .6, 1.5, 2.1]) { const dash = o > 1; const l: THREE.BufferGeometry[] = []; for (let i = -8; i < 8; i++) { const q = new THREE.PlaneGeometry(dash ? .55 : 1.02, .22).rotateX(-Math.PI / 2); q.translate(hu + i + .5, 0, -(hv - o)); l.push(q); } for (const q of l) { const m = new THREE.Mesh(q, yellow); m.renderOrder = -.8; g.add(m); } } }
-    this.lights(g); this.sockAt(g); this.site = new Site(this.glow()); g.add(this.site.group); await this.site.grow(flats);
+    this.lights(g); this.sockAt(g); g.add(edges([...flats, { p: [[-1240, 0], [1240, 0]], w: 40 }])); this.site = new Site(this.glow()); g.add(this.site.group); await this.site.grow(flats);
     // ---- hangar
     this.hangar = hg; hg.position.set(HANGAR.u, .0, -HANGAR.v); hg.rotation.y = Math.PI; g.add(hg); await this.shop.load();
     const lm = THREE.ShaderChunk.lights_fragment_maps.replace('vec4 lightMapTexel = texture2D( lightMap, vLightMapUv );', 'vec4 lightMapTexel = texture2D( lightMap, vLightMapUv ); lightMapTexel.rgb *= lightMapTexel.rgb;');
@@ -120,9 +121,14 @@ export class Base {
     const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }), cam = new THREE.CubeCamera(.3, 6000, rt); cam.position.copy(world(HANGAR.u + 8, HANGAR.v - 4, 2.2)); scene.add(cam); const tm = gl.toneMapping; gl.toneMapping = THREE.NoToneMapping; gl.shadowMap.needsUpdate = true; cam.update(gl, scene); gl.toneMapping = tm; scene.remove(cam);
     const g = new THREE.PMREMGenerator(gl); this.probe = g.fromCubemap(rt.texture).texture; rt.dispose(); g.dispose(); this.hangar.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; if (m?.map && m.roughnessMap) { m.envMap = this.probe; m.needsUpdate = true; } }); this.shop.look(this.probe, 2.3); return this.probe;
   }
-  private fine(g: THREE.BufferGeometry) { return g; }
+  /** Cuts faces until no side is longer than 26 m: they lift by distance at their corners, and a long face would float over what lies flat beside it. */
+  private fine(g: THREE.BufferGeometry) {
+    const n = g.index ? g.toNonIndexed() : g, p = n.getAttribute('position'), P: number[] = []; type C = [number, number, number]; const at = (i: number): C => [p.getX(i), p.getY(i), p.getZ(i)], d = (a: C, b: C) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), mid = (a: C, b: C): C => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+    const go = (a: C, b: C, c: C) => { const x = d(a, b), y = d(b, c), z = d(c, a), m = Math.max(x, y, z); if (m <= 26) { P.push(...a, ...b, ...c); return; } if (m === x) { const q = mid(a, b); go(a, q, c); go(q, b, c); } else if (m === y) { const q = mid(b, c); go(a, b, q); go(a, q, c); } else { const q = mid(c, a); go(a, b, q); go(q, b, c); } };
+    for (let i = 0; i < p.count; i += 3) go(at(i), at(i + 1), at(i + 2)); const r = new THREE.BufferGeometry(); r.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); return r;
+  }
   private ribbon(p: (readonly [number, number])[], w: number) {
-    const P: number[] = [], I: number[] = []; let n = 0; const q: (readonly [number, number])[] = []; p.forEach((a, i) => { if (i) { const b = p[i - 1], k = Math.ceil(Math.hypot(a[0] - b[0], a[1] - b[1]) / 60); for (let j = 1; j < k; j++) q.push([b[0] + (a[0] - b[0]) * j / k, b[1] + (a[1] - b[1]) * j / k]); } q.push(a); });
+    const P: number[] = [], I: number[] = []; let n = 0; const q: (readonly [number, number])[] = []; p.forEach((a, i) => { if (i) { const b = p[i - 1], k = Math.ceil(Math.hypot(a[0] - b[0], a[1] - b[1]) / 26); for (let j = 1; j < k; j++) q.push([b[0] + (a[0] - b[0]) * j / k, b[1] + (a[1] - b[1]) * j / k]); } q.push(a); });
     for (let i = 0; i < q.length; i++) { const a = q[Math.max(0, i - 1)], b = q[Math.min(q.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); P.push(q[i][0] - dy / l * w / 2, 0, -(q[i][1] + dx / l * w / 2), q[i][0] + dy / l * w / 2, 0, -(q[i][1] - dx / l * w / 2)); if (i) { I.push(n - 2, n - 1, n, n, n - 1, n + 1); } n += 2; }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(P.flatMap((_, i) => i % 3 === 2 ? [P[i - 2], P[i]] : []), 2)); g.setIndex(I); g.computeVertexNormals(); return g;
   }
