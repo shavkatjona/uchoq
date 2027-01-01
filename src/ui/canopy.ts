@@ -43,7 +43,7 @@ export function halos({ side, wide, beam, flame }: Own) {
     const off = Math.atan2(Math.sin(at - side), Math.cos(at - side)), x = 50 - off / wide * 100;
     if (k > 0.01 && Math.abs(x - 50) < 50 + rx) list.push(`radial-gradient(${rx}% ${ry}% at ${x.toFixed(1)}% ${y}%,rgba(${color},${k.toFixed(2)}),rgba(${color},${(k * 0.35).toFixed(2)}) 45%,rgba(${color},0))`);
   };
-  glow(1.85, '170,34,22', 0.7, 190, 90, 55); glow(-1.85, '30,160,84', 0.6, 190, 90, 55);
+  glow(1.85, '170,34,22', 0.45, 190, 90, 55); glow(-1.85, '30,160,84', 0.38, 190, 90, 55);
   glow(0, '196,204,200', 0.5 * beam, 95, 62, 64); glow(Math.PI, '214,112,44', 0.7 * flame, 200, 100, 55);
   return list;
 }
@@ -66,7 +66,7 @@ export function createMist() {
         vec3 d = normalize((uTurn * vec4(vAt * uView, -1.0, 0.0)).xyz); float y = 0.5 - 0.5 * vAt.y;
         vec3 c = y < 0.6 ? mix(uTop, uMid, y / 0.6) : mix(uMid, uLow, (y - 0.6) / 0.4);
         vec3 p = d * 3.2 - vec3(0.0, 0.0, uGone); float b = 0.65 * n(p) + 0.35 * n(p * 2.3);
-        c += lamp(d, vec3(-1.0, -0.1, 0.3), vec3(0.67, 0.13, 0.09), 0.45 * uLamps.x, 1.0) + lamp(d, vec3(1.0, -0.1, 0.3), vec3(0.12, 0.63, 0.33), 0.4 * uLamps.x, 1.0)
+        c += lamp(d, vec3(-1.0, -0.1, 0.3), vec3(0.67, 0.13, 0.09), 0.26 * uLamps.x, 1.0) + lamp(d, vec3(1.0, -0.1, 0.3), vec3(0.12, 0.63, 0.33), 0.22 * uLamps.x, 1.0)
           + lamp(d, vec3(0.0, -0.2, -1.0), vec3(0.77, 0.8, 0.78), 0.5 * uLamps.y, 0.5) + lamp(d, vec3(0.0, -0.1, 1.0), vec3(0.84, 0.44, 0.17), 0.7 * uLamps.z, 1.1);
         gl_FragColor = vec4(c * (0.86 + 0.28 * b), uThick);
       }` })), scene = new Scene(), flat = new Camera(), q = new Quaternion();

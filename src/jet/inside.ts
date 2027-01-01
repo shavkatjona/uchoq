@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferGeometry, CatmullRomCurve3, CylinderGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, TubeGeometry, Vector3, type Texture } from 'three';
+import { BoxGeometry, BufferGeometry, CatmullRomCurve3, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, TubeGeometry, Vector3, type Texture } from 'three';
 import type { PlaneId } from '../planes';
 
 /** The dim green flood lamps over the consoles at night. They hang beside the pilot's head, so what is near and faces the eye is the brightest. Strength by judgement. */
@@ -24,6 +24,16 @@ const ROOMS: Record<PlaneId, Room> = {
   f18: { half: 0.42, sill: 0.32, front: -1.05, back: 0.9, roof: 0.22, paint: 0x565b5e },
   f22: { half: 0.44, sill: 0.34, front: -1.05, back: 0.9, roof: 0.3, paint: 0x5d5d58 },
 };
+
+/** The canopy bow as the cockpit's picture shows it: how far ahead it stands, and height of the top and radius of its two edges, as tangents from the eye */
+const ARCHES: Partial<Record<PlaneId, { z: number; outer: [number, number]; inner: [number, number]; paint: number }>> = {
+  f35: { z: 0.77, outer: [0.215, 0.596], inner: [0.128, 0.523], paint: 0x2b2c2d },
+  f18: { z: 0.75, outer: [0.328, 0.6], inner: [0.188, 0.513], paint: 0x303336 },
+};
+/** How far ahead of the jet's zero the model's body has its own */
+const ZERO: Record<PlaneId, number> = { f16: 0, f35: 0.8, f18: 2.6, f22: 1.9 };
+/** What of the model before the pilot would show above the panel, its thin bow, its hood and its nose, in the body's measures: see CUT in model.ts */
+export const ahead = (id: PlaneId, eye: [number, number, number]): [number, number, number] => [eye[1] - ROOMS[id].sill - 0.12, eye[2] + ZERO[id] - 1.1, eye[2] + ZERO[id] - 0.2];
 
 export function createInside(id: PlaneId, eye: [number, number, number], mirror: Texture) {
   const { half, sill, front, back, roof, paint: tone } = ROOMS[id], group = new Group();
@@ -96,10 +106,26 @@ export function createInside(id: PlaneId, eye: [number, number, number], mirror:
     bow(0.57, 0.024, 0.44, 0.235, 0, Math.PI, wall, 0);
     for (const side of [1, -1]) box(0.05, 0.05, 0.11, dark, side * 0.442, -sill + 0.03, 0.57);
   } else if (id !== 'f22') bow(back - 0.12, 0.018, half * 0.94, roof);
-  // The F-35's bow is in the picture down to its edge; here its feet go on to the sill.
-  // On a wide screen the picture has no bow, so they stay away there.
+  // The F-35's and F/A-18E's bow is in the picture down to its edge. Here it stands once more, measured from the picture, so that it goes on to the sill while the head turns.
+  // On a wide screen the picture has none, so it stays away there.
   const feet = new Group(); feet.name = 'feet'; group.add(feet);
-  if (id === 'f35') for (const from of [0, Math.PI - 0.56]) feet.add(bow(-0.77, 0.021, 0.45, 0.135, from, from + 0.56, wall));
+  const arch = ARCHES[id];
+  if (arch) {
+    const { z, outer, inner } = arch, n = 40, p: number[] = [], index: number[] = [], low = -sill + 0.005;
+    for (let i = 0; i <= n; i++) for (const [[top, r], deep] of [[outer, 0], [inner, 0], [inner, 0.05], [outer, 0.05]] as const) {
+      // From sill to sill along a circle; both edges reach it at their own angle.
+      const from = Math.asin(Math.max(-1, (low / z - (top - r)) / r)), a = from + i / n * (Math.PI - 2 * from);
+      p.push(-Math.cos(a) * r * z, (top - r + Math.sin(a) * r) * z, -z - deep);
+    }
+    for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { const a = i * 4 + k, b = i * 4 + (k + 1) % 4; index.push(a, a + 4, b, b, a + 4, b + 4); }
+    const g0 = new BufferGeometry(); g0.setAttribute('position', new Float32BufferAttribute(p, 3)); g0.setIndex(index);
+    const g = g0.toNonIndexed(), m = paint(arch.paint, 0.7, 0.1, 0.5); m.side = DoubleSide; g.computeVertexNormals();
+    // The world behind the picture is seen through a wider lens than the picture itself, wider still at speed. Towards its top the bow grows by as much; its feet stay on the sill.
+    const at = g.getAttribute('position'), grow = new Float32Array(at.count * 3);
+    for (let i = 0; i < at.count; i++) { const k = Math.min(1, Math.max(0, (at.getY(i) + sill) / 0.22)); grow[i * 3] = at.getX(i) * k; grow[i * 3 + 1] = at.getY(i) * k; }
+    g.morphAttributes.position = [new Float32BufferAttribute(grow, 3)]; g.morphTargetsRelative = true;
+    const bow = put(g, m); bow.updateMorphTargets(); feet.add(bow);
+  }
   group.position.fromArray(eye);
   group.visible = false;
   return group;

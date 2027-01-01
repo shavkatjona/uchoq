@@ -132,7 +132,7 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
   const g = canvas.getContext('2d')!;
   let k = 1, rest = 0, small = false;
   const inv = new Quaternion(), sun = new Vector3(); const washed = { most: 0, mid: 0, tone: '' };
-  let mood = 'x', lastShade = -1, url = '', shown = false, spilt = 0;
+  let melted = '', mood = 'x', lastShade = -1, url = '', shown = false, spilt = 0;
   void panel.then((u) => { url = u; if (shown) wear(); });
   function wear() {
     if (image.src === url) return;
@@ -196,6 +196,8 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
     hide(on: boolean) { root.style.visibility = on ? 'hidden' : ''; },
     /** While the head is turned the picture's sides melt into the cockpit drawn behind it. */
     melt(on: boolean) { root.classList.toggle('turned', on); },
+    /** How far they have melted, 0 to 1: it must not happen at a stroke */
+    blend(k: number) { const edge = `rgba(0,0,0,${(1 - k).toFixed(2)})`; if (edge !== melted) root.style.setProperty('--edge', melted = edge); },
 
     draw(f: Flight) {
       g.setTransform(1, 0, 0, 1, 0, 0);

@@ -239,12 +239,14 @@ function flexible(s: { vertexShader: string; uniforms: Record<string, { value: u
  * Light from the sky on the skin. Where the jet itself hides the sky, the light that is left has bounced off
  * grey paint and tarmac and is no longer blue; and close to the ground the belly sees mostly its own shadow.
  */
+/** From the seat the front of the model is left out, because the cockpit's picture stands there: x, all above this height, y, all ahead of this place, both only ahead of z; in the body's own measures */
+export const CUT = { value: new Vector3(1e3, -1e3, 0) };
 function shadeSkin(m: MeshStandardMaterial, low: { value: number }, glow: { value: Vector4 }, bends: Bends) {
   m.onBeforeCompile = (s) => {
     flexible(s, bends);
-    s.uniforms.uLow = low; s.uniforms.uGlow = glow; s.uniforms.uFlood = FLOOD; s.fragmentShader = floodlit(s.fragmentShader, 0.3);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float shade; varying float vShade;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = shade;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vShade; uniform float uLow; uniform vec4 uGlow;').replace('#include <aomap_fragment>', `
+    s.uniforms.uLow = low; s.uniforms.uGlow = glow; s.uniforms.uFlood = FLOOD; s.uniforms.uCut = CUT; s.fragmentShader = floodlit(s.fragmentShader, 0.3);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float shade; varying float vShade; varying vec3 vRaw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = shade; vRaw = position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vShade; uniform float uLow; uniform vec4 uGlow; uniform vec3 uCut; varying vec3 vRaw;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vRaw.z < uCut.z && (vRaw.y > uCut.x || vRaw.z < uCut.y)) discard;').replace('#include <aomap_fragment>', `
       float open = texture2D(aoMap, vAoMapUv).r * vShade;
       open *= 1.0 - uLow * 0.35 * smoothstep(0.1, -0.9, inverseTransformDirection(geometryNormal, viewMatrix).y);
       // Sunlit fields and concrete throw light up at the belly.
