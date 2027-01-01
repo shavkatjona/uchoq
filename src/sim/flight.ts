@@ -1,7 +1,7 @@
 import { Euler, Quaternion, Vector3 } from 'three';
 import { PLANES, type FlightSpec } from '../planes';
 import { PARKING, blocked, paved } from './field';
-import { RUNWAY, groundHeight } from './terrain-height';
+import { RUNWAY, drawnHeight, groundHeight } from './terrain-height';
 
 /**
  * Flight model of a single-engine jet, in SI units. What differs between aircraft is in planes.ts.
@@ -163,7 +163,8 @@ export class Flight {
 
   get mass() { return this.spec.dryMass + this.fuel + this.stores * BOMB; }
   get speed() { return this.vel.length(); }
-  get heightAboveGround() { return this.pos.y - groundHeight(this.pos.x, this.pos.z) - (this.gear > 0.95 ? this.reach() : GEAR_LENGTH); }
+  /** Above the ground as it is drawn, so that the jet touches what the eye sees. */
+  get heightAboveGround() { return this.pos.y - drawnHeight(this.pos.x, this.pos.z) - (this.gear > 0.95 ? this.reach() : GEAR_LENGTH); }
 
   /**
    * How far below the middle of the jet its lowest tyre is. With the nose up the main wheels, which stand behind the middle, hang
@@ -246,7 +247,7 @@ export class Flight {
     this.time = this.through = this.phase;
     this.stores = 0;
     this.strut = 0;
-    this.bow = 0; this.surfaces = { flap: controls.flaps * 0.35, aileron: 0, elevator: 0, rudder: 0, slat: 0 };
+    this.bow = 0; this.surfaces = { flap: this.hang(controls.flaps), aileron: 0, elevator: 0, rudder: 0, slat: 0 };
   }
 
   startOnRunway() {
@@ -320,7 +321,7 @@ export class Flight {
     this.vel.set(this.vel.x * slow / V, 0, this.vel.z * slow / V);
     this.pos.addScaledVector(this.vel, dt); this.time += dt;
     const low = this.crash === 'gear' ? 0.95 : GEAR_LENGTH - (this.crash === 'hard' ? 0.5 : 0.28 * soft), shake = Math.min(V / 40, 1);
-    const at = groundHeight(this.pos.x, this.pos.z) + low + 0.05 * shake * soft * Math.sin(this.time * 17), k = 1 - Math.exp(-dt * 6);
+    const at = drawnHeight(this.pos.x, this.pos.z) + low + 0.05 * shake * soft * Math.sin(this.time * 17), k = 1 - Math.exp(-dt * 6);
     this.pos.y += (at - this.pos.y) * k;
     const { pitch, bank } = this.attitude(), lean = this.crash === 'bank' ? Math.sign(bank) * 0.12 : 0.02 * soft * shake * Math.sin(this.time * 6);
     this.quat.multiply(this.dq.set((-0.035 * soft + 0.012 * shake * Math.sin(this.time * 13) - pitch) * k / 2, 0.05 * shake * dt * Math.sin(this.phase + 1), -(lean - bank) * k / 2, 1)).normalize();
@@ -344,7 +345,7 @@ export class Flight {
     for (let t = 0; t < 9; t += dt) {
       if (t < react) { climb += sink * dt; course += veer * dt; } else climb = Math.min(climb + Math.max(pull - Math.cos(climb), 0.3) * G / V * dt, Math.max(climb, 0.95));
       x += Math.sin(course) * Math.cos(climb) * V * dt; z -= Math.cos(course) * Math.cos(climb) * V * dt; y += Math.sin(climb) * V * dt;
-      if (y - GEAR_LENGTH < groundHeight(x, z) + room) return true;
+      if (y - GEAR_LENGTH < drawnHeight(x, z) + room) return true;
     }
     return false;
   }
@@ -452,7 +453,7 @@ export class Flight {
     if (this.recoil) this.force.addScaledVector(this.fwd, -this.recoil);
 
     // Wheels
-    const ground = groundHeight(this.pos.x, this.pos.z);
+    const ground = drawnHeight(this.pos.x, this.pos.z);
     const press = ground + this.reach() - this.pos.y, squash = Math.max(press, ground + this.reach(true) + 0.12 - this.pos.y);
     const m = this.mass;
     const touching = squash > 0 && this.gear > 0.95;
@@ -551,6 +552,9 @@ export class Flight {
     this.gust.y += s.up + s.torn * 1.6 * (Math.sin(t * 2.3) + 0.7 * Math.sin(t * 5.1 + 1)); this.gust.x += s.torn * 1.3 * Math.sin(t * 1.9 + 2);
   }
 
+  /** How far the flaps hang, radians: the first half of the way takes them through three quarters of the angle where they go down far */
+  private hang(flaps: number) { const { droop } = this.spec; return droop ? droop * flaps * (2 - flaps) : flaps * 0.35; }
+
   /** The flight computer moves the surfaces at the speed of real hydraulics. */
   private steer(dt: number, want: { pitch: number; roll: number; yaw: number }, V: number, q: number) {
     const s = this.surfaces, gain = clamp(9000 / Math.max(q, 2500), 0.16, 1.6), step = 1.1 * dt;
@@ -561,7 +565,7 @@ export class Flight {
     s.slat = approach(s.slat, still ? -0.03 : clamp((1.38 * deg - 6.3 * this.mach ** 2 + 1.45 + (this.gear > 0.5 ? 5 * this.flaps : 0)) / 57.3, -0.035, lead), 0.3 * dt);
     // The trailing edge helps in the middle of the range and is flat again above 26 degrees (NASA); how much it helps is by judgement.
     const help = this.onGround ? 0 : trail * smooth((deg - 3) / 7) * smooth((26 - deg) / 10) * clamp((0.9 - this.mach) / 0.2, 0, 1);
-    s.flap = approach(s.flap, Math.max(this.flaps * 0.35, help), 0.31 * dt);
+    s.flap = approach(s.flap, Math.max(this.hang(this.flaps), help), (this.spec.droop ?? 0.35) * 0.9 * dt);
     this.bow = approach(this.bow, clamp(Math.max(this.alpha - 0.05, 0) * 2.2 + (this.gear > 0.5 ? 0.18 * this.flaps : 0) - (this.onGround && V < 30 ? 0.03 : 0), -0.03, SLAT), 0.5 * dt);
     s.aileron = approach(s.aileron, clamp((want.roll * 0.17 + (want.roll - this.rates.roll) * 0.25) * gain, -0.36, 0.36), step);
     // Right roll: the right trailing edge goes up.
