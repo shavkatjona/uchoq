@@ -21,7 +21,7 @@ describe('easy flying', () => {
     run(3, 0, 0); const high = f.pos.y, from = f.attitude().heading;
     run(8, 1, 0); expect(f.attitude().bank).toBeGreaterThan(0.8); expect(Math.abs(f.pos.y - high)).toBeLessThan(90); expect((f.attitude().heading - from + 7) % (Math.PI * 2)).toBeGreaterThan(0.9);
     run(4, 0, 0); expect(Math.abs(f.attitude().bank)).toBeLessThan(0.05); expect(Math.abs(f.vel.y)).toBeLessThan(6);
-    run(5, 0, 1); expect(f.vel.y).toBeGreaterThan(40); run(11, 0, -1); expect(f.vel.y).toBeLessThan(0); expect(f.crash).toBe(null);
+    run(5, 0, 1); expect(f.vel.y).toBeGreaterThan(40); run(13, 0, -1); expect(f.vel.y).toBeLessThan(0); expect(f.crash).toBe(null);
   });
   it.each(all)('%s goes into a turn without a sag first and a nod after', (id) => {
     const f = new Flight(), a = new Assist(); f.spec = PLANES[id].flight; f.startInAir(2500, 220, 0.8); f.unrest = 0;
@@ -159,6 +159,14 @@ it.each(Object.keys(PLANES) as PlaneId[])('%s comes level by itself when let go 
   };
   const dive = fly(-1, 5, 12); expect(Math.abs(dive.down)).toBeLessThan(6); expect(dive.high).toBeGreaterThan(3000); expect(dive.most).toBeLessThan(4.6);
   const slope = fly(-0.5, 1, 12); expect(slope.down).toBeGreaterThan(12); expect(slope.most).toBeLessThan(2);
+});
+
+it.each(Object.keys(PLANES) as PlaneId[])('%s never starves its engine in easy flying, however the stick is pushed', (id) => {
+  for (const x of [0, 0.2, 0.5, 1]) for (const from of [0, 1]) {
+    const f = new Flight(), a = new Assist(); f.spec = PLANES[id].flight; f.startInAir(9000, 230, 0.8);
+    // Pulled and pushed in turn as well: the path never comes to its end then.
+    for (let t = 0; t < 40; t += 1 / 30) { a.fly(f, x, from && t % 4 < 1.2 ? 1 : -1, 1 / 30); f.update(1 / 30); expect(f.drained).toBeLessThan(7); }
+  }
 });
 
 describe('the steadying hand in the air fight', () => {
