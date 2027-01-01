@@ -81,11 +81,13 @@ h2{font:800 var(--title)/1 var(--head);text-wrap:balance}
 .desk :is(#jet-open,#mission):hover svg{translate:5px}.desk :is(#jet-open,#mission) svg{transition:translate .15s}
 .desk #menu header button:hover{background:#ffffff1f}
 .wide #skies>div{top:calc(var(--t) + clamp(4px,2.6cqh,28px) + 52px);right:calc(var(--r) + clamp(18px,3.9cqw,64px))}
-.wide #menu.yard #space{margin-left:clamp(20px,10cqw,180px)}
 .wide #yard-close{top:calc(var(--t) + clamp(4px,2.6cqh,28px))}
 /* A phone held sideways */
+/* The name has its arrow close by, and the nose of the jet begins after both. */
+.wide #jet-open{justify-content:flex-start;gap:14px}.wide #jet-open svg{margin:0}
+.wide #menu #space{margin-left:clamp(20px,13cqw,240px)}.wide:not(.desk) #menu.yard #space{margin-left:17cqw}
 .wide:not(.desk) #menu h1{font-size:24px}.wide:not(.desk) #mission{min-height:46px}.wide:not(.desk) #mission span{font-size:25px}.wide:not(.desk) .sign{min-height:52px;font-size:27px}
-.wide:not(.desk) #figures{gap:18px;margin-top:8px}.wide:not(.desk) #figures dd{font-size:23px}.wide:not(.desk) #figures dt{margin-top:2px;font-size:14px}.wide:not(.desk) #figures .uz{display:none!important}
+.wide:not(.desk) #figures{gap:18px;margin-top:8px}.wide:not(.desk) #figures dd{font-size:23px}.wide:not(.desk) #figures dt{margin-top:2px;font-size:14px}
 .wide:not(.desk) #jets{margin:8px 0 10px}.wide:not(.desk) #jets svg{height:44px}.wide:not(.desk) #jets button{gap:4px;padding:4px 0 6px;font-size:18px}.wide:not(.desk) #jet-only{margin-top:6px;font-size:14px}.wide:not(.desk) #skies>div button{min-height:44px;font-size:21px}
 
 /* ---- Missions: sections, chapters in them, missions in those; it stays short however many there are ---- */
@@ -271,7 +273,7 @@ h2{font:800 var(--title)/1 var(--head);text-wrap:balance}
 #stage :is(#menu,#loading,#broken,#film,#shot,.paper) :is(p,li>span,.ways dd,.switch small,.talk span,.medals small,.rank small,.plain,#actions button:not(:nth-child(1 of :not([hidden]))),#jet-only,#pick-name,.cat b,.long b,.chip span,#daily small,.desk .row b)>.uz{display:block;margin:3px 0 0;font-size:16px;text-wrap:pretty}
 #stage #pick-name>.uz{margin-top:7px;font-size:18px}
 #stage :is(#pick-next,#pick-facts span,#pick-count,#story-small,.score small,.paper h3:not(#pick-name),#figures dt,.paper dt)>.uz{display:inline!important;margin:0 0 0 .1em;font-size:.94em}
-#stage:not(.wide) #figures dt>.uz{display:block!important;margin:2px 0 0}
+#stage:not(.desk) #figures dt>.uz{display:block!important;margin:2px 0 0;white-space:nowrap}
 #stage :is(.sign,#pick-next,.paper #actions>button:nth-child(1 of :not([hidden]))) .uz{color:#5a4604}#stage .sign .uz{font-size:20px}
 #stage :is(.record,.risen,.fresh em,.from [aria-checked=true],#skies [aria-checked=true],.row[aria-checked=true],.cat[aria-current=true]) .uz{color:#4d565c}
 #stage .row:disabled .uz{color:inherit}
