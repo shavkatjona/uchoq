@@ -1,3 +1,4 @@
+import { miles, pounds, pph } from '../ui/units';
 import { FEET, KNOTS, clamp, type Flight } from '../sim/flight';
 import { readings } from './readings';
 import { BEARING } from '../world/air';
@@ -68,7 +69,7 @@ export function hornetPanel(map: HTMLCanvasElement): DrawPanel {
       cell(437, 1100, 122, 'HEADING', degrees);
       const up = Math.round(f.vel.y * FEET * 60 / 100) * 100;
       cell(559, 1100, 122, 'VERT SPD', `${up > 0 ? '+' : ''}${up}`);
-      cell(437, 1168, 122, 'FUEL', String(Math.round(f.fuel)), low ? RED : GREEN);
+      cell(437, 1168, 122, 'FUEL', pounds(f.fuel), low ? RED : GREEN);
       cell(559, 1168, 122, 'LOAD (G)', readings.load.toFixed(1), Math.abs(readings.load) > 7 ? AMBER : GREEN);
     });
 
@@ -99,16 +100,16 @@ export function hornetPanel(map: HTMLCanvasElement): DrawPanel {
       }
       g.save(); g.translate(cx, cy); g.scale(0.32, 0.32); shape(g); g.fillStyle = GREEN; g.fill(); g.restore();
       text(degrees, 772, 1134, 23, GREEN, 'left');
-      text(`${(far / 1000).toFixed(far < 10_000 ? 1 : 0)} km`, 978, 1314, 23, AMBER, 'right');
+      text(`${miles(far)} NM`, 978, 1314, 23, AMBER, 'right');
     });
 
     // Engines and fuel
     screen(205, 1444, 166, 139, 3, () => {
-      text(String(Math.round(f.fuel)), 306, 1463, 32, low ? RED : GREEN, 'right'); text('kg', 312, 1466, 20, DIM, 'left');
+      text(pounds(f.fuel), 306, 1463, 32, low ? RED : GREEN, 'right'); text('lb', 312, 1466, 20, DIM, 'left');
       g.fillStyle = '#12321f'; g.fillRect(213, 1484, 150, 11); g.fillStyle = low ? RED : GREEN; g.fillRect(213, 1484, 150 * clamp(f.fuel / f.spec.fuel, 0, 1), 11);
       const rpm = String(Math.round(60 + 40 * f.rpm)), color = f.afterburner > 0.05 ? AMBER : GREEN;
       text('RPM', 288, 1514, 18, DIM); text(rpm, 236, 1514, 27, color); text(rpm, 340, 1514, 27, color);
-      text('kg/min', 213, 1543, 18, DIM, 'left'); text(String(Math.round(flow)), 363, 1543, 25, GREEN, 'right');
+      text('PPH', 213, 1543, 18, DIM, 'left'); text(pph(flow), 363, 1543, 25, GREEN, 'right');
       const left = flow > 1 ? f.fuel / flow : 0;
       text('min', 213, 1569, 18, DIM, 'left'); text(left > 0 && left < 100 ? String(Math.round(left)) : '--', 363, 1569, 25, low ? RED : GREEN, 'right');
     });

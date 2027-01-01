@@ -1,3 +1,4 @@
+import { MILE, miles } from './units';
 import type { Vector3 } from 'three';
 import { KNOTS, type Flight } from '../sim/flight';
 import { RUNWAY } from '../sim/terrain-height';
@@ -24,8 +25,8 @@ export function createTactical() {
   return {
     canvas,
     draw(f: Flight, small = false) {
-      const land = touch.range > 15 ? far ??= relief(240, 210_000) : near;
-      const { heading } = f.attitude(), cx = W / 2, cy = H * 0.555, rose = 238, k = rose / (touch.range * 1000);
+      const land = touch.range > 8 ? far ??= relief(240, 210_000) : near;
+      const { heading } = f.attitude(), cx = W / 2, cy = H * 0.555, rose = 238, k = rose / (touch.range * MILE);
       const text = (s: string, x: number, y: number, size: number, color = WHITE, align: CanvasTextAlign = 'center') => {
         g.font = `600 ${size}px Arial, sans-serif`; g.fillStyle = color; g.textAlign = align; g.fillText(s, x, y);
       };
@@ -86,18 +87,18 @@ export function createTactical() {
         g.restore();
         text(`${Math.round(blow * KNOTS)} kt`, W - 18, small ? 46 : 35, small ? 58 : 32, GREEN, 'right');
       }
-      const bearing = ((Math.atan2(-f.pos.x, f.pos.z) + BEARING) * 180 / Math.PI + 720) % 360, course = `${String(Math.round(bearing) || 360).padStart(3, '0')}°`, home = Math.hypot(f.pos.x, f.pos.z) / 1000;
+      const bearing = ((Math.atan2(-f.pos.x, f.pos.z) + BEARING) * 180 / Math.PI + 720) % 360, course = `${String(Math.round(bearing) || 360).padStart(3, '0')}°`, home = miles(Math.hypot(f.pos.x, f.pos.z));
       if (small) {
         // A few large figures in the corners the rose leaves free
-        text(`${touch.range} km`, 18, 46, 52, CYAN, 'left');
-        text(course, 18, H - 40, 62, CYAN, 'left'); text(`${home.toFixed(home < 10 ? 1 : 0)} km`, W - 18, H - 40, 62, WHITE, 'right');
+        text(`${touch.range} NM`, 18, 46, 52, CYAN, 'left');
+        text(course, 18, H - 40, 62, CYAN, 'left'); text(`${home} NM`, W - 14, H - 38, 52, WHITE, 'right');
         return;
       }
-      text('MAP', 24, 32, 32, CYAN, 'left'); text(`${touch.range} km`, 24, 68, 32, WHITE, 'left');
+      text('MAP', 24, 32, 32, CYAN, 'left'); text(`${touch.range} NM`, 24, 68, 32, WHITE, 'left');
 
       // Which way home, and how far
       text('RWY', 24, H - 66, 29, CYAN, 'left');
-      text(`${course}  ${home.toFixed(1)} km`, 24, H - 30, 34, WHITE, 'left');
+      text(`${course}  ${home} NM`, 24, H - 30, 34, WHITE, 'left');
     },
   };
 }
