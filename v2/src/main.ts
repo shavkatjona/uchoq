@@ -46,7 +46,7 @@ const ICON = { sound: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><
 
 // ---------------------------------------------------------------- the picture
 const gl = new THREE.WebGLRenderer({ canvas: $('#view') as HTMLCanvasElement, antialias: true, powerPreference: 'high-performance' });
-gl.toneMapping = THREE.CustomToneMapping; gl.toneMappingExposure = .72; gl.shadowMap.enabled = true; gl.localClippingEnabled = true; gl.shadowMap.type = THREE.PCFShadowMap; setAnisotropy(Math.min(PHONE ? 4 : 8, gl.capabilities.getMaxAnisotropy()));
+gl.toneMapping = THREE.CustomToneMapping; gl.toneMappingExposure = .86; gl.shadowMap.enabled = true; gl.localClippingEnabled = true; gl.shadowMap.type = THREE.PCFShadowMap; setAnisotropy(Math.min(PHONE ? 4 : 8, gl.capabilities.getMaxAnisotropy()));
 let ratio = Math.min(devicePixelRatio || 1, PHONE ? 1.6 : 2); const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(50, 1, .1, 300000), sky = new Sky(gl, scene), sound = new Sound(), ui = $('#ui');
 sky.shadows(PHONE ? 1536 : 2048, 40); let wide = true;
 const size = () => { gl.setPixelRatio(ratio); const v = gl.domElement, W = v.clientWidth || innerWidth, H = v.clientHeight || innerHeight; gl.setSize(W, H, false); cam.aspect = W / H; wide = cam.aspect > 1; cam.updateProjectionMatrix(); }; addEventListener('resize', size); size();
