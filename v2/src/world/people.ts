@@ -4,6 +4,7 @@ import { glb, tex } from '../util';
 import { clamp } from '../maths';
 import { spot } from './contact';
 import { lit, misty } from './sky';
+import { STEPS } from '../ladder';
 import type { Spec } from '../jets/specs';
 
 /** People: real bodies, clothes and faces from tools/folk.py, moved by bones whose axes stand straight while the arms hang. Right is +x, ahead is -z. */
@@ -98,5 +99,5 @@ export class People {
       f.root.updateMatrixWorld(true); const eye = V(0, 1.625, -.133).sub(V(0, 1.583, -.047)).applyMatrix4(b.head.matrixWorld), at = V(0, 0, 0).sub(eye); f.root.position.set(e[0], e[1], e[2]).add(at); const hand = (q: 'L' | 'R', x: number, y: number, z: number) => { f.reach(q, V(x, y, z).sub(at), V(q === 'L' ? -1 : 1, -.9, .25)); f.grip(q, .62); }; if (i) { hand('L', -.14, -.50, -.34); hand('R', .14, -.50, -.34); } else { hand('L', -.36, -.45, -.36); if (f14) hand('R', .05, -.44, -.46); else hand('R', .36, -.43, -.37); }
       heads.push((x, y) => b.head.rotation.set(x - .13, y, 0)); } return { g, heads }; }
   chocks(s: Spec) { const g = new THREE.Group(); for (const x of [-1, 1]) { const q = this.wedge.clone(); q.position.add(A.set(x * s.main[0], s.ground, s.main[1])); if (x < 0) q.quaternion.premultiply(Q.setFromAxisAngle(up, Math.PI)); g.add(q); } return g; }
-  look(env: THREE.Texture, k: number) { for (const m of [...Object.values(this.mats), this.wood]) { if (m.envMap === env) continue; m.envMap = env; m.envMapIntensity = k; m.needsUpdate = true; } }
+  look(env: THREE.Texture, k: number) { for (const m of [...Object.values(this.mats), this.wood, STEPS]) { if (m.envMap === env) continue; m.envMap = env; m.envMapIntensity = k; m.needsUpdate = true; } }
 }

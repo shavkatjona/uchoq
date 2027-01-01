@@ -2,13 +2,13 @@ import * as THREE from 'three';
 import { GROUND, LAID } from './order';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { canvas, clamp, glb, rng, tex } from '../util';
-import { inAir, misty } from './sky';
+import { inAir, lit, misty } from './sky';
 import { A, field, HANGAR, OX, OZ, world } from './field';
 import { ROUTES } from '../flow';
 import { edges, inside } from './edge';
 import type { Flat } from './blades';
 import { Site } from './site';
-import { sheet } from './weather';
+import { now, sheet } from './weather';
 export * from './field';
 
 /** From the satellite picture (400 points of 10 m, shown four times as large) to the field. */
@@ -32,6 +32,8 @@ float band(float x, float a, float b, float w) { return clamp((x - a) / w + .5, 
 import { Shop } from './shop';
 /** Far away the depth of the picture is too coarse to tell a lamp from the ground under it: lamps are tested as if they were nearer to the eye. */
 const near = <M extends THREE.Material>(m: M) => { m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <fog_vertex>', '{ vec4 q = projectionMatrix * vec4(mvPosition.xyz * .35, 1.); gl_Position.z = q.z / q.w * gl_Position.w; }'); }; m.customProgramCacheKey = () => 'lamp'; return m; };
+/** How much of the lamps' baked light, which was made six times too strong, is used. */
+const LAMPS = .8;
 export class Base {
   /** Cabinets, carts and signs in the hangar. */ shop = new Shop();
   /** Where the air goes, metres a second east and south. */ wind = { x: 0, z: 2 };
@@ -97,7 +99,7 @@ export class Base {
     { const [hu, hv] = [-1230, 52]; for (const o of [0, .6, 1.5, 2.1]) { const dash = o > 1; const l: THREE.BufferGeometry[] = []; for (let i = -8; i < 8; i++) { const q = new THREE.PlaneGeometry(dash ? .55 : 1.02, .22).rotateX(-Math.PI / 2); q.translate(hu + i + .5, 0, -(hv - o)); l.push(q); } for (const q of l) { const m = new THREE.Mesh(q, yellow); m.renderOrder = -.8; g.add(m); } } }
     { // the paving's place in depth, a little above the land and below all that lies on it: the land is not painted where the paving will cover it
       const all = g.children.filter((o) => { const m = (o as THREE.Mesh).material; return m === old || m === fresh || o === rm; }) as THREE.Mesh[], k = mergeGeometries(all.map((m) => { const q = new THREE.BufferGeometry(), s = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry; m.updateMatrix(); q.setAttribute('position', s.getAttribute('position').clone()); return q.applyMatrix4(m.matrix); }))!;
-      const b = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 12, ...GROUND }); b.customProgramCacheKey = () => 'bed'; // far off it lifts as the paving does, or a thin gap shows along the near edge
+      const b = this.under = new THREE.MeshBasicMaterial({ polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 12, ...GROUND }); b.customProgramCacheKey = () => 'bed'; // far off it lifts as the paving does, or a thin gap shows along the near edge
       b.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += max(0., distance(cameraPosition, (modelMatrix * vec4(position, 1.)).xyz) * .0011 - .015);'); };
       const q = this.bed = new THREE.Mesh(k, b); q.renderOrder = -3; g.add(q); }
     this.lights(g); this.sockAt(g); g.add(edges([...flats, { p: [[-1240, 0], [1240, 0]], w: 40 }])); this.site = new Site(this.glow()); g.add(this.site.group); await this.site.grow(flats);
@@ -108,7 +110,7 @@ export class Base {
       floor: new THREE.MeshStandardMaterial({ map: floor, roughnessMap: floorR, roughness: 1, envMapIntensity: 1 }), wall: new THREE.MeshStandardMaterial({ map: con, color: 0xc9cec8, roughness: .8, envMapIntensity: 0, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide }), sheet: new THREE.MeshStandardMaterial({ map: sheet, normalMap: sheetN, color: 0xb9c0c2, roughness: .6, envMapIntensity: 0, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide }),
       steel: new THREE.MeshStandardMaterial({ color: 0x7f8a8e, roughness: .55, envMapIntensity: 0 }), yellow: new THREE.MeshStandardMaterial({ color: 0xd8a010, roughness: .6, envMapIntensity: 0 }), red: new THREE.MeshStandardMaterial({ color: 0xa31612, roughness: .4, envMapIntensity: 0 }), door: new THREE.MeshStandardMaterial({ color: 0x6f8088, roughness: .55, envMapIntensity: 0 }), lamp: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4de, emissiveIntensity: 7 }) };
     for (const t of [floor, floorR]) { t.repeat.set(1 / 13, 1 / 13); } sheet.repeat.set(.5, .5); sheetN.repeat.set(1, 1);
-    hg.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; const k = (m.material as THREE.Material).name, q = mats[k]; if (k !== 'lamp' && !done.has(q)) { q.lightMap = k === 'floor' ? lightF : light; q.lightMapIntensity = 4 * 2.5 * Math.PI * .86; q.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', lm); if (k === 'floor') s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ vec2 f = abs(fract(vMapUv * 13. / 6.) - .5); float j = smoothstep(.494, .4985, max(f.x, f.y)); diffuseColor.rgb *= 1. - .5 * j; float d = abs(abs(mod(vMapUv.x * 13. + 13., 26.) - 13.)); float y = step(abs(d), .11); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .36, .02), y * .8); }'); }; q.customProgramCacheKey = () => 'hg' + k; } if (!done.has(q)) { done.add(q); misty(q); } if (k === 'floor') this.floors.add(q); m.material = q; if (k === 'steel' || k === 'red' || k === 'yellow') this.frames.push(m); m.castShadow = k === 'sheet' || k === 'door' || k === 'wall'; m.receiveShadow = true; });
+    hg.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; const k = (m.material as THREE.Material).name, q = mats[k]; if (k !== 'lamp' && !done.has(q)) { q.lightMap = k === 'floor' ? lightF : light; q.lightMapIntensity = 4 * 2.5 * Math.PI * .86; q.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', lm); if (k === 'floor') s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ vec2 f = abs(fract(vMapUv * 13. / 6.) - .5); float j = smoothstep(.494, .4985, max(f.x, f.y)); diffuseColor.rgb *= 1. - .5 * j; float d = abs(abs(mod(vMapUv.x * 13. + 13., 26.) - 13.)); float y = step(abs(d), .11); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .36, .02), y * .8); }'); }; q.customProgramCacheKey = () => 'hg' + k; } if (!done.has(q)) { done.add(q); misty(q); if (k === 'sheet' || k === 'wall' || k === 'door') { const c = world(HANGAR.u, HANGAR.v, 2); lit(q, `smoothstep(.0, .2, dot(vN, normalize(vLit - vec3(${c.x.toFixed(1)}, ${c.y.toFixed(1)}, ${c.z.toFixed(1)}))))`); } /* the masts light only the outside */ if (k !== 'lamp') this.baked.push([q, q.lightMap!]); } if (k === 'floor') this.floors.add(q); m.material = q; if (k === 'steel' || k === 'red' || k === 'yellow') this.frames.push(m); m.castShadow = k === 'sheet' || k === 'door' || k === 'wall'; m.receiveShadow = true; });
     this.join(g); hg.add(this.shop.group); return this;
   }
   /** In the garage the walls, posts and boxes between the eye and the jet are left away: all that lies before this plane. */
@@ -116,7 +118,7 @@ export class Base {
     if (!p) { if (this.sliced) for (const m of this.sliced) { m.clippingPlanes = null; } if (this.sliced?.length) this.sliced = null; return; }
     this.knife.copy(p); if (this.sliced) return; const all = new Set<THREE.Material>(); this.hangar.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !Array.isArray(m) && !this.floors.has(m)) all.add(m); }); this.sliced = [...all]; for (const m of this.sliced) m.clippingPlanes = [this.knife];
   }
-  bed!: THREE.Mesh;
+  bed!: THREE.Mesh; /** Its colour shows only in the thin gaps far away, so it is that of concrete seen from there. */ private under!: THREE.MeshBasicMaterial;
   private frames: THREE.Mesh[] = [];
   private knife = new THREE.Plane(); private sliced: THREE.Material[] | null = null; private floors = new Set<THREE.Material>();
   /** Hundreds of small boxes that never move are drawn at once, one picture for each material: a phone counts the calls. */
@@ -124,9 +126,15 @@ export class Base {
     const sets = new Map<string, THREE.Mesh[]>(); for (const o of g.children) { const m = o as THREE.Mesh; if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh || m === this.sock || m.children.length || Array.isArray(m.material)) continue; const k = [(m.material as THREE.Material).uuid, m.castShadow, m.receiveShadow, m.renderOrder, Object.keys(m.geometry.attributes).sort()].join(); sets.set(k, [...(sets.get(k) ?? []), m]); }
     for (const l of sets.values()) { if (l.length < 3) continue; const q = mergeGeometries(l.map((m) => { m.updateMatrix(); return (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix); })); if (!q) continue; const a = l[0], n = new THREE.Mesh(q, a.material); n.castShadow = a.castShadow; n.receiveShadow = a.receiveShadow; n.renderOrder = a.renderOrder; for (const m of l) { g.remove(m); m.geometry.dispose(); } g.add(n); }
   }
+  private baked: [THREE.MeshStandardMaterial, THREE.Texture][] = []; private dark = false; private shade: [THREE.Texture, THREE.Texture] | null = null;
+  /** After dark the hangar is lit by its own lamps alone: a second baked light (tools/hangar.py --night), loaded when it is first needed. True if anything changed. */
+  async hour() {
+    const on = now.time.lamps > 0; if (on === this.dark) return false; if (on && !this.shade) { this.shade = await Promise.all([tex('land/hangar-light-night.webp'), tex('land/hangar-floor-night.webp')]); for (const t of this.shade) t.channel = 1; if (on !== now.time.lamps > 0) return false; }
+    this.dark = on; for (const [m, day] of this.baked) { m.lightMap = on ? this.shade![this.floors.has(m) ? 1 : 0] : day; m.lightMapIntensity = 4 * 2.5 * Math.PI * .86 * (on ? LAMPS : 1); } return true;
+  }
   /** What shiny things inside the hangar see round them. */
   look(gl: THREE.WebGLRenderer, scene: THREE.Scene) {
-    const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }), cam = new THREE.CubeCamera(.3, 6000, rt); cam.position.copy(world(HANGAR.u + 8, HANGAR.v - 4, 2.2)); scene.add(cam); const tm = gl.toneMapping; gl.toneMapping = THREE.NoToneMapping; gl.shadowMap.needsUpdate = true; cam.update(gl, scene); gl.toneMapping = tm; scene.remove(cam);
+    this.probe?.dispose(); const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }), cam = new THREE.CubeCamera(.3, 6000, rt); cam.position.copy(world(HANGAR.u + 8, HANGAR.v - 4, 2.2)); scene.add(cam); const tm = gl.toneMapping; gl.toneMapping = THREE.NoToneMapping; gl.shadowMap.needsUpdate = true; cam.update(gl, scene); gl.toneMapping = tm; scene.remove(cam);
     const g = new THREE.PMREMGenerator(gl); this.probe = g.fromCubemap(rt.texture).texture; rt.dispose(); g.dispose(); this.hangar.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; if (m?.map && m.roughnessMap) { m.envMap = this.probe; m.needsUpdate = true; } }); this.shop.look(this.probe, 2.3); return this.probe;
   }
   /** Cuts faces until no side is longer than 26 m: they lift by distance at their corners, and a long face would float over what lies flat beside it. */
@@ -161,6 +169,7 @@ export class Base {
     for (const p of this.papi) { const d = eye.clone().sub(p.at), on = d.x * p.dir.x + d.z * p.dir.z, e = Math.atan2(d.y - 3.2, Math.hypot(d.x, d.z)) * 57.3; p.m.forEach((m, k) => { m.visible = on > 0; const w = clamp((e - (3.5 - k * .33)) / .06 + .5); m.color.setRGB(1.4, .12 + w * 1.25, .06 + w * 1.15).multiplyScalar(Math.exp(-sheet.uMist.value.x * .34 * d.length())); }); }
     // it hangs in still air and stands straight out from about 8 m/s
     if (this.sock) { const { x, z } = this.wind, k = clamp(Math.hypot(x, z) / 8); this.sock.rotation.set(0, Math.atan2(-z, x) - A + Math.sin(t * .9) * .09, -Math.PI + k * Math.PI / 2 + (Math.sin(t * 2.1) * .07 + Math.sin(t * 3.7) * .04) * (.4 + k)); }
+    { const k = 1 - Math.exp(-sheet.uMist.value.x * 700), v = sheet.uVault.value, w = sheet.uWhite.value, l = .55 * (.4 + .6 * now.sun); this.under.color.setRGB(l * v.x * (1 - k) + w.x * k, l * v.y * (1 - k) + w.y * k, l * v.z * (1 - k) + w.z * k, THREE.LinearSRGBColorSpace); }
     this.site.update(t, eye, cam);
   }
 }

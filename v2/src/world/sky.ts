@@ -47,13 +47,13 @@ vec3 airy(vec3 eye, vec3 p) { float l = length(p - eye); return exp(-uHaze * (ve
 vec3 through(vec3 eye, vec3 p) { return airy(eye, p) * clearOf(eye, p); }
 vec3 hazed(vec3 c, vec3 eye, vec3 p) { vec3 t = airy(eye, p), d = normalize(p - eye); d.y = max(d.y, .012); return mix(uWhite, c * t + skyAt(normalize(d)) * (1. - t), clearOf(eye, p)); }
 ` + FLOOD;
-/** For what is drawn without haze, the jets and people by them: only the light of the lamps after dark. */
-export function lit<T extends THREE.Material>(m: T): T {
+/** For what is drawn without haze, the jets and people by them: only the light of the lamps after dark. where: how much of it gets to the point vLit, whose face looks along vN. */
+export function lit<T extends THREE.Material>(m: T, where = ''): T {
   const was = m.onBeforeCompile, key = m.customProgramCacheKey;
   m.onBeforeCompile = (s, r) => { was.call(m, s, r); Object.assign(s.uniforms, { uNight: air.uNight, uLand: air.uLand, uAim: air.uAim });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLit;').replace('#include <project_vertex>', '#include <project_vertex>\nvLit = (modelMatrix * vec4(transformed, 1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLit; uniform vec2 uNight; uniform vec4 uLand; uniform vec3 uAim;\n${FLOOD}`).replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (uNight.y > .5) gl_FragColor.rgb += diffuseColor.rgb * flood(vLit, inverseTransformDirection(normal, viewMatrix));'); };
-  m.customProgramCacheKey = () => 'lit' + key.call(m); return m;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLit; uniform vec2 uNight; uniform vec4 uLand; uniform vec3 uAim;\n${FLOOD}`).replace('#include <opaque_fragment>', `#include <opaque_fragment>\nif (uNight.y > .5) { vec3 vN = inverseTransformDirection(normal, viewMatrix); gl_FragColor.rgb += diffuseColor.rgb * flood(vLit, vN)${where && ' * ' + where}; }`); };
+  m.customProgramCacheKey = () => 'lit' + where + key.call(m); return m;
 }
 /** Puts a ready-made material into the air. */
 export function inAir<T extends THREE.Material>(m: T, more?: (s: THREE.WebGLProgramParametersWithUniforms) => void, key = ''): T {
