@@ -83,54 +83,60 @@ float decked(float a, float b, float d){
   float lo = min(a, b), hi = max(max(a, b), lo + 1.0);
   return exp(-d * clamp((min(hi, %ROOF%) - max(lo, %LID%)) / (hi - lo), 0.0, 1.0) / 130.0);
 }
-float heap(vec2 p){ vec2 i = floor(p), f = p - i; f *= f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(12.7, 78.2)), dot(i + vec2(1.0, 0.0), vec2(12.7, 78.2)), dot(i + vec2(0.0, 1.0), vec2(12.7, 78.2)), dot(i + 1.0, vec2(12.7, 78.2)))) * 437.58); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
+// Without a sine: some phones work that out too roughly for far-off places, and it takes longer to build
+float heap(vec2 p){ vec2 i = floor(p), f = p - i; f *= f * (3.0 - 2.0 * f); vec4 x = fract((i.x + vec4(0.0, 1.0, 0.0, 1.0)) * 0.1031), y = fract((i.y + vec4(0.0, 0.0, 1.0, 1.0)) * 0.1137), h = x * (y + 33.3) + y * (x + 21.7); h = fract((h + x) * (h + y) * 0.37); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
 // Round tops with narrow hollows between them
 float puff(vec2 p){ float h = abs(2.0 * heap(p) - 1.0); return h * (2.0 - h); }
 float heaps(vec2 p, float far){
-  p += 260.0 * vec2(heap(p / 700.0), heap(p.yx / 700.0 + 9.0));
   return 0.34 * heap(p / 3100.0) + 0.30 * puff(p / 1500.0 + 3.0) + 0.22 * puff(p.yx / 560.0 + 7.0) * exp(-far / 40000.0) + 0.14 * puff(p / 210.0 + 5.0) * exp(-far / 12000.0) + (far < 9000.0 ? 0.09 * (heap(p / 64.0) + 0.5 * heap(p.yx / 27.0) - 0.7) * exp(-far / 2500.0) : 0.0);
 }
-/** The sunlit top of a layer of cloud, this far below the eye; rough is how high its heaps stand. */
+/** The sunlit top of a layer of cloud, this far below the eye; rough is how high its heaps stand. Every material carries this, and a phone unrolls each call when it builds them: so it is called in one place only. */
 vec3 sea(vec3 v, float above, float rough){
   float far = above / max(-v.y, 0.001);
-  vec2 p = cameraPosition.xz + v.xz * far;
-  // The heaps stand up: those in front hide a little of what lies behind them.
-  p -= v.xz * (heaps(p / rough, far) - 0.5) * 420.0 * rough * rough / max(-v.y, 0.25) * exp(-far / 30000.0);
-  float h = heaps(p / rough, far), side = h - heaps((p + normalize(SUN.xz) * (110.0 + 0.012 * far) * rough) / rough, far);
+  vec2 p = (cameraPosition.xz + v.xz * far) / rough;
+  p += 260.0 * vec2(heap(p / 700.0), heap(p.yx / 700.0 + 9.0));
+  // The heaps stand up: those in front hide a little of what lies behind them. Then the height here, and a little way towards the sun.
+  float h = 0.0, side = 0.0;
+  for (int i = 0; i < 3; i++) {
+    float t = heaps(p, far);
+    if (i == 0) p -= v.xz * (t - 0.5) * 420.0 * rough / max(-v.y, 0.25) * exp(-far / 30000.0);
+    else if (i == 1) { h = t; p += normalize(SUN.xz) * (110.0 + 0.012 * far); }
+    else side = h - t;
+  }
   vec3 c = mix(mix(vec3(0.72,0.755,0.80), vec3(0.42,0.50,0.63), rough * rough), vec3(0.98,0.96,0.93), smoothstep(0.12, 0.80, h + 1.7 * side));
   return mix(skyColor(normalize(vec3(v.x, 0.035, v.z))), c, exp(-far / 75000.0));
 }
-/** The fog's colour: brighter towards its top, and from above a sea of low heaps in the sun, so that speed can be seen over it */
-vec3 mist(vec3 v, float eyeY){
-  vec3 c = FOGGY * mix(1.22, 1.0, smoothstep(-40.0, 260.0, %TOP% - eyeY));
-  return eyeY > %TOP% ? mix(c, sea(v, eyeY - %TOP%, 0.55), smoothstep(0.0, 90.0, eyeY - %TOP%)) : c;
-}
-/** What the rain cloud looks like from here: its grey lid from below, murk inside, a sunlit sea from above */
-vec3 murk(vec3 v, float eyeY){
-  if (eyeY < %LID%) return skyColor(v);
-  vec3 grey = mix(mix(skyColor(v), vec3(0.27,0.30,0.33), smoothstep(%LID%, %LID% + 150.0, eyeY)), vec3(0.74,0.78,0.82), smoothstep(%LID% + 100.0, %ROOF%, eyeY));
-  if (eyeY < %ROOF%) {
-    // Thicker and thinner places drift past.
-    vec3 q = cameraPosition + v * 130.0; vec2 s = vec2(q.x + 0.7 * q.y, q.z - 0.6 * q.y) / 75.0;
-    return grey * (1.0 + 0.16 * (0.65 * heap(s) + 0.35 * heap(s * 2.7 + 4.0) - 0.5) * smoothstep(0.0, 60.0, eyeY - %LID%)) + uFlash * 0.4;
-  }
-  return mix(grey, sea(v, eyeY - %ROOF%, 1.0), smoothstep(0.0, 120.0, eyeY - %ROOF%)) + uFlash * vec3(0.10,0.11,0.15);
-}
-/** How much of a thing is left behind the fog or the rain cloud, and what is seen in its place */
+/** How much of a thing is left behind the fog or the rain cloud */
 float clearly(float a, float b, float d){ return uFog > 0.0 ? fogged(a, b, d) : uDeck > 0.0 ? decked(a, b, d) : 1.0; }
-vec3 shroud(vec3 v, float eyeY){ return uFog > 0.0 ? mist(v, eyeY) : murk(v, eyeY); }
+/** What is seen in its place. Fog: brighter towards its top. Rain cloud: its grey lid from below, murk inside. From above both are a sunlit sea, the fog's with low heaps, so that speed can be seen over it. */
+vec3 shroud(vec3 v, float eyeY){
+  bool fog = uFog > 0.0; float over = eyeY - (fog ? %TOP% : %ROOF%); vec3 c;
+  if (fog) c = FOGGY * mix(1.22, 1.0, smoothstep(-40.0, 260.0, -over));
+  else {
+    c = skyColor(v);
+    if (eyeY < %LID%) return c;
+    c = mix(mix(c, vec3(0.27,0.30,0.33), smoothstep(%LID%, %LID% + 150.0, eyeY)), vec3(0.74,0.78,0.82), smoothstep(%LID% + 100.0, %ROOF%, eyeY));
+    if (over < 0.0) {
+      // Thicker and thinner places drift past.
+      vec3 q = cameraPosition + v * 130.0; vec2 s = vec2(q.x + 0.7 * q.y, q.z - 0.6 * q.y) / 75.0;
+      return c * (1.0 + 0.16 * (0.65 * heap(s) + 0.35 * heap(s * 2.7 + 4.0) - 0.5) * smoothstep(0.0, 60.0, eyeY - %LID%)) + uFlash * 0.4;
+    }
+  }
+  if (over > 0.0) c = mix(c, sea(v, over, fog ? 0.55 : 1.0), smoothstep(0.0, fog ? 90.0 : 120.0, over));
+  return fog ? c : c + uFlash * vec3(0.10,0.11,0.15);
+}
 /** Only the air: for things that three.js lights itself */
 vec3 veil(vec3 c, vec3 ray, float eyeY){
   float d = length(ray);
   vec3 v = ray / max(d, 0.001);
   float seen = clearly(eyeY, eyeY + ray.y, d);
-  if (seen < 0.005) return shroud(v, eyeY);
-  float k = exp(-max(eyeY + ray.y * 0.5, 0.0) / 2700.0);
-  vec3 t = exp(-d * k * (vec3(0.85, 1.35, 2.2) + 9.0 * uRain) * 1e-5 - pow(d / (66000.0 + 9.0 * max(eyeY - 1500.0, 0.0)), 4.0)); // high up one sees farther
-  vec3 haze = skyColor(normalize(vec3(v.x, max(v.y, 0.0) * 0.5 + 0.035, v.z)));
-  c = c * t + haze * (1.0 - t);
-  if (seen < 0.995) c = mix(shroud(v, eyeY), c, seen);
-  return c;
+  if (seen >= 0.005) {
+    float k = exp(-max(eyeY + ray.y * 0.5, 0.0) / 2700.0);
+    vec3 t = exp(-d * k * (vec3(0.85, 1.35, 2.2) + 9.0 * uRain) * 1e-5 - pow(d / (66000.0 + 9.0 * max(eyeY - 1500.0, 0.0)), 4.0)); // high up one sees farther
+    vec3 haze = skyColor(normalize(vec3(v.x, max(v.y, 0.0) * 0.5 + 0.035, v.z)));
+    c = c * t + haze * (1.0 - t);
+  } else seen = 0.0;
+  return seen < 0.995 ? mix(shroud(v, eyeY), c, seen) : c;
 }
 vec3 air(vec3 c, vec3 ray, float eyeY){
   vec3 light = uLit + uFlash * vec3(0.55, 0.60, 0.75);
