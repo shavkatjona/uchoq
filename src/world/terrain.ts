@@ -529,17 +529,23 @@ function groundMaterial(a: Assets) {
           cut += (s1 - SPUR(g, u1 + to / 5200.0 * 110.0, l1)) * 1.3;
           cut += (s2 - SPUR(r, u2 + to.yx / 1900.0 * 45.0, l2)) * 1.0;
           // Small ribs, where neither the picture nor the grass close by has anything to show
-          float ribbed = smoothstep(700.0, 1800.0, d) * smoothstep(13000.0, 8000.0, d) * smoothstep(0.02, 0.09, slope), s3 = 0.6;
+          float ribbed = (0.42 + 0.58 * smoothstep(900.0, 2600.0, d)) * clamp(0.75 + 1.3 * a4.b + 0.9 * a3.b, 0.15, 1.0) * smoothstep(13000.0, 8000.0, d) * smoothstep(0.02, 0.09, slope), s3 = 0.6;
           if (ribbed > 0.01) { vec2 u3 = q3 / 640.0 + 0.7; float l3 = max(2.4, fine - 9.32); s3 = SPUR(g, u3, l3); cut += (s3 - SPUR(g, u3 + to / 640.0 * 16.0, l3)) * 0.55 * ribbed; }
+          float rill = 0.0;
+          if (d < 3500.0) {
+            // Rain has washed rills between the ribs: narrow, dark on the side away from the sun and bright on the other
+            vec2 u4 = (p + a2.rg * 7.0) / 235.0 + 0.2; float l4 = max(1.6, fine - 7.88), s4 = SPUR(b, u4, l4), s5 = SPUR(b, u4 + to / 235.0 * 5.0, l4);
+            rill = clamp((s4 - s5) * 0.9, -0.20, 0.20) * smoothstep(-0.22, 0.22, a3.g + 0.7 * a4.r) * smoothstep(0.02, 0.07, slope) * smoothstep(3500.0, 1500.0, d);
+          }
           // From close by the soft light and dark would be blots: their edges are broken up by scrub and stones, and they are paler.
           float by = smoothstep(5000.0, 1200.0, d); edge = cut + by * (0.30 * a2.g + 0.16 * a2.r + 0.14 * a1.g * f1);
           cut = mix(cut, 0.15 * sin(clamp(edge / 0.13, -1.57, 1.57)), by); edge *= by;
           // Grass grows in the hollows, the backs are bleached; both paler than the satellite's stretched green
           float back = 0.45 * s1 + 0.4 * s2 + 0.15 * s3, tone = dot(c, vec3(0.3, 0.6, 0.1));
           // Stretched over a slope, the picture's dark spots are blots far larger than any bush: they are drawn together towards the middle tone.
-          float calm = 0.75 * hilly * smoothstep(26000.0, 11000.0, d); tone = mix(tone, 0.125 * pow(max(tone, 0.004) / 0.125, mix(0.5, 0.20, by)), mix(calm, hilly, by));
+          float calm = 0.75 * hilly * smoothstep(26000.0, 11000.0, d); tone = mix(tone, 0.125 * pow(max(tone, 0.004) / 0.125, mix(0.5, 0.06, by)), mix(calm, hilly, by));
           c = mix(c, mix(vec3(0.80, 0.98, 0.50), vec3(1.22, 0.98, 0.62), smoothstep(0.45, 0.85, back)) * tone, mix(0.55 * hilly, 0.85, calm));
-          carve = cut * hilly; c *= clamp(1.0 + 2.0 * carve, 0.5, 1.6);
+          carve = (cut * mix(1.0, 0.7, by) + rill) * hilly; c *= clamp(1.0 + mix(2.0, 1.65, by) * carve, 0.45, 1.6);
         }
         // Out here one satellite pixel covers 50 m, and its colours turn into gaudy blots close by.
         c = mix(c, dot(c, vec3(0.3, 0.6, 0.1)) * vec3(1.12, 1.0, 0.74), 0.55 * smoothstep(24000.0, 27000.0, m) * smoothstep(12000.0, 3000.0, d) * (1.0 - 0.7 * flat_));
@@ -559,8 +565,17 @@ function groundMaterial(a: Assets) {
         f2 *= 1.0 - 0.6 * wild;
         float grain = (a1.r * 1.3 * f1 + (a1.g * 0.5) * f1 + (a2.g + a2.r) * mix(0.95, 0.22, exp(-d / 500.0)) * f2) * (1.0 - 0.45 * lawn) + a3.b * 0.55 * f3 * (1.0 - 0.4 * lawn);
         grain += a4.b * 0.35 * smoothstep(0.02, 0.2, slope);
+        // Seen from low down on a slope the broad soft noises are blots as well: there scrub with real edges takes their place.
+        float low_ = smoothstep(3200.0, 900.0, d) * smoothstep(0.012, 0.05, slope) * wild;
+        grain -= low_ * 0.8 * (a3.b * 0.55 * f3 + a4.b * 0.35 * smoothstep(0.02, 0.2, slope));
         // Scrub on the slopes: patches with soft edges, greener than the dry grass and a little darker, never black
-        float scrubby = smoothstep(0.03, 0.2, slope) * exp(-d / 20000.0), thicket = smoothstep(0.16, -0.36, 0.9 * (textureLod(detail, p / 390.0, max(3.6, log2(max(pixel, 0.01) * ${(DETAIL / 390).toFixed(3)}))).b - 0.5) + 0.5 * a2.r + 0.35 * a1.g * f1);
+        float scrubby = smoothstep(0.03, 0.2, slope) * exp(-d / 20000.0), brake = 0.9 * (textureLod(detail, p / 390.0, max(3.6, log2(max(pixel, 0.01) * ${(DETAIL / 390).toFixed(3)}))).b - 0.5) + 0.5 * a2.r + 0.35 * a1.g * f1, thicket = smoothstep(0.16, -0.36, brake);
+        if (low_ > 0.0) {
+          // Single bushes crowd together into thickets and stand apart at their rim
+          vec2 crowd = scrub(p + a2.rg * 2.0, 5.5, clamp(0.34 - 2.4 * (brake + 0.16), 0.02, 0.92), pixel);
+          c = mix(c, vec3(0.060, 0.078, 0.032) * (0.75 + 0.5 * blade), crowd.x * 0.8 * low_); c *= 1.0 - 0.45 * crowd.y * low_;
+          thicket = mix(thicket, smoothstep(0.02, -0.06, brake + 0.5 * a1.b * f1 + 0.10), low_);
+        }
         c *= mix(vec3(1.0), mix(vec3(0.97, 0.93, 0.82), vec3(0.62, 0.73, 0.50), thicket), scrubby);
         c *= clamp(1.0 + grain * (1.0 - 0.75 * built * smoothstep(0.12, 0.5, close)), 0.3, 2.0);
         c = mix(c, c * vec3(0.93, 1.05, 0.86), clamp(a2.b * 2.0 * f2, -0.5, 0.5));
