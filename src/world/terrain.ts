@@ -471,7 +471,10 @@ function groundMaterial(a: Assets) {
         }
         f2 *= 1.0 - 0.6 * wild;
         float grain = (a1.r * 1.3 * f1 + (a1.g * 0.5) * f1 + (a2.g + a2.r) * mix(0.95, 0.22, exp(-d / 500.0)) * f2) * (1.0 - 0.45 * lawn) + a3.b * 0.55 * f3 * (1.0 - 0.4 * lawn);
-        grain += a4.b * 0.5 * smoothstep(0.02, 0.2, slope) + a3.b * 0.8 * smoothstep(0.03, 0.2, slope) * exp(-d / 20000.0);
+        grain += a4.b * 0.35 * smoothstep(0.02, 0.2, slope);
+        // Scrub on the slopes: patches with soft edges, greener than the dry grass and a little darker, never black
+        float scrubby = smoothstep(0.03, 0.2, slope) * exp(-d / 20000.0), thicket = smoothstep(0.16, -0.36, 0.9 * (textureLod(detail, p / 390.0, max(3.6, log2(max(pixel, 0.01) * ${(DETAIL / 390).toFixed(3)}))).b - 0.5) + 0.5 * a2.r + 0.35 * a1.g * f1);
+        c *= mix(vec3(1.0), mix(vec3(0.97, 0.93, 0.82), vec3(0.62, 0.73, 0.50), thicket), scrubby);
         c *= clamp(1.0 + grain * (1.0 - 0.75 * built * smoothstep(0.12, 0.5, close)), 0.3, 2.0);
         c = mix(c, c * vec3(0.93, 1.05, 0.86), clamp(a2.b * 2.0 * f2, -0.5, 0.5));
 
