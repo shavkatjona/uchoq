@@ -148,11 +148,11 @@ export class Base {
     const so = new THREE.Mesh(new THREE.CylinderGeometry(.26, .48, 3, 14, 5, true).translate(0, 1.6, 0), inAir(new THREE.MeshStandardMaterial({ color: 0xe8641a, roughness: .9, side: THREE.DoubleSide }))), pole = new THREE.Mesh(new THREE.CylinderGeometry(.05, .09, 6.5, 10).translate(0, 3.25, 0), inAir(new THREE.MeshStandardMaterial({ color: 0xd9d5ca, roughness: .7 }))); pole.position.set(-1060, 0, 60); g.add(pole);
     so.position.set(-1060, 6.3, 60); so.rotation.set(0, .5, -1.25); this.sock = so; g.add(so);
   }
-  update(eye: THREE.Vector3, t: number) {
+  update(eye: THREE.Vector3, t: number, cam?: THREE.Camera) {
     { const h = world(HANGAR.u, HANGAR.v); { const d = Math.hypot(eye.x - h.x, eye.y, eye.z - h.z); for (const m of this.frames) m.visible = d < 750; /* rods thinner than a point from there */ } this.shop.group.visible = Math.hypot(eye.x - h.x, eye.y, eye.z - h.z) < 600; const [u, v] = field(eye); this.shop.near(u - HANGAR.u, v - HANGAR.v); } // small things in the hangar are not drawn from afar
     for (const p of this.papi) { const d = eye.clone().sub(p.at), on = d.x * p.dir.x + d.z * p.dir.z, e = Math.atan2(d.y - 3.2, Math.hypot(d.x, d.z)) * 57.3; p.m.forEach((m, k) => { m.visible = on > 0; const w = clamp((e - (3.5 - k * .33)) / .06 + .5); m.color.setRGB(1.4, .12 + w * 1.25, .06 + w * 1.15).multiplyScalar(Math.exp(-sheet.uMist.value.x * .34 * d.length())); }); }
     // it hangs in still air and stands straight out from about 8 m/s
     if (this.sock) { const { x, z } = this.wind, k = clamp(Math.hypot(x, z) / 8); this.sock.rotation.set(0, Math.atan2(-z, x) - A + Math.sin(t * .9) * .09, -Math.PI + k * Math.PI / 2 + (Math.sin(t * 2.1) * .07 + Math.sin(t * 3.7) * .04) * (.4 + k)); }
-    this.site.update(t, eye);
+    this.site.update(t, eye, cam);
   }
 }

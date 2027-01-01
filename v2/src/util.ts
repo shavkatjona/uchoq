@@ -8,6 +8,8 @@ export * from './maths';
 export const PHONE = matchMedia('(pointer: coarse)').matches;
 export const TOUCH = PHONE || navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches;
 
+/** Settles when the first screen stands: what only dresses the world further off is fetched after it. */
+export let opened = () => {}; export const open_ = new Promise<void>((f) => { opened = f; });
 /** What is being loaded, for the line on the first screen. */
 export const load = { all: 0, done: 0, tell: () => {} };
 const track = <T>(p: Promise<T>) => { load.all++; load.tell(); return p.finally(() => { load.done++; load.tell(); }); };
