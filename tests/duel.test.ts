@@ -201,3 +201,19 @@ it('asks for the burner when a hard turn without it has eaten the speed, and not
   f.indicated = 140; f.controls.pitch = 0.9; f.controls.throttle = 0.9; expect(d.hint(f, false)).toContain('Losing speed');
   f.controls.throttle = 1; expect(d.hint(f, false)).not.toContain('Losing speed'); f.controls.throttle = 0.9; f.indicated = 220; expect(d.hint(f, false)).not.toContain('Losing speed');
 });
+
+it('an enemy in a long turn does not circle flat and even: pull, height and speed all change', () => {
+  const f = new Flight(), d = new Duel(groundHeight, dice(5));
+  f.spec = PLANES.f35.flight; d.start(f, PLANES.f35.gun, 0);
+  const e = d.alive[0], load: number[] = [], high: number[] = [];
+  for (let t = 0; t < 45 && d.phase === 'fight' && e.life > 0; t += 1 / 30) {
+    f.controls.throttle = 1; f.fuel = 4000; steer(f, e.pos.clone()); f.update(1 / 30);
+    if (d.threat(f)) d.flare(f);
+    d.update(1 / 30, f, false, () => {}, () => {});
+    if (t > 15 && e.load > 2) { load.push(e.load); high.push(e.pos.y); }
+  }
+  const mean = load.reduce((a, b) => a + b, 0) / load.length, spread = Math.sqrt(load.reduce((a, b) => a + (b - mean) ** 2, 0) / load.length);
+  expect(load.length).toBeGreaterThan(200);
+  expect(spread).toBeGreaterThan(0.3);
+  expect(Math.max(...high) - Math.min(...high)).toBeGreaterThan(80);
+});

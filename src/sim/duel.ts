@@ -1,5 +1,5 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import type { Plane } from '../planes';
+import { PLANES, type Plane } from '../planes';
 import { Flares, type Flare } from './flares';
 import { AB_GATE, clamp, type Flight } from './flight';
 import { Gun, type Ball } from './gun';
@@ -60,7 +60,7 @@ export interface Foe {
 export type Event = 'hit' | 'kill' | 'air' | 'launch' | 'wreck' | 'struck' | 'doors' | 'drop' | 'lit' | 'pass';
 type Body = { pos: Vector3; vel: Vector3; quat: Quaternion };
 
-const UP = new Vector3(0, 1, 0);
+const UP = new Vector3(0, 1, 0), F16 = PLANES.f16.flight;
 
 /**
  * A story in three acts. A passenger plane, Humo bir, calls for help: a stranger flies beside it. The player and the partner,
@@ -531,6 +531,10 @@ export class Duel extends Gun {
       // After the player, ahead of them by the way they cover meanwhile
       want.copy(f.pos).addScaledVector(f.vel, clamp(far / 1000, 0, 1.6)).sub(e.pos).normalize();
       fast = far > 3000 ? 300 : 255;
+      // A pilot in a long turn lives on speed: fast, it pulls harder and lets the turn climb; slow, it eases off and lets the nose drop to win
+      // some back. So its circle is never flat and even.
+      const off = clamp((0.75 - want.dot(dir)) / 0.5, 0, 1), rich = clamp((v - 205) / 45, -1, 1);
+      pull *= 1 + off * (0.10 * rich - 0.15 + 0.10 * Math.sin(e.weave * 0.8)); want.y += off * 0.15 * rich;
     }
     if (!this.carry(e, dt, want, pull, fast, on)) return;
     // Its own weapons: a missile only after it has held its nose on the player for a while, and only one at a time in the air
@@ -587,7 +591,10 @@ export class Duel extends Gun {
     e.load += (clamp(need * Math.max(0, Math.cos(turn)), 0, most) - e.load) * Math.min(1, dt / 0.3);
     e.vel.addScaledVector(e.up, e.load * G * dt).addScaledVector(UP, -G * dt);
     // Turns cost speed, and the slower the jet the sooner; the engine brings it back slowly.
-    const now = e.vel.length(), next = clamp(now + (thrust - Math.max(0, e.load - clamp(2.4 + (v - 130) * 0.02, 2, 5.5)) ** 2 * 0.5) * dt, 120, 330);
+    // What a pull costs beyond level flight grows with its square and shrinks with the pressure of the air: the game's own F-16, 12 tonnes.
+    const now = e.vel.length(), press = 0.6125 * Math.exp(-Math.max(0, e.pos.y) / 9500) * v * v * F16.wingArea / 12_000;
+    const power = 8.5 * Math.exp(-Math.max(0, e.pos.y) / 9500), cost = F16.liftDrag * G * G * (e.load ** 2 - 1) / press;
+    const next = clamp(now + Math.min(thrust, power - cost) * dt, 120, 330);
     e.vel.multiplyScalar(next / now); e.pos.addScaledVector(e.vel, dt); dir.copy(e.vel).normalize();
     this.pose(e, dir, dt);
     const floor = this.ground(e.pos.x, e.pos.z) + 3;
