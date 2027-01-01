@@ -1,3 +1,4 @@
+import { MILE, kilopounds, pounds, pph } from '../ui/units';
 import { FEET, KNOTS, clamp } from '../sim/flight';
 import { readings } from './readings';
 import { touch } from './touch';
@@ -76,7 +77,7 @@ export function panoramaPanel(map: ReturnType<typeof createTactical>): DrawPanel
     g.fillStyle = WHITE; g.fillRect(X0 + 153, y - 11, 2, 22);
     text(`${thrust}%`, X0 + 70, y, 25, WHITE, 'right');
     const low = f.lowFuel;
-    text(`${(f.fuel / 1000).toFixed(1)} t`, X0 + 296, y, 25, low ? RED : WHITE, 'right');
+    text(kilopounds(f.fuel), X0 + 296, y, 25, low ? RED : WHITE, 'right');
 
     g.fillStyle = '#1d2a33'; g.fillRect(X0 + 212, BAR - 8, 86, 4);
     g.fillStyle = low ? RED : VIOLET; g.fillRect(X0 + 212, BAR - 8, 86 * clamp(f.fuel / f.spec.fuel, 0, 1), 4);
@@ -122,7 +123,7 @@ export function panoramaPanel(map: ReturnType<typeof createTactical>): DrawPanel
     const m = from + sweep * 2 / 3; g.beginPath(); g.moveTo(ex + Math.cos(m) * 48, ey + Math.sin(m) * 48); g.lineTo(ex + Math.cos(m) * 65, ey + Math.sin(m) * 65); g.stroke();
     text(String(thrust), ex, ey - 6, 38); text('ETR', ex, ey + 27, 16, DIM);
     text('RPM', THIRD + 12, SUB - 43, 19, DIM, 'left'); text(`${Math.round(f.turns())}%`, X1 - 12, SUB - 43, 21, WHITE, 'right');
-    text('kg/min', THIRD + 12, SUB - 17, 19, DIM, 'left'); text(String(Math.round(flow)), X1 - 12, SUB - 17, 21, VIOLET, 'right');
+    text('PPH', THIRD + 12, SUB - 17, 19, DIM, 'left'); text(pph(flow), X1 - 12, SUB - 17, 21, VIOLET, 'right');
 
     // Four small portals
     const at = (i: number) => MID + w * (i + 0.5);
@@ -184,7 +185,7 @@ function few(g: CanvasRenderingContext2D, f: Flight, text: Write, flow: number) 
   g.fillStyle = '#1d2a33'; g.fillRect(X0 + 98, y - 9, 96, 18);
   g.fillStyle = thrust > 100 ? AMBER : GREEN; g.fillRect(X0 + 98, y - 9, 96 * thrust / 150, 18);
   text(`${thrust}%`, X0 + 90, y, 34, WHITE, 'right');
-  text(`${(f.fuel / 1000).toFixed(1)} t`, X0 + 296, y, 34, low ? RED : WHITE, 'right');
+  text(kilopounds(f.fuel), X0 + 296, y, 34, low ? RED : WHITE, 'right');
   for (const [dx, dy] of [[0, -9], [-12, 9], [12, 9]]) {
     g.beginPath(); g.arc(X0 + 331 + dx, y + dy, 7.5, 0, 7);
     if (f.gear > 0.99) { g.fillStyle = GREEN; g.fill(); } else { g.strokeStyle = moving ? AMBER : '#4a5a66'; g.lineWidth = 3; g.stroke(); }
@@ -205,7 +206,8 @@ function few(g: CanvasRenderingContext2D, f: Flight, text: Write, flow: number) 
   }
   horizon(g, MID, BAR, THIRD - MID, SUB - BAR, (MID + THIRD) / 2, (BAR + SUB) / 2 - 16, pitch, bank, 3.1);
   g.fillStyle = 'rgba(4,8,11,.8)'; g.fillRect(MID, SUB - 42, THIRD - MID, 42);
-  text(String(Math.round(f.indicated * KNOTS)), MID + 9, SUB - 20, 35, WHITE, 'left'); text(String(Math.round(f.altitude * FEET / 10) * 10), THIRD - 9, SUB - 20, 35, WHITE, 'right');
+  const up = Math.round(f.altitude * FEET / 10) * 10, size = up < 10_000 ? 35 : 30;
+  text(String(Math.round(f.indicated * KNOTS)), MID + 7, SUB - 20, size, WHITE, 'left'); text(String(up), THIRD - 7, SUB - 20, size, WHITE, 'right');
   const ex = (THIRD + X1) / 2, ey = BAR + 96, r = 72, from = Math.PI * 0.75, sweep = Math.PI * 1.5;
   g.lineWidth = 14; g.lineCap = 'butt'; g.strokeStyle = '#1d2a33'; g.beginPath(); g.arc(ex, ey, r, from, from + sweep); g.stroke();
   g.strokeStyle = thrust > 100 ? AMBER : GREEN; g.beginPath(); g.arc(ex, ey, r, from, from + sweep * thrust / 150 + 0.001); g.stroke();
@@ -235,12 +237,12 @@ function page(g: CanvasRenderingContext2D, f: Flight, text: Write, flow: number)
     });
     return;
   }
-  const thrust = Math.round(f.afterburner > 0 ? 100 + 50 * f.afterburner : Math.min(f.rpm / 0.92, 1) * 100), left = flow > 1 ? f.fuel / flow : 0, far = left * 60 * Math.hypot(f.vel.x, f.vel.z) / 1000;
+  const thrust = Math.round(f.afterburner > 0 ? 100 + 50 * f.afterburner : Math.min(f.rpm / 0.92, 1) * 100), left = flow > 1 ? f.fuel / flow : 0, far = left * 60 * Math.hypot(f.vel.x, f.vel.z) / MILE;
   const cells: [string, string, string][] = [
     ['ETR %', String(thrust), thrust > 100 ? AMBER : GREEN], ['RPM %', String(Math.round(f.turns())), WHITE],
-    ['FUEL kg', String(Math.round(f.fuel / 10) * 10), low ? RED : WHITE], ['FLOW kg/min', String(Math.round(flow)), VIOLET],
+    ['FUEL lb', pounds(f.fuel), low ? RED : WHITE], ['FLOW PPH', pph(flow), VIOLET],
     // How long and how far the fuel lasts if nothing changes
-    ['TIME min', left > 0 && left < 600 ? String(Math.round(left)) : '--', low ? RED : WHITE], ['RANGE km', left > 0 && f.speed > 40 && far < 5000 ? String(Math.round(far / 10) * 10) : '--', CYAN],
+    ['TIME min', left > 0 && left < 600 ? String(Math.round(left)) : '--', low ? RED : WHITE], ['RANGE NM', left > 0 && f.speed > 40 && far < 2700 ? String(Math.round(far / 10) * 10) : '--', CYAN],
   ];
   const w = wide / 2, h = (Y1 - BAR) / 3;
   cells.forEach(([name, value, color], i) => { const x = MID + w * (i % 2 + 0.5), y = BAR + h * Math.floor(i / 2); text(name, x, y + 23, 25, DIM); text(value, x, y + 61, 46, color); });

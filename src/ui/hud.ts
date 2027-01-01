@@ -1,3 +1,4 @@
+import { miles, range } from './units';
 import { Quaternion, Vector3, type PerspectiveCamera } from 'three';
 import { clamp, FEET, GEAR_LENGTH, KNOTS, type Flight } from '../sim/flight';
 import { PEAK_FROM, readings } from '../jet/readings';
@@ -23,7 +24,6 @@ const DANGER = ['#ff8168', '#3a0600', 5] as const;
 const WORDS = '"Barlow Semi Condensed","Roboto Condensed","Arial Narrow",Arial,sans-serif';
 const INK = '#f1f4f5', DIM = '#aeb9c0', AMBER = '#ffb53d', RED = '#ff6a4a', OK = '#5be39a';
 type Cell = { name: string; value: string; unit?: string; more?: string; color?: string };
-const metres = (far: number) => (far > 950 ? `${(far / 1000).toFixed(1)} km` : `${Math.round(far / 10) * 10} m`);
 const minutes = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 /** The one warning that matters most now, and its size */
@@ -150,7 +150,7 @@ export function createHud(canvas: HTMLCanvasElement) {
     g.beginPath(); if (round) g.arc(x + wide / 2, y + tall / 2, wide / 2, 0, 7); else g.rect(x, y, wide, tall); g.fill(); g.restore();
   };
   const distance = (far: number, x: number, y: number, name = '') => {
-    const word = name + metres(far), half = g.measureText(word).width / 2 + 4;
+    const word = name + range(far), half = g.measureText(word).width / 2 + 4;
     if (boxes.some(([l, t, wide, tall]) => x + half > l && x - half < l + wide && y + 4 > t && y - 13 < t + tall)) return;
     g.clearRect(x - half, y - 13, half * 2, 17); darken(x - half, y - 13, half * 2, 17); text(word, x, y);
   };
@@ -197,7 +197,7 @@ export function createHud(canvas: HTMLCanvasElement) {
     // A thin line on its inner side keeps the shape clear over bright clouds.
     g.globalAlpha = 1; g.lineWidth = 2; const k = 12 + 9 * near; g.beginPath(); g.ellipse(w / 2, cy, rx - k, ry - k, 0, t - half, t + half); g.stroke();
     // An upright phone has no room for a plate that would not cover the symbols: there the distance stands inside the arc.
-    if (h >= w) { g.fillStyle = '#fff'; g.font = `700 20px ${WORDS}`; text(`${(far / 1000).toFixed(1)} km`, w / 2 + Math.cos(t) * (rx - k - 34), cy + Math.sin(t) * (ry - k - 16) + 6); }
+    if (h >= w) { g.fillStyle = '#fff'; g.font = `700 20px ${WORDS}`; text(range(far), w / 2 + Math.cos(t) * (rx - k - 34), cy + Math.sin(t) * (ry - k - 16) + 6); }
     g.restore();
   };
 
@@ -211,7 +211,7 @@ export function createHud(canvas: HTMLCanvasElement) {
     // Outside there is no panel, so the arc keeps above the buttons.
     danger(at, far, f, eye, top, inside ? low : h * (h >= w ? 0.6 : h < 500 ? 0.5 : 0.8));
     if (h >= w) return 0;
-    if (Math.floor(performance.now() / 160) % 4) cells([{ name: 'MISSILE', value: (far / 1000).toFixed(1), unit: 'km', color: RED }], x, under, across);
+    if (Math.floor(performance.now() / 160) % 4) cells([{ name: 'MISSILE', value: miles(far), unit: 'NM', color: RED }], x, under, across);
     return 46;
   };
 
@@ -327,7 +327,7 @@ export function createHud(canvas: HTMLCanvasElement) {
         const m = 30, x = clamp(t.x, m, w - m), y = clamp(t.y, top + 16, low), size = Math.max(13, 34 / far * high / 2 * zoom);
         g.lineWidth = ready ? 3.2 : 2; g.strokeRect(x - size, y - size, size * 2, size * 2);
         g.lineWidth = 1.5; g.setLineDash([7, 5]); g.strokeRect(x - size * 1.6, y - size * 1.6, size * 3.2, size * 3.2); g.setLineDash([]);
-        g.font = '700 14px Arial, sans-serif'; text(`${(far / 1000).toFixed(1)} km`, x, y - size * 1.6 - 7);
+        g.font = '700 14px Arial, sans-serif'; text(range(far), x, y - size * 1.6 - 7);
         if (s.phase === 'attack' && s.carried) {
           s.fall(f, s.spot);
           const c = place(s.spot), to = place(dir.copy(f.vel).multiplyScalar(20).add(f.pos)), cy = Math.min(c.y, low);
@@ -338,12 +338,12 @@ export function createHud(canvas: HTMLCanvasElement) {
           if (ready && Math.floor(performance.now() / 120) % 3) { g.font = '700 22px Arial, sans-serif'; text('DROP', x, y + size * 1.6 + 26); }
         }
       }
-      const togo = Math.max(0, Math.hypot(s.target.x - f.pos.x, s.target.z - f.pos.z)) / 1000, clock = Math.ceil(s.left);
+      const togo = Math.max(0, Math.hypot(s.target.x - f.pos.x, s.target.z - f.pos.z)), clock = Math.ceil(s.left);
       // The counters stand over the glass's lower edge: they are not cut off with the signs of the world.
       g.restore(); g.save();
       const across = 184, [x, y] = corner(across, top, view);
       let under = 6 + (s.phase === 'home' ? cells([{ name: 'TARGET', value: 'Hit', color: OK }], x, y, across)
-        : cells([{ name: 'TARGET', value: togo.toFixed(1), unit: 'km' }, { name: 'TIME', value: minutes(clock), color: clock <= 20 ? AMBER : INK }], x, y, across / 2));
+        : cells([{ name: 'TARGET', value: miles(togo), unit: 'NM' }, { name: 'TIME', value: minutes(clock), color: clock <= 20 ? AMBER : INK }], x, y, across / 2));
       const threat = s.threat(f);
       if (threat) under += incoming(threat.missile.at, threat.far, f, eye, place, top, low, !!view, x, under, across);
       if (s.seen > 0.02 && s.phase !== 'home') {
@@ -431,7 +431,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       // Upright in the cockpit the three scales stand in the same place, with both figures beside the word.
       const scales = near && m.phase === 'hold' && m.missing.length() < (escort ? 300 : 90), together = scales && !!view && w <= h;
       // With the head turned the plate would hang slanted at the edge: the helmet says it then (`glance` in main.ts).
-      const under = aside && scales ? 0 : together ? 0 : cells([{ name: 'RANGE', value: m.far > 950 ? (m.far / 1000).toFixed(1) : String(Math.round(m.far)), unit: m.far > 950 ? 'km' : 'm' }, { ...third, color: m.good ? OK : INK }], x, y, across / 2);
+      const under = aside && scales ? 0 : together ? 0 : cells([{ name: 'RANGE', value: m.far > 950 ? miles(m.far) : String(Math.round(m.far)), unit: m.far > 950 ? 'NM' : 'm' }, { ...third, color: m.good ? OK : INK }], x, y, across / 2);
       if (scales && !aside) {
         // Three scales: the dot has to come to the middle. Right and left, up and down, forward and back
         const word = m.sign(), wide = 210, cx = w / 2, cy = w > h ? Math.max(top + 118, high * 0.26, ...boxes.map((b) => b[1] + b[3] + 4)) : view ? bottom - 58 : under + 6;
