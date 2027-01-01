@@ -1,3 +1,4 @@
+import { loud } from './sim/reach';
 import { fetchFile } from './files';
 import type { Plane } from './planes';
 import type { Flight } from './sim/flight';
@@ -490,9 +491,10 @@ export class Sound {
   }
 
   /** Target practice: a party rocket leaves */
-  whoosh() {
+  whoosh(far = 0) {
     if (!this.ctx) return;
-    this.burst('bandpass', 750, 1.5, 0.9, 0.6); this.burst('highpass', 3200, 0.35, 0.6);
+    const k = loud(far);
+    this.burst('bandpass', 750, 1.5 * k, 0.9, 0.6); this.burst('highpass', 3200, 0.35 * k * k, 0.6);
   }
 
   /** A pair of flares leaves its boxes: a dry thump in the floor, then the hiss as they catch fire */
@@ -501,11 +503,11 @@ export class Sound {
     this.burst('lowpass', 240, 1.5, 0.12); this.burst('bandpass', 1100, 0.7, 0.07); this.burst('highpass', 2600, 0.16, 0.5);
   }
 
-  /** A bomb goes off, some way below and behind */
-  blast(hit: boolean, far = 0) {
+  /** Something blows up so many metres away. Call it when the sound arrives (`reach`): the further, the quieter and the duller */
+  blast(big: boolean, far = 0) {
     if (!this.ctx) return;
-    if (far > 700) { this.burst('lowpass', 260, Math.min(1.4, 1800 / far), 2.4, 0.7, Math.min(3, far / 340)); return; }
-    this.burst('lowpass', 420, hit ? 2.6 : 1.2, 3.2, 0.7); this.burst('lowpass', 1500, hit ? 1.1 : 0.4, 0.8);
+    const k = loud(far);
+    this.burst('lowpass', 200 + 220 * k, (big ? 2.6 : 1.2) * k, 3.2, 0.7); if (k > 0.2) this.burst('lowpass', 1500, (big ? 1.1 : 0.4) * k * k, 0.8);
   }
 
   /** Thunder from so many metres away: it comes later, and the further the duller */

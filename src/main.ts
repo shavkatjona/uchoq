@@ -1,3 +1,4 @@
+import { reach } from './sim/reach';
 import './style.css';
 import './hangar.css';
 import {
@@ -782,7 +783,7 @@ function start(m: Mission, from = 0, show = false) {
   way.start(parked);
   if (parked) flight.startParked(); else if (m === 'takeoff') flight.startOnRunway(); else if (taught) teacher.begin(flight); else if (trial === 'glide') flight.startGliding(); else if (m === 'landing') flight.startOnFinal(from ? SHORT : undefined); else if (m !== 'learn') flight.startInAir(420, 235, 0.75); // low and fast, where speed is seen
   mode = 'flying'; replay = 0; record.clear();
-  elapsed = risen_ = 0; shake = 0; snap = true; outside = false;
+  elapsed = risen_ = 0; shake = bangs.length = 0; snap = true; outside = false;
   wasOnGround = flight.onGround;
   vapour.clear(); wakes.clear(); flight.wash = 0; target.group.visible = m === 'landing';
   balloons.clear(); smoke.clear(); decoys.clear(); balloons.group.visible = m === 'range';
@@ -1112,6 +1113,17 @@ function cheer() {
 const ENTRY = 3.4;
 /** Until when the symbols on the glass slip after a hit on the player's jet */
 let slipped = 0;
+/** Bangs seen and not heard yet: their sound and their push come over the distance, and the jet may be running from them */
+const bangs: { when: number; far: number; near: number; sort: 'big' | 'small' | 'rocket' }[] = [];
+const bang = (at: Vector3, sort: 'big' | 'small' | 'rocket', near = 0) => { const late = reach(at, flight.pos, flight.vel); if (late < 9) bangs.push({ when: clock + late, far: late * 340, near, sort }); };
+const arrive = () => {
+  for (let i = bangs.length - 1; i >= 0; i--) {
+    const b = bangs[i];
+    if (clock < b.when) continue;
+    bangs.splice(i, 1); shake = Math.max(shake, b.near); if (b.near > 0.4) thump('heavy'); else if (b.near > 0) thump('light');
+    if (b.sort === 'rocket') sound.whoosh(b.far); else sound.blast(b.sort === 'big', b.far);
+  }
+};
 const entry = { on: false, t: 0, /** The same way of filming, slowed down, for his end */ last: false, over: false, seen: false, side: 1, at: new Vector3(), quat: new Quaternion(), roll: new Quaternion(), back: { outside: false, passing: false } };
 function enterAce() {
   const e = duel.foes.find((x) => x.ace && x.life > 0);
@@ -1707,10 +1719,9 @@ function frame(now: number) {
       pressed = press;
       strike.update(dt, flight, (at, what) => {
         ground.burst(at, what);
-        const near = what === 'hit' ? 1.6 : clamp(1.4 - at.distanceTo(flight.pos) / 700, 0, 1);
-        if (what !== 'air' || near > 0) sound.blast(what === 'hit');
-        shake = Math.max(shake, near); if (near > 0.4) thump('heavy');
-      }, () => sound.whoosh());
+        const far = at.distanceTo(flight.pos);
+        bang(at, what === 'hit' ? 'big' : 'small', what === 'hit' ? clamp(1.9 - far / 1500, 0.3, 1.6) : clamp(1.4 - far / 700, 0, 1)); arrive();
+      }, (at) => bang(at, 'rocket'));
       for (let i = 0; i < strike.thrown; i++) sound.flare();
       const threat = strike.threat(flight);
       if (threat && clock > beep) { sound.lock(); beep = clock + clamp(threat.far / 4000, 0.12, 0.6); }
@@ -1725,15 +1736,15 @@ function frame(now: number) {
       duel.update(dt, flight, controls.fire(), rattle, (what, at) => {
         rivals.show(what, at);
         const far = at.distanceTo(flight.pos), near = clamp(1.4 - far / 700, 0, 1);
-        if (what === 'kill') { sound.blast(near > 0.3, far); thump('medium'); shake = Math.max(shake, near); }
+        if (what === 'kill') { bang(at, 'big', near); arrive(); }
         else if (what === 'doors') { sound.clunk(); thump('light'); }
         else if (what === 'drop') { sound.eject(); thump('medium'); shake = Math.max(shake, 0.35); }
         else if (what === 'lit') { sound.ignite(outside); thump('heavy'); shake = Math.max(shake, 0.9); }
         else if (what === 'pass') { sound.pass(); thump('medium'); shake = Math.max(shake, 0.7); }
-        else if (what === 'launch') { if (far < 5000) sound.whoosh(); }
+        else if (what === 'launch') bang(at, 'rocket');
         else if (what === 'hit') sound.pop();
         else if (what === 'struck') { slipped = clock + 0.42; sound.clunk(); thump('medium'); shake = Math.max(shake, 0.8); }
-        else if (what === 'air' && near > 0) { sound.blast(false); shake = Math.max(shake, near); }
+        else if (what === 'air') { bang(at, 'small', near); arrive(); }
       });
       if (duel.mark === 2 && !entry.seen && duel.phase === 'fight') enterAce();
       const fallen = entry.over || duel.phase !== 'fight' ? undefined : duel.foes.find((e) => e.ace && e.life <= 0 && !e.gone);
@@ -1750,6 +1761,7 @@ function frame(now: number) {
       contacts.push({ at: duel.plane.pos, vel: duel.plane.vel, kind: 'friend' });
       for (const m of duel.missiles) if (!m.foe) contacts.push({ at: m.at, vel: m.way, kind: 'missile' });
     }
+    arrive();
     shake = Math.max(0, shake - dt * 2);
     watching = false; verdict = null;
     if (!outside) passing = false;
