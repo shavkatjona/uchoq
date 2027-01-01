@@ -612,7 +612,7 @@ export class Duel extends Gun {
     if (this.sore.left) return SORE[this.sore.part];
     if (this.behind(f)) return this.hung >= 3 ? 'Behind you! Too slow: nose down for speed [Orqangizda! Juda sekin: tezlik uchun burunni pastga tushiring]' : slow ? 'Behind you! Reduce power and pull [Orqangizda! Tortqini kamaytirib, keskin buriling]' : 'Behind you! Break hard [Orqangizda! Keskin buriling]';
     if (this.news) return 'Checkpoint: if you go down, you continue from here [Nuqta saqlandi: xato qilsangiz, shu yerdan davom etasiz]';
-    if (!e) return this.lastAct ? "Victory! Humo is on its way to a safe landing [G'alaba! Humo xavfsiz qo'nishga ketyapti]" : 'Splash! Stay sharp, there may be more [Urildi! Hushyor turing, yana kelishi mumkin]';
+    if (!e) return this.lastAct && !this.alive.length ? "Victory! Humo is on its way to a safe landing [G'alaba! Humo xavfsiz qo'nishga ketyapti]" : 'Splash! Stay sharp, there may be more [Urildi! Hushyor turing, yana kelishi mumkin]';
     const z = this.zone(f, e), far = z.far, [who, whom] = this.role === 'chased' && e.after === 'mate' ? ["the one on Burgut's tail", 'Burgutning orqasidagini'] : e.after === 'plane' ? (e.ace ? ["Quzg'un", "Quzg'unni"] : ['the bogey', 'Begona samolyotni']) : ['the bandit', 'Raqibni'];
     if (this.waiting) return "Get closer: who is that next to the airliner? [Yaqinlashing: yo'lovchi samolyoti yonidagi kim?]";
     if (this.missiles.some((m) => m.own && m.foe === e && !m.after)) return 'Missile away! Wait for the hit [Uchdi! Tegishini kuting]';

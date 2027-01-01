@@ -46,11 +46,11 @@ describe('ground collision avoidance', () => {
     };
     expect(sink(true)).toBeLessThan(sink(false));
   });
-  it('easy controls: a dive pushed for 8 s and let go ends level, without a hard push on the way', () => {
+  it('easy controls: a dive pushed for 8 s and let go ends level, in one smooth bow without an alarm and without a hard push on the way', () => {
     for (const id of ['f16', 'f35', 'f18', 'f22'] as const) {
-      const f = new Flight(), a = new Assist(), g = new Guard(); f.spec = PLANES[id].flight; f.startInAir(2000, 220, 0.8); f.unrest = 0; let least = 9;
-      for (let t = 0; t < 20 && !f.crash; t += D) { a.fly(f, 0, t < 8 ? -1 : 0, D); if (g.fly(f, D)) a.reset(); f.update(D); least = Math.min(least, f.load); }
-      expect(f.crash, id).toBeNull(); expect(least, id).toBeGreaterThan(-2); expect(Math.abs(f.vel.y), id).toBeLessThan(8); expect(f.heightAboveGround, id).toBeGreaterThan(200);
+      const f = new Flight(), a = new Assist(), g = new Guard(); f.spec = PLANES[id].flight; f.startInAir(2000, 220, 0.8); f.unrest = 0; let least = 9, most = 0, alarms = 0;
+      for (let t = 0; t < 45 && !f.crash; t += D) { a.fly(f, 0, t < 8 ? -1 : 0, D); if (g.fly(f, D)) a.reset(); f.update(D); least = Math.min(least, f.load); most = Math.max(most, f.load); if (f.pullUp) alarms++; }
+      expect(f.crash, id).toBeNull(); expect(least, id).toBeGreaterThan(-2); expect(Math.abs(f.vel.y), id).toBeLessThan(8); expect(f.heightAboveGround, id).toBeGreaterThan(30); expect(most, id).toBeLessThan(5); expect(alarms, id).toBe(0);
     }
   });
   it('works on a slow screen', () => { expect(dive('f35', 200, 30, 70, 1 / 12).crash).toBeNull(); });
