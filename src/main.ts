@@ -364,7 +364,8 @@ const sharpest = () => Math.min(devicePixelRatio || 1, wide ? 1.6 : 2);
 function resize() {
   desk = mouse.matches && innerWidth >= 560 && innerWidth > innerHeight * 0.7;
   const upright = innerWidth < innerHeight && !desk;
-  turned = upright && store.sideways;
+  // Only the flight lies on its side. The hangar stands as the phone does, also at the next visit.
+  turned = upright && store.sideways && mode !== 'menu';
   [width, height] = turned ? [innerHeight, innerWidth] : [innerWidth, innerHeight];
   wide = desk || width > height * 1.25;
   // Squarish windows get a view shaped like an upright phone.
@@ -375,11 +376,14 @@ function resize() {
   stage.classList.toggle('wide', wide);
   stage.classList.toggle('desk', desk);
   stage.classList.toggle('turned', turned);
-  for (const b of document.querySelectorAll<HTMLElement>('.turn')) { b.hidden = !upright; b.setAttribute(b.role === 'switch' ? 'aria-checked' : 'aria-pressed', String(turned)); }
+  for (const b of document.querySelectorAll<HTMLElement>('.turn')) { b.hidden = !upright; b.setAttribute(b.role === 'switch' ? 'aria-checked' : 'aria-pressed', String(upright && store.sideways)); }
   if (mode === 'menu') steps.refresh();
   hud.resize(width, height, Math.min(devicePixelRatio || 1, 2.5));
   if (film) { if (!bar.busy) screenFilm(); } else aim();
 }
+
+/** Into the flight and out of it: turns the picture if the player flies sideways on an upright phone. */
+function face() { if (store.sideways && turned === (mode === 'menu')) resize(); }
 
 /** 0 when slow, 1 near the speed of sound. */
 const haste = () => clamp((flight.speed - 60) / 240, 0, 1);
@@ -808,6 +812,7 @@ function start(m: Mission, from = 0, show = false) {
   if (m === 'duel') { rivals.fit(craft.jet.group, reflections); duel.start(flight, craft.plane.gun, from); } else rivals.strip();
   $('fire').hidden = $('rocket').hidden = m !== 'range' && m !== 'strike' && m !== 'duel'; $('decoy').hidden = $('track').hidden = m !== 'duel'; ($('rocket') as HTMLButtonElement).disabled = false;
   $('menu').hidden = true; $('dialog').hidden = true; $('flight').hidden = false; $('flight').classList.toggle('taught', taught); $('controls').inert = taught; $('spot').hidden = true;
+  face();
   sound.start(); void sound.tune(); radio.start(from > 0); said = ''; put($('hint'), '');
   readings.reset(flight); touch.reset(); aim();
   if (m === 'learn') { lessonAgain = partOf(from); lesson.start(from); } else lesson.stop();
@@ -822,7 +827,7 @@ function menu() {
   $('dialog').hidden = true; $('flight').hidden = true; target.group.visible = false;
   steps.open();
   hud.clear();
-  aim();
+  aim(); face();
 }
 
 let flown = 0;
