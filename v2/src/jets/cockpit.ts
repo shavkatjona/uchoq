@@ -195,7 +195,7 @@ export class Cockpit {
   private glare: Glare | null = null; mirrors: Mirrors | null = null;
   show(v: boolean) { this.root.visible = v; this.glare?.show(v); for (const o of this.above) o.visible = v; }
   attach(m: JetModel) {
-    { const g: THREE.Mesh[] = []; m.root.traverse((o) => { if (m.panes.includes(o as THREE.Mesh)) g.push(o as THREE.Mesh); }); this.glare = new Glare(g, this.root, this.root); this.glare.show(this.root.visible); }
+    { const g: THREE.Mesh[] = []; m.root.traverse((o) => { if (m.panes.includes(o as THREE.Mesh)) g.push(o as THREE.Mesh); }); this.glare = new Glare(g, this.root, this.root, this.screens.map((s) => s.mesh)); this.glare.show(this.root.visible); }
     if (this.id === 'f22') return; const f14 = this.id === 'f14', lid = m.parts.canopy, e = SPECS[this.id].eye; m.turn('canopy', 0); m.root.updateMatrixWorld(true); const hold = (o: THREE.Object3D, to: THREE.Object3D) => { m.root.add(o); o.updateMatrixWorld(true); to.attach(o); this.above.push(o); o.traverse((x) => { if ((x as THREE.Mesh).isMesh) this.matter.follow(x); }); };
     // half of the arch from the top down, as the glass runs there
     const half: [number, number][] = f14 ? [[0, 1.164], [.062, 1.156], [.128, 1.135], [.196, 1.102], [.261, 1.060], [.322, 1.012], [.376, .961], [.426, .898], [.469, .823], [.507, .740], [.541, .652], [.563, .533], [.575, .45]] : [[0, .947], [.05, .942], [.103, .926], [.165, .898], [.224, .863], [.281, .823], [.328, .783], [.380, .723], [.424, .655], [.462, .580], [.499, .506], [.53, .43]];
@@ -217,7 +217,7 @@ export class Cockpit {
     for (const [m, day, night] of this.own) { m.emissive.setRGB(1, 1, 1).lerp(TINT.setRGB(red ? 1 : .30, red ? .20 : 1, red ? .09 : .48), k); m.emissiveIntensity = day + (night - day) * k; }
     /* the pilot turns the screens and the glass down, or they would blind */ for (const q of this.screens) q.m.color.setScalar(1 - .5 * k); this.hud.dim(1 - .55 * k);
   }
-  update(f: Flight, n: Nav, s: Sys, dt: number, cam: THREE.Quaternion, note: string, dark = false, outside = false) { this.glare?.show(!outside && this.root.visible); this.glare?.update(dark ? 0 : 1); this.lights(s.power, dt);
+  update(f: Flight, n: Nav, s: Sys, dt: number, cam: THREE.Quaternion, note: string, dark = false, outside = false) { this.glare?.show(!outside && this.root.visible); this.lights(s.power, dt); this.glare?.update(dark ? 0 : 1, dark ? 0 : this.dusk);
     const c = f.c, side = this.id === 'f14' ? 1 : .55; this.stick.rotation.set(-c.pitch * -.20 * side, 0, -c.roll * .22 * side); { /* as the marks beside the slot stand */ const [idle, mil, top] = this.id === 'f14' ? [-.0275, -.122, -.1675] : [-.0495, this.id === 'f35' ? -.151 : -.1545, -.2035], k = c.throttle / .82; this.lever.position.z = k < 1 ? idle + (mil - idle) * k : mil + (top - mil) * (k - 1) / .2195; } this.pedals[0].position.z = this.reach + c.yaw * .03; this.pedals[1].position.z = this.reach - c.yaw * .03; this.pilot.free = this.id === 'f14' && !(this.acts.idleR.want && this.acts.idleL.want); this.pilot.update(dt, f.nz);
     for (const a of Object.values(this.acts)) if (a.v !== a.want) { a.v += clamp(a.want - a.v, -dt * 5, dt * 5); a.set(a.v); }
     for (const g of this.gauges) { const w = s.power || f.tas > 20 ? g.f(f, s) : g.f(f, s); g.v += (w - g.v) * Math.min(1, dt * 9); g.n.rotation.z = g.v; } for (const l of this.lamps) l.m.emissiveIntensity = !s.power ? 0 : this.id === 'f14' ? (s.test > .08 && s.test < .92 ? 4 : l.f(f, s)) : s.boot > .06 && s.boot < .5 ? 3.5 : l.f(f, s);
