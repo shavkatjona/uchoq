@@ -159,6 +159,8 @@ h2{font:800 var(--title)/1 var(--head);text-wrap:balance}
 /* ---- The other pages: how to fly, settings, medals, pause, result ---- */
 :is(#dialog,#settings,#medals,#brief){position:absolute;inset:auto 0 0;max-height:calc(100% - var(--t) - 44px);display:flex;flex-direction:column;gap:14px;padding:22px calc(var(--r) + var(--side)) calc(var(--b) + 18px) calc(var(--l) + var(--side))}
 :is(#settings,#medals){z-index:2}
+/* Not quite solid: behind a solid page Chromium left out the flight above it as well, and the top of the screen stayed black. */
+#dialog{background:#0c1013f7}
 .paper .scroll{min-height:0}
 :is(#settings,#medals) .scroll{flex:1}
 :is(#settings,#medals){top:0;max-height:none;padding-top:calc(var(--t) + 18px)}

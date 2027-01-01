@@ -33,7 +33,7 @@ import { outdated } from './files';
 import { cloud, guide, inTelegram, onBack, startTelegram, tg, tgPhone, thump, weakPhone } from './telegram';
 import { createKeeper } from './keep';
 import { en, join, put, uz } from './words';
-import { hint, type Mission } from './ui/coach';
+import { hint, turned as hasTurned, type Mission } from './ui/coach';
 import { createCanopy } from './ui/canopy';
 import { createGlass } from './ui/glass';
 import { createControls } from './ui/controls';
@@ -158,6 +158,8 @@ const sky = createSky(assets.detail, assets.far), clouds = createClouds(assets.c
 const vapour = createVapour(assets.detail, assets.clouds), target = createTarget();
 world.add(target.group);
 world.add(sky, land.group, airport.group, clouds.mesh, rush.group, vapour.group);
+/** What the F-16's radar may find */
+const found = () => mission === 'range' ? range.balloons.map((b) => b.at) : contacts.map((c) => c.at);
 const range = new Range(groundHeight), smoke = createSmoke(), gunfire = createGunfire(smoke), balloons = createBalloons(smoke);
 world.add(smoke.points, gunfire.group);
 const strike = new Strike(), ground = createStrikeScene(smoke), decoys = createFlareScene(), duel = new Duel(groundHeight), rivals = createDuelScene(decoys);
@@ -1305,10 +1307,10 @@ function skimmed() {
   watch(1.8, () => dialog("Time's up [Vaqt tugadi]", [score, graded('low', low.points, 2500, 'points [ball]'), ...honours, ...(record ? [el('p', 'New personal best [Yangi rekord]', 'record')] : []), dl], false, undefined, 'Fly again [Yana bir marta]'));
 }
 
-/** The first chapter is over once the jet climbs away with its wheels in; outside the story a take-off has no end. */
+/** The first chapter is over once the jet climbs away with its wheels in; outside the story once the first turn is flown. */
 function departed() {
   mode = 'over'; gain = EARNED.B;
-  watch(2.4, () => dialog("You're airborne! [Havodasiz!]", [el('p', chapter ? 'The jet is climbing, everything looks good. [Samolyot balandlik olyapti, hammasi joyida.]' : "Your first solo flight went well. [Birinchi yolg'iz uchishingiz muvaffaqiyatli bo'ldi.]")], false));
+  watch(2.4, () => dialog("You're airborne! [Havodasiz!]", [el('p', chapter < 0 ? 'Take-off, climb and the first turn: done. [Uchish, balandlik va birinchi burilish: bajarildi.]' : chapter ? 'The jet is climbing, everything looks good. [Samolyot balandlik olyapti, hammasi joyida.]' : "Your first solo flight went well. [Birinchi yolg'iz uchishingiz muvaffaqiyatli bo'ldi.]")], false));
 }
 
 function praise() {
@@ -1635,7 +1637,12 @@ stage.addEventListener('pointerup', (e) => {
   const quick = e.timeStamp - tap.at < 350 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12; tap = null;
   // In a fight the thumb comes down in a hurry: beside a weapon's button it meant the button.
   const missed = ['fire', 'rocket', 'decoy', 'track'].some((b) => { const r = $(b).getBoundingClientRect(); return r.width > 0 && Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2) < r.width / 2 + 18; });
-  if (quick && !missed && mode === 'flying' && !outside && !taught && flight.power > 0.9 && touch.press(...craft.cockpit.under(e.clientX, e.clientY), performance.now(), craft.plane.id === 'f35' ? undefined : craft.cockpit.map)) nextPanel = nextDials = 0;
+  if (!quick || missed || mode !== 'flying' || outside || taught || flight.power <= 0.9) return;
+  // The F-16's left screen turns its page.
+  const swapped = craft.plane.id === 'f16' && touch.swapped, chart = swapped ? craft.cockpit.state : craft.cockpit.map;
+  const [px, py] = craft.cockpit.under(e.clientX, e.clientY), [sl, st, sw, sh] = swapped ? craft.cockpit.map : craft.cockpit.state;
+  if (craft.plane.id === 'f16' && px > sl && px < sl + sw && py > st && py < st + sh) { touch.radar = !(touch.radar ?? (!flight.controls.gearDown && !flight.onGround)); touch.x = px; touch.y = py; touch.at = performance.now(); nextPanel = nextDials = 0; return; }
+  if (touch.press(px, py, performance.now(), craft.plane.id === 'f35' ? undefined : chart)) nextPanel = nextDials = 0;
 });
 
 // Slow phones get fewer pixels instead of fewer frames, and with them fine ground only from closer by: more than half of the drawing time goes there.
@@ -1895,7 +1902,7 @@ function frame(now: number) {
     nextDials = now + 32;
     if (mission === 'duel') touch.stores = [{ name: 'RADAR', left: duel.left.radar, of: DUEL.radar }, { name: 'HEAT', left: duel.left.heat, of: DUEL.heat }, { name: 'GUN', left: duel.rounds, of: craft.plane.gun.rounds }, { name: 'FLARE', left: duel.decoys.left, of: DUEL.flares }];
     else if (mission === 'range') touch.stores = [{ name: 'GUN', left: range.rounds, of: craft.plane.gun.rounds }];
-    if (now > nextPanel) { nextPanel = now + 100; screens.draw(flight, cockpit.small); }
+    if (now > nextPanel) { nextPanel = now + 100; touch.swapped = mission === 'range' && !wide; screens.draw(flight, cockpit.small, taught ? undefined : found()); }
     cockpit.draw(flight);
     cockpit.light(flight.quat);
   }
@@ -1955,6 +1962,8 @@ function frame(now: number) {
     else if (mission === 'strike' && (strike.phase === 'done' || strike.phase === 'lost')) struck();
     else if (stopped > 0.6 && mission !== 'learn') landed();
     else if (chapter >= 0 && mission === 'takeoff' && (risen_ = flight.heightAboveGround > 450 && flight.gear < 0.02 ? risen_ + dt : 0) > 3 && !radio.text) departed();
+    // Outside the story the lesson goes on to the first turn. Whoever does not turn has seen enough after a while, too.
+    else if (chapter < 0 && mission === 'takeoff' && (risen_ = !flight.onGround && (hasTurned(flight) || elapsed > 150) && flight.heightAboveGround > 150 && Math.abs(flight.attitude().bank) < 0.3 ? risen_ + dt : 0) > 4 && !radio.text) departed();
   }
   else if (mission === 'learn') lesson.update(dt, flight, controls.look(), false);
   else if (taught) $('spot').hidden = true;

@@ -77,7 +77,7 @@ export function createSpeed() {
         // A torn wisp: long threads, dense in the middle, without any edge
         vec2 q = u * vec2(1.7, 2.6) + own; float thread = 0.55 * lump(q + lump(q * 1.3 + 7.0) * 1.2) + 0.3 * lump(q * 2.7) + 0.15 * lump(q * 6.1), round_ = max(1.0 - dot(u, u), 0.0);
         float t = smoothstep(0.30, 0.85, thread + 0.22 * round_ - 0.05) * round_ * round_;
-        vec3 c = uFog > 0.0 ? FOGGY * 0.58 : air(vec3(0.72, 0.76, 0.82), ray, cameraPosition.y);
+        vec3 c = uFog > 0.0 ? FOGGY * mix(0.70, 1.36, fract(own * 1.7)) : air(vec3(0.72, 0.76, 0.82), ray, cameraPosition.y);
         gl_FragColor = vec4(c, t * a * mix(0.55, 0.75, uFog));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

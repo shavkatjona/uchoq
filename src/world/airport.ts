@@ -321,11 +321,11 @@ function shelter(b: Builder, x: number, z: number, turn: number) {
 }
 
 const dark = plain(0.02, 0.02, 0.022);
-function wheels(b: Builder, xs: number[], half: number, r: number) {
-  for (const x of xs) for (const s of [-1, 1]) for (let i = 0; i < 8; i++) {
-    const p = (k: number): [number, number] => [x + Math.cos(k / 8 * 6.2832) * r, r + Math.sin(k / 8 * 6.2832) * r], [x0, y0] = p(i), [x1, y1] = p(i + 1), z = s * half;
-    b.quad([x1, y1, z - 0.18], [x0, y0, z - 0.18], [x0, y0, z + 0.18], [x1, y1, z + 0.18], dark);
-    if (s > 0) b.quad([x, r, z + 0.18], [x0, y0, z + 0.18], [x1, y1, z + 0.18], [x, r, z + 0.18], i % 2 ? grey : dark); else b.quad([x, r, z - 0.18], [x1, y1, z - 0.18], [x0, y0, z - 0.18], [x, r, z - 0.18], i % 2 ? grey : dark);
+function wheels(b: Builder, xs: number[], half: number, r: number, mid = 0, thick = 0.18, n = 8) {
+  for (const x of xs) for (const s of [-1, 1]) for (let i = 0; i < n; i++) {
+    const p = (k: number): [number, number] => [x + Math.cos(k / n * 6.2832) * r, r + Math.sin(k / n * 6.2832) * r], [x0, y0] = p(i), [x1, y1] = p(i + 1), z = mid + s * half;
+    b.quad([x1, y1, z - thick], [x0, y0, z - thick], [x0, y0, z + thick], [x1, y1, z + thick], dark);
+    if (s > 0) b.quad([x, r, z + thick], [x0, y0, z + thick], [x1, y1, z + thick], [x, r, z + thick], i % 2 ? grey : dark); else b.quad([x, r, z - thick], [x1, y1, z - thick], [x0, y0, z - thick], [x, r, z - thick], i % 2 ? grey : dark);
   }
 }
 
@@ -434,12 +434,12 @@ function lay(a: Assets) {
 const faded = plain(0.40, 0.285, 0.055), black = plain(0.022, 0.022, 0.024);
     // The ground power unit: a hood with louvres on a frame with four wheels, its drawbar, its panel, the cable to the jet
     b.box(-3, 0.34, 5.5, 2.3, 0.12, 1.2, dark); b.box(-3, 0.46, 5.5, 2.15, 0.62, 1.2, faded); b.box(-2.85, 1.08, 5.5, 1.75, 0.3, 1.02, faded);
-    for (const x of [-3.75, -2.25]) for (const s of [-1, 1]) b.box(x, 0, 5.5 + s * 0.56, 0.46, 0.46, 0.14, black);
+    wheels(b, [-3.75, -2.25], 0.56, 0.25, 5.5, 0.08);
     for (const s of [-1, 1]) b.box(-2.7, 0.58, 5.5 + s * 0.6, 1.2, 0.36, 0.03, dark);
     b.box(-3.78, 0.62, 5.5 - 0.6, 0.4, 0.34, 0.04, plain(0.5, 0.5, 0.47)); b.box(-2.3, 1.38, 5.75, 0.12, 0.28, 0.12, black); b.bar([-4.1, 0.4, 5.5], [-5.3, 0.12, 5.5], 0.07, dark);
     b.bar([-3.4, 0.5, 4.9], [-2.4, 0.03, 3.6], 0.06, black); b.bar([-2.4, 0.03, 3.6], [-0.6, 0.03, 1.1], 0.06, black); b.bar([-0.6, 0.03, 1.1], [-0.3, 1.3, 0.7], 0.06, black);
     // A tool trolley, and the ladder to the cockpit
-    b.box(3.5, 0.2, -5, 1.5, 0.75, 1.0, olive); b.box(3.5, 0.95, -5, 1.6, 0.05, 1.1, dark); for (const x of [3, 4]) b.box(x, 0, -5, 0.24, 0.24, 0.95, black);
+    b.box(3.5, 0.2, -5, 1.5, 0.75, 1.0, olive); b.box(3.5, 0.95, -5, 1.6, 0.05, 1.1, dark); wheels(b, [3, 4], 0.45, 0.14, -5, 0.04, 6);
     for (const k of [1.6, 2.1]) b.bar([-4.6, 0, k], [-4.0, 2.9, k - 0.6], 0.07, faded);
     for (let k = 1; k < 8; k++) { const t = k / 8; b.bar([-4.6 + 0.6 * t, 2.9 * t, 1.6 - 0.6 * t], [-4.6 + 0.6 * t, 2.9 * t, 2.1 - 0.6 * t], 0.05, faded); }
     for (const s of [-1.2, 1.2]) for (const k of [1.1, 2.1]) b.box(k, 0, s, 0.18, 0.18, 0.5, plain(0.6, 0.4, 0.04));
@@ -633,7 +633,7 @@ const WHEELS: Record<PlaneId, number[]> = { f16: [1.18, 1.62, -1.90], f35: [2.04
 export function createAirport(a: Assets, renderer: WebGLRenderer) {
   const group = new Group(), solid = lay(a), wind = sock();
   const shade = shadows(renderer, solid), halls = new Mesh(solid, solidMaterial(a.materials, shade));
-  const paved = paving(a), under = (paved.material as ShaderMaterial).uniforms, life = createBustle(a.materials, shade, { truck, car });
+  const paved = paving(a), under = (paved.material as ShaderMaterial).uniforms, life = createBustle(a.materials, shade, { truck, car, wheels });
   group.add(paved, markings(a), halls, shade.quad, boards(), life.group, ...wind.meshes);
 
   // Edge, threshold and approach lights

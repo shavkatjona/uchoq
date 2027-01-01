@@ -42,7 +42,7 @@ function person(b: Builder, suit: Skin, vest: Skin | null, pose: 'walk' | 'stand
 }
 
 /** The life of the airfield: people at the jets and on their way, vehicles on their rounds, the turning radar. All of it is one draw call, its shadows another. */
-export function createBustle(materials: DataArrayTexture, shade: Parameters<typeof solidMaterial>[1], build: { truck: (b: Builder, x: number, z: number, turn: number, paint: Skin, load: 'tank' | 'box' | 'fire') => void; car: (b: Builder, x: number, z: number, turn: number, paint: Skin) => void }) {
+export function createBustle(materials: DataArrayTexture, shade: Parameters<typeof solidMaterial>[1], build: { wheels: (b: Builder, xs: number[], half: number, r: number, mid?: number, thick?: number) => void; truck: (b: Builder, x: number, z: number, turn: number, paint: Skin, load: 'tank' | 'box' | 'fire') => void; car: (b: Builder, x: number, z: number, turn: number, paint: Skin) => void }) {
   const b = new Builder(), ones: One[] = [], ends: number[] = [];
   const add = (one: One, draw: () => void) => { b.at(0, 0); draw(); ones.push(one); ends.push(b.size); };
   const sand = plain(0.24, 0.23, 0.14), olive = plain(0.10, 0.115, 0.055), blue = plain(0.055, 0.085, 0.16), sage = plain(0.13, 0.15, 0.10);
@@ -57,7 +57,7 @@ export function createBustle(materials: DataArrayTexture, shade: Parameters<type
   add({ way: back, speed: 10, from: 2300 }, () => {
     // A bus that takes the crews round
     b.box(0, 0.55, 0, 10.4, 1.15, 2.45, white, white); b.box(0, 1.7, 0, 10.2, 0.85, 2.4, plain(0.03, 0.04, 0.05, 0.8), white, plain(0.03, 0.04, 0.05, 0.8)); b.box(0, 2.55, 0, 10.4, 0.35, 2.45, white, white); b.box(0, 0.5, 0, 10.45, 0.22, 2.5, blue);
-    for (const x of [-3.2, 3.1]) for (const s of [-1, 1]) b.box(x, 0, s * 1.12, 0.95, 0.95, 0.28, plain(0.02, 0.02, 0.022));
+    build.wheels(b, [-3.2, 3.1], 1.1, 0.48, 0, 0.16);
   });
 
   // Two or three at every jet, some of them busy with something
