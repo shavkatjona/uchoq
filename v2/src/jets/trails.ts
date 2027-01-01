@@ -76,13 +76,13 @@ void main() { float R = length(o.xy), g = atan(o.y, o.x), back = step(-.001, o.z
   }
   clear() { for (const b of [...this.tips, ...this.cold]) b.clear(); this.mist.visible = this.bell.visible = false; }
   /** `root`: the jet as it stands in the world, zero at its nose. */
-  update(dt: number, t: number, f: Flight, root: THREE.Object3D, eye: THREE.Vector3) {
+  update(dt: number, t: number, f: Flight, root: THREE.Object3D, eye: THREE.Vector3, bent = 0) {
     const L = LOOKS[f.s.id], o = this.own; if (this.id !== f.s.id) { this.id = f.s.id; this.clear(); const [x0, f0, b0, x1, f1, b1, y] = L.wing; o.edge.value[0].set(x0, f0, b0, y); o.edge.value[1].set(x1, f1, b1, y); o.root.value.fromArray(L.root); o.end.value.fromArray(L.end); }
     root.updateWorldMatrix(true, false); const M = o.body.value.copy(root.matrixWorld), high = f.pos.y + 397, damp = clamp(1.25 - high / 4600), al = f.alpha * 57.3, live = !f.crashed;
     o.t.value = t % 300; o.wing.value = live ? clamp((f.nz - 4) / 3.4) * damp * smooth(4.5, 8, al) : 0; o.whirl.value = live ? clamp((al - 9) / 9) * clamp((f.nz - 2.4) / 2.6) * damp : 0;
     const m = f.mach, come = clamp(.95 + .9 * Math.sin(t * 5.3) * Math.sin(t * 3.1 + 1) + .35 * Math.sin(t * 17)); o.shock.value = live ? clamp((m - .94) / .03) * clamp((1.03 - m) / .025) * clamp(damp * 1.5 - .2) * come : 0; o.ring.value.set(L.middle + 3.6 * clamp((m - .94) / .08), L.wide, 0); this.mist.visible = o.wing.value > .01 || o.whirl.value > .01; this.bell.visible = o.shock.value > .01;
     const line = live && !f.onGround ? clamp((f.nz - 2.9) / 2.5) * clamp(damp + .25) * .75 : 0;
-    for (const [i, b] of this.tips.entries()) { const e = i ? 1 : -1; if (f.s.id === 'f14') { const a = (f.sweep - 20) / 57.3, x = 9.72 - 2.72, z = 13.1 - 10.55; P3.set(e * (2.72 + x * Math.cos(a) - z * Math.sin(a)), .36, 10.55 + x * Math.sin(a) + z * Math.cos(a)); } else P3.set(e * f.s.tip[0], f.s.tip[2], f.s.tip[1] + .9); b.update(dt, P3.applyMatrix4(M), line, eye); }
+    for (const [i, b] of this.tips.entries()) { const e = i ? 1 : -1; if (f.s.id === 'f14') { const a = (f.sweep - 20) / 57.3, x = 9.72 - 2.72, z = 13.1 - 10.55; P3.set(e * (2.72 + x * Math.cos(a) - z * Math.sin(a)), .36, 10.55 + x * Math.sin(a) + z * Math.cos(a)); } else P3.set(e * f.s.tip[0], f.s.tip[2], f.s.tip[1] + .9); P3.y += bent; b.update(dt, P3.applyMatrix4(M), line, eye); }
     const ice = live ? smooth(7900, 9100, high) * clamp(f.engines[0].n * 2 - .6) * .7 : 0; for (const [i, b] of this.cold.entries()) { const p = L.pipes[i]; if (!p) continue; b.update(dt, P3.set(p[0], p[1], p[2] + 24).applyMatrix4(M), ice, eye); }
   }
 }
