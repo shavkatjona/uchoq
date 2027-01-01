@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, PHONE, rng } from '../util';
 import { AIR, air, inAir } from './sky';
 import { now } from './weather';
+import { fleet } from './fleet';
 
 /** What the land lends: its height, its sunlight and the houses, yards and trees it already knows how to draw. */
 export interface Lent {
@@ -35,7 +36,7 @@ export class Life {
   onRoad(x: number, z: number, d: number) { for (let a = -d; a <= d; a += 7) for (let b = -d; b <= d; b += 7) if (this.by.has(this.key(x + a, z + b))) return true; return false; }
   /** A house that is already there: no other is put on its plot. */
   taken(x: number, z: number) { for (const a of [-11, 11]) for (const b of [-11, 11]) this.old.add(this.key(x + a, z + b)); }
-  start(land: Lent, town: Uint8ClampedArray) { this.land = land; this.town = town; this.lay(); this.fleet(); this.ovens(); }
+  start(land: Lent, town: Uint8ClampedArray) { this.land = land; this.town = town; this.lay(); this.fleet(); this.ovens(); void this.dress(); }
   private key(x: number, z: number) { return Math.round(x / 14) * 65536 + Math.round(z / 14); }
   /** How thickly built a place is, 0 to 1. */
   private built(x: number, z: number) { const [s, t] = strip(x, z), i = Math.floor(s / 25), j = Math.floor((8000 - t) / 25); return i < 0 || j < 0 || i > 2047 || j > 639 || Math.abs(t) > 7400 ? 0 : this.town[j * 2048 + i] / 255; }
@@ -84,6 +85,8 @@ export class Life {
     this.small = make((P, K) => { box(P, K, -2.0, 2.0, .05, .32, .8, tyre); box(P, K, -2.15, 2.15, .3, .84, .84, o); box(P, K, -1.75, 1.0, .84, 1.4, .8, glass, o, -1.25, .3, .64); }, PHONE ? 130 : 260);
     this.big = make((P, K) => { box(P, K, -4.6, 4.3, .1, .9, 1.0, tyre); box(P, K, 2.6, 4.5, .7, 2.7, 1.2, o); box(P, K, 4.5, 4.52, 1.6, 2.5, 1.1, glass); box(P, K, -4.8, 2.3, 1.0, 3.5, 1.25, [.95, .95, .92]); }, PHONE ? 25 : 50);
   }
+  private fine: THREE.InstancedMesh[] = [];
+  private async dress() { await fleet.ready; for (const k of ['car', 'van']) { const f = fleet.far(k), m = new THREE.InstancedMesh(f.geometry, f.material, 30); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(90), 3); m.count = 0; m.frustumCulled = false; this.fine.push(m); this.group.add(m); } }
   /** Ovens and stoves: thin smoke that leans with the wind. */
   private ovens() {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); this.fumes.setUsage(THREE.DynamicDrawUsage); g.setAttribute('at', this.fumes); g.instanceCount = 0;
@@ -105,12 +108,12 @@ export class Life {
     for (const [k, o] of this.tiles) { const d = Math.hypot(o.x - eye.x, o.z - eye.z); o.g.visible = low; if (d > NEAR + 1100) { this.group.remove(o.g); o.g.traverse((m) => { const i = m as THREE.InstancedMesh; if (i.isInstancedMesh) i.dispose(); else if ((m as THREE.Mesh).isMesh) (m as THREE.Mesh).geometry.dispose(); }); this.tiles.delete(k); this.next = 0; continue; } if (o.yard) o.yard.visible = Math.hypot(d, over) < (PHONE ? 1300 : 1900); if (o.dark) o.dark.visible = Math.hypot(d, over) < 3000; }
     const dry = now.kind !== 'rain' && now.kind !== 'fog'; this.smoke.visible = low && dry; if (this.smoke.visible && t > this.next || this.next > t + 9) { this.next = t + 3; const l: number[][] = []; for (const o of this.tiles.values()) for (let i = 0; i < o.smoke.length; i += 4) l.push([Math.hypot(o.smoke[i] - eye.x, o.smoke[i + 2] - eye.z), ...o.smoke.slice(i, i + 4)]); l.sort((a, b) => a[0] - b[0]); const n = Math.min(COLUMNS, l.length); for (let i = 0; i < n; i++) for (let k = 0; k < PUFFS; k++) this.fumes.setXYZW(i * PUFFS + k, l[i][1], l[i][2], l[i][3], l[i][4]); this.fumes.needsUpdate = true; (this.smoke.geometry as THREE.InstancedBufferGeometry).instanceCount = n * PUFFS; }
     // traffic
-    const far = PHONE ? 2600 : 3800; let a = 0, b = 0; if (over < far) for (const c of this.cars) {
+    const far = PHONE ? 2600 : 3800; let a = 0, b = 0; for (const m of this.fine) m.count = 0; if (over < far) for (const c of this.cars) {
       const q = (((c.s + c.v * t) % c.r.len) + c.r.len) % c.r.len / STEP, i = Math.min(c.r.n - 2, q | 0), f = q - i, p = c.r.p, x = p[i * 3] + (p[i * 3 + 3] - p[i * 3]) * f, z = p[i * 3 + 2] + (p[i * 3 + 5] - p[i * 3 + 2]) * f; if (Math.abs(x - eye.x) > far || Math.abs(z - eye.z) > far) continue;
-      const m = c.big ? this.big : this.small, k = c.big ? b : a; if (k >= m.instanceMatrix.count) continue; const d = c.v > 0 ? 1 : -1, dx = (p[i * 3 + 3] - p[i * 3]) / STEP, dz = (p[i * 3 + 5] - p[i * 3 + 2]) / STEP, n = Math.hypot(dx, dz) || 1, cx = dx / n * d, cz = dz / n * d, X = x - dz / n * c.off, Z = z + dx / n * c.off, y = this.land.height(X, Z), up = (this.land.height(X + cx * 3, Z + cz * 3) - y) / 3, e = m.instanceMatrix.array as Float32Array, o = k * 16, lift = .15 + Math.hypot(X - eye.x, over, Z - eye.z) * .0011;
-      e[o] = cx * c.l; e[o + 1] = up; e[o + 2] = cz * c.l; e[o + 3] = 0; e[o + 4] = 0; e[o + 5] = c.h; e[o + 6] = 0; e[o + 7] = 0; e[o + 8] = -cz; e[o + 9] = 0; e[o + 10] = cx; e[o + 11] = 0; e[o + 12] = X; e[o + 13] = y + lift; e[o + 14] = Z; e[o + 15] = 1;
-      const w = PAINT[Math.floor((c.s * 7.13) % PAINT.length)], l = .35 + .65 * this.land.sunAt(X, Z); m.instanceColor!.setXYZ(k, w[0] * l, w[1] * l, w[2] * l); if (c.big) b++; else a++; }
-    for (const [m, n] of [[this.small, a], [this.big, b]] as const) { m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = m.instanceColor!.needsUpdate = n > 0; }
+      const near = !c.big && this.fine.length > 0 && Math.hypot(x - eye.x, over, z - eye.z) < 450 ? this.fine[c.h > 1 ? 1 : 0] : null, m = near && near.count < 30 ? near : c.big ? this.big : this.small, k = m === near ? near!.count : c.big ? b : a; if (k >= m.instanceMatrix.count) continue; const d = c.v > 0 ? 1 : -1, dx = (p[i * 3 + 3] - p[i * 3]) / STEP, dz = (p[i * 3 + 5] - p[i * 3 + 2]) / STEP, n = Math.hypot(dx, dz) || 1, cx = dx / n * d, cz = dz / n * d, X = x - dz / n * c.off, Z = z + dx / n * c.off, y = this.land.height(X, Z), up = (this.land.height(X + cx * 3, Z + cz * 3) - y) / 3, e = m.instanceMatrix.array as Float32Array, o = k * 16, lift = .15 + Math.hypot(X - eye.x, over, Z - eye.z) * .0011;
+      e[o] = cx * c.l; e[o + 1] = up; e[o + 2] = cz * c.l; e[o + 3] = 0; e[o + 4] = 0; e[o + 5] = m === near ? 1 : c.h; e[o + 6] = 0; e[o + 7] = 0; e[o + 8] = -cz; e[o + 9] = 0; e[o + 10] = cx; e[o + 11] = 0; e[o + 12] = X; e[o + 13] = y + lift; e[o + 14] = Z; e[o + 15] = 1;
+      const w = PAINT[Math.floor((c.s * 7.13) % PAINT.length)], l = .35 + .65 * this.land.sunAt(X, Z); m.instanceColor!.setXYZ(k, w[0] * l, w[1] * l, w[2] * l); if (m === near) near!.count++; else if (c.big) b++; else a++; }
+    for (const [m, n] of [[this.small, a], [this.big, b], ...this.fine.map((m) => [m, m.count] as const)] as const) { m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = m.instanceColor!.needsUpdate = n > 0; }
   }
 }
 const COLUMNS = PHONE ? 9 : 18, PUFFS = 19;
