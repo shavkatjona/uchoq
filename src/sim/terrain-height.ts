@@ -58,6 +58,9 @@ let patch: Patch | null = null;
 export function setGorge(p: Patch | null) { patch = p; }
 export const inGorge = (x: number, z: number) => !!patch && x > patch.x0 && z > patch.z0 && x < patch.x0 + (patch.nx - 1) * patch.step && z < patch.z0 + (patch.nz - 1) * patch.step;
 
+/** How far from the runway the measured land goes, in metres; beyond it the last heights only repeat. */
+export const landEnds = () => (far ? far.span / 2 : 0);
+
 /** Real relief of the Shahrisabz valley, levelled around the runway. Without data the ground is flat. */
 export function groundHeight(x: number, z: number): number {
   if (patch && inGorge(x, z)) {

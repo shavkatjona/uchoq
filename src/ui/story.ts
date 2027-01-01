@@ -144,8 +144,6 @@ export function createStory({ saved, save, fly, desk, voice, honour, share }: Ho
     open, after,
     /** The phone was put away: the voices stop, the words stay. */
     hush,
-    /** Which chapter comes next, for the card in the menu */
-    get card() { const n = done(), c = CHAPTERS[Math.min(n, CHAPTERS.length - 1)]; return { label: n === CHAPTERS.length ? "Done [O'tilgan]" : `Chapter ${n + 1} [${n + 1}-bob]`, picture: pictureOf(c) }; },
     /** Writes down that chapter n is behind the player */
     pass(n: number) { if (n >= done()) save('story', String(n + 1)); },
   };

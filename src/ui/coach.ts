@@ -65,6 +65,8 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
     if (!c.gearDown) return by("Tap Gear: wheels down [Shassini bosing: g'ildiraklar chiqadi]", "Press G: wheels down [G ni bosing: g'ildiraklar chiqadi]");
     // Full power and no longer sinking: the pilot has decided to go around, and words about too much speed would talk them out of it.
     if (c.throttle > 0.75 && f.vel.y > -1 && togo < 3500) return 'Going around: climb straight ahead [Qayta aylanamiz: to\'g\'ri balandlang]';
+    // The same low down while the power still has to lift it: words about the flare would take the power away.
+    if (c.throttle > 0.75 && kt < plane.approach[0] && f.heightAboveGround < 60 && togo < 3500) return by("Going around: keep the power, hold the nose [Qayta aylanamiz: tortqi to'la tursin, burunni ushlang]", "Going around: keep the power, hold the nose with S [Qayta aylanamiz: tortqi to'la tursin, S bilan burunni ushlang]");
     // Slow and falling, the last thing to do is to take power away.
     if (kt < plane.approach[0] - 4 && f.vel.y < -4.6) return by('Too slow: throttle up, hold the nose [Sekinsiz: tortqini oshiring, burunni ushlang]', 'Too slow: hold Shift, keep the nose up [Sekinsiz: Shift ni bosing, burunni ushlang]');
     // The faster it sinks, the higher up: about three seconds are left to read this and act.
@@ -93,6 +95,7 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   if (f.lowFuel && !approach) return "Low fuel: return to base [Yoqilg'i kam: aerodromga qayting]";
   if (mission === 'free' && elapsed < 9) return by("Stick sideways: turn. Stick down: climb [Dastak yonga: burilish. Pastga: ko'tarilish]", "A and D: turn. S: climb, W: dive [A va D: burilish. S: ko'tarilish, W: pasayish]");
   if (mission === 'free' && elapsed < 17) return by("Drag on the sky to look around: sideways, back, or down at the screens [Osmonga barmoq qo'yib suring: yonga, orqaga yoki pastga, ekranlarga qaraysiz]", 'Hold J or L to look sideways and back [J va L ni bosib turing: yonga va orqaga qaraysiz]');
+  if (mission === 'free' && plane.id === 'f35' && elapsed < 25) return by('Tap the big screen: the map changes its range, the right half its page [Katta ekranni bosing: xarita masofasi, o\'ng tomonning sahifasi almashadi]', 'Click the big screen: the map changes its range, the right half its page [Katta ekranni bosing: xarita masofasi, o\'ng tomonning sahifasi almashadi]');
   return '';
 }
 

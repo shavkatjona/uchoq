@@ -49,6 +49,8 @@ export interface Foe {
   life: number; falling: number; gone: boolean;
   turn: number; wary: number; patience: number; after: Prey; ace: boolean; passed: boolean;
   decoys: Flares; firing: boolean; burst: number; aimed: number; wait: number; weave: number; roll: number;
+  /** How fast it rolls now, and how far its nose stands above its path, radians */
+  spin: number; tilt: number;
 }
 /** What happened, for sound and pictures */
 export type Event = 'hit' | 'kill' | 'air' | 'launch' | 'wreck' | 'struck' | 'doors' | 'drop' | 'lit' | 'pass';
@@ -138,11 +140,16 @@ export class Duel extends Gun {
   private course(f: Flight) { const c = this.dir.copy(f.vel).setY(0); if (c.lengthSq() < 1) c.set(0, 0, -1); return c.normalize(); }
 
   /** The partner's place: to the right, a little behind and below */
-  private slot(f: Flight, out: Vector3) { return out.set(42, -3, 34).applyQuaternion(f.quat).add(f.pos); }
+  private slot(f: Flight, out: Vector3) {
+    // To the right and behind on the leader's path. He does not swing round with his leader's wings: half of a bank is enough.
+    const way = this.gap.copy(f.vel).normalize(), up = this.aside.copy(UP).applyQuaternion(f.quat).add(UP); if (up.lengthSq() < 0.1) up.copy(UP);
+    const right = up.cross(way).negate(); if (right.lengthSq() < 0.01) right.set(1, 0, 0).applyQuaternion(f.quat); right.normalize();
+    return out.copy(f.pos).addScaledVector(right, 42).addScaledVector(way, -38).addScaledVector(UP, -4);
+  }
 
   private jet(kind: Kind, pos: Vector3, vel: Vector3): Foe {
     return { ...kind, ace: !!kind.ace, passed: false, pos, vel, quat: new Quaternion(), up: UP.clone(), load: 1, life: 1, falling: 0, gone: false,
-      decoys: new Flares([0.6, -0.7, 5], this.random), firing: false, burst: 0, aimed: 0, wait: 9, weave: this.random() * 6, roll: 0 };
+      decoys: new Flares([0.6, -0.7, 5], this.random), firing: false, burst: 0, aimed: 0, wait: 9, weave: this.random() * 6, roll: 0, spin: 0, tilt: 0 };
   }
 
   private cruise(dt: number) {
@@ -263,6 +270,7 @@ export class Duel extends Gun {
       e.decoys.update(dt, e);
       const far = e.pos.distanceTo(f.pos); if (e.life > 0 && far < 170 && !e.passed) { e.passed = true; on('pass', e.pos); } else if (far > 900) e.passed = false;
     }
+    this.see(dt, f);
     if (this.role !== 'out' || !this.mate.gone) { for (let i = 0; i < n; i++) this.follow(dt / n, f, on); this.mate.decoys.update(dt, this.mate); }
     for (const c of this.chutes) { c.age += dt; c.move.multiplyScalar(Math.max(0, 1 - dt * 1.1)); c.at.addScaledVector(c.move, dt); if (c.at.y > this.ground(c.at.x, c.at.z)) c.at.y -= (c.age < 1 ? 20 : 6) * dt; }
     this.seek(dt, f);
@@ -359,9 +367,20 @@ export class Duel extends Gun {
     const lead = this.role === 'guard' ? this.plane : f;
     if (this.role === 'guard') slot.set(75, 8, 40).applyQuaternion(this.plane.quat).add(this.plane.pos); else this.slot(f, slot);
     const gap = slot.distanceTo(m.pos);
-    if (gap > 260) { want.copy(slot).addScaledVector(lead.vel, Math.min(3, gap / 400)).sub(m.pos); this.carry(m, dt, want, 6, Math.min(330, lead.vel.length() + 90), on); return; }
-    // Near by he holds his place with small touches.
-    m.pos.addScaledVector(lead.vel, dt).lerp(slot, Math.min(1, dt * 1.1)); m.vel.lerp(lead.vel, Math.min(1, dt * 2)); m.quat.slerp(lead.quat, Math.min(1, dt * 2.2)); m.up.set(0, 1, 0).applyQuaternion(m.quat); m.load = 1;
+    if (gap > 420) { want.copy(slot).addScaledVector(lead.vel, Math.min(3, gap / 400)).sub(m.pos); this.carry(m, dt, want, 6, Math.min(330, lead.vel.length() + 90), on); return; }
+    // Near by he does what a wingman does: he sees his leader's turn, turns with him, and flies back to his place, all of it with his own wings.
+    slot.y = Math.max(slot.y, this.ground(m.pos.x, m.pos.z) + 40);
+    const v = m.vel.length(), way = this.step.copy(m.vel).divideScalar(Math.max(v, 1)), push = want.copy(slot).sub(m.pos).multiplyScalar(0.35).addScaledVector(this.gap.copy(lead.vel).sub(m.vel), 0.9).add(this.led);
+    const along = push.dot(way); this.lift.copy(push).addScaledVector(way, -along).clampLength(0, 7.5 * G);
+    this.bend(m, dt, this.lift, 7.5, clamp(along, -14, 11), on);
+  }
+  private readonly gap = new Vector3();
+  /** How the partner's leader changes his path, m/s2, as a pilot beside him sees it: a moment late */
+  private readonly led = new Vector3(); private readonly before = new Vector3(); private leader: object | null = null;
+  private see(dt: number, f: Flight) {
+    const lead = this.role === 'guard' ? this.plane : f;
+    if (this.leader !== lead) { this.leader = lead; this.led.set(0, 0, 0); } else if (dt > 0) this.led.lerp(this.before.negate().add(lead.vel).divideScalar(dt).clampLength(0, 90), Math.min(1, dt / 0.25));
+    this.before.copy(lead.vel);
   }
 
   private eject(e: Foe) { this.chutes.push({ at: e.pos.clone(), move: e.vel.clone().multiplyScalar(0.55).addScaledVector(UP, 25), age: 0 }); }
@@ -472,18 +491,28 @@ export class Duel extends Gun {
     // Bank first, then pull
     const lift = this.lift.copy(want).addScaledVector(dir, -want.dot(dir)), off = Math.acos(clamp(want.dot(dir), -1, 1));
     if (lift.lengthSq() < 1e-6) lift.copy(e.up); lift.normalize().multiplyScalar(Math.min(off * v * 1.5, pull * G));
+    return this.bend(e, dt, lift, pull, (fast - v) * 0.16, on);
+  }
+
+  /**
+   * How a jet of this size gets its path round: it rolls until its roof points where the pull is needed, and pulls the more the nearer it
+   * is to that. Neither starts or stops at once. `lift`: the push it wants across its path, m/s2, without its weight; `thrust`: along it.
+   */
+  private bend(e: Foe, dt: number, lift: Vector3, pull: number, thrust: number, on: (what: Event, at: Vector3) => void) {
+    const v = e.vel.length(), dir = this.dir.copy(e.vel).divideScalar(Math.max(v, 1));
     lift.addScaledVector(UP, G).addScaledVector(dir, -G * dir.y);
     const need = lift.length() / G; lift.normalize();
     e.up.addScaledVector(dir, -e.up.dot(dir)).normalize();
-    const turn = Math.atan2(this.aside.crossVectors(e.up, lift).dot(dir), e.up.dot(lift));
-    e.up.applyAxisAngle(dir, clamp(turn, -2.7 * dt, 2.7 * dt));
+    const turn = Math.atan2(this.aside.crossVectors(e.up, lift).dot(dir), e.up.dot(lift)), quick = (3.8 - 0.2 * e.load) * clamp(need / 0.6, 0, 1); // almost weightless there is nothing to roll towards
+    e.spin += (clamp(turn * 3, -quick, quick) - e.spin) * Math.min(1, dt / 0.18);
+    e.up.applyAxisAngle(dir, e.spin * dt);
     const most = Math.min(pull + 1, 9, (v / 140) ** 2 * 3.6);
-    e.load += (clamp(need * Math.max(0, Math.cos(turn)), 0, most) - e.load) * Math.min(1, dt * 5);
+    e.load += (clamp(need * Math.max(0, Math.cos(turn)), 0, most) - e.load) * Math.min(1, dt / 0.3);
     e.vel.addScaledVector(e.up, e.load * G * dt).addScaledVector(UP, -G * dt);
-    // Hard turns cost speed; the engine brings it back slowly.
-    const now = e.vel.length(), next = clamp(now + ((fast - now) * 0.16 - Math.max(0, e.load - 4) ** 2 * 0.5) * dt, 120, 330);
+    // Turns cost speed, and the slower the jet the sooner; the engine brings it back slowly.
+    const now = e.vel.length(), next = clamp(now + (thrust - Math.max(0, e.load - clamp(2.4 + (v - 130) * 0.02, 2, 5.5)) ** 2 * 0.5) * dt, 120, 330);
     e.vel.multiplyScalar(next / now); e.pos.addScaledVector(e.vel, dt); dir.copy(e.vel).normalize();
-    this.pose(e, dir);
+    this.pose(e, dir, dt);
     const floor = this.ground(e.pos.x, e.pos.z) + 3;
     // The partner may fly into the ground too: that is a loss, not one more enemy brought down.
     if (e.pos.y < floor) { if (this.foes.includes(e)) this.harm(e, 1, on, 'ground'); else if (e.life > 0) { e.life = 0; this.role = 'out'; } e.gone = true; on('wreck', e.pos); return false; }
@@ -494,15 +523,16 @@ export class Duel extends Gun {
   private tumble(e: Foe, dt: number, on: (what: Event, at: Vector3) => void) {
     const dir = this.dir.copy(e.vel).normalize();
     e.falling += dt; e.vel.y -= G * dt * 1.15; e.vel.multiplyScalar(1 - dt * 0.05); e.pos.addScaledVector(e.vel, dt);
-    e.up.applyAxisAngle(dir, e.roll * dt * Math.min(3.4, e.falling * 1.6)); this.pose(e, dir);
+    e.up.applyAxisAngle(dir, e.roll * dt * Math.min(3.4, e.falling * 1.6)); this.pose(e, dir, dt);
     if (e.pos.y < this.ground(e.pos.x, e.pos.z) + 2) { e.gone = true; on('wreck', e.pos); }
   }
 
-  /** Nose a little above the path, wings where the pull is */
-  private pose(e: Foe, dir: Vector3) {
+  /** Wings where the pull is, and the nose above the path by the angle that this load needs at this speed: that of the game's own F-16, up to its 25 degrees */
+  private pose(e: Foe, dir: Vector3, dt: number) {
+    e.tilt += (clamp(0.041 * e.load * (210 / Math.max(e.vel.length(), 60)) ** 2 * Math.exp((e.pos.y - 3000) / 9500), -0.1, 0.44) - e.tilt) * Math.min(1, dt / 0.15);
     const right = this.aside.crossVectors(dir, e.up).normalize(), up = this.lift.crossVectors(right, dir);
     this.basis.makeBasis(right, up, this.want.copy(dir).negate());
-    e.quat.setFromRotationMatrix(this.basis).multiply(TILT.setFromAxisAngle(RIGHT, clamp(e.load * 0.02, 0, 0.16)));
+    e.quat.setFromRotationMatrix(this.basis).multiply(TILT.setFromAxisAngle(RIGHT, e.tilt));
   }
 
   /** Every missile bends towards its jet, or towards a fresh flare */

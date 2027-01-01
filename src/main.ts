@@ -1,4 +1,5 @@
 import './style.css';
+import './hangar.css';
 import {
   ACESFilmicToneMapping, CircleGeometry, Color, DirectionalLight, HemisphereLight, Mesh, MeshBasicMaterial, PCFShadowMap, PMREMGenerator, PerspectiveCamera, Quaternion,
   Matrix4, Scene, Vector3, WebGLRenderer, type MeshStandardMaterial,
@@ -14,6 +15,7 @@ import { readings } from './jet/readings';
 import { HORNET, hornetPanel } from './jet/hornet';
 import { RAPTOR, raptorPanel } from './jet/raptor';
 import { PANORAMA, panoramaPanel } from './jet/panorama';
+import { touch } from './jet/touch';
 import { createVapour } from './jet/vapour';
 import { PLANES, type PlaneId } from './planes';
 import { FEET, Flight, KNOTS, clamp, scoreLanding, type CrashReason, type LandingScore, type Touchdown } from './sim/flight';
@@ -61,11 +63,12 @@ import { createBlast } from './world/blast';
 import { createGunfire, createSmoke } from './world/gunfire';
 import { createAirport } from './world/airport';
 import { BEARING, LID, SUN_COLOR, SUN_DIR, WEATHER, WEATHERS, emerge, inDeck, setWeather, type Weather } from './world/air';
+import { createHangar } from './world/hangar';
 import { CLOUDS, createClouds, createSky, inCloud } from './world/sky';
 import { createMeetScene } from './world/meet';
 import { createRaceScene } from './world/race';
 import { createStrikeScene } from './world/strike';
-import { Duel, type Foe } from './sim/duel';
+import { DUEL, Duel, type Foe } from './sim/duel';
 import { createDuelScene } from './world/duel';
 import { contacts, createTactical } from './ui/tactical';
 import { createFlareScene } from './world/flares';
@@ -81,6 +84,8 @@ startTelegram();
 declare const opening: { at(share: number): void; ready(): void; broken(title: string, say: string, copy: boolean): void };
 
 const stage = $('stage');
+// The glass and the signs of the airfield are painted with these letters; no page on the way there asks the browser for them.
+for (const face of ['700 20px Sofia', '500 20px Narrow', '600 20px Narrow', '500 20px "Barlow Semi Condensed"', '700 20px "Barlow Semi Condensed"']) void document.fonts?.load(face).catch(() => { /* another narrow face stands in */ });
 const renderer = new WebGLRenderer({ canvas: $<HTMLCanvasElement>('view'), antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
@@ -119,10 +124,11 @@ async function load(): Promise<[Assets, JetFiles]> {
       console.error(e);
       if (outdated.yes) { renewed(); await new Promise(() => { /* only a new page helps */ }); }
       put($('load-text'), "Couldn't load. Check your connection and try again [Yuklab bo'lmadi. Internetni tekshirib, qayta urining]");
+      $('load-text').hidden = false;
       $('retry').hidden = false;
       await new Promise((done) => $('retry').addEventListener('click', done, { once: true }));
       $('retry').hidden = true;
-      put($('load-text'), 'Loading the Shahrisabz valley [Shahrisabz vodiysi yuklanmoqda]');
+      $('load-text').hidden = true;
     }
   }
 }
@@ -170,6 +176,8 @@ const sound = new Sound();
 const record = new Tape();
 const radio = new Radio((from, length, clear) => { sound.speak(from, length, clear); if (mode === 'flying') record.notes.push({ t: elapsed, kind: 'speak', from, length, clear }); }, () => sound.hush());
 const glass = createGlass($('cockpit')), canopy = createCanopy($('cockpit'));
+/** Where the jet stands while the menu is open */
+const hall = createHangar(renderer);
 const flight = new Flight(), pilot = new Pilot(), sight = createSight($('hud'));
 
 /** Outside shape, cockpit and screens of one aircraft. */
@@ -235,7 +243,7 @@ function rise() {
 }
 function change(w: Weather) {
   if (w === weather) return;
-  weather = w; setWeather(w);
+  unseen = true; weather = w; setWeather(w);
   floor.material.color.set(LIGHT[w][4]); lightUp(w, w, 0); sun.castShadow = w !== 'fog'; risen = 0;
   land.night(w === 'night');
   airport.sun();
@@ -256,8 +264,9 @@ let craft: Hangar = hangar.get(first)!;
 
 /** Puts an aircraft on the runway in place of the current one. */
 function board(next: Hangar) {
+  hall.give(reflections);
   world.remove(craft.jet.group, craft.jet.shadow.quad);
-  craft = next;
+  craft = next; unseen = true;
   world.add(craft.jet.group, craft.jet.shadow.quad);
   craft.jet.group.add(vapour.onJet);
   vapour.fit(craft.plane.look);
@@ -458,7 +467,7 @@ function drawOwn() {
 function roughness() {
   const air = flight.onGround ? 0 : 1, [from, hard] = craft.plane.flight.ride?.buffet ?? [0.2, 1], buffet = hard * clamp((flight.alpha - from) / 0.12, 0, 1) * clamp((flight.speed / 120) ** 2, 0.3, 1);
   return calm * (shake + (1 - air) * Math.min(flight.speed / 90, 1) * (flight.onPavement() ? 0.22 : 1.2) + flight.afterburner * 0.15
-    + canopy.white * 0.45 + air * (buffet * 0.9 + (flight.stalling ? 0.4 : 0) + (flight.tooFast ? 1.1 : 0) + Math.max(0, flight.load - 5) * 0.1 * hard + haste() ** 2 * (0.25 + 0.5 * clamp(1 - flight.heightAboveGround / 500, 0, 1))));
+    + canopy.white * 0.45 + air * (buffet * 0.9 + flight.dragged * 0.3 + (flight.stalling ? 0.4 : 0) + (flight.tooFast ? 1.1 : 0) + Math.max(0, flight.load - 5) * 0.1 * hard + haste() ** 2 * (0.25 + 0.5 * clamp(1 - flight.heightAboveGround / 500, 0, 1))));
 }
 /** Some people feel sick from a shaking picture and have told their device so. */
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.3 : 1;
@@ -603,25 +612,21 @@ function watchEnd() {
 /** How far the outside camera has dropped back, 0 to 1 */
 let aback = 0;
 
-/** The menu's camera: where it stands round the jet, how high, and how many metres of the scene fill the free part of the screen */
-const spot = { round: 2.45, up: 2.6, across: 19, x: 0, y: 0, k: 0 };
-/** It sways before the jet's nose, slowly. With the last words before the flight open it comes nearer. */
+/** The menu's camera in the hangar: on an upright screen high before the nose, so that the jet lies along the picture; on a wide one low beside it.
+    `lens`: the angle a picture as wide as 100 takes of it, `tall`: the share of that which the jet needs in height. */
+const VIEWS = { tall: { from: new Vector3(-6.5, 8.5, -21.5), to: new Vector3(0.2, 1.2, -1.2), lens: 1.98, tall: 0.41 }, wide: { from: new Vector3(-11.5, 2.1, -17), to: new Vector3(0, 2, 0), lens: 1.6, tall: 0.3 } };
+const spot = { x: 0, y: 0, k: 0 }, stand = new Vector3(), aimed = new Vector3();
+/** It sways a little before the jet, slowly. */
 function parade(dt: number) {
-  const { x, y, w, h } = steps.space(), k = snap || (calm < 1) ? 1 : 1 - Math.exp(-dt * 3.2), near = steps.near;
-  const home = (near ? 2.8 : 2.4) + ((calm < 1) ? 0 : Math.sin(clock * 0.13) * (near ? 0.16 : 0.5));
-  spot.round += Math.atan2(Math.sin(home - spot.round), Math.cos(home - spot.round)) * k;
-  spot.up += ((near ? 1.7 : 2.6) - spot.up) * k;
-  const across = near ? 15.5 : h > w * 0.6 ? 14.5 : 18.5, tall = near ? 6 : 6.4;
-  // Pixels a metre may take, and the middle of the free space, both reached gently
-  const scale = Math.min(w / across, h / tall);
-  spot.k += (scale - spot.k) * k; spot.x += (x + w / 2 - spot.x) * k; spot.y += (y + h / 2 - spot.y) * k;
-  snap = false;
-  // The middle of the jet's length, not the point it balances on
-  const { cg, nozzle, lamps } = craft.plane.look, mid = flight.pos.z + Math.max(nozzle.flame, lamps.white[0][2]) / 2 - cg;
-  const far = height / 2 / Math.tan(eye.fov * Math.PI / 360) / Math.max(spot.k, 1);
-  eye.position.set(flight.pos.x + Math.sin(spot.round) * far, spot.up, mid + Math.cos(spot.round) * far);
-  eye.up.set(0, 1, 0);
-  eye.lookAt(flight.pos.x, flight.pos.y + 0.5, mid);
+  const { x, y, w, h } = steps.space(), k = snap || calm < 1 ? 1 : 1 - Math.exp(-dt * 4), view_ = wide ? VIEWS.wide : VIEWS.tall, { long, mid } = hall.size;
+  // Pixels the camera's angle may take, and the middle of the free space, both reached gently. A short jet is drawn a little larger, not as large as a long one.
+  const scale = Math.min(w * view_.lens, h / view_.tall) * (18.9 / long) ** 0.55;
+  spot.k += (scale - spot.k) * k; spot.x += (x + w * (wide ? 0.5 : 0.52) - spot.x) * k; spot.y += (y + h / 2 - spot.y) * k; snap = false;
+  const turn = calm < 1 ? 0 : Math.sin(clock * 0.16) * 0.045;
+  aimed.copy(view_.to).add(v.set(flight.pos.x, 0, flight.pos.z + mid + 1.34));
+  stand.copy(view_.from).sub(view_.to).applyAxisAngle(v.set(0, 1, 0), turn).add(aimed);
+  eye.position.copy(stand); eye.up.set(0, 1, 0); eye.lookAt(aimed);
+  eye.fov = 2 * Math.atan(height / 2 / Math.max(spot.k, 1)) * 180 / Math.PI; eye.near = 0.5;
   eye.setViewOffset(width, height, width / 2 - spot.x, height / 2 - spot.y, width, height);
 }
 
@@ -751,6 +756,7 @@ const learn = (part: number) => start('learn', PARTS[part].from);
 /** A take-off that begins at the parking place. The story goes straight to the runway. */
 const cold = () => chapter < 0 && saved('begin') !== 'runway';
 function start(m: Mission, from = 0, show = false) {
+  if (craft.jet.group.parent !== world) roll();
   leaveAce(); entry.seen = from === 2; entry.over = false; slipped = 0; duel.feats.length = praised = 0;
   mission = m; midway = from; taught = show;
   controls.untrack(); trial = m === 'landing' && !show ? tried() : ''; gain = 0; result = null; outcome.title = outcome.score = ''; assist.reset(); low.feats.length = range.feats.length = 0;
@@ -780,7 +786,7 @@ function start(m: Mission, from = 0, show = false) {
   $('fire').hidden = $('rocket').hidden = m !== 'range' && m !== 'strike' && m !== 'duel'; $('decoy').hidden = $('track').hidden = m !== 'duel'; ($('rocket') as HTMLButtonElement).disabled = false;
   $('menu').hidden = true; $('dialog').hidden = true; $('flight').hidden = false; $('flight').classList.toggle('taught', taught); $('controls').inert = taught; $('spot').hidden = true;
   sound.start(); void sound.tune(); radio.start(from > 0); said = ''; put($('hint'), '');
-  readings.reset(flight); aim();
+  readings.reset(flight); touch.reset(); aim();
   if (m === 'learn') { lessonAgain = partOf(from); lesson.start(from); } else lesson.stop();
 }
 
@@ -825,6 +831,8 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
   $('body').replaceChildren(...body);
   $('resume').hidden = $('tune').hidden = !canResume;
   $('extra').hidden = !first;
+  // Who pauses mostly wants to go on: that is the first button then, and any other way comes after it.
+  if (canResume) $('resume').after($('extra')); else $('extra').parentElement!.prepend($('extra'));
   put($('again'), again);
   if (first) { put($('extra'), first.text); $('extra').onclick = first.go; }
   $('mentor').hidden = mission !== 'landing' || taught;
@@ -832,7 +840,7 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
   $('dialog').hidden = false; $('dialog').classList.toggle('over', mode === 'over');
   $('flight').hidden = true;
   if (mode === 'over') aim();
-  if (desk) (first && first.text !== NEARER ? $('extra') : canResume ? $('resume') : $('again')).focus({ preventScroll: true });
+  if (desk) (canResume ? $('resume') : first && first.text !== NEARER ? $('extra') : $('again')).focus({ preventScroll: true });
   hud.clear();
 }
 
@@ -1257,7 +1265,7 @@ const lesson = createLesson({
   finish(part) {
     mode = 'over';
     const next = PARTS[part + 1], fly = { text: "Take off from the runway [Yo'lakdan uchish]", go: () => start('takeoff', 1) };
-    save('lesson-part', String(next ? part + 1 : 0));
+    save('lesson-part', String(next ? part + 1 : 0)); save(`seen-learn-${part}`, '1');
     if (part === 0) {
       lessonAgain = 1;
       dialog("Well done, you're flying! [Barakalla, siz uchyapsiz!]", [el('p', "You've learned to turn and add power. Now take off from the runway yourself. [Burish va tezlatishni o'rgandingiz. Endi yo'lakdan havoga o'zingiz ko'tariling.]")], false, fly, "Learn the symbols [Belgilarni o'rganish]");
@@ -1308,15 +1316,9 @@ if (MISSIONS.some((c) => c.id === tg.asked)) save('mission', tg.asked);
 /** The menu. What it says and how it is drawn is in ui/menu.ts. */
 const steps = createMenu({
   saved, save, choose, renewed, start: (m) => { const show = m === 'landing' && saved('landing-by') === 'teacher'; if (show) save('landing-by', ''); start(m, m === 'learn' ? PARTS[Number(saved('lesson-part')) || 0]?.from ?? 0 : 0, show); },
-  best(m, jet) {
-    if (m === 'race') { const b = bestRace(); return b ? `Best ${b.time.toFixed(2)} s [Rekord ${b.time.toFixed(2)} s]` : ''; }
-    const points = m === 'landing' ? Number(saved(bestKey(jet))) || 0 : Number(saved(m === 'duel' ? 'best-duel-points' : `best-${m}`)) || 0;
-    if (m === 'learn') { const part = Number(saved('lesson-part')) || 0; return saved('learnt') ? "Done [O'tilgan]" : part ? `Part ${part} / ${PARTS.length} [${part} / ${PARTS.length} qism]` : ''; }
-    return points ? m === 'landing' ? `Best ${points} points [Rekord ${points} ball]` : m === 'range' ? `Best ${points} [Rekord ${points} ta]` : m === 'duel' || m === 'low' || beside(m) ? `Best ${points} points [Rekord ${points} ball]` : `${points} s to spare [${points} s ortgan]` : '';
-  },
   // Not before the ground is sharp: on a slow line the two would hold each other up.
   fetchJets() { void sharp.then(() => { for (const id of Object.keys(PLANES) as PlaneId[]) if (!hangar.has(id)) void fetchJet(id).catch(() => { /* asked for again when it is chosen */ }); }); },
-  weather: picked, prepare, tale: { card: () => story.card, open: () => story.open() },
+  weather: picked, prepare, tale: (n) => story.open(n),
   desk: () => desk,
   moved() { if (mode === 'menu') { change(picked((saved('mission') ?? 'learn') as Mission)); aim(); } },
 });
@@ -1518,13 +1520,21 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) rest(
 tg.onAway(rest);
 if (inTelegram) {
   /** What leads one step back, the uppermost page first. A new page belongs in this list. */
-  const BACK = ['shot-close', 'story-back', 'medals-close', 'settings-close', 'film-back', 'film-close', 'brief-close', 'quit', 'entry', 'pause'].map($);
+  const BACK = ['shot-close', 'story-back', 'medals-close', 'settings-close', 'film-back', 'film-close', 'brief-close', 'sky-close', 'pick-close', 'yard-close', 'quit', 'entry', 'pause'].map($);
   const inSight = (e: HTMLElement) => !e.closest('[hidden]');
   onBack(() => BACK.find(inSight)?.click());
   setInterval(() => guide(!inSight($('menu')) || BACK.some(inSight), mode === 'flying'), 200);
 }
 // Any later tap wakes the sound again if the phone has stopped it.
 document.addEventListener('pointerup', () => { if (mode !== 'menu') sound.start(); });
+// The screens answer to a tap. A finger that moves looks around instead.
+let tap: { id: number; x: number; y: number; at: number } | null = null;
+stage.addEventListener('pointerdown', (e) => { tap = !e.button && !(e.target as Element).closest('button,#throttle,#stick,#pedals,#lesson,#dialog') ? { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp } : tap; });
+stage.addEventListener('pointerup', (e) => {
+  if (tap?.id !== e.pointerId) return;
+  const quick = e.timeStamp - tap.at < 350 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12; tap = null;
+  if (quick && mode === 'flying' && !outside && !taught && flight.power > 0.9 && touch.press(...craft.cockpit.under(e.clientX, e.clientY), performance.now(), craft.plane.id === 'f35' ? undefined : craft.cockpit.map)) nextPanel = nextDials = 0;
+});
 
 // Slow phones get fewer pixels instead of fewer frames, and with them fine ground only from closer by: more than half of the drawing time goes there.
 let slow = 0, fast = 0;
@@ -1579,6 +1589,24 @@ function sense(dt: number) {
   readings.update(dt, flight);
   flight.cloud = Math.max(inCloud(flight.pos), 0.5 * inDeck(flight.pos.y));
   pilot.update(dt, flight, (force, nose) => { sound.joint(force, outside); if (nose) thump('medium'); });
+}
+
+/** Whether the world outside has something that the screen has not drawn yet */
+let unseen = true;
+/** Out of the hangar, into the world */
+function roll() { hall.give(reflections); world.add(craft.jet.group); eye.near = 3; }
+function indoors(dt: number) {
+  const { jet } = craft;
+  jet.group.position.copy(flight.pos); jet.group.quaternion.copy(flight.quat); jet.group.visible = true;
+  jet.update(flight, clock); jet.bombs(2); jet.gun(0, false);
+  hall.take(jet.group, flight.pos);
+  parade(dt); eye.updateMatrixWorld();
+  renderer.clear(); hall.draw(eye);
+  canopy.draw(0, 0, 0, 0, width / 2, canvasHeight / 2, width, canvasHeight, false); glass.draw(eye, flight.quat, 0, width, canvasHeight);
+  sight.draw(dt, 0, 0, width / 2, height / 2, false);
+  if (!$('radio').hidden) { $('radio').hidden = true; $('radio').lastElementChild!.textContent = ''; }
+  heardAt.forget();
+  sound.update(flight, craft.plane.sound, false, outside, pilot.strain, undefined);
 }
 
 function frame(now: number) {
@@ -1675,6 +1703,10 @@ function frame(now: number) {
   // A jet that came down wrong ploughs on for a moment before it stands.
   sliding = mode === 'over' && watching && flight.crash ? flight.skate(dt) : 0;
   if (sliding > 4 && (dusty += dt) > 0.05) { dusty = 0; const r = flight.onPavement() ? 0.35 : 1; smoke.puff(v.copy(flight.pos).setY(groundHeight(flight.pos.x, flight.pos.z) + 0.3), push.copy(flight.vel).multiplyScalar(0.25).setY(1.5), 1.6 + r, 2.2, 4 * r + 1.5, 0.42 * r); }
+  // In the hangar nothing else is drawn; the airfield is drawn once behind it whenever something of it is new, so that the flight begins without a stop.
+  if (mode === 'menu' && !unseen) { indoors(dt); return; }
+  if (craft.jet.group.parent !== world) roll();
+  unseen = false;
   const { jet, cockpit, screens } = craft;
   jet.group.position.copy(flight.pos);
   jet.group.quaternion.copy(flight.quat);
@@ -1728,6 +1760,7 @@ function frame(now: number) {
 
   renderer.clear();
   renderer.render(world, eye);
+  if (mode === 'menu') { indoors(dt); return; }
   quarry(inside && tall); glance(inside && tall);
   if (inside && tall) {
     drawOwn();
@@ -1736,6 +1769,8 @@ function frame(now: number) {
   if (inside) readings.check(flight);
   if (inside && now > nextDials) {
     nextDials = now + 32;
+    if (mission === 'duel') touch.stores = [{ name: 'RADAR', left: duel.left.radar, of: DUEL.radar }, { name: 'HEAT', left: duel.left.heat, of: DUEL.heat }, { name: 'GUN', left: duel.rounds, of: craft.plane.gun.rounds }, { name: 'FLARE', left: duel.decoys.left, of: DUEL.flares }];
+    else if (mission === 'range') touch.stores = [{ name: 'GUN', left: range.rounds, of: craft.plane.gun.rounds }];
     if (now > nextPanel) { nextPanel = now + 100; screens.draw(flight, cockpit.small); }
     cockpit.draw(flight);
     cockpit.light(flight.quat);
@@ -1744,7 +1779,7 @@ function frame(now: number) {
   // Rain falls from the grey lid down, not above it. A cloud is white from the inside, and darker on the panel.
   const flown = mode === 'flying' || mode === 'paused', look_ = inside ? view.boresight : MIDDLE;
   if (!inside) { MIDDLE.x = width / 2; MIDDLE.y = canvasHeight / 2; }
-  canopy.draw(mode === 'paused' ? 0 : dt, flown && !entry.on ? inCloud(eye.position) * (1 - inDeck(eye.position.y)) : 0, inside && flown ? falling() : 0, flight.speed, look_.x, look_.y, width, canvasHeight);
+  canopy.draw(mode === 'paused' ? 0 : dt, flown && !entry.on ? inCloud(eye.position) * (1 - inDeck(eye.position.y)) : 0, inside && flown ? falling() : 0, flight.speed, look_.x, look_.y, width, canvasHeight, inside);
   glass.draw(eye, flight.quat, inside && flown && !entry.on ? 1 - canopy.white : 0, width, canvasHeight);
   cheer();
   if (entry.on) { if (mode === 'flying') radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike, duel, race, meet, way, low, trial, weather, taught, chapter }); }
@@ -1816,13 +1851,13 @@ if (!slowNet) await soon(1200);
 opening.ready();
 // The link that is sent from the last page of the story
 if (tg.asked === 'story') story.open();
-$('loading').remove();
+{ const l = $('loading'); l.classList.add('gone'); setTimeout(() => l.remove(), 400); }
 board(craft);
 resize();
 changeWind();
 menu();
 requestAnimationFrame(frame);
 // The voices come last. If a flight has begun meanwhile, the line on the air is heard from where it is.
-void sharp.then(() => sound.tune()).then(() => { if (mode === 'flying') radio.resume(); });
+void sharp.then(() => { unseen = true; return sound.tune(); }).then(() => { if (mode === 'flying') radio.resume(); });
 
-if (import.meta.env.DEV) Object.assign(window, { sim: { get jet() { return craft.jet; }, flight, way, start, clamp, radio, sound, renderer, world, eye, range, strike, duel, race, meet, low, pilot, entry, medals, story, clouds: CLOUDS[0], craft: () => craft, dialog, fought, nextView, record, openFilm, writeFilm, filmSound, teacher, land: () => { stopped = 1; }, get film() { return film; } } });
+if (import.meta.env.DEV) Object.assign(window, { sim: { hall, get jet() { return craft.jet; }, flight, way, start, clamp, radio, sound, renderer, world, eye, range, strike, duel, race, meet, low, pilot, entry, medals, story, clouds: CLOUDS[0], craft: () => craft, dialog, fought, nextView, record, openFilm, writeFilm, filmSound, teacher, land: () => { stopped = 1; }, get film() { return film; } } });
