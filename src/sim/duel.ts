@@ -28,6 +28,8 @@ const CHASED = 60, TOUGH = 85;
 const ROUND = 5500, CRUISE = 160;
 /** Gun: worth firing within so many metres, and how near a round has to pass */
 export const REACH = 1300; const HIT = 8, G = 9.81;
+/** A missile of each kind, kg: rounded from what is published for those a real F-35A carries */
+const WEIGHS = { radar: 160, heat: 85 };
 /** Seconds a missile's motor burns, as it is drawn too */
 export const BURNS = 4.2;
 /** Missiles: motor and fins, seconds they fly, how near they have to come. The player's are the better ones. */
@@ -636,6 +638,7 @@ export class Duel extends Gun {
 
   /** Every missile bends towards its jet, or towards a fresh flare */
   private chase(dt: number, f: Flight, on: (what: Event, at: Vector3) => void) {
+    f.cargo = this.left.radar * WEIGHS.radar + this.left.heat * WEIGHS.heat; f.rails = this.left.heat; f.doors = this.bays[0] + this.bays[1];
     for (const [i, side] of [-1, 1].entries()) { const open = this.missiles.some((m) => m.own && m.kind === 'radar' && m.side === side && m.age < 0.5); this.bays[i] = clamp(this.bays[i] + (open ? dt : -dt) / DOORS, 0, 1); }
     for (let i = this.missiles.length - 1; i >= 0; i--) {
       const m = this.missiles[i], kind = m.foe ? OURS : THEIRS, prey = m.foe ?? f, decoys = m.foe ? m.foe.decoys : this.decoys;

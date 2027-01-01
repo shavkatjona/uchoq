@@ -35,3 +35,12 @@ describe('missiles', () => {
     expect(speeds.at(-1)!).toBeLessThan(top * 0.8);
   });
 });
+
+describe('weapons aboard', () => {
+  it('weigh on the jet, and the open doors slow it a little', () => {
+    const f = new Flight(), d = new Duel(() => 0, () => 0.5); f.spec = PLANES.f35.flight; d.start(f, PLANES.f35.gun, 0);
+    const clean = f.mass; d.update(1 / 30, f, false, () => {}, () => {}); expect(f.mass - clean).toBeGreaterThan(700);
+    const fly = (doors: number) => { const g = new Flight(); g.spec = PLANES.f35.flight; g.startInAir(3000, 240, 0.7); g.doors = doors; for (let i = 0; i < 60; i++) { g.doors = doors; g.update(1 / 60); } return g.speed; };
+    const lost = fly(0) - fly(1); expect(lost).toBeGreaterThan(0.2); expect(lost).toBeLessThan(6);
+  });
+});
