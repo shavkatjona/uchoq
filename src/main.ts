@@ -560,7 +560,7 @@ for (const b of document.querySelectorAll('.turn')) {
 const course = new Vector3(0, 0, -1), camPos = new Vector3(), want = new Vector3(), look = new Vector3(), v = new Vector3();
 const headTilt = new Quaternion();
 /** The speed the outside camera has caught up with, and how far the jet has run away from its place before it, in metres */
-const trail = new Vector3(), drift = new Vector3();
+const trail = new Vector3(), drift = new Vector3(), toward = new Vector3();
 /** Where the eye would look with the head straight: the symbols belong there */
 const straight = new Quaternion(), turnedEye = new Quaternion();
 let snap = true;
@@ -1944,7 +1944,7 @@ function frame(now: number) {
   placeCamera(dt);
   eye.updateMatrixWorld();
   if (mode === 'flying') vapour.update(dt, flight, eye.position, clock, craft.jet.flex());
-  land.update(eye.position, ratio, clock);
+  land.update(eye.position, ratio, clock, eye.getWorldDirection(toward));
   const flow = entry.on && entry.last ? dt * SLOW : dt;
   if (balloons.group.visible && mode !== 'paused') { balloons.update(dt, range, clock); if (mode !== 'flying') range.firing = false; }
   if (rivals.group.visible && mode !== 'paused') { if (mode !== 'flying') { duel.firing = false; duel.shells.length = 0; } rivals.update(flow, duel, clock, renderer.domElement.height / 2, eye, flight); }
