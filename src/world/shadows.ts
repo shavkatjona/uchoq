@@ -15,7 +15,8 @@ function hull(q: P[]) {
 
 /**
  * One block of a village from above. Red: the noon shadows that are painted into town.webp, so that they can be taken out again.
- * Blue: the crowns painted there, flat blots from close by. Green: the shadows that houses, walls and trees throw under the present sun.
+ * Blue: the crowns painted there and their noon shadows, flat blots from close by; at a third of its strength the shadows they throw under the present sun,
+ * for the eye far off only: close by the real trees bring their own. Green: the shadows of houses and walls under the present sun.
  */
 function draw() {
   const c = document.createElement('canvas'); c.width = c.height = N;
@@ -53,12 +54,17 @@ function draw() {
     const [u, v, r] = crowns.slice(i, i + 3);
     fill(round(u + old[0] / 0.75 * 1.1 * r, v + old[1] / 0.75 * 1.1 * r, r), '#b00');
     // A crown starts at a man's height and is a little taller than wide.
-    fill(hull([...round(u + far[0] * 1.2 * r, v + far[1] * 1.2 * r, r * 0.8), ...round(u + far[0] * 2.4 * r, v + far[1] * 2.4 * r, r * 0.6)]), '#0f0');
   }
   g.globalCompositeOperation = 'source-over';
   for (let i = 0; i < crowns.length; i += 3) fill(round(crowns[i], crowns[i + 1], crowns[i + 2] * 0.85), '#000');
   g.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < crowns.length; i += 3) for (const r of [1.5, 1.35, 1.2]) fill(round(crowns[i], crowns[i + 1], crowns[i + 2] * r), '#005');
+  for (let i = 0; i < crowns.length; i += 3) {
+    const [u, v, r] = crowns.slice(i, i + 3), ou = old[0] / 0.75 * 1.1 * r, ov = old[1] / 0.75 * 1.1 * r;
+    fill(hull([...round(u + far[0] * 1.2 * r, v + far[1] * 1.2 * r, r * 0.8), ...round(u + far[0] * 2.4 * r, v + far[1] * 2.4 * r, r * 0.6)]), '#005');
+    // The crown together with the noon shadow painted beside it, in three steps towards a soft edge
+    for (const k of [1.55, 1.4, 1.25]) fill(hull([...round(u, v, r * k), ...round(u + ou, v + ov, r * k)]), '#003');
+  }
+  // Two steps and more are a blot; one third, as it stands alone, is a shadow.
   g.globalCompositeOperation = 'source-over';
   for (let i = 0; i < homes.length; i += 6) fill(box(homes[i], homes[i + 1], homes[i + 2], homes[i + 3], far, 0), '#000');
   return c;
