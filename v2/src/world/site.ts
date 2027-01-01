@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { canvas, rng } from '../util';
 import { inAir } from './sky';
-import { Kit, shade, skin, type Skin } from './kit';
+import { Kit, casts, shade, skin, type Skin } from './kit';
+import { Things } from './things';
 
 /**
  * What stands on the field. Places and ground plans follow the satellite picture (10 m to the dot): the long red roof by the
@@ -90,12 +91,12 @@ export class Site {
     for (const u of [765, 888, 1012, 1140]) for (const s of [1, -1]) { const v = 345, a = v + s * 34, b = v + s * 74, w = 21; bank(E, [[u - w, a], [u - w, b], [u + w, b], [u + w, a]], 2.8); }
     bank(E, [[778, 542], [925, 542], [925, 682], [778, 682], [778, 560]], 3.4); for (const [u, v] of [[820, 585], [880, 590], [818, 640], [882, 642]]) hall(E, u, v, .05, 34, 12, 4.6, slate, { c: 0xb0a890, k: 'concrete' }, 1, 1.8); hall(E, 1392, 462, .62, 34, 26, 7, zinc, { c: 0x8fa3b0, k: 'sheet' }, 1);
     house(E, 1262, 200, T / 2, { w: 20, d: 9, n: 1, roof: slate }); fence(E, [[700, 505], [760, 470], [1230, 455]]);
-    const m = skin(), s = shade(); for (const k of [W, M, E]) this.group.add(k.build(m, s)); this.faces = W.faces + M.faces + E.faces;
+    const m = skin(), s = shade(); for (const k of [W, M, E]) { const o = k.build(m, s); this.halls.push(o); this.group.add(o); } const th = this.things = new Things(m, s); this.group.add(th.group); this.faces = W.faces + M.faces + E.faces + th.faces;
     // radar that turns
     const R = new Kit(); R.at(0, 0, 0, () => { const c: Skin = { c: 0xb9bdb8, k: 'steel' }; for (let i = 0; i < 9; i++) { const x = -4 + i, z = .9 - x * x * .055; R.bar([x, -1, z - .5], [x, 0, z], .05, c); R.bar([x, 0, z], [x, 1.3, z - .5], .05, c); } for (const [y, o] of [[-1, -.5], [-.5, -.2], [0, 0], [.45, -.13], [.9, -.3], [1.3, -.5]]) for (let i = 0; i < 8; i++) { const x = -4 + i, x1 = x + 1; R.bar([x, y, .9 - x * x * .055 + o], [x1, y, .9 - x1 * x1 * .055 + o], .035, c); } R.bar([0, -1.6, 0], [0, 0, .8], .12, c); R.bar([0, -1, .5], [0, -.6, -2.2], .06, c); R.box(0, -.8, -2.3, .5, .4, .4, dark, dark, true); R.still(); }); const q = R.build(m, s); q.position.set(12, 9.8, -168); this.spin = q; this.group.add(q);
     this.hoist(); const lamp = (x: number, y: number, z: number) => { const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: new THREE.Color(1.6, .12, .05), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, sizeAttenuation: false })); o.scale.setScalar(.006); o.position.set(x, y, z); this.group.add(o); this.beacon.push(o); }; lamp(tu + 1.5, 29.2, -tv);
   }
-  faces = 0;
+  faces = 0; private halls: THREE.Object3D[] = []; things!: Things; private local = new THREE.Vector3();
   /** The flag of Uzbekistan by the squadron's door. */
   private hoist() {
     const [c, d] = canvas(256, 128), f = (k: string, y: number, h: number) => { d.fillStyle = k; d.fillRect(0, y, 256, h); }; f('#0099b5', 0, 41); f('#ce1126', 41, 3); f('#fff', 44, 40); f('#ce1126', 84, 3); f('#1eb53a', 87, 41); d.fillStyle = '#fff'; d.beginPath(); d.arc(36, 20, 14, 0, 7); d.fill(); d.fillStyle = '#0099b5'; d.beginPath(); d.arc(41, 20, 13.2, 0, 7); d.fill(); d.fillStyle = '#fff'; for (let j = 0; j < 3; j++) for (let i = 2 - j; i < 5; i++) { const x = 60 + i * 9.5, y = 10 + j * 10; d.beginPath(); for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5 - Math.PI / 2, q = k % 2 ? 1.5 : 3.8; d.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } d.fill(); }
@@ -103,5 +104,5 @@ export class Site {
       float a_ = position.x / 3., w_ = sin(position.x * 2.6 - time * 4.2 + position.y * .6) * .2 * a_ + sin(position.x * 5.1 - time * 6.7) * .06 * a_; transformed.z += w_; transformed.y -= a_ * a_ * .35; transformed.x *= .94;`).replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(vec3(-(cos(position.x * 2.6 - time * 4.2 + position.y * .6) * .52 * position.x / 3.), 0., 1.));'); }, 'flag'));
     m.position.set(-772, 10.1, -409); m.rotation.y = .5; m.userData.time = u.time; this.flag = m; this.group.add(m);
   }
-  update(t: number) { if (this.spin) this.spin.rotation.y = -t * .9; if (this.flag) (this.flag.userData.time as { value: number }).value = t; for (const b of this.beacon) b.visible = t % 1.6 < .8; }
+  update(t: number, eye: THREE.Vector3) { const e = this.group.worldToLocal(this.local.copy(eye)); this.things.update(e); for (const o of this.halls) casts(o, e); if (this.spin) this.spin.rotation.y = -t * .9; if (this.flag) (this.flag.userData.time as { value: number }).value = t; for (const b of this.beacon) b.visible = t % 1.6 < .8; }
 }

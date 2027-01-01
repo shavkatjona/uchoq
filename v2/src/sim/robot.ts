@@ -26,6 +26,7 @@ export class Robot {
       const [u, v] = field(f.pos); while (this.k < this.way.length - 1 && Math.hypot(this.way[this.k][0] - u, this.way[this.k][1] - v) < 14) this.k++; const end = id === 'line' && Math.hypot(-1200 - u, 2 - v) < 30 || this.k === this.way.length - 1, q = end ? [Math.max(u + 40, -1160), 0] : this.way[this.k], p = world(q[0], q[1]), e = turn(f.heading, Math.atan2(p.x - f.pos.x, -(p.z - f.pos.z)) / D2R);
       c.pitch = c.roll = 0; c.yaw = clamp(e * .05, -1, 1); const want = id === 'hold' ? (this.wait > 0 && v > 62 ? 4 : 0) : Math.abs(e) > 12 ? 4 : 9, sp = f.vel.length(); c.throttle = clamp((want - sp) * .09, 0, .35); c.brake = want === 0 ? 1 : sp > want + 1 ? .4 : 0; if (want === 0) c.throttle = 0; return;
     }
+    if (id === 'run') { const go = f.vel.length() > .3 && this.wait < 6 ? 0 : 1; c.brake = 1; c.pitch = c.roll = 0; c.yaw = 0; c.throttle = go * .48; return; }
     if (id === 'roll') { const [, v] = field(f.pos); c.throttle = 1; c.yaw = clamp(turn(f.heading, 76.6 + clamp(v * 1.2, -6, 6)) * .08, -1, 1); return; } c.yaw = 0;
     if (id === 'rotate') { c.throttle = 1; c.pitch = .85; c.roll = clamp(-f.bank, -1, 1); return; }
     if (id === 'up' || id === 'flapup') { c.throttle = .8; c.pitch = clamp((10 - f.pitch / D2R) * .05, -.3, .5); c.roll = clamp(-f.bank, -1, 1); return; }

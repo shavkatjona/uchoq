@@ -35,7 +35,7 @@ function tape(d: D, x: number, y: number, w: number, h: number, v: number, per: 
 }
 /** Flight page: horizon, speed, height, climb. */
 export function pfd(d: D, x: number, y: number, w: number, h: number, f: Flight, n: Nav) {
-  attitude(d, x, y, w, h, f); tape(d, x, y + h * .12, w * .19, h * .72, Math.max(0, f.ias), 120, 10, 20, false); tape(d, x + w * .78, y + h * .12, w * .22, h * .72, f.pos.y * FT, 1600, 100, 200, true); const s = h * .055;
+  attitude(d, x, y, w, h, f); tape(d, x, y + h * .12, w * .19, h * .72, f.onGround && f.cas * KT < 30 ? 0 : Math.max(0, f.ias), 120, 10, 20, false); tape(d, x + w * .78, y + h * .12, w * .22, h * .72, f.pos.y * FT, 1600, 100, 200, true); const s = h * .055;
   text(d, `M ${f.mach.toFixed(2)}`, x + 6, y + h * .91, s, C.w); text(d, `${f.nz.toFixed(1)} G`, x + 6, y + h * .06, s, C.w); text(d, `${Math.round(f.vs * FT * 60 / 100) * 100}`, x + w - 6, y + h * .06, s, C.g, 'right'); text(d, `RA ${Math.round(Math.min(5000, Math.max(0, f.agl * FT)))}`, x + w - 6, y + h * .91, s, C.g, 'right');
   d.fillStyle = 'rgba(0,0,0,.7)'; d.fillRect(x + w / 2 - w * .09, y + h * .88, w * .18, h * .08); text(d, String(Math.round(f.heading) % 360).padStart(3, '0') + '°', x + w / 2, y + h * .922, s * 1.2, C.w, 'center');
   if (n.ils) { const cx = x + w / 2, cy = y + h / 2; line(d, C.grey, 1, cx - w * .2, y + h * .83, cx + w * .2, y + h * .83); d.fillStyle = C.m; d.beginPath(); d.arc(cx + clamp(n.loc / 2.5, -1, 1) * w * .2, y + h * .83, 5, 0, 7); d.fill(); line(d, C.grey, 1, x + w * .75, cy - h * .2, x + w * .75, cy + h * .2); d.beginPath(); d.arc(x + w * .75, cy - clamp(n.gs / .7, -1, 1) * h * .2, 5, 0, 7); d.fill(); }
