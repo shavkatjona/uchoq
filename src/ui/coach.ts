@@ -130,6 +130,11 @@ function rolling(f: Flight, way: Route, by: (touch: string, keys: string) => str
   // Soft ground holds the wheels: idle power, or the little that the taxiway needs, does not move it.
   if (!f.onPavement() && V < 4) return by("The wheels sink in the grass: throttle up to 60% [O'tda g'ildiraklar botadi: tortqini 60% gacha suring]", "The wheels sink in the grass: throttle up to 60% with Shift [O'tda g'ildiraklar botadi: Shift bilan tortqini 60% ga oshiring]");
   if (V < 2 && c.throttle < 0.17) return by('Throttle up to 20% [Tortqini 20% gacha suring]', 'Press Shift: throttle up to 20% [Shift ni bosing: tortqi 20% ga chiqsin]');
+  // On the runway: no power before the nose points down it.
+  if (way.turning) {
+    if (!way.swing) return "Roll slowly to the centerline [Yo'lak o'rtasiga sekin yuring]";
+    return way.swing > 0 ? "Turn right until the runway is straight ahead [Yo'lak ro'parangizda bo'lguncha o'ngga buriling]" : "Turn left until the runway is straight ahead [Yo'lak ro'parangizda bo'lguncha chapga buriling]";
+  }
   if (Math.abs(way.off) > 5) return `The green lights are to the ${way.off > 0 ? 'left: turn left' : 'right: turn right'} [Yashil chiroqlar ${way.off > 0 ? 'chapda: chapga' : "o'ngda: o'ngga"} buriling]`;
   if (bend && bend.far < 60 && V > 8.5) return 'Turn ahead: throttle down, slow down [Oldinda burilish: tortqini tushirib, sekinlang]';
   if (bend && bend.far < 14) return by(`Follow the green lights, turn ${turn} [Yashil chiroqlar bo'ylab ${side} buriling]`, `Follow the green lights, turn ${turn}: ${bend.way > 0 ? 'D' : 'A'} [Yashil chiroqlar bo'ylab ${side} buriling: ${bend.way > 0 ? 'D' : 'A'}]`);

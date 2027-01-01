@@ -25,6 +25,7 @@
 #tubes{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at var(--x) var(--y),#0000 calc(var(--r)*.9),#010503b0 calc(var(--r)*.98),#010302f0 calc(var(--r)*1.04))}#tubes[hidden]{display:none}
 #nvc{position:absolute;z-index:1;top:calc(var(--t) + 60px);left:10px;height:44px;min-width:44px;padding:0 11px;display:flex;align-items:center;gap:8px;border-radius:10px;background:var(--glass);box-shadow:var(--edge);font-size:15px;font-weight:600}
 #nvc[hidden],#nvc.known span,.wide:not(.desk) #nvc span,#stage:not(.desk) #nvc kbd{display:none}#nvc svg{width:22px;height:22px}#nvc .uz{font-size:12px}#nvc[aria-pressed=true]{color:#8dffae;box-shadow:0 0 0 2px #59f08a}
+.high:not(.wide) #nvc:not(.known){flex-direction:column;gap:2px;height:auto;padding:7px 8px;font-size:12px;line-height:1.15;text-align:center}.high:not(.wide) #nvc .uz{display:block;font-size:10.5px}
 .wide #nvc{left:calc(var(--l) + 12px)}#stage.strip:not(.wide) #nvc{top:calc(var(--t) + 62px)}
 
 /* What is said on the radio, in words */

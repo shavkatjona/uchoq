@@ -506,7 +506,8 @@ function aim() {
   faceFront();
   let h = height;
   if (inside) {
-    ahead = craft.cockpit.layout(width, height, controlsTop(), Math.min(devicePixelRatio || 1, 2.5), wide, $('fire').hidden ? undefined : $('top').offsetTop + 96);
+    stage.classList.toggle('high', craft.cockpit.high);
+    ahead = craft.cockpit.layout(width, height, controlsTop(), Math.min(devicePixelRatio || 1, 2.5), wide, $('fire').hidden && !craft.cockpit.high ? undefined : $('top').offsetTop + 96);
     view = { ...ahead, boresight: { ...ahead.boresight } };
     h = Math.min(height, ahead.bottom + (wide ? 0 : ahead.reach.up));
   } else {
@@ -1736,7 +1737,7 @@ function frame(now: number) {
     if (taught || mission === 'race' || mission === 'strike') guard.reset(); else if (guard.fly(flight, dt)) assist.reset(); // else the easy controls gather up what they could not do meanwhile, and push the nose down again after it
     stir(dt); flight.recoil = gunner()?.firing ? craft.plane.gun.recoil : 0;
     if (taught) for (let left = dt; left > 1e-4; left -= 1 / 30) { const step = Math.min(left, 1 / 30); teacher.fly(step, flight); flight.update(step); } else flight.update(dt);
-    way.update(flight.pos, flight.onGround);
+    way.update(flight.pos, flight.onGround, flight.attitude().heading, flight.speed);
     if (FILMED.includes(mission) && !flight.crash) record.push(elapsed, flight);
     if (controls.rocket()) {
       if (mission === 'strike') { if (strike.drop(flight)) { sound.eject(); thump('heavy'); shake = Math.max(shake, 0.6); } }
