@@ -21,6 +21,8 @@ export class Chief {
   put(at: THREE.Vector3, face: THREE.Vector3) { this.root.position.copy(at); this.goal.copy(at); this.face.copy(face); this.yaw = Math.atan2(at.x - face.x, at.z - face.z); this.till = -1; this.hand = 0; this.next = null; }
   /** Raises his hand, then goes to `then`. */
   salute(then: THREE.Vector3) { this.till = this.t + 3.2; this.next = then; } private next: THREE.Vector3 | null = null;
+  /** Right arm up round what lies on his shoulder, 0 to 1; call after update. */
+  hold(k: number) { const u = this.p.upperR.rotation, f = this.p.foreR.rotation; u.set(u.x * (1 - k) + .95 * k, 0, u.z * (1 - k) + .22 * k); f.set(f.x * (1 - k) + 1.75 * k, 0, 0); }
   get near() { return this.root.position; }
   update(dt: number) {
     this.t += dt; if (this.next && this.t > this.till) { this.goal.copy(this.next); this.next = null; } const r = this.root, d = A.copy(this.goal).sub(r.position).setY(0), left = d.length(), want = left > .12 ? Math.min(1.45, left * 1.6 + .25) : 0; this.go += clamp(want - this.go, -3.5 * dt, 2.2 * dt);
