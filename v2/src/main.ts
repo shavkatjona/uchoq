@@ -196,6 +196,10 @@ function finish() {
 }
 
 // ---------------------------------------------------------------- every frame
+/** The legs push in under load and hang out in the air; the wheel always stands on the ground. */
+const hang = [0, 0, 0], legs = (f: Flight, dt: number) => { for (let i = 0; i < 3; i++) hang[i] = f.wow[i] ? Math.min(.2, f.comp[i] - .16) : Math.max(-.16, hang[i] - dt * 1.1); return hang; };
+/** The seams between the slabs: the nose wheel goes over one, then the main wheels. */
+const jolt = (f: Flight) => { const v = f.vel.length(); if (!f.onGround || v < 2) return 0; const k = .0012 + .0034 * clamp(v / 60), hit = (d: number) => { const s = d / v; return Math.exp(-s * 11) * Math.sin(s * 62); }; return k * ((f.wow[0] ? hit(f.seam) : 0) + .7 * hit((f.seam + 70 - (f.s.main[1] - f.s.nose[0])) % 7)); };
 const P: Pose = { ...REST }, sys = { power: false, apu: 0, canopy: 1, warn: [] as string[], t: 0, map: null as ImageBitmap | null, route: [{ x: 0, z: 0 }, WAYPOINT], leg: 1, boot: 0, test: 0 }, eye = new THREE.Vector3(), q0 = new THREE.Quaternion(), e0 = new THREE.Euler(0, 0, 0, 'YXZ'), v0 = new THREE.Vector3(), v1 = new THREE.Vector3(); let lean = 0, flew = 0, bent = 0, touched = 0, shiver = 0;
 function fly(dt: number) {
   const p = play!, { f, s, w, hands } = p, c = f.c, g = f.onGround, K = (a: string, b = '') => (keys.has(a) || keys.has(b) ? 1 : 0); const want = { p: clamp(K('KeyS', 'ArrowDown') - K('KeyW', 'ArrowUp') + pad.y, -1, 1), r: clamp(K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft') + pad.x, -1, 1), y: K('KeyE') - K('KeyQ') };
@@ -207,7 +211,7 @@ function fly(dt: number) {
   if (p.robot) for (const a of Object.values(p.cock.acts)) a.want = s.on[a.id as Switch] ? 1 : 0;
   if (id === 'f14') for (const k of ['engR', 'engL'] as const) { const a = p.cock.acts[k]; if (!s.on[k] && a.want) { a.want = 0; if (!chase) sound.desk?.throw(k, id, false); } }
   // the jet as seen
-  const j = p.j; j.g.position.copy(f.pos); j.g.quaternion.copy(f.q); const f14 = id === 'f14'; rams.step(dt, f); Object.assign(P, { gear: f.gear, canopy: s.canopy, flap: rams.flapR, flapL: rams.flapL, slat: f.slat, stabL: rams.stabL, stabR: rams.stabR, ailL: rams.ailL, ailR: rams.ailR, spoilL: rams.spoilL, spoilR: rams.spoilR, rud: rams.rud, noz: f.engines[0].burn > .05 ? 1 : lerp(.9, 0, smooth(f.s.idle, 1, f.engines[0].n)), vane: id === 'f22' ? -f.elev * 18 * clamp(1 - f.qbar / 25000) : 0, sweep: f.sweep, spin: f.spin, steer: f.steer, lamps: s.power, burn: f.engines[0].burn, brake: f14 ? f.sb : Math.max(f.sb, f.dump) }); smoke.update(f, dt); j.m.set(P, t); bent = j.m.flex(dt, f.nz);
+  const j = p.j; j.g.position.copy(f.pos); j.g.quaternion.copy(f.q); const f14 = id === 'f14'; rams.step(dt, f); Object.assign(P, { gear: f.gear, canopy: s.canopy, flap: rams.flapR, flapL: rams.flapL, slat: f.slat, stabL: rams.stabL, stabR: rams.stabR, ailL: rams.ailL, ailR: rams.ailR, spoilL: rams.spoilL, spoilR: rams.spoilR, rud: rams.rud, noz: f.engines[0].burn > .05 ? 1 : lerp(.9, 0, smooth(f.s.idle, 1, f.engines[0].n)), vane: id === 'f22' ? -f.elev * 18 * clamp(1 - f.qbar / 25000) : 0, sweep: f.sweep, spin: f.spin, steer: f.steer, lamps: s.power, burn: f.engines[0].burn, brake: f14 ? f.sb : Math.max(f.sb, f.dump), legs: legs(f, dt) }); smoke.update(f, dt); j.m.set(P, t); bent = j.m.flex(dt, f.nz);
   Object.assign(sys, { power: s.power, apu: s.apu, canopy: s.canopy, warn: s.warn, t: f.time + 1800, map: chart, leg: w.at('back') ? 0 : 1, boot: s.boot, test: s.test }); const nav = w.nav();
   // phones that can shiver do so when the wheels meet the ground and when the air tears off the wing
   if (PHONE && !sound.muted && !p.robot) { if (f.touch.n > touched) navigator.vibrate?.(Math.round(20 + 22 * clamp(Math.abs(f.touch.vs), 0, 4))); else if (!f.onGround && f.buffet > .45 && t > shiver) { shiver = t + .28 - .12 * clamp(f.buffet); navigator.vibrate?.(12); } } touched = f.touch.n;
@@ -240,7 +244,7 @@ function view(dt: number) {
     const f = play.f; if (chase) {
 if (snap) outside.reset(); snap = false; outside.update(paused ? 0 : dt, f.pos, f.vel, f.heading * D2R, (f.s.id === 'f35' ? 24 : 28) * far, look.yaw, look.pitch, (x, z) => land.height(x, z)); cam.position.copy(outside.at); cam.up.set(0, 1, 0); cam.lookAt(outside.aim); fov = wide ? 52 : 68; near = .4; span = 26;
     } else {
-      const s = f.s; lean += (smooth(5, 10, f.alpha / D2R) * f.gear * (f.onGround ? 0 : 1) - lean) * (1 - Math.exp(-dt * 1.2)); /* on approach the nose is high: the pilot sits up to keep the runway above the dashboard */ play.cock.root.localToWorld(eye.set(seat.x, seat.y + lean * .05, seat.z)); cam.position.copy(eye); e0.set(look.pitch + seat.pitch, look.yaw + seat.yaw, seat.roll); cam.quaternion.copy(j.g.quaternion).multiply(q0.setFromEuler(e0)); fov = (wide ? 64 : 76) * (1 - .5 * look.zoom); near = .08; span = 4.2; void s;
+      const s = f.s; lean += (smooth(5, 10, f.alpha / D2R) * f.gear * (f.onGround ? 0 : 1) - lean) * (1 - Math.exp(-dt * 1.2)); /* on approach the nose is high: the pilot sits up to keep the runway above the dashboard */ play.cock.root.localToWorld(eye.set(seat.x, seat.y + lean * .05 + jolt(f), seat.z)); cam.position.copy(eye); e0.set(look.pitch + seat.pitch, look.yaw + seat.yaw, seat.roll); cam.quaternion.copy(j.g.quaternion).multiply(q0.setFromEuler(e0)); fov = (wide ? 64 : 76) * (1 - .5 * look.zoom); near = .08; span = 4.2; void s;
     }
   }
   if (play) j.m.seen(cam);

@@ -22,6 +22,7 @@ export class Flight {
   constructor(public s: Spec, public ground: (x: number, z: number) => number) { this.fuel = s.fuel; this.engines = Array.from({ length: s.engines }, () => ({ n: 0, on: false, crank: false, egt: 18, burn: 0, thrust: 0, flow: 0, light: 0 })); }
   get mass() { return this.s.empty + 180 + this.fuel; }
   /** Knots on the instruments: too little air to measure below 30. */ get ias() { const k = this.cas * 1.94384; return k < 30 ? 0 : k; }
+  /** Way since the nose wheel crossed the last seam between the slabs, which lie seven metres apart. */ seam = 0;
   get onGround() { return this.wow[1] || this.wow[2]; }
   private rnd() { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 1073741823.5 - 1; }
   place(x: number, y: number, z: number, headingDeg: number) { this.pos.set(x, y, z); this.q.setFromAxisAngle(v1.set(0, 1, 0), -headingDeg * D2R); this.vel.set(0, 0, 0); this.w.set(0, 0, 0); }
@@ -104,6 +105,7 @@ export class Flight {
     // ---- motion
     const acc = F.clone().divideScalar(m); this.nz += (acc.y / G - this.nz) * Math.min(1, dt * 25); this.nx += (-acc.z / G - this.nx) * Math.min(1, dt * 20); this.ny += (acc.x / G - this.ny) * Math.min(1, dt * 20); this.slip = this.ny; acc.applyQuaternion(this.q); acc.y -= G; this.vel.addScaledVector(acc, dt); this.pos.addScaledVector(this.vel, dt);
     const I = s.I, wx = wb.x, wy = wb.y, wz = wb.z; wb.x += (Mo.x - (I[0] - I[2]) * wz * wy * .3) / I[1] * dt; wb.y += Mo.y / I[2] * dt; wb.z += Mo.z / I[0] * dt; const wl = wb.length(); if (wl > 1e-6) this.q.multiply(q1.setFromAxisAngle(v1.copy(wb).divideScalar(wl), wl * dt)).normalize();
+    if (grd) this.seam = (this.seam + sp * dt) % 7;
     if (grd && (c.park || c.brake > .8) && sp < .06 && T < m * 2) { this.vel.x = this.vel.z = 0; wb.y = 0; }
     // ---- attitude for the instruments
     const fwd = v1.set(0, 0, -1).applyQuaternion(this.q); this.pitch = Math.asin(clamp(fwd.y, -1, 1)); this.heading = (Math.atan2(fwd.x, -fwd.z) / D2R + 360) % 360; const u2 = v2.set(0, 1, 0).applyQuaternion(this.q), ri = v3.set(1, 0, 0).applyQuaternion(this.q); this.bank = Math.atan2(-ri.y, u2.y); this.vs = this.vel.y; const hs = Math.hypot(this.vel.x, this.vel.z); this.gamma = sp > 3 ? Math.atan2(this.vel.y, hs) : 0; this.track = hs > 2 ? (Math.atan2(this.vel.x, -this.vel.z) / D2R + 360) % 360 : this.heading;
