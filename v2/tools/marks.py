@@ -54,7 +54,7 @@ if name == 'f22':
     def sides(s_, k):
         shape(arrow, .34, .10, (k * .72, 3.72, .24), s_, YE, 0 if s_ == 'L' else 180); words('RESCUE', .05, (k * .72, 3.98, .24), s_, DK)
         shape(tri, .13, .12, (k * .66, 4.62, .30), s_, RD); words('DANGER', .022, (k * .66, 4.62, .385), s_, RD); words('EJECTION SEAT', .018, (k * .66, 4.62, .21), s_, RD)
-        words('DANGER\nJET INTAKE', .05, (k * .92, 5.02, -.10), s_, RD); words('NO STEP', .035, (k * 1.5, 6.5, .30), 'T', DK); words('GROUND HERE', .018, (k * .8, 5.9, -.35), s_, DK); shape(dot, .03, .03, (k * .8, 5.82, -.35), s_, DK)
+        words('DANGER\nJET INTAKE', .05, (k * .92, 5.02, -.10), s_, RD); words('NO STEP', .035, (k * 1.5, 6.5, .30), 'T', DK); words('GROUND HERE', .018, (k * .8, 5.9, -.35), s_, DK); shape(dot, .03, .03, (k * .8, 5.9, -.31), s_, DK)
         words('CANOPY RELEASE\nPULL HANDLE', .016, (k * .74, 4.15, .17), s_, DK); shape(frame(), .20, .12, (k * .76, 3.35, -.10), s_, DK, a=.6); words('PITOT\nDO NOT COVER', .016, (k * .3, .82, -.06), s_, DK)
         strip(.52, .05, (k * .55, 2.45, .10), s_, 4 * k); strip(.40, .05, (k * 2.35, 13.4, 1.5), s_, 62 * k); strip(.55, .05, (k * 1.6, 15.2, .1), s_)
         for i, (a_, b_) in enumerate(((3.0, 10.3), (4.2, 11.0), (5.2, 11.8))): words('NO STEP', .035, (k * a_, b_ + .9, .2), 'T', DK)
@@ -82,10 +82,10 @@ if name == 'f35':
 if name == 'f14':
     BK, RD = '202224', 'a81a14'
     def sides(s_, k):
-        shape(arrow, .42, .13, (k * .7, 4.25, .22), s_, 'e0b020', 0 if s_ == 'L' else 180); words('RESCUE', .065, (k * .7, 4.62, .22), s_, BK); shape(tri, .17, .16, (k * .7, 5.35, .30), s_, RD); words('DANGER', .03, (k * .7, 5.35, .41), s_, RD); words('EJECTION SEAT', .024, (k * .7, 5.35, .195), s_, RD); shape(tri, .17, .16, (k * .7, 7.0, .32), s_, RD); words('EJECTION SEAT', .024, (k * .7, 7.0, .215), s_, RD)
+        shape(arrow, .42, .13, (k * .7, 4.25, .22), s_, 'e0b020', 0 if s_ == 'L' else 180); words('RESCUE', .065, (k * .7, 4.62, .22), s_, BK); shape(tri, .17, .16, (k * .7, 5.35, .30), s_, RD); words('DANGER', .03, (k * .7, 5.35, .41), s_, RD); words('EJECTION SEAT', .024, (k * .7, 5.35, .195), s_, RD); shape(tri, .17, .16, (k * .7, 6.3, .32), s_, RD); words('EJECTION SEAT', .024, (k * .7, 6.3, .215), s_, RD)
         shape(tri, .34, .30, (k * 1.95, 7.3, -.12), s_, RD); words('DANGER', .06, (k * 1.95, 7.3, .09), s_, RD); words('JET INTAKE', .06, (k * 1.95, 7.3, -.36), s_, RD); words('BEWARE OF BLAST', .05, (k * 2.0, 15.6, .05), s_, RD)
         words('NO STEP', .045, (k * 1.5, 7.2, .55), 'T', BK); words('NO STEP', .045, (k * 3.7, 12.9, .5), 'T', BK); words('NO STEP', .045, (k * 6.0, 14.2, .5), 'T', BK); words('NO STEP', .045, (k * 8.2, 14.9, .5), 'T', BK); words('NO PUSH', .04, (k * 3.3, 16.9, 0), 'T', BK)
-        words('PITOT STATIC\nDO NOT COVER', .02, (k * .5, 1.75, -.02), s_, BK); words('GROUND HERE', .024, (k * .7, 6.35, -.3), s_, BK); shape(dot, .035, .035, (k * .7, 6.26, -.3), s_, BK); words('TIRE PRESSURE 245 PSI', .024, (k * 2, 9.0, -.55), s_, BK); words('JACK POINT', .03, (k * 1.6, 8.9, -.78), 'B', BK); shape(ringd, .07, .07, (k * 1.6, 8.78, -.78), 'B', BK); words('HYD FLUID\nMIL-H-83282', .02, (k * 2.05, 11.5, -.25), s_, BK); words('OIL', .03, (k * 2.02, 12.6, -.2), s_, BK)
+        words('PITOT STATIC\nDO NOT COVER', .02, (k * .5, 1.75, -.02), s_, BK); words('GROUND HERE', .024, (k * .7, 6.35, -.3), s_, BK); shape(dot, .035, .035, (k * .7, 6.35, -.25), s_, BK); words('TIRE PRESSURE 245 PSI', .024, (k * 2, 9.0, -.55), s_, BK); words('JACK POINT', .03, (k * 1.6, 8.9, -.78), 'B', BK); shape(ringd, .07, .07, (k * 1.6, 8.78, -.78), 'B', BK); words('HYD FLUID\nMIL-H-83282', .02, (k * 2.05, 11.5, -.25), s_, BK); words('OIL', .03, (k * 2.02, 12.6, -.2), s_, BK)
         strip(.55, .06, (k * .6, 3.05, .02), s_, 6 * k); strip(.45, .06, (k * 1.75, 15.0, 1.9), s_); strip(.6, .06, (k * 2.02, 14.2, .12), s_)
         words('CANOPY\nEXTERNAL RELEASE', .022, (k * .7, 4.95, -.02), s_, BK); shape(frame(.05), .22, .14, (k * .7, 4.95, -.14), s_, BK); shape(frame(.04), .32, .46, (k * .7, 5.85, -.28), s_, BK, a=.5); words('BOARDING LADDER', .02, (k * .7, 5.85, -.02), s_, BK, a=.8 if s_ == 'L' else 0)
         walk([(.72, 8.3), (2.3, 8.3), (2.3, 12.9), (1.0, 12.9), (.72, 8.3)] if k > 0 else [(-.72, 8.3), (-2.3, 8.3), (-2.3, 12.9), (-1.0, 12.9), (-.72, 8.3)], 'T', BK, .025)
