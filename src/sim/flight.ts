@@ -227,6 +227,7 @@ export class Flight {
 
   private reset(controls: Controls, fuel = this.spec.startFuel) {
     this.controls = controls;
+    this.hurt.fill(0);
     this.rates = { pitch: 0, yaw: 0, roll: 0 }; this.slope.up = this.slope.torn = this.recoil = this.lurch = this.rolled = this.dump = this.cone = this.pulled = this.eased = 0;
     this.gear = controls.gearDown ? 1 : 0;
     this.flaps = controls.flaps;
@@ -418,11 +419,11 @@ export class Flight {
     let cl = 0.12 + (jet.liftSlope * squeeze * (1 + 0.1 * (1 - cushion))) * bent + strakes + jet.flapLift * this.flaps * (2 - this.flaps) - 0.4 * this.dump + 0.10 * this.bow / SLAT;
     const over = Math.max(0, Math.abs(this.alpha) - jet.maxAlpha);
     cl *= Math.max(0.3, 1 - over * 4) * (1 - 0.8 * past);
-    cl = clamp(cl, -1.1, 1.9);
+    cl = clamp(cl, -1.1, 1.9) * (1 - 0.08 * (this.hurt[1] + this.hurt[2]));
     const rise = clamp((this.mach - jet.dragRise) / 0.2, 0, 1);
     const waveDrag = jet.waveDrag * rise * rise * (3 - 2 * rise) / Math.max(1, 1 + (this.mach - 1.06) * (jet.waveFall ?? 0.6));
     const cd = jet.drag + 0.003 * this.stores + (this.gearJammed ? 0.01 : 0) + jet.liftDrag * cushion * cl * cl + 0.022 * this.gear + 0.035 * this.flaps
-      + jet.brakeDrag * this.airbrake + (jet.dump ?? 0) * this.dump + waveDrag + 1.6 * over + 2.2 * past;
+      + jet.brakeDrag * this.airbrake + (jet.dump ?? 0) * this.dump + waveDrag + 0.012 * (this.hurt[1] + this.hurt[2]) + 0.005 * (this.hurt[0] + this.hurt[3]) + 1.6 * over + 2.2 * past;
 
     this.carried = q * jet.wingArea * cl / (this.mass * G);
     this.perAngle = q * jet.wingArea * (jet.liftSlope * squeeze + (bent > 0.14 ? jet.vortexLift : 0)) / (this.mass * G);
@@ -444,8 +445,8 @@ export class Flight {
     this.fuel = Math.max(0, this.fuel - lit * (jet.burn[0] + jet.burn[1] * this.rpm + jet.burn[2] * this.afterburner) * dryLapse * dt);
     const dry = Math.min(this.rpm / AB_GATE, 1);
     // A dead engine gives nothing at all: it only turns in the wind.
-    const military = ((this.fuel > 0 && !this.flameout ? 2500 * lit : 0) + (jet.dryThrust - 2500) * Math.pow(dry, 1.4)) * dryLapse;
-    this.force.addScaledVector(this.fwd, military + (jet.burnerThrust * wetLapse - military) * this.afterburner);
+    const military = ((this.fuel > 0 && !this.flameout ? 2500 * lit : 0) + (jet.dryThrust - 2500) * Math.pow(dry, 1.4)) * dryLapse, sound = 1 - 0.3 * this.hurt[3];
+    this.force.addScaledVector(this.fwd, (military + (jet.burnerThrust * wetLapse - military) * this.afterburner) * sound);
 
     if (this.recoil) this.force.addScaledVector(this.fwd, -this.recoil);
 
@@ -600,7 +601,7 @@ export class Flight {
   }
   /** Uneven air also turns the jet a little, quicker the faster it flies through it. Without this it runs as if on rails. */
   private jostle(clearance: number, dt: number) {
-    const t = this.time * clamp(this.speed / 160, 0.6, 1.9), k = this.spec.ride!.chop * (this.patch * clamp(clearance / 60, 0, 1) * clamp(1.2 - clearance / 5500, 0.3, 1) + 0.6 * this.cloud + this.rough * 0.2 * clamp(clearance / 30, 0.1, 1) + this.slope.torn + this.dragged);
+    const t = this.time * clamp(this.speed / 160, 0.6, 1.9), k = this.spec.ride!.chop * (this.patch * clamp(clearance / 60, 0, 1) * clamp(1.2 - clearance / 5500, 0.3, 1) + 0.6 * this.cloud + this.rough * 0.2 * clamp(clearance / 30, 0.1, 1) + this.slope.torn + this.dragged + 0.5 * (this.hurt[1] + this.hurt[2]) * Math.min(this.indicated / 220, 1.2) ** 2);
     this.jolt.pitch = k * 0.011 * (Math.sin(t * 5.3 + 1) + 0.7 * Math.sin(t * 8.9) * Math.sin(t * 0.71) + 0.5 * Math.sin(t * 2.3 + 2));
     this.jolt.roll = k * 0.022 * (Math.sin(t * 3.1) + 0.8 * Math.sin(t * 6.7 + 1) * Math.sin(t * 0.47 + 1) + 0.5 * Math.sin(t * 1.3 + 4));
     this.jolt.yaw = k * 0.004 * (Math.sin(t * 2.7 + 3) + 0.6 * Math.sin(t * 6.1));
@@ -617,6 +618,12 @@ export class Flight {
 
   /** Stirred air behind another jet, or the jet's own after a full circle, 0 to 1: the game says it from outside */
   wash = 0;
+  /**
+   * How badly the nose, the left wing, the right wing and the tail are torn by rounds, 0 to 1: the game says it from outside. A hole of a fifth of
+   * the wing's depth, tried in a wind tunnel, took up to 0.15 of lift and added up to 0.03 of drag (ICAS 2012, paper 273, read from its plots).
+   * Seven rounds in one place count as about that here. What the computer leaves of the roll, and what the engine loses, are guesses.
+   */
+  readonly hurt = [0, 0, 0, 0];
   /** What the gun pushes back with at this moment, N */
   recoil = 0;
   /** How fast the jet is rolled by a bomb that has just left one wing, radians a second */
@@ -738,6 +745,8 @@ export class Flight {
       if (this.alpha > jet.maxAlpha - 0.04) qc -= (this.alpha - jet.maxAlpha + 0.04) * 3;
       if (this.alpha < -0.26) qc += Math.min(1, (-0.26 - this.alpha) * 3);
       qc -= (1 - authority) * 0.3 * this.up.y;
+      // The torn wing carries less and drops, the more the harder the jet pulls. In level flight the computer holds it.
+      pc += (this.hurt[2] - this.hurt[1]) * (0.012 + 0.05 * Math.max(0, this.load - 1.5)) * authority;
       if (jet.ride) this.jostle(this.heightAboveGround, dt);
       pc += this.jolt.roll; qc += this.jolt.pitch; rc += this.jolt.yaw;
       rc -= (1 - authority) * 0.3 * this.right.y;
