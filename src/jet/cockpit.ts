@@ -157,6 +157,7 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
     },
 
     get small() { return small; },
+    map: spec.parts.map,
 
     /** Which place of the picture lies under a point of the page, however the head is turned */
     under(x: number, y: number): [number, number] {

@@ -1522,13 +1522,13 @@ if (inTelegram) {
 }
 // Any later tap wakes the sound again if the phone has stopped it.
 document.addEventListener('pointerup', () => { if (mode !== 'menu') sound.start(); });
-// The F-35's screen answers to a tap. A finger that moves looks around instead.
+// The screens answer to a tap. A finger that moves looks around instead.
 let tap: { id: number; x: number; y: number; at: number } | null = null;
 stage.addEventListener('pointerdown', (e) => { tap = !e.button && !(e.target as Element).closest('button,#throttle,#stick,#pedals,#lesson,#dialog') ? { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp } : tap; });
 stage.addEventListener('pointerup', (e) => {
   if (tap?.id !== e.pointerId) return;
   const quick = e.timeStamp - tap.at < 350 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12; tap = null;
-  if (quick && mode === 'flying' && !outside && !taught && craft.plane.id === 'f35' && flight.power > 0.9 && touch.press(...craft.cockpit.under(e.clientX, e.clientY), performance.now())) nextPanel = nextDials = 0;
+  if (quick && mode === 'flying' && !outside && !taught && flight.power > 0.9 && touch.press(...craft.cockpit.under(e.clientX, e.clientY), performance.now(), craft.plane.id === 'f35' ? undefined : craft.cockpit.map)) nextPanel = nextDials = 0;
 });
 
 // Slow phones get fewer pixels instead of fewer frames, and with them fine ground only from closer by: more than half of the drawing time goes there.
