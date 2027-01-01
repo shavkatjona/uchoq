@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { glb, PHONE, tex } from '../util';
+import { glb, open_, PHONE, tex } from '../util';
 import { inAir } from './sky';
+import { HANGAR } from './field';
 
 /** The vehicles made by tools/cars.py and the aircraft by tools/planes.py: four sheets of pictures, every shape in three grades by distance, all of one kind drawn in one go. Paint is grey on the sheet, its colour comes with each vehicle. */
 export type Kind = 'van' | 'jeep' | 'tug' | 'car' | 'bus' | 'tank' | 'box' | 'fire' | 'copter' | 'fighter' | 'transport';
@@ -22,6 +23,7 @@ export class Fleet {
   constructor() { this.ready = this.load(); }
   add(k: Kind, c: readonly number[], m = new THREE.Matrix4()): Ride { const r = { k, m: m.clone(), c, on: true }; this.all.push(r); return r; }
   private async load() {
+    await open_;
     const t = PHONE ? '-s' : ''; await Promise.all(['small', 'big', 'air1', 'air2'].map(async (s) => {
       const [g, map, normalMap, orm] = await Promise.all([glb(`land/cars-${s}.glb`), tex(`land/cars-${s}-color${t}.webp`, { srgb: true }), tex(`land/cars-${s}-normal${t}.webp`), tex(`land/cars-${s}-orm${t}.webp`)]);
       const mat = inAir(new THREE.MeshStandardMaterial({ map, normalMap, aoMap: orm, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1 }), (q) => { q.fragmentShader = q.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 2. * vColor.rgb, diffuseColor.a); diffuseColor.a = 1.; roughnessFactorWet = uDay.y;').replace('#include <common>', '#include <common>\nfloat roughnessFactorWet = 0.;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, min(roughnessFactor, .22), roughnessFactorWet * .8);'); }, 'fleet');
@@ -31,10 +33,13 @@ export class Fleet {
   }
   /** The coarse shape of a vehicle, for cars on far roads. */
   far(k: string) { return this.sets.get(k)![2]; }
-  /** eye in the same axes as the group. */
-  update(eye: THREE.Vector3) {
+  private vp = new THREE.Matrix4(); private seen = new THREE.Frustum(); private ball = new THREE.Sphere();
+  /** eye in the same axes as the group. What the camera does not see is left out, and from inside the hangar whatever its walls hide. */
+  update(eye: THREE.Vector3, cam?: THREE.Camera) {
+    if (cam) { cam.updateMatrixWorld(); this.group.updateWorldMatrix(true, false); this.seen.setFromProjectionMatrix(this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).multiply(this.group.matrixWorld)); }
+    const sill = -(HANGAR.v - HANGAR.depth / 2), indoors = Math.abs(eye.x - HANGAR.u) < 42 && Math.abs(eye.z + HANGAR.v) < HANGAR.depth / 2;
     if (!this.sets.size) return; for (const s of this.sets.values()) for (const m of s) m.count = 0;
-    for (const r of this.all) { if (!r.on) continue; const d = this.at.setFromMatrixPosition(r.m).distanceTo(eye); if (d > FAR) continue; const z = SHEET[r.k]?.startsWith('air') ? 1.5 : 1, i = d < NEAR[0] * z ? 0 : d < NEAR[1] * z ? 1 : 2; for (const b of BITS[r.k] ?? [r.k]) { const m = this.sets.get(b)?.[i]; if (!m || m.count >= 64) continue; m.setMatrixAt(m.count, r.m); m.setColorAt(m.count, this.col.setRGB(r.c[0], r.c[1], r.c[2])); m.count++; } }
+    for (const r of this.all) { if (!r.on) continue; const d = this.at.setFromMatrixPosition(r.m).distanceTo(eye); if (d > FAR) continue; const big = SHEET[r.k]?.startsWith('air'); if (cam) { this.ball.center.copy(this.at); this.ball.radius = (big ? 16 : 6) + (d < 90 ? 20 : 0); if (!this.seen.intersectsSphere(this.ball)) continue; } if (indoors) { const g = this.at.z - eye.z; if (this.at.z < sill - 3 || Math.abs(eye.x + (this.at.x - eye.x) * (sill - eye.z) / g - HANGAR.u) > 46) continue; } const z = big ? 1.5 : 1, i = d < NEAR[0] * z ? 0 : d < NEAR[1] * z ? 1 : 2; for (const b of BITS[r.k] ?? [r.k]) { const m = this.sets.get(b)?.[i]; if (!m || m.count >= 64) continue; m.setMatrixAt(m.count, r.m); m.setColorAt(m.count, this.col.setRGB(r.c[0], r.c[1], r.c[2])); m.count++; } }
     for (const s of this.sets.values()) for (const m of s) { m.visible = m.count > 0; if (m.visible) m.instanceMatrix.needsUpdate = m.instanceColor!.needsUpdate = true; }
   }
 }

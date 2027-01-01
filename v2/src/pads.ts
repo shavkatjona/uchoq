@@ -19,7 +19,7 @@ export function asks(n: Now, was: Ask | null = null): Ask {
   else if (s === 'rotate') a.stick = 2;
   else if (s === 'slow' || s === 'stand') { if (open) a.gas = -1; a.brake = !n.braking; }
   else if (!n.ground && !n.held) {
-    if (s === 'out') { if (n.kt < n.cruise - (weak ? 70 : 90) && n.lever < .6) a.gas = 1; }
+    if (s === 'out') { if (n.kt > n.cruise + (fast ? 45 : 60)) slower(false); else if (n.kt < n.cruise - (weak ? 70 : 90) && n.lever < .6) a.gas = 1; }
     else if (s === 'back' || s === 'down') { if (n.kt > (s === 'down' ? 250 : 320) - (fast ? 15 : 0)) slower(!n.airbrake); else if (n.kt < n.app + (weak ? 25 : 15) && n.lever < .5) a.gas = 1; }
     else if (s === 'final') { if (n.agl < 6) { if (open) a.gas = -1; } else if (n.kt > n.app + (fast ? 7 : 14) && n.agl > 22) slower(!n.airbrake); else if (n.kt < n.app - (weak ? 2 : 7)) a.gas = 1; }
   }
