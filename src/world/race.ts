@@ -16,7 +16,7 @@ export function createRaceScene() {
   const group = new Group(); group.visible = false;
   const rings = new InstancedMesh(new TorusGeometry(RACE.radius, 1.1, 8, 48), withAir(new MeshBasicMaterial({ color: 0xffffff })), RACE.rings);
   rings.frustumCulled = false; group.add(rings);
-  // Each is a light and not a thing: a white heart in an orange glow. A light far off shrinks less than a solid thing would, as runway lamps do:
+  // Each is a light and not a thing: a bright heart in an orange glow. A light far off shrinks less than a solid thing would, as runway lamps do:
   // never under a few dots, never so large that they run together into a bar.
   const lampAt = new Float32Array(LAMPS.count * 3), lampOn = new Float32Array(LAMPS.count), strand = new BufferGeometry();
   strand.setAttribute('position', new BufferAttribute(lampAt, 3)); strand.setAttribute('on', new BufferAttribute(lampOn, 1));
@@ -24,10 +24,10 @@ export function createRaceScene() {
     transparent: true, depthWrite: false, uniforms: { high: { value: 800 } },
     vertexShader: `attribute float on; uniform float high; varying float l;
       void main(){ l = on; vec4 p = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p;
-        gl_PointSize = clamp(7.0 * projectionMatrix[1][1] * high / max(-p.z, 1.0), high * 0.027, high * 0.06); }`,
+        gl_PointSize = clamp(10.0 * projectionMatrix[1][1] * high / max(-p.z, 1.0), high * 0.03, high * 0.07); }`,
     fragmentShader: `varying float l;
-      void main(){ float r = length(gl_PointCoord * 2.0 - 1.0), heart = smoothstep(0.5, 0.25, r), glow = pow(max(0.0, 1.0 - r), 1.5);
-        gl_FragColor = vec4(mix(vec3(1.0, 0.33, 0.02), vec3(1.0, 0.88, 0.62), heart), max(heart, min(1.0, glow * 1.5)) * l); // over snow a light that is only added would not show
+      void main(){ float r = length(gl_PointCoord * 2.0 - 1.0), heart = smoothstep(0.62, 0.38, r), glow = pow(max(0.0, 1.0 - r), 1.5);
+        gl_FragColor = vec4(mix(vec3(1.0, 0.33, 0.02), vec3(1.0, 0.66, 0.16), heart), max(heart, min(1.0, glow * 1.5)) * l); // over snow a light that is only added would not show
         #include <colorspace_fragment>
       }`,
   }));
