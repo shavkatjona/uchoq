@@ -1,3 +1,4 @@
+import { key, sign } from './binds';
 import type { Systems, Switch } from './sim/systems';
 import type { Flight } from './sim/flight';
 import { field, HOLD, RUNWAY, world } from './world/field';
@@ -101,7 +102,7 @@ export class Flow {
   /** An engine stops in the air: the flight turns for home, whatever it was about. */
   lose(i: number) {
     const f = this.f; if (this.lost >= 0 || f.engines.length < 2 || f.onGround) return false; f.lose(i); this.lost = i; const which = i ? 'O‘ng' : 'Chap', foot = i ? 'chap' : 'o‘ng';
-    if (!this.at('down')) this.turnBack(`${which} dvigatel o‘chdi: aerodromga qayting`, `Burun ${i ? 'o‘ngga' : 'chapga'} tortadi, uni ${foot} pedal (${i ? 'Q' : 'E'}) yoki "Pedal trimi" tugmasi bilan tekislang. Gazni ko‘proq oching,`);
+    if (!this.at('down')) this.turnBack(`${which} dvigatel o‘chdi: aerodromga qayting`, `Burun ${i ? 'o‘ngga' : 'chapga'} tortadi, uni ${foot} pedal (${sign(key(i ? 'yawL' : 'yawR'))}) yoki "Pedal trimi" tugmasi bilan tekislang. Gazni ko‘proq oching,`);
     const n = this.index('final'), s = this.steps[n]; this.steps[n] = { ...s, why: `Bitta dvigatel bilan: gazni oldindan oching, tezlikni ${f.s.app} tugundan tushirmang. Chiroqlar ikki oq, ikki qizil bo‘lsin.` };
     if (this.at('final')) this.onStep(this.step); else if (!this.at('down')) this.go('back'); return true;
   }
