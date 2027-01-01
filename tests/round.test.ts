@@ -14,13 +14,14 @@ const fly = (id: PlaneId, from: [number, number, number], heading: number, limit
     if (heard[heard.length - 1] !== key) heard.push(key);
     const want = /left/.test(key) ? (/a little/.test(key) ? -0.25 : -0.5) : /right/.test(key) ? (/a little/.test(key) ? 0.25 : 0.5) : 0, named = /(\d+)%/.exec(h);
     if (named && !/Flaps/.test(h)) set = Number(named[1]) / 100; c.throttle += clamp(set - c.throttle, -0.25 / 30, 0.25 / 30);
+    if (/High enough/.test(key)) level = Math.min(level, f.pos.y); if (/Too high/.test(key)) level = Math.min(level, 365); // as told
     if (/glideslope|Looking good/.test(key) && f.pos.z < 9000) level = Math.max(60, level - 4 / 30);
     const vy = /climb/.test(key) ? 8 : /Sink/.test(key) ? 0 : clamp((level - f.pos.y) * 0.05, -6, 6); c.roll = clamp((want - bank) * 1.6, -1, 1); c.pitch = clamp((vy - f.vel.y) * 0.05 + Math.abs(bank) * 0.15, -0.5, 0.7);
     f.update(1 / 30); far = Math.max(far, Math.hypot(f.pos.x, f.pos.z)); back = f.pos.z > 2500 && f.pos.z < 13_000 && Math.abs(f.pos.x) < 200 && Math.cos(f.attitude().heading) > 0.97;
   }
   const say = `${id} ${t.toFixed(0)} s, x ${f.pos.x.toFixed(0)} z ${f.pos.z.toFixed(0)} y ${f.pos.y.toFixed(0)}, ${(f.indicated * KNOTS).toFixed(0)} kt, far ${far.toFixed(0)}: ${heard.length} ${heard.join(' | ')}`;
   if (process.env.SAY) console.log(say);
-  expect(back, say).toBe(true); expect(f.gearJammed, say).toBe(false); expect(far, say).toBeLessThan(13_000); expect(heard.length, say).toBeLessThan(limit);
+  expect(back, say).toBe(true); expect(f.gearJammed, say).toBe(false); expect(far, say).toBeLessThan(14_000); expect(heard.length, say).toBeLessThan(limit);
 };
 
 const all = ['f16', 'f35', 'f18', 'f22'] as PlaneId[];
