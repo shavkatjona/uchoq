@@ -18,6 +18,6 @@ export function choose(k: Sort) { now.kind = k; now.day = DAYS[k]; }
 /** Works out the day for an eye at height h; sine is how high the sun stands. */
 export function feel(h: number, sine: number) {
   const d = now.day, y = Math.max(0, h); now.lid = d.lid ? 1 - smooth(d.lid[0] + (d.lid[1] - d.lid[0]) * .7, d.lid[1], y) : 0;
-  const m = d.lid ? d.mist[0] * now.lid : d.mist[0], up = m * d.mist[1] * Math.exp(-y / d.mist[1]) / sine; now.sun = (d.lid ? 1 - .97 * now.lid : 1) * Math.exp(-(d.lid ? 0 : up) * .8);
+  const m = d.lid ? d.mist[0] * now.lid : d.mist[0], up = m * d.mist[1] * Math.exp(-y / d.mist[1]) / sine; now.sun = (d.lid ? 1 - .97 * now.lid : 1) * Math.exp(-(d.lid ? 0 : up) * 4);
   sheet.uMist.value.set(m, d.mist[1], 0, 0); sheet.uWhite.value.set(...d.white); sheet.uDay.value.set(now.sun, d.wet, now.lid, clamp(d.rain * now.lid));
 }

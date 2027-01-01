@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { glb, PHONE, raw, tex } from '../util';
+import { misty } from '../world/sky';
 
 export type JetId = 'f14' | 'f35' | 'f22';
 /** What the moving parts do; angles in degrees, the rest 0 to 1. */
@@ -18,7 +19,7 @@ export class JetModel {
     const f14 = this.id === 'f14'; this.glass = new THREE.MeshPhysicalMaterial({ color: f14 ? 0x0c0f0f : 0x120b03, roughness: .04, metalness: 0, ior: f14 ? 1.5 : 2.1, specularColor: f14 ? 0xffffff : 0xffe2b8, transparent: true, premultipliedAlpha: true, opacity: f14 ? .12 : .34, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1 });
     /* the sun stays a small hard spark, the surroundings lie softer on the film of gold */ this.glass.customProgramCacheKey = () => f14 ? 'glass' : 'gold'; this.glass.onBeforeCompile = (q) => { q.uniforms.shine = this.shine; q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nuniform float shine;').replace('#include <premultiplied_alpha_fragment>', 'gl_FragColor.rgb *= shine;').replace('#include <lights_fragment_maps>', `${f14 ? '' : 'material.roughness = .27;'}\n#include <lights_fragment_maps>`); };
     this.tint = new THREE.MeshBasicMaterial({ color: this.glass.color, transparent: true, opacity: f14 ? .07 : .10, side: THREE.DoubleSide, depthWrite: false });
-    this.skin.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.own); opened(s); };
+    this.skin.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.own); opened(s); }; misty(this.skin);
     const lamp = (c: number) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0, roughness: .2 }); this.lamps = { lampR: lamp(0xff1808), lampG: lamp(0x10ff50), lampW: lamp(0xfff2dd), lampS: lamp(0xff2010) }; for (const m of Object.values(this.lamps)) this.bends(m);
     this.root.add(g); g.traverse((o) => { if (o.name && !o.name.startsWith('m_') && !(o as THREE.Mesh).isMesh) { this.parts[o.name] = o; this.rest[o.name] = o.quaternion.clone(); this.at[o.name] = o.position.clone(); } const m = o as THREE.Mesh; if (!m.isMesh) return; const k = (m.material as THREE.Material).name; m.material = k === 'glass' ? this.glass : this.lamps[k] ?? this.skin; m.castShadow = k === 'jet'; m.receiveShadow = true; if (k === 'glass') { m.renderOrder = 5; this.panes.push(m); } });
     this.struts(); this.lighten(g, lo); if (this.id === 'f14') this.plates(); this.fire(); return this;
@@ -73,7 +74,7 @@ export class JetModel {
   /** Paint laid over the skin: panel lines, rivets and dirt of the jet show through it. Its geometry carries the jet's own places as uv1. */
   painted(m: THREE.MeshStandardMaterial) {
     const on = (t: THREE.Texture) => { const c = t.clone(); c.channel = 1; c.needsUpdate = true; return c; }, u = this.under ??= { n: on(this.skin.normalMap!), o: on(this.skin.aoMap!) }; m.normalMap = u.n; m.normalScale.copy(this.skin.normalScale); m.aoMap = m.roughnessMap = u.o; m.aoMapIntensity = .7; 
-    m.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.own); opened(s); s.uniforms.tSkin = { value: this.skin.map }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tSkin;').replace('#include <map_fragment>', '#include <map_fragment>\n{ const vec3 L = vec3(.3, .6, .1); float a = dot(texture2D(tSkin, vAoMapUv).rgb, L), b = dot(texture2D(tSkin, vAoMapUv, 5.).rgb, L); diffuseColor.rgb *= clamp(a / max(b, .004), .3, 1.15); }'); }; m.customProgramCacheKey = () => 'painted'; return m;
+    m.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.own); opened(s); s.uniforms.tSkin = { value: this.skin.map }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tSkin;').replace('#include <map_fragment>', '#include <map_fragment>\n{ const vec3 L = vec3(.3, .6, .1); float a = dot(texture2D(tSkin, vAoMapUv).rgb, L), b = dot(texture2D(tSkin, vAoMapUv, 5.).rgb, L); diffuseColor.rgb *= clamp(a / max(b, .004), .3, 1.15); }'); }; m.customProgramCacheKey = () => 'painted'; return misty(m);
   }
   /** Lets a material of something stuck to the skin bend with it. */
   bends(m: THREE.Material) { m.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.own); s.vertexShader = flexed(s.vertexShader); }; return m; }

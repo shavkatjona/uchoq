@@ -49,6 +49,16 @@ export function inAir<T extends THREE.Material>(m: T, more?: (s: THREE.WebGLProg
   m.customProgramCacheKey = () => 'air' + key; return m;
 }
 
+/** For what is lit in its own way (hangar, people, jets): only the mist of the weather, from 40 m on, so that it does not stand in halls and cockpits. */
+export function misty<T extends THREE.Material>(m: T): T {
+  const old = m.onBeforeCompile, key = Object.hasOwn(m, 'customProgramCacheKey') ? m.customProgramCacheKey() : old.toString();
+  m.onBeforeCompile = (s, gl) => {
+    old.call(m, s, gl); s.uniforms.uMist = sheet.uMist; s.uniforms.uWhite = sheet.uWhite;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uMist; uniform vec3 uWhite;').replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (uMist.x > 0.) gl_FragColor.rgb = mix(uWhite, gl_FragColor.rgb, exp(-uMist.x * max(0., length(vViewPosition) - 40.) * exp(-max(cameraPosition.y, 0.) / uMist.y)));');
+  };
+  m.customProgramCacheKey = () => 'misty' + key; return m;
+}
+
 /** Middle and half width of the sharp shadows. */
 export const near = { value: new THREE.Vector4(0, 0, 0, 1) };
 
@@ -92,6 +102,7 @@ export class Sky {
           c = mix(c, vec3(2.0, 2.05, 2.15) * (1. + .9 * pow(max(mu, 0.), 12.)), min(k, 1.) * .55 * shut); }
         float s = acos(clamp(mu, -1., 1.)); c += disc * shut * vec3(1., .94, .84) * (smoothstep(.0062, .0046, s) * 60. + .9 * exp(-s * 42.) + .22 * exp(-s * 9.));
         if (uMist.x > 0.) c = mix(uWhite * (1. + .5 * shut * pow(max(mu, 0.), 6.)), c, exp(-uMist.x * uMist.y * exp(-max(cameraPosition.y, 0.) / uMist.y) / max(r.y + .01, .004)) * (1. - .55 * smoothstep(.0005, .002, uMist.x) * exp(-max(r.y, 0.) * 70.)));
+        if (disc < .5 && uMist.x > .002) c *= 1. + .9 * (1. - smoothstep(.3, .7, uDay.x)) * smoothstep(.0, .7, r.y); // the sun that the fog has scattered comes from everywhere overhead
         if (disc < .5) c = mix(c, vec3(dot(c, vec3(.2126, .7152, .0722))), .68 * shut * smoothstep(-.05, .1, r.y)); // light scattered more than once, which the sum above leaves out, is paler
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
@@ -109,7 +120,7 @@ export class Sky {
     if (this.of === now.kind && Math.abs(now.lid - this.seen) < .04 && Math.abs(h - this.last) < 60 + Math.abs(h) * .06) return;
     this.last = h; (this.paint.material as THREE.ShaderMaterial).uniforms.h.value = Math.max(2, h) + 400; { const u = (this.paint.material as THREE.ShaderMaterial).uniforms; u.lid.value = now.lid; u.grey.value = now.day.grey; } const t = this.gl.getRenderTarget(), a = this.gl.autoClear; this.gl.setRenderTarget(this.rt); this.gl.render(this.scene, this.cam); this.gl.setRenderTarget(t); this.gl.autoClear = a;
     // what shines reflects the sky of this weather; above and below closed cloud it differs
-    const key = now.kind + (now.lid > .5); if (this.env && this.of === now.kind && this.lit === key) { this.seen = now.lid; return; } this.of = now.kind; this.seen = now.lid; this.lit = key;
+    const key = now.kind + (now.lid > .5) + (now.sun > .5); if (this.env && this.of === now.kind && this.lit === key) { this.seen = now.lid; return; } this.of = now.kind; this.seen = now.lid; this.lit = key;
     const s = new THREE.Scene(), d = this.dome.clone(), m = (this.dome.material as THREE.ShaderMaterial).clone(); Object.assign(m.uniforms, air); m.uniforms.disc.value = 0; m.toneMapped = false; d.material = m; s.add(d);
     const g = this.gen ??= new THREE.PMREMGenerator(this.gl), tm = this.gl.toneMapping; this.gl.toneMapping = THREE.NoToneMapping; const old = this.envAt; this.envAt = g.fromScene(s, 0, .1, 200); this.env = this.envAt.texture; this.gl.toneMapping = tm; scene.environment = this.env; if (old) setTimeout(() => old.dispose(), 2000); m.dispose();
   }
