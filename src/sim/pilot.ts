@@ -44,15 +44,17 @@ export class Pilot {
 
   /** `felt` hears of each knock of the wheels: 0..1, and whether it was the front wheel coming down */
   update(dt: number, f: Flight, felt: (force: number, nose: boolean) => void = () => {}) {
-    // The suit and the straining hold about six G. After that the eyes last a few seconds: the edges
-    // go first. It never gets quite dark, so that the player always knows where the jet is going.
+    // Body and suit hold about six G; straining against it adds up to four more, and that tires. So a fresh pilot at nine G loses the edges
+    // and keeps the middle, and it closes in as the strength goes: who sees it close is about to faint (Air & Space Forces Magazine,
+    // "G-Lock and the Fighter Jock", 1991; how much of the sight goes at which G is a guess).
+    // It never gets quite dark, so that the player always knows where the jet is going.
     // Who keeps pulling near nine G for about a quarter of a minute faints, and flies on without hands for some seconds.
     // Blood that has gone to the head under a push makes the heart slow down; pulled hard right after it, a pilot loses sight sooner. Ten seconds
     // at 0, -1 and -3 G each cost more, and some were close to fainting at 2.8 G after the last (T-7 flights, in the Indian Journal of Aerospace
     // Medicine). Nothing says how much by G: the share here is a guess, and so are its ten seconds to pass.
     const light = clamp(1 - f.load, 0, 4) * 0.75;
     this.light += (light - this.light) * (1 - Math.exp(-dt / (light > this.light ? 4 : 10)));
-    const loss = clamp((f.load - 5.9 + this.light) / 3.1, 0, 1), push = clamp((-f.load - 0.8) / 2, 0, 1);
+    const loss = clamp((f.load - 5.9 + this.light) / 3.1, 0, 1) - clamp((f.load - 5.9) / 3.1, 0, 1) * 0.55 * (1 - this.tired), push = clamp((-f.load - 0.8) / 2, 0, 1);
     this.grey += (loss - this.grey) * (1 - Math.exp(-dt / (loss > this.grey ? 1.9 : 0.8)));
     this.red += (push - this.red) * (1 - Math.exp(-dt / (push > this.red ? 1.2 : 0.7)));
     if (this.out > 0) this.out = Math.max(0, this.out - dt);

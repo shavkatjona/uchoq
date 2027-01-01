@@ -12,8 +12,10 @@ describe('the pilot', () => {
   it('sees well in ordinary turns', () => { expect(under(4.5, 10).grey).toBe(0); });
   it('loses sight little by little at nine G, never all at once, and gets it back', () => {
     expect(under(9, 0.5).grey).toBeLessThan(0.3);
-    const p = under(9, 5);
-    expect(p.grey).toBeGreaterThan(0.85);
+    const fresh = under(9, 4).grey, p = under(9, 12);
+    expect(fresh).toBeGreaterThan(0.35); expect(fresh).toBeLessThan(0.65); // straining holds the middle of the picture
+    expect(p.out).toBe(0); expect(p.grey).toBeGreaterThan(0.8); // and it closes in before the pilot faints
+    expect(under(9, 15).out).toBeGreaterThan(0);
     expect(under(1, 3, p).grey).toBeLessThan(0.05);
   });
   it('loses sight sooner when a hard pull follows a push, and not in an ordinary turn', () => {
