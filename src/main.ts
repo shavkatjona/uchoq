@@ -483,7 +483,7 @@ function stir(dt: number) {
 function roughness() {
   const air = flight.onGround ? 0 : 1, [from, hard] = craft.plane.flight.ride?.buffet ?? [0.2, 1], buffet = hard * clamp((flight.alpha - from) / 0.12, 0, 1) * clamp((flight.speed / 120) ** 2, 0.3, 1);
   return calm * (shake + (1 - air) * Math.min(flight.speed / 90, 1) * (flight.onPavement() ? 0.22 : 1.2) + flight.afterburner * 0.15
-    + canopy.white * 0.45 + air * (buffet * 0.9 + flight.wash * 1.3 + (flight.recoil ? 0.4 : 0) + flight.dragged * 0.3 + (flight.stalling ? 0.4 : 0) + (flight.tooFast ? 1.1 : 0) + Math.max(0, flight.load - 5) * 0.1 * hard + haste() ** 2 * (0.25 + 0.5 * clamp(1 - flight.heightAboveGround / 500, 0, 1))));
+    + canopy.white * 0.45 + air * (buffet * 0.9 + flight.wash * 1.3 + (flight.recoil ? 0.4 : 0) + flight.dragged * 0.3 + Math.max(...flight.hurt) * 0.4 * Math.min(flight.indicated / 220, 1.2) ** 2 + (flight.stalling ? 0.4 : 0) + (flight.tooFast ? 1.1 : 0) + Math.max(0, flight.load - 5) * 0.1 * hard + haste() ** 2 * (0.25 + 0.5 * clamp(1 - flight.heightAboveGround / 500, 0, 1))));
 }
 /** Some people feel sick from a shaking picture and have told their device so. */
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.3 : 1;
@@ -543,8 +543,8 @@ const round = { x: 0, y: 0 };
 /** Turns the outside camera, and moves it back if it must, until the whole jet is on the screen and above the controls. */
 function frameJet() {
   const { cg, lamps: { red: [tip, y, z] } } = craft.plane.look;
-  // On an upright phone the numbers for speed and height stand across the top: the nose stays below them.
-  const top = 1 - 2 * (wide ? Math.min(0.12, 60 / canvasHeight) : Math.min(0.22, (skyTop() + 112) / canvasHeight)), side = 0.94;
+  // On an upright phone the numbers for speed and height stand across the top, and in most missions a second row: the nose stays below them.
+  const top = 1 - 2 * (wide ? Math.min(0.12, 60 / canvasHeight) : Math.min(0.28, (skyTop() + 112 + (['takeoff', 'landing', 'free', 'learn'].includes(mission) ? 0 : 46)) / canvasHeight)), side = 0.94;
   const bottom = wide ? -0.8 : 1 - 2 * Math.min(1, (controlsTop() - 8) / canvasHeight);
   const tan = Math.tan(eye.fov * Math.PI / 360);
   for (let i = 0; i < 7; i++) {

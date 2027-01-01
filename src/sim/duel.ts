@@ -293,6 +293,7 @@ export class Duel extends Gun {
       if (this.near(this.ahead, b.at, f.pos) < 5) { this.shells.splice(i, 1); this.health = Math.max(0, this.health - 0.04); this.tear(b.at, f); on('struck', f.pos); continue; }
       if (b.age > SHELL || b.at.y < this.ground(b.at.x, b.at.z)) this.shells.splice(i, 1);
     }
+    for (let i = 0; i < 4; i++) f.hurt[i] = Math.sqrt(this.torn[i]); // the first hole is felt the most
     if (this.health <= 0) { this.lose('shot'); return; }
     if (this.plane.health <= 0) { this.lose('plane'); return; }
     if ((this.phase as string) === 'lost') return;
