@@ -353,6 +353,19 @@ function groundMaterial(a: Assets) {
         // Some crops come near to it, so the shores are followed more closely only round the two large ones.
         vec3 lake = c; float known = max(step(length((p - vec2(-9700.0, -22200.0)) / vec2(1400.0, 2900.0)), 1.0), step(length(p - vec2(30200.0, 34700.0)), 4200.0));
         float wet = m > 9300.0 ? smoothstep(1.8, 2.6, c.g / max(c.r, 0.002)) * smoothstep(0.34 - 0.11 * known, 0.44 - 0.11 * known, c.b / max(c.g, 0.002)) * smoothstep(0.014, 0.028, c.g) : 0.0;
+        float beach = 0.0;
+        if (known > 0.0 && m > 9300.0 && d < 7000.0) {
+          // Where the picture a hundred paces round is half water
+          vec3 by = m < 23500.0 ? textureLod(mid, p / ${MID.toFixed(1)} + 0.5, 2.6).rgb : textureLod(far, p / ${FAR.toFixed(1)} + 0.5, 1.2).rgb;
+          beach = smoothstep(1.16, 1.42, by.g / max(by.r, 0.002) + 0.25 * a2.g + 0.15 * a3.r) * smoothstep(0.25, 0.35, by.b / max(by.g, 0.002)) * smoothstep(7000.0, 3500.0, d);
+        }
+        if (wet > 0.01) {
+          // The picture's blur is ten paces wide. From low down there is a bank: bare pale ground that the falling water has left, a dark wet rim, sand seen through the shallows, then the deep.
+          float seen2 = smoothstep(7000.0, 3500.0, d), rim = wet + (0.30 * a2.g + 0.22 * a3.r + 0.10 * a1.g * exp(-d / 300.0)) * (1.0 - wet) * min(wet * 6.0, 1.0), soft2 = clamp(fwidth(rim), 0.02, 0.4);
+          lake = mix(vec3(dot(lake, vec3(0.3, 0.6, 0.1))) * vec3(0.72, 1.06, 1.10), lake, 0.62);
+          lake = mix(lake, vec3(0.13, 0.175, 0.135), seen2 * 0.6 * smoothstep(0.97, 0.45, rim));
+          beach = max(beach, seen2 * smoothstep(0.05, 0.20, rim)); wet = mix(wet, smoothstep(0.45 - soft2, 0.45 + soft2, rim), seen2); beach *= 1.0 - 0.45 * smoothstep(0.30, 0.44, rim);
+        }
         // From one to three kilometres up its pixels are stretched into a blur: what differs from the ground around is drawn more strongly.
         if (d < 14000.0 && m < 23000.0) {
           vec3 around = m < 9300.0 ? textureLod(near, p / ${NEAR.toFixed(1)} + 0.5, 3.0).rgb : textureLod(mid, p / ${MID.toFixed(1)} + 0.5, 2.5).rgb;
@@ -530,6 +543,7 @@ function groundMaterial(a: Assets) {
             c = mix(c, vec3(0.30, 0.25, 0.175), herd * 0.62 * line(path, 0.55, w3) * smoothstep(-0.06, 0.10, a3.r + 0.5 * a4.b));
           }
         }
+        if (beach > 0.0) c = mix(c, mix(vec3(0.33, 0.295, 0.235), c, 0.25) * (0.9 + 0.5 * a2.b + 0.4 * a1.r * f1), min(beach * 1.3, 1.0) * (1.0 - wet) * 0.9);
         if (inside > -90.0) {
           float stones = dot(texture(sheet, vec3(p / 31.0, 11.0)).rgb, vec3(0.333)) / 0.246, bars = clamp(0.5 + 1.3 * a3.b + 0.9 * a2.g, 0.0, 1.0);
           c = mix(c, vec3(0.085, 0.115, 0.045) * (0.7 + 0.6 * blade), 0.75 * smoothstep(-55.0, -6.0, ragged) * (1.0 - bed) * smoothstep(0.0, 0.25, a2.b + 0.16) * (1.0 - lawn)); // willows and reeds along the banks
