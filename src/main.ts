@@ -557,8 +557,14 @@ const round = { x: 0, y: 0 };
 /** How far a wing tip `at` is brought back so that it never passes `edge`: nothing well inside, then more and more, without a corner */
 function yields(at: number, edge: number, room = 0.16) { const u = Math.max(0, at - edge + room); return u - room * (1 - Math.exp(-u / room)); }
 
-/** Turns the outside camera, and moves it back if it must, until the whole jet is on the screen and above the controls. */
-function frameJet() {
+/** How much farther back the outside camera stands for the whole jet to be seen, and how far it is turned for that, in radians */
+const framing = { back: 1, side: 0, up: 0 }, stood = new Vector3(), faced = new Quaternion();
+
+/** Turns the outside camera, and moves it back if it must, until the whole jet is on the screen and above the controls.
+    It gets there in a moment, not at once: the figures move when a hint comes or goes, and in a roll another wing tip or fin is the outermost from one frame to the next. */
+function frameJet(dt: number, fresh: boolean) {
+  stood.copy(eye.position); faced.copy(eye.quaternion);
+  let back = 1, side_ = 0, up_ = 0;
   const { cg, lamps: { red: [tip, y, z] } } = craft.plane.look;
   // On an upright phone the numbers for speed and height stand across the top, and in most missions a second row: the nose stays below them.
   const top = 1 - 2 * (wide ? Math.min(0.12, 60 / canvasHeight) : Math.min(0.28, (skyTop() + 112 + (['takeoff', 'landing', 'free', 'learn'].includes(mission) ? 0 : 46)) / canvasHeight)), side = 0.94;
@@ -584,7 +590,7 @@ function frameJet() {
     }
     const big = Math.max((right - left) / (2 * side - 0.1), (high - low) / (top - bottom));
     if (big > 1.001) {
-      v.copy(eye.position).sub(flight.pos).multiplyScalar(big);
+      back *= big; v.copy(eye.position).sub(flight.pos).multiplyScalar(big);
       eye.position.copy(flight.pos).add(v);
       eye.position.y = Math.max(eye.position.y, groundHeight(eye.position.x, eye.position.z) + 2.5);
       continue;
@@ -596,9 +602,14 @@ function frameJet() {
     first = false;
     const up = Math.max(0, high - top) + Math.min(0, low - bottom);
     if (Math.abs(x) < 0.002 && Math.abs(up) < 0.002) break;
-    nudge.set(Math.atan(up * tan) / 2, -Math.atan(x * tan * eye.aspect) / 2, 0, 1).normalize();
-    eye.quaternion.multiply(nudge);
+    const pitch = Math.atan(up * tan), yaw = -Math.atan(x * tan * eye.aspect); up_ += pitch; side_ += yaw;
+    eye.quaternion.multiply(nudge.set(pitch / 2, yaw / 2, 0, 1).normalize());
   }
+  const k = fresh ? 1 : 1 - Math.exp(-dt * 5);
+  framing.back += (back - framing.back) * k; framing.side += (side_ - framing.side) * k; framing.up += (up_ - framing.up) * k;
+  eye.position.copy(stood).sub(flight.pos).multiplyScalar(framing.back).add(flight.pos);
+  eye.position.y = Math.max(eye.position.y, groundHeight(eye.position.x, eye.position.z) + 2.5);
+  eye.quaternion.copy(faced).multiply(nudge.set(framing.up / 2, framing.side / 2, 0, 1).normalize());
 }
 
 /** The camera beside the way: where it stands, and for how many more seconds */
@@ -725,7 +736,7 @@ function placeCamera(dt: number) {
     v.set(0, 1, 0).applyQuaternion(flight.quat).addScaledVector(course, -v.dot(course)).multiplyScalar(level * (1 - aside));
     eye.up.set(0, 1, 0).lerp(v, 0.35).normalize();
     eye.lookAt(look);
-    frameJet();
+    frameJet(dt, fresh);
     // The one who follows shares a little of the ride.
     const s = roughness() * 0.0009;
     eye.quaternion.multiply(headTilt.set(wobble(clock * 15, 3) * s, wobble(clock * 13, 4) * s, 0, 1).normalize());
