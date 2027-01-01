@@ -56,6 +56,8 @@ describe('the race through the gorge', () => {
     const late = new Race(), jet = new Flight(); late.start(jet, null); expect(late.hint(false)).not.toMatch(/Faster/);
     late.phase = 'run'; late.next = 2; late.rings[1].state = 2; jet.vel.setLength(230); late.since = 2; late.update(1 / 60, jet, () => {}); expect(late.hint(false)).toMatch(/^Too fast: slow down before the turn/);
     jet.vel.setLength(160); late.update(1 / 60, jet, () => {}); expect(late.hint(false)).not.toMatch(/Too fast/);
+    jet.pos.copy(late.rings[2].at).add(new Vector3(0, 0, -600)); jet.vel.setLength(150); late.since = 9; late.update(1 / 60, jet, () => {}); expect(late.hint(false)).toMatch(/^Too slow: add throttle/);
+    late.next = 8; jet.pos.copy(late.rings[7].at); jet.vel.setLength(190); late.update(1 / 60, jet, () => {}); expect(late.hint(false)).toMatch(/^Climb ahead: add throttle/);
     const miss = race(1 / 30, 250, kept, 4);
     expect(miss.said[4]).toBe('missed'); expect(miss.r.time - first.r.time).toBeGreaterThan(2.5);
   });
