@@ -19,7 +19,7 @@ class Folk {
     for (const m of [this.near, this.far]) if (m) { m.material = mat; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; }
   }
   /** Which of the two is drawn. */
-  coarse(k: boolean) { if (this.far) { this.far.visible = k; this.near.visible = !k; } }
+  coarse(k: boolean, shade = true) { if (this.far) { this.far.visible = k; this.near.visible = !k; this.far.castShadow = shade; } }
   set(n: string, x: number, y = 0, z = 0) { this.b[n].rotation.set(x, y, z); }
   /** Bends an arm or a leg so that its end stands at `to` (in the axes of the root); the joint between points to `pole`. */
   reach(s: 'L' | 'R', to: THREE.Vector3, pole: THREE.Vector3, k = 1, leg = false) {
@@ -50,7 +50,7 @@ export class Chief {
   /** Shown to the pilot until it is changed; while he walks, the arms hang. */ sign: Sign = ''; ease: Ease = 'down'; private eased = 0;
   constructor(f: Folk) { this.f = f; this.root = f.root; const b = f.b; this.tall = b.pelvis.position.y; this.legs = [-b.shinL.position.y, -b.footL.position.y, this.tall + b.thighL.position.y + b.shinL.position.y + b.footL.position.y]; this.stick(); for (const s of ['L', 'R']) { const q = spot(.24, .46, .62); q.name = s; this.soles.push(q); this.root.add(q); } const q = spot(1.05, .95, .30); q.position.y = .011; this.root.add(q); }
   private stick() { const g = new THREE.CylinderGeometry(.021, .017, .34, 12).rotateX(-.35).translate(0, -.26, -.09), m = new THREE.MeshStandardMaterial({ color: 0xd9481a, emissive: 0xff3c08, emissiveIntensity: .5, roughness: .45 }); for (const s of ['L', 'R']) { const q = new THREE.Mesh(g, m); q.visible = false; this.f.b['hand' + s].add(q); this.wands.push(q); } }
-  coarse(k: boolean) { this.f.coarse(k); }
+  coarse(k: boolean, shade = true) { this.f.coarse(k, shade); }
   put(at: THREE.Vector3, face: THREE.Vector3) { this.root.position.copy(at); this.goal.copy(at); this.face.copy(face); this.yaw = Math.atan2(at.x - face.x, at.z - face.z); this.till = -1; this.hand = 0; this.next = null; this.sign = ''; this.say = 0; }
   /** Raises his hand, then goes to `then`. */
   salute(then: THREE.Vector3) { this.till = this.t + 3.2; this.next = then; } private next: THREE.Vector3 | null = null;
