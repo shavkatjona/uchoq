@@ -1,12 +1,13 @@
 import {
-  AdditiveBlending, ConeGeometry, CylinderGeometry, DoubleSide, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SphereGeometry, Sprite, SpriteMaterial, Vector3, type Color, type PerspectiveCamera, type Texture,
+  AdditiveBlending, CylinderGeometry, DoubleSide, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SphereGeometry, Sprite, SpriteMaterial, Vector3, type PerspectiveCamera, type Texture, BufferGeometry, Color, Float32BufferAttribute, LineBasicMaterial, LineSegments, BoxGeometry,
 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { JetFiles } from '../assets';
 import { createArm, createArms } from '../jet/arms';
 import { createJet } from '../jet/model';
 import { createVapour } from '../jet/vapour';
 import { PLANES } from '../planes';
-import type { Duel, Event, Foe } from '../sim/duel';
+import { CHUTE, type Duel, type Event, type Foe } from '../sim/duel';
 import { Flight, clamp } from '../sim/flight';
 import { drawnHeight } from '../sim/terrain-height';
 import { larger } from './apart';
@@ -28,10 +29,10 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>, de
   for (const m of missiles) { m.scale.setScalar(0.72); m.children[m.children.length - 1].scale.setScalar(5.5); }
   group.add(...missiles);
   const own = (['radar', 'heat'] as const).map((kind) => Array.from({ length: 3 }, () => { const m = createArm(kind, halo); m.visible = false; group.add(m); return m; }));
-  const chutes = Array.from({ length: CHUTES }, () => { const c = parachute(); c.visible = false; group.add(c); return c; });
+  const chutes = Array.from({ length: CHUTES }, () => { const c = parachute(); c.group.visible = false; group.add(c.group); return c; });
   let mate: ReturnType<typeof createJet> | null = null, liner: Group | null = null, arms: ReturnType<typeof createArms> | null = null;
   const friend = new Flight(); friend.startInAir(3000, 240, 1); friend.gear = 0; friend.rpm = 0.85; friend.spec = PLANES.f35.flight;
-  const wing = new Vector3(), smoke = {}, trail = {};
+  const UPWARD = new Vector3(0, 1, 0), air = new Vector3(), wing = new Vector3(), smoke = {}, trail = {};
   let jets: ReturnType<typeof createJet>[] = [];
   const coatOf = new WeakMap<Foe, string>();
   const skins: MeshStandardMaterial[][] = [], coats: string[] = [];
@@ -154,9 +155,16 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>, de
         // Hit, one of its engines smokes, darker the worse it is.
         if (d.plane.health < 0.8) ribbons.ribbon(smoke, wing.set(-5.75, -2, -1).applyQuaternion(d.plane.quat).add(d.plane.pos), dt, 2.2, 3 + 4 * (1 - d.plane.health), d.plane.health < 0.55);
       }
-      chutes.forEach((c, i) => {
-        const e = d.chutes[d.chutes.length - 1 - i]; c.visible = !!e && e.age > 0.7;
-        if (c.visible) { c.position.copy(e.at); const open = Math.min(1, (e.age - 0.7) / 0.9); c.scale.set(open, 0.6 + 0.4 * open, open); c.rotation.set(Math.sin(e.age * 1.1) * 0.12, e.age * 0.1, Math.cos(e.age * 0.9) * 0.12); }
+      chutes.forEach(({ group: c, pose: unfold }, i) => {
+        const e = d.chutes[d.chutes.length - 1 - i]; c.visible = !!e && e.age > 0;
+        if (!c.visible) return;
+        unfold(e.age); c.position.copy(e.at);
+        // The seat's rocket lifts him clear of the jet. The canopy streams out behind him, against the way he flies, and swings upright as that
+        // way bends down; afterwards he sways to and fro.
+        if (e.age < 0.4) ribbons.ribbon(e, e.at, dt, 1, 2.2);
+        const aft = clamp((e.age - 0.5) / 1, 0, 1), sway = 0.05 + 0.2 * clamp((e.age - 2) / 2, 0, 1) * Math.exp(-Math.max(0, e.age - 4) * 0.15);
+        wing.copy(e.move).multiplyScalar(-aft / Math.max(e.move.length(), 1)).add(air.set(Math.sin(e.age * 1.1) * sway, 1.02 - aft, Math.cos(e.age * 0.9) * sway)).normalize();
+        c.quaternion.setFromUnitVectors(UPWARD, wing).multiply(turning.setFromAxisAngle(UPWARD, e.age * 0.12));
       });
       const used = [0, 0]; let near = 0;
       for (const m of missiles) m.visible = false;
@@ -219,15 +227,46 @@ function createScraps() {
   };
 }
 
-/** A pilot under a round canopy of white and orange, about eight metres wide */
+/** A pilot, first in his seat, then under a round canopy about eight metres wide in the four colours of the real ones: white, orange, olive and sand */
 function parachute() {
-  const g = new Group(), k = (color: string) => new MeshStandardMaterial({ color, roughness: 0.8, side: DoubleSide });
-  const white = k('#f3efe6'), orange = k('#e8641b'), man = k('#4b5a45'), cord = k('#cfcfcf');
-  for (let i = 0; i < 12; i++) {
-    g.add(new Mesh(new SphereGeometry(4.2, 4, 8, i * Math.PI / 6, Math.PI / 6, 0, Math.PI * 0.42).scale(1, 0.75, 1).translate(0, 5.2, 0), i % 2 ? white : orange));
-    if (i % 2) { const a = i * Math.PI / 6, c = new Mesh(new CylinderGeometry(0.018, 0.018, 7.2, 4), cord); c.position.set(Math.cos(a) * 2, 2.6, Math.sin(a) * 2); c.rotation.set(Math.sin(a) * 0.56, 0, -Math.cos(a) * 0.56); g.add(c); }
+  const g = new Group(), paint = new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: DoubleSide });
+  const GORES = 24, ROWS = 7, R = 3.9, HIGH = 2.7, FOOT = 5.0, cloth = ['#f3efe6', '#e8641b', '#8d8f63', '#cdb78c'].map((c) => new Color(c));
+  // The cloth bulges between its seams, and the hem is drawn up there
+  const at = (gore: number, row: number, out: Vector3) => {
+    const t = row / ROWS, seam = gore * 2 * Math.PI / GORES, mid = 0.5 - 0.5 * Math.cos(gore * 2 * Math.PI), wide = R * Math.sin(t * 1.72) / Math.sin(1.72) * (1 + 0.06 * mid * t);
+    return out.set(Math.cos(seam) * wide, FOOT + HIGH * Math.cos(t * 1.5) + 0.22 * mid * t ** 6, Math.sin(seam) * wide);
+  };
+  const spots: number[] = [], tints: number[] = [], out: number[] = [], p = new Vector3();
+  for (let i = 0; i < GORES; i++) for (const half of [0, 0.5]) for (let r = 0; r < ROWS; r++) {
+    const c = cloth[Math.floor(i / 6) % 4];
+    for (const [a, b] of [[0, 0], [0.5, 0], [0.5, 1], [0, 0], [0.5, 1], [0, 1]]) { at(i + half + a, r + b, p); spots.push(p.x, p.y, p.z); tints.push(c.r, c.g, c.b); p.y -= FOOT - 1.2; p.normalize(); out.push(p.x, p.y, p.z); }
   }
-  const body = new Mesh(new CylinderGeometry(0.24, 0.2, 1.1, 8), man), head = new Mesh(new SphereGeometry(0.2, 10, 8), white), legs = new Mesh(new ConeGeometry(0.2, 0.9, 8).rotateX(Math.PI), man);
-  body.position.y = -1.2; head.position.y = -0.5; legs.position.y = -2.1; g.add(body, head, legs);
-  return g;
+  const dome = new BufferGeometry(); dome.setAttribute('position', new Float32BufferAttribute(spots, 3)); dome.setAttribute('color', new Float32BufferAttribute(tints, 3)); dome.setAttribute('normal', new Float32BufferAttribute(out, 3));
+  // Lines from every second seam to the two straps over his shoulders
+  const lines: number[] = [];
+  for (let i = 0; i < GORES; i += 2) { at(i, ROWS, p); lines.push(p.x, p.y, p.z, Math.sign(p.x || 1) * 0.22, 0.35, 0); }
+  const cords = new BufferGeometry(); cords.setAttribute('position', new Float32BufferAttribute(lines, 3));
+  const canopy = new Group(); canopy.add(new Mesh(dome, paint), new LineSegments(cords, new LineBasicMaterial({ color: '#b9b7ae', transparent: true, opacity: 0.6 })));
+  // The pilot hangs in the straps, arms up, knees a little bent, the box with his kit on a line below him
+  const limbs: BufferGeometry[] = [], limb = (shape: BufferGeometry, color: string, x: number, y: number, z: number, tilt = 0, lean = 0) => {
+    const q = (shape.index ? shape.toNonIndexed() : shape).rotateX(tilt).rotateZ(lean).translate(x, y, z), c = new Color(color), n = q.getAttribute('position').count;
+    q.setAttribute('color', new Float32BufferAttribute(Array.from({ length: n }, () => [c.r, c.g, c.b]).flat(), 3)); limbs.push(q);
+  };
+  const SUIT = '#4b5a45';
+  limb(new CylinderGeometry(0.2, 0.17, 0.62, 8), SUIT, 0, -0.32, 0); limb(new SphereGeometry(0.16, 10, 8), '#d9d8d2', 0, 0.15, 0);
+  for (const side of [-1, 1]) {
+    limb(new CylinderGeometry(0.05, 0.06, 0.6, 6), SUIT, side * 0.24, 0.2, 0, 0, side * 0.1); limb(new CylinderGeometry(0.018, 0.018, 0.6, 4), '#77786f', side * 0.2, 0.15, 0);
+    limb(new CylinderGeometry(0.075, 0.09, 0.5, 6), SUIT, side * 0.1, -0.8, -0.1, 0.45); limb(new CylinderGeometry(0.055, 0.07, 0.5, 6), SUIT, side * 0.1, -1.24, -0.13, -0.3); limb(new BoxGeometry(0.1, 0.1, 0.28), '#1d1d1c', side * 0.1, -1.5, -0.1);
+  }
+  const man = new Mesh(mergeGeometries(limbs.splice(0)), paint);
+  limb(new CylinderGeometry(0.008, 0.008, 3, 3), '#77786f', 0, -2.4, 0.12); limb(new BoxGeometry(0.36, 0.2, 0.4), '#6b6a4c', 0, -4, 0.12);
+  const kit = new Mesh(mergeGeometries(limbs), paint), seat = new Group(), iron = new MeshStandardMaterial({ color: '#2a2c2e', roughness: 0.6, metalness: 0.3 });
+  const back = new Mesh(new BoxGeometry(0.55, 1.25, 0.28), iron), pan = new Mesh(new BoxGeometry(0.55, 0.25, 0.6), iron); back.position.set(0, 0, 0.3); pan.position.set(0, -0.55, 0); seat.add(back, pan);
+  g.add(canopy, man, kit, seat);
+  /** `age` in seconds since the handle was pulled */
+  const pose = (age: number) => {
+    const t = age - CHUTE, fill = clamp(t / 1.1, 0, 1), wide = t < 0 ? 0 : 0.1 + 0.9 * fill * fill * (3 - 2 * fill) + 0.12 * Math.sin(Math.min(Math.max(t - 1.1, 0), 2) * 4) * Math.exp(-Math.max(t - 1.1, 0) * 2) * +(t > 1.1);
+    kit.visible = t > 4; canopy.visible = t > 0; canopy.scale.set(wide, 1.25 - 0.25 * fill, wide); seat.visible = t < 0.25; if (t > 0) seat.position.set(0, -6 * t, 2 * t); else seat.position.set(0, 0, 0);
+  };
+  return { group: g, pose };
 }

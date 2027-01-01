@@ -36,6 +36,8 @@ const HOT = 4, LURE = 2000;
 /** Seconds one of their rounds is followed */
 const SHELL = 1.9;
 
+/** Seconds from the handle until the parachute streams out of the seat. Real seats take one to three, by height and speed. */
+export const CHUTE = 1.5;
 /** Points: for a jet, for the ace, for hitting the ace the first time, more for the gun, for the partner saved from the one on his tail */
 export const WORTH = { jet: 100, ace: 300, luck: 100, gun: 50, saved: 100 } as const;
 /** What has just been done, in words for the middle of the screen */
@@ -303,7 +305,7 @@ export class Duel extends Gun {
     while (this.wrecks[0]?.gone) this.wrecks.shift();
     this.see(dt, f);
     if (this.role !== 'out' || !this.mate.gone) { for (let i = 0; i < n; i++) this.follow(dt / n, f, on); this.mate.decoys.update(dt, this.mate); }
-    this.sink(dt);
+    this.sink(dt, f.breeze);
     this.seek(dt, f);
     this.chase(dt, f, on);
     for (const e of this.alive) for (let i = this.balls.length - 1; i >= 0 && e.life > 0; i--) {
@@ -357,7 +359,7 @@ export class Duel extends Gun {
     const was = e.falling, n = Math.max(1, Math.ceil(dt / 0.034));
     for (let i = 0; i < n && !e.gone; i++) this.tumble(e, dt / n, on);
     if (was < 0.7 && e.falling >= 0.7) this.eject(e);
-    this.sink(dt); f.pos.copy(e.pos); f.vel.copy(e.vel); f.quat.copy(e.quat); f.load = e.load; f.rpm = Math.max(0.2, f.rpm - dt * 0.5);
+    this.sink(dt, f.breeze); f.pos.copy(e.pos); f.vel.copy(e.vel); f.quat.copy(e.quat); f.load = e.load; f.rpm = Math.max(0.2, f.rpm - dt * 0.5);
   }
 
   private feat(text: string, more: string, points: number) { this.points += points; this.feats.push({ text, more, points }); }
@@ -443,8 +445,15 @@ export class Duel extends Gun {
     this.before.copy(lead.vel);
   }
 
-  private sink(dt: number) {
-    for (const c of this.chutes) { c.age += dt; c.move.multiplyScalar(Math.max(0, 1 - dt * 1.1)); c.at.addScaledVector(c.move, dt); if (c.at.y > this.ground(c.at.x, c.at.z)) c.at.y -= (c.age < 1 ? 20 : 6) * dt; }
+  private sink(dt: number, air: Vector3) {
+    for (const c of this.chutes) {
+      c.age += dt;
+      // The seat is thrown up and falls in a curve, slowed by the air; once the canopy has filled, he sinks at about 6.5 m/s and the wind takes him along.
+      const open = clamp((c.age - CHUTE) / 1.1, 0, 1), down = c.at.y > this.ground(c.at.x, c.at.z) + 2.6;
+      if (!down) { c.move.set(0, 0, 0); continue; }
+      const hold = 1 - Math.exp(-dt * (0.45 + 2.2 * open));
+      c.move.x += (air.x - c.move.x) * hold; c.move.z += (air.z - c.move.z) * hold; c.move.y += -9.81 * dt * (1 - open) + (-6.5 - c.move.y) * hold * open; c.at.addScaledVector(c.move, dt);
+    }
   }
 
   private eject(e: Foe) { this.chutes.push({ at: e.pos.clone(), move: e.vel.clone().multiplyScalar(0.55).addScaledVector(UP, 25), age: 0 }); }
