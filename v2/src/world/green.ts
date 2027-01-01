@@ -8,7 +8,7 @@ type V3 = THREE.Vector3; const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x
 /** Height and width of each kind: poplar, elm, juniper. The bodies are made one metre high and as wide. */
 const SIZE = [[15, 3.6], [9.5, 9], [7, 3.6]] as const;
 const inside = [(y: number) => .5 * Math.sin(Math.PI * Math.min(1, .1 + y * .95)) ** .55, (y: number) => .5 * Math.sqrt(Math.max(0, 1 - ((y - .45) / .56) ** 2)), (y: number) => .5 * (1.02 - y) ** .8 * Math.min(1, .55 + y * 5)], foot = [.12, .24, .05];
-function body(kind: number, cards: number, size: number, limbs: boolean) {
+export function body(kind: number, cards: number, size: number, limbs: boolean) {
   const r = rng(31 + kind), P: number[] = [], N: number[] = [], U: number[] = [], C: number[] = [], [h, w] = SIZE[kind];
   const pipe = (a: V3, b: V3, q: number, q2: number, n: number) => { const d = b.clone().sub(a).normalize(), e = Math.abs(d.y) < .9 ? v3(0, 1, 0).cross(d).normalize() : v3(1, 0, 0).cross(d).normalize(), f = d.clone().cross(e), at = (i: number, t: number) => { const g = i / n * 6.2832, o = e.clone().multiplyScalar(Math.cos(g)).addScaledVector(f, Math.sin(g)); return [o, (t ? b : a).clone().addScaledVector(o, t ? q2 : q)] as const; }; for (let i = 0; i < n; i++) for (const [j, t] of [[i, 0], [i + 1, 0], [i + 1, 1], [i, 0], [i + 1, 1], [i, 1]] as const) { const [o, p] = at(j, t); P.push(p.x / w, p.y / h, p.z / w); N.push(o.x, o.y, o.z); U.push(-1, p.y); const k = kind === 0 ? 1.25 : 1; C.push(.30 * k, .265 * k, .22 * k); } };
   const fork = h * (foot[kind] + (kind === 1 ? .06 : .1)), top = h * (kind === 1 ? .62 : .93); pipe(v3(), v3(.04, fork, .02), w * (kind === 1 ? .028 : .04), w * .024, limbs ? 8 : 4); pipe(v3(.04, fork, .02), v3(-.1, top, .1), w * .024, .03, limbs ? 6 : 3);

@@ -4,6 +4,7 @@ import { canvas, clamp, glb, rng, tex } from '../util';
 import { inAir } from './sky';
 import { A, field, HANGAR, OX, OZ, world } from './field';
 import { ROUTES } from '../flow';
+import type { Flat } from './blades';
 import { Site } from './site';
 import { sheet } from './weather';
 export * from './field';
@@ -59,9 +60,9 @@ export class Base {
         diffuseColor.rgb = c;`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, mix(.42, .06, gPool), uDay.y);').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, uDay.y * mix(.55, .985, gPool)));');
     }, `slab${runway}${tone}`);
     const rw = new THREE.PlaneGeometry(2480, 40, 62, 1).rotateX(-Math.PI / 2), rm = new THREE.Mesh(rw, slab(true, .62)); rm.receiveShadow = true; rm.renderOrder = -.9; g.add(rm);
-    const old = slab(false, .74), fresh = slab(false, 1.02), lay = (pts: (readonly [number, number])[], m: THREE.Material, hole?: [number, number][]) => { const s = new THREE.Shape(pts.map(([u, v]) => new THREE.Vector2(u, v))); if (hole) s.holes.push(new THREE.Path(hole.map(([u, v]) => new THREE.Vector2(u, v)))); const q = new THREE.Mesh(this.fine(new THREE.ShapeGeometry(s)).rotateX(-Math.PI / 2), m); q.receiveShadow = true; q.renderOrder = -1; g.add(q); };
+    const flats: Flat[] = []; const old = slab(false, .74), fresh = slab(false, 1.02), lay = (pts: (readonly [number, number])[], m: THREE.Material, hole?: [number, number][]) => { flats.push({ p: pts }); const s = new THREE.Shape(pts.map(([u, v]) => new THREE.Vector2(u, v))); if (hole) s.holes.push(new THREE.Path(hole.map(([u, v]) => new THREE.Vector2(u, v)))); const q = new THREE.Mesh(this.fine(new THREE.ShapeGeometry(s)).rotateX(-Math.PI / 2), m); q.receiveShadow = true; q.renderOrder = -1; g.add(q); };
     for (const p of PAVE) lay(p.map(([x, y]) => px(x, y)), old);
-    for (const [w, p] of WAYS) { const q = new THREE.Mesh(this.ribbon(p.map(([x, y]) => px(x, y)), w), w > 30 ? fresh : old); q.receiveShadow = true; q.renderOrder = -1; g.add(q); }
+    for (const [w, p] of WAYS) { flats.push({ p: p.map(([x, y]) => px(x, y)), w }); const q = new THREE.Mesh(this.ribbon(p.map(([x, y]) => px(x, y)), w), w > 30 ? fresh : old); q.receiveShadow = true; q.renderOrder = -1; g.add(q); }
     // the hangar's own forecourt and the yellow line to the runway
     lay([[-945, 300], [-855, 300], [-855, 430], [-945, 430]], old, [[HANGAR.u - 39, HANGAR.v - 16], [HANGAR.u - 39, HANGAR.v + 16], [HANGAR.u + 39, HANGAR.v + 16], [HANGAR.u + 39, HANGAR.v - 16]]); // the hangar has its own floor
     { const a = Math.atan2(113, 302), c = Math.cos(a), q = Math.sin(a); lay([[-166, -25], [166, -25], [166, 22], [-166, 22]].map(([x, y]) => [-61 + x * c - y * q, 611 + x * q + y * c] as const), old); } // under the white roof
@@ -69,7 +70,7 @@ export class Base {
     const yellow = inAir(new THREE.MeshStandardMaterial({ color: 0xf2b210, roughness: .7, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16 }), (s) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += distance(cameraPosition, (modelMatrix * vec4(position, 1.)).xyz) * .0015;'); }, 'line');
     for (const r of ROUTES) { const q = new THREE.CatmullRomCurve3(r.map(([u, v]) => new THREE.Vector3(u, v, 0)), false, 'centripetal').getSpacedPoints(190), l = new THREE.Mesh(this.ribbon(q.map((p) => [p.x, p.y] as const), .42), yellow); l.receiveShadow = true; l.renderOrder = -.8; g.add(l); }
     { const [hu, hv] = [-1230, 52]; for (const o of [0, .6, 1.5, 2.1]) { const dash = o > 1; const l: THREE.BufferGeometry[] = []; for (let i = -8; i < 8; i++) { const q = new THREE.PlaneGeometry(dash ? .55 : 1.02, .22).rotateX(-Math.PI / 2); q.translate(hu + i + .5, 0, -(hv - o)); l.push(q); } for (const q of l) { const m = new THREE.Mesh(q, yellow); m.renderOrder = -.8; g.add(m); } } }
-    this.lights(g); this.sockAt(g); this.site = new Site(this.glow()); g.add(this.site.group); await this.site.grow();
+    this.lights(g); this.sockAt(g); this.site = new Site(this.glow()); g.add(this.site.group); await this.site.grow(flats);
     // ---- hangar
     this.hangar = hg; hg.position.set(HANGAR.u, .0, -HANGAR.v); hg.rotation.y = Math.PI; g.add(hg); await this.shop.load();
     const lm = THREE.ShaderChunk.lights_fragment_maps.replace('vec4 lightMapTexel = texture2D( lightMap, vLightMapUv );', 'vec4 lightMapTexel = texture2D( lightMap, vLightMapUv ); lightMapTexel.rgb *= lightMapTexel.rgb;');
