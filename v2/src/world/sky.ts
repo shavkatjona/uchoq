@@ -69,7 +69,7 @@ export class Sky {
         for (int i = 0; i < N; i++) { // short steps near the eye
           float q = (float(i) + 1.) / float(N), t1 = L * q * q * q, dt = t1 - t0, t = .5 * (t0 + t1); t0 = t1; float y = sqrt(r * r + t * t + 2. * r * t * d.y) - RE; vec2 m = exp(-max(y, 0.) / vec2(HR, HM));
           vec2 o = od + m * dt * .5; od += m * dt; float up = (uSun.y * r + t * mu) / (RE + y); vec3 T = thin(o) * dt; vec3 S = thin(depths(y, up));
-          sum += T * (S * (BR * m.x * pr + BM * m.y * pm) + (BR * m.x + BM * m.y) * vec3(.020, .026, .034) * 1.6); }
+          sum += T * (S * (BR * m.x * pr + BM * m.y * pm) + (BR * m.x + BM * m.y) * vec3(.066, .070, .074)); }
         vec3 c = sum; if (low) c += thin(od) * vec3(.17, .165, .12) * (thin(depths(0., uSun.y)) * uSun.y / 3.14159 + .05);
         c *= ${(SUNLIGHT * 1.15).toFixed(3)}; vec3 g_ = vec3(1.50, 1.60, 1.74) * grey * (d.y > 0. ? .66 + .55 * smoothstep(0., .8, d.y) : .24 + .42 * smoothstep(-.12, 0., d.y)); // under closed cloud the light comes from overhead
         gl_FragColor = vec4(mix(c, g_, lid), 1.);
@@ -92,6 +92,7 @@ export class Sky {
           c = mix(c, vec3(2.0, 2.05, 2.15) * (1. + .9 * pow(max(mu, 0.), 12.)), min(k, 1.) * .55 * shut); }
         float s = acos(clamp(mu, -1., 1.)); c += disc * shut * vec3(1., .94, .84) * (smoothstep(.0062, .0046, s) * 60. + .9 * exp(-s * 42.) + .22 * exp(-s * 9.));
         if (uMist.x > 0.) c = mix(uWhite * (1. + .5 * shut * pow(max(mu, 0.), 6.)), c, exp(-uMist.x * uMist.y * exp(-max(cameraPosition.y, 0.) / uMist.y) / max(r.y + .01, .004)) * (1. - .55 * smoothstep(.0005, .002, uMist.x) * exp(-max(r.y, 0.) * 70.)));
+        if (disc < .5) c = mix(c, vec3(dot(c, vec3(.2126, .7152, .0722))), .35 * shut * smoothstep(-.05, .1, r.y)); // light scattered more than once, which the sum above leaves out, is paler
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
