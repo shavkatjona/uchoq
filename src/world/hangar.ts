@@ -115,7 +115,8 @@ export function createHangar(renderer: WebGLRenderer) {
   const bare = new Scene(); bare.background = scene.background; bare.add(new Mesh(shell, plain));
   const ground = new PlaneGeometry(2 * WIDE, 2 * LONG, 34, 52).rotateX(-Math.PI / 2); paint(ground, srgb(0x4c4c4a));
   bare.add(new Mesh(ground, plain));
-  const maker = new PMREMGenerator(renderer), mirror = maker.fromScene(bare, 0.02, 0.1, 100, { position: new Vector3(0, 2, 0) }).texture; maker.dispose();
+  const shine = () => { const maker = new PMREMGenerator(renderer), { texture } = maker.fromScene(bare, 0.02, 0.1, 100, { position: new Vector3(0, 2, 0) }); maker.dispose(); return texture; };
+  let mirror = shine();
 
   const sheets: Mesh[] = [];
   const sheet = (g: BufferGeometry, m: MeshBasicMaterial, y: number, order: number) => { const o = new Mesh(g, m); o.position.y = y; o.renderOrder = order; sheets.push(o); room.add(o); return o; };
@@ -175,6 +176,8 @@ export function createHangar(renderer: WebGLRenderer) {
       key.shadow.needsUpdate = true;
       return true;
     },
+    /** The mirrored room once more, after the phone had taken all pictures away */
+    renew() { const old = mirror; mirror = shine(); if (stand.jet) paints(stand.jet, (m) => { if (m.envMap === old) m.envMap = mirror; }); key.shadow.needsUpdate = true; },
     /** Lets it go: `sky` is what its metal mirrors outside */
     give(sky?: Texture) {
       if (!stand.jet) return;

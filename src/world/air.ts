@@ -78,6 +78,8 @@ vec3 skyColor(vec3 v){
   return c + uFlash * uRain * vec3(0.42,0.46,0.60) * (0.35 + 0.65 * exp(-up * 2.0));
 }
 /** How much of the way there lies in the fog: its top is level, so only the heights at both ends matter. A thin mist stands over the top, so that far hills rise out of it softly. */
+/** How far the sun itself is hidden from a thing at this height, by the rain's cloud or by fog: 0 to 1 */
+float murk(float y){ return max(uRain, uFog * smoothstep(%TOP% + 20.0, %TOP% - 60.0, y)); }
 float fogged(float a, float b, float d){
   float lo = min(a, b), hi = max(a, b);
   float part = clamp((%TOP% - lo) / max(hi - lo, 1.0), 0.0, 1.0);

@@ -657,8 +657,10 @@ function groundMaterial(a: Assets) {
 
         // Most of the shading is in the picture already, so the sun only adds a little shape.
         // The low sun of the dawn grazes the plain and picks out every slope that faces it.
-        float sunny = mix(clamp(dot(normalize(nrm), SUN) * (1.0 + 1.9 * uDawn), 0.0, 1.0), 0.5, max(uRain, 0.18 * uDawn));
+        float sunny = mix(clamp(dot(normalize(nrm), SUN) * (1.0 + 1.9 * uDawn), 0.0, 1.0), 0.5, max(murk(w.y), 0.18 * uDawn));
         c *= vec3(1.0,0.93,0.82) * 0.98 * mix(0.6, 1.34, sunny * 1.05) + vec3(0.060,0.084,0.092);
+        // No warm sun comes down through fog, and dew darkens the earth.
+        if (uFog > 0.0) { float dim = murk(w.y); c = mix(c, mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1))) * vec3(0.95, 1.0, 0.97), 0.34) * vec3(0.76, 0.81, 0.86), dim); }
         c *= mix(vec3(1.0), vec3(0.45, 0.52, 0.65), dulled * (1.0 - 0.45 * uDawn));
         if (uRain > 0.0) {
           // Rain soaks in: bare earth and dirt tracks turn dark, dry grass loses its straw yellow. Water stands in the ruts and hollows and shows the sky.
@@ -672,6 +674,16 @@ function groundMaterial(a: Assets) {
           if (stand > 0.0) {
             vec3 look = normalize(ray); look.y = abs(look.y); float flat3 = pow(1.0 - look.y, 4.0);
             c = mix(c, mix(vec3(0.082, 0.070, 0.054), skyColor(look) / max(uLit, 0.004), 0.06 + 0.66 * flat3), stand * (0.55 + 0.35 * smoothstep(0.2, 0.9, stand)));
+          }
+          float village = built * smoothstep(0.12, 0.5, close) * uRain * smoothstep(4500.0, 2200.0, d);
+          if (village > 0.0) {
+            // Trodden yards turn to dark mud with puddles. The streets shine: a film of water on the asphalt, more of it along the kerbs and in the worn places.
+            vec2 in2 = mod(q2 + vec2(${(BLOCK / 2).toFixed(1)}, 0.0), ${BLOCK.toFixed(1)}) - vec2(${(BLOCK / 2).toFixed(1)}, 0.0); vec4 off = abs(in2.y - vec4(${LANES.map((l) => l.toFixed(1)).join(', ')}));
+            float lane = min(min(off.x, off.y), min(off.z, min(off.w, ${BLOCK.toFixed(1)} - in2.y))), paved = max(smoothstep(5.4, 4.2, abs(in2.x)), smoothstep(3.8, 2.8, lane));
+            float mud = smoothstep(0.88, 1.18, c.r / max(c.g, 0.002)) * (1.0 - paved), hollow = 0.80 * a2.b + 0.30 * a2.r + 0.10 * a1.b * f1 + 0.30 * a3.g, pale = smoothstep(0.07, 0.20, dot(c, vec3(0.3, 0.6, 0.1))) * (1.0 - paved);
+            c *= mix(vec3(1.0), vec3(0.54, 0.50, 0.49), mud * village) * (1.0 - 0.45 * pale * village); c *= 1.0 - 0.30 * paved * village;
+            vec3 look = normalize(ray); look.y = abs(look.y); float flat3 = pow(1.0 - look.y, 3.0), lies = max(mud * smoothstep(0.115, 0.150, hollow) * 0.9, paved * (0.45 + 0.55 * smoothstep(0.03, 0.10, hollow + 0.03 * lane)));
+            c = mix(c, mix(vec3(0.10, 0.09, 0.075) * (1.0 - 0.55 * paved), skyColor(look) / max(uLit, 0.004), 0.10 - 0.05 * paved + 0.66 * flat3), lies * village * 0.85);
           }
         }
         vec3 pool = vec3(0.0);
@@ -926,7 +938,7 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, 
         c = mix(c, vec3(0.075, 0.095, 0.045), smoothstep(1500.0, 4500.0, distance(w, cameraPosition)) * 0.8);
         // A crown is round: the half towards the sun is bright, and against a low sun it stands dark.
         float facing = clamp(side.y * sqrt(max(1.0 - side.x * side.x, 0.0)) + side.z * side.x + 0.55 * SUN.y, 0.0, 1.0);
-        c *= mix(vec3(1.0), vec3(0.58, 0.62, 0.68), uRain); // wet leaves, no sun on them
+        c *= mix(vec3(1.0), vec3(0.58, 0.62, 0.68), max(uRain, 0.6 * murk(w.y))); // wet leaves, no sun on them
         c *= mix(vec3(1.0), mix(vec3(0.42, 0.45, 0.50), vec3(1.34, 1.30, 1.20), facing * (1.0 - dull)) * (1.0 - vec3(0.34, 0.30, 0.18) * dull), (0.75 + 0.25 * uDawn) * (1.0 - uRain) * (1.0 - uNight) * (1.0 - uFog) * (1.0 - 0.6 * dry));
         vec3 near = uNight > 0.0 && abs(w.x) < 200.0 && abs(w.z) < 2400.0 ? veil(c * spill(w.xz), w - cameraPosition, cameraPosition.y) * uNight : vec3(0.0);
         gl_FragColor = vec4(air(c, w - cameraPosition, cameraPosition.y) + near, 1.0);
