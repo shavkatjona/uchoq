@@ -33,7 +33,9 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   // In the lesson the card does the talking.
   if (mission === 'learn') return '';
   // Left hanging on its side or on its back, the jet does not come level by itself, and nobody who has never flown knows why it sinks.
-  if ((mission === 'free' || mission === 'range' || mission === 'takeoff' || mission === 'landing') && !f.onGround && f.fuel > 0 && Math.abs(bank) > 1.15 && f.vel.y < -8 && Math.abs(c.roll) < 0.15 && Math.abs(c.pitch) < 0.15) {
+  if ((mission === 'free' || mission === 'range' || mission === 'takeoff' || mission === 'landing') && !f.onGround && f.fuel > 0 && Math.abs(bank) > 1.15 && f.vel.y < -8 && Math.abs(c.pitch) < 0.15
+    // A beginner who does as told keeps the words until the job is done; later on they would only get in the way.
+    && (Math.abs(c.roll) < 0.15 || (elapsed < 120 && c.roll * bank < 0))) {
     const over = Math.abs(bank) > 1.9 ? "You're upside down" : 'You are sinking on your side', uz = Math.abs(bank) > 1.9 ? "Ag'darilib qoldingiz" : 'Yonboshlab pasayapsiz';
     return bank > 0 ? by(`${over}: stick left until the wings are level [${uz}: dastakni chapga, qanot tekislanguncha]`, `${over}: hold A until the wings are level [${uz}: qanot tekislanguncha A ni bosing]`)
       : by(`${over}: stick right until the wings are level [${uz}: dastakni o'ngga, qanot tekislanguncha]`, `${over}: hold D until the wings are level [${uz}: qanot tekislanguncha D ni bosing]`);
@@ -68,9 +70,12 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
 
   if (mission === 'takeoff' && !f.touchdown) {
     if (ft < 100) return 'Keep the nose a little up [Burunni biroz tepaga qaratib turing]';
-    if (c.gearDown && !f.gearJammed && ft < 1500) return by("Tap Gear: wheels up [Shassini bosing: g'ildiraklar yig'iladi]", "Press G: wheels up [G ni bosing: g'ildiraklar yig'iladi]");
-    if (c.flaps > 0 && ft < 2500) return by("Tap Flaps until 0% [Zakrilkani bosing: 0% bo'lsin]", "Press F until the flaps are at 0% [F ni bosing: zakrilka 0% bo'lsin]");
-    if (elapsed < 75) return by('Nice! To turn, move the stick sideways [Ajoyib! Burilish uchun dastakni yonga suring]', 'Nice! To turn, press A or D [Ajoyib! Burilish uchun A yoki D ni bosing]');
+    // One long hard pull stands the jet on its tail, where even the burner cannot keep the speed: first the nose, then the wheels.
+    // (Once the hand pushes, the words stay until the nose is down where a climb can be held.)
+    if (elapsed < 120 && f.attitude().pitch > (c.pitch < -0.1 && !easy ? 0.2 : Math.abs(bank) < 0.5 ? 0.33 : 0.42) && kt < 270 && Math.abs(bank) < 1.4) return by('Nose too high: push the stick up a little [Burun juda baland: dastakni biroz tepaga suring]', 'Nose too high: tap W [Burun juda baland: W ni qisqa bosing]');
+    if (c.gearDown && !f.gearJammed && ft < 6000) return by("Tap Gear: wheels up [Shassini bosing: g'ildiraklar yig'iladi]", "Press G: wheels up [G ni bosing: g'ildiraklar yig'iladi]");
+    if (c.flaps > 0 && ft < 6000) return by("Tap Flaps until 0% [Zakrilkani bosing: 0% bo'lsin]", "Press F until the flaps are at 0% [F ni bosing: zakrilka 0% bo'lsin]");
+    if (elapsed < 120) { const text = firstTurn(f, elapsed, by, easy); if (text) return text; }
   }
 
   // Past the touchdown marks and still in the air: what is left of the runway must be enough to come down and stop (3.2 m/s2 dry, 1.8 wet, as the jets do here).
@@ -122,6 +127,31 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   if (mission === 'free' && elapsed < 17) return by("Drag on the sky to look around: sideways, back, or down at the screens [Osmonga barmoq qo'yib suring: yonga, orqaga yoki pastga, ekranlarga qaraysiz]", 'Hold J or L to look sideways and back [J va L ni bosib turing: yonga va orqaga qaraysiz]');
   if (mission === 'free' && plane.id === 'f35' && elapsed < 25) return by('Tap the big screen: the map changes its range, the right half its page [Katta ekranni bosing: xarita masofasi, o\'ng tomonning sahifasi almashadi]', 'Click the big screen: the map changes its range, the right half its page [Katta ekranni bosing: xarita masofasi, o\'ng tomonning sahifasi almashadi]');
   return '';
+}
+
+/** How far each flight is in its first turn: 0 bank, 1 pull, 2 level out, 3 done */
+const turns = new WeakMap<Flight, { at: number; stage: number; from: number }>();
+
+/** The first turn, one step after the other: a stick only held sideways rolls the jet onto its back, and a pull held on leads straight up. */
+function firstTurn(f: Flight, elapsed: number, by: (touch: string, keys: string) => string, easy: boolean): string {
+  const { bank, pitch, heading } = f.attitude(), over = Math.abs(bank);
+  let t = turns.get(f);
+  if (!t || elapsed < t.at) turns.set(f, t = { at: elapsed, stage: 0, from: heading });
+  t.at = elapsed;
+  if (t.stage === 0 && over > (easy ? 0.3 : 0.75)) { t.stage = 1; t.from = heading; }
+  // Forty-five degrees is a turn; so is less of it, if the nose has climbed too far meanwhile.
+  if (t.stage === 1 && (Math.cos(heading - t.from) < 0.7 || pitch > 0.35)) t.stage = 2;
+  if (t.stage === 2 && over < 0.15) t.stage = 3;
+  if (t.stage === 3) return '';
+  // The easy controls pull by themselves and come level when let go.
+  if (easy && t.stage === 1) return by('Hold it there: the jet turns [Shunday ushlab turing: samolyot buriladi]', 'Keep holding it: the jet turns [Bosib turing: samolyot buriladi]');
+  if (easy && t.stage === 2) return by('Good turn! Let the stick go [Yaxshi burilish! Dastakni qo\'yib yuboring]', 'Good turn! Let the key go [Yaxshi burilish! Tugmani qo\'yib yuboring]');
+  if (t.stage === 2 || over > 1.3) {
+    const say = t.stage === 2 ? 'Good turn! Now level out' : 'Too much bank', uz = t.stage === 2 ? 'Yaxshi burilish! Endi tekislang' : 'Juda qiyshaydi';
+    return bank > 0 ? by(`${say}: stick left [${uz}: dastakni chapga suring]`, `${say}: press A [${uz}: A ni bosing]`) : by(`${say}: stick right [${uz}: dastakni o'ngga suring]`, `${say}: press D [${uz}: D ni bosing]`);
+  }
+  if (t.stage === 1) return by('Now pull the stick down: the jet turns [Endi dastakni pastga torting: samolyot buriladi]', 'Now hold S: the jet turns [Endi S ni bosib turing: samolyot buriladi]');
+  return by('Nice! To turn, move the stick a little sideways [Ajoyib! Burilish uchun dastakni sal yonga suring]', 'Nice! To turn, tap A or D [Ajoyib! Burilish uchun A yoki D ni qisqa bosing]');
 }
 
 /** From the parking place to the runway: one thing at a time */
