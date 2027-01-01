@@ -25,8 +25,8 @@ function billows() {
   return c.toDataURL();
 }
 
-/** The light inside a cloud: white by day, rosy at dawn, next to none at night */
-const lightInside = () => (WEATHER.uNight.value ? '#10151c,#0b0f15 60%,#07090d' : WEATHER.uDawn.value ? '#e6cfc8,#c9aeae 60%,#a8939b' : '#e3e8ec,#c3cbd2 60%,#aeb8c0');
+/** The light inside a cloud: white by day, rosy at dawn, next to none at night, unless night vision makes it an even green glow */
+const lightInside = (sight: boolean) => (sight ? '#3d7a52,#336a46 60%,#275339' : WEATHER.uNight.value ? '#10151c,#0b0f15 60%,#07090d' : WEATHER.uDawn.value ? '#e6cfc8,#c9aeae 60%,#a8939b' : '#e3e8ec,#c3cbd2 60%,#aeb8c0');
 
 export function createCanopy(before: HTMLElement) {
   const page = document.createElement('canvas'), g = page.getContext('2d')!, white = document.createElement('div');
@@ -43,15 +43,15 @@ export function createCanopy(before: HTMLElement) {
     get white() { return thick; },
     clear() { thick = 0; white.hidden = true; drops.length = 0; },
     /**
-     * `mist`: how deep in a cloud. From `inside` nothing at all is seen through it; from outside the jet itself must not vanish. `rain`: 0 to 1. `speed` in m/s: standing still the drops sit and slowly run down; in flight the air
+     * `mist`: how deep in a cloud. From `inside` nothing at all is seen through it; from outside the jet itself must not vanish. `sight`: seen with night vision. `rain`: 0 to 1. `speed` in m/s: standing still the drops sit and slowly run down; in flight the air
      * drives them back, away from the point (x, y) that the jet flies towards.
      */
-    draw(dt: number, mist: number, rain: number, speed: number, x: number, y: number, width: number, height: number, inside: boolean) {
+    draw(dt: number, mist: number, rain: number, speed: number, x: number, y: number, width: number, height: number, inside: boolean, sight = false) {
       thick += (mist - thick) * Math.min(1, dt * (mist > thick ? 5 : 8));
       white.hidden = thick < 0.02; if (!white.hidden) { white.style.opacity = (inside ? Math.min(1, thick * 1.06) : thick * 0.93).toFixed(3); white.style.height = `${height}px`;
-        const now = lightInside(); if (now !== light) { if (!light) for (const d of layers) d.style.backgroundImage = `url(${billows()})`; white.style.background = `linear-gradient(${light = now})`; }
+        const now = lightInside(sight); if (now !== light) { if (!light) for (const d of layers) d.style.backgroundImage = `url(${billows()})`; white.style.background = `linear-gradient(${light = now})`; }
         gone += dt * speed / 190;
-        layers.forEach((d, i) => { const t = (gone + i * 0.5) % 1; d.style.transformOrigin = `${x.toFixed(0)}px ${y.toFixed(0)}px`; d.style.transform = `scale(${(1 + 2.2 * t * t).toFixed(3)})`; d.style.opacity = (Math.sin(t * Math.PI) * (WEATHER.uNight.value ? 0.07 : 0.75)).toFixed(3); });
+        layers.forEach((d, i) => { const t = (gone + i * 0.5) % 1; d.style.transformOrigin = `${x.toFixed(0)}px ${y.toFixed(0)}px`; d.style.transform = `scale(${(1 + 2.2 * t * t).toFixed(3)})`; d.style.opacity = (Math.sin(t * Math.PI) * (sight ? 0.16 : WEATHER.uNight.value ? 0.07 : 0.75)).toFixed(3); });
       }
       if (!rain && clean) return;
       if (!rain) { clean = page.hidden = true; drops.length = 0; return; }

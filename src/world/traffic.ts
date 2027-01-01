@@ -1,7 +1,7 @@
 import { BufferAttribute, CustomBlending, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, type Vector3 } from 'three';
 import { groundHeight } from '../sim/terrain-height';
 import { AIR, WEATHER } from './air';
-import { BLOCK, LANES, TURN, local, world } from './village';
+import { BLOCK, LANES, heading, local, world } from './village';
 
 /** Cars live in a square this wide round the viewer; what drives out of it comes in again on the other side. */
 const SPAN = 1300;
@@ -131,7 +131,7 @@ export function createTraffic(townAt: (x: number, z: number) => number, wet: (x:
         const [u, v] = car.along ? [long, across + side] : [across - side, long], [x, z] = world(u, v), here = townAt(x, z);
         const off = car.field ? here > 0.2 || wet(x, z) || Math.max(Math.abs(x), Math.abs(z)) > 21_000 || Math.abs(groundHeight(x + 30, z) - groundHeight(x, z)) > 1 || (Math.abs(x) < 800 && Math.abs(z) < 2600) : here < 0.36;
         if (off) continue;
-        size.setXYZW(n, ...car.big, car.parked ? 0 : 1); tint.setXYZ(n, ...car.paint); at.setXYZW(n++, x, groundHeight(x, z), z, TURN + (car.along ? (car.way > 0 ? 0 : Math.PI) : (car.way > 0 ? -1 : 1) * Math.PI / 2));
+        size.setXYZW(n, ...car.big, car.parked ? 0 : 1); tint.setXYZ(n, ...car.paint); at.setXYZW(n++, x, groundHeight(x, z), z, heading(u, v, !car.along) + (car.way > 0 ? 0 : Math.PI));
       }
       // Only those that are really there are drawn.
       g.instanceCount = n; at.needsUpdate = size.needsUpdate = tint.needsUpdate = true;
