@@ -141,7 +141,7 @@ export function createHud(canvas: HTMLCanvasElement) {
   let boxes: [number, number, number, number][] = [], scale = 0;
   /** Marks of a mission pass behind speed, height and the list under the speed, so that these can always be read. */
   const apart = () => { for (const [x, y, wide, tall] of boxes) g.rect(x, y, wide, tall); g.clip('evenodd'); };
-  /** At night a glass lets 73% of the light through, as a real one (70 to 80%, dtic.mil ADA047998), so that the runway's lamps stay bright. The F-16's picture has that in it already. By day it is darker than a real one, because a phone cannot make the signs as bright as a real one does: a cleared spot on it gets that back. */
+  /** A real glass lets 70 to 80% of the light through (dtic.mil ADA047998). Lamps at night are far brighter than a screen can show, so they stay white behind it: here 88% passes then. The F-16's picture has that in it already. By day it is darker than a real one, because a phone cannot make the signs as bright as a real one does: a cleared spot on it gets that back. */
   let tint = '';
   let tinted: Path2D | null = null;
   const darken = (x: number, y: number, wide: number, tall: number, round = false) => {
@@ -151,7 +151,10 @@ export function createHud(canvas: HTMLCanvasElement) {
   };
   const distance = (far: number, x: number, y: number, name = '') => {
     const word = name + range(far), half = g.measureText(word).width / 2 + 4;
-    if (boxes.some(([l, t, wide, tall]) => x + half > l && x - half < l + wide && y + 4 > t && y - 13 < t + tall)) return;
+    x = clamp(x, half + 4, w - half - 4);
+    // Beside speed and height it moves down a little, and where that does not help either it stays away.
+    const taken = (at: number) => boxes.some(([l, t, wide, tall]) => x + half > l && x - half < l + wide && at + 4 > t && at - 13 < t + tall);
+    if (taken(y)) y += 30; if (taken(y)) return;
     g.clearRect(x - half, y - 13, half * 2, 17); darken(x - half, y - 13, half * 2, 17); text(word, x, y);
   };
 
@@ -388,7 +391,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       g.save();
       const h_ = Math.max(0, Math.round(f.heightAboveGround)), across = 292, [x, y] = corner(across, top, view), left = Math.ceil(l.left);
       cells([{ name: 'SCORE', value: String(Math.round(l.points)) }, { name: 'MULTIPLIER', value: `×${l.chain.toFixed(1)}`, color: l.chain >= 2 ? OK : INK },
-        { name: 'HEIGHT', value: String(h_), unit: 'm', color: h_ < 30 ? RED : h_ < LOW.roof ? OK : AMBER }, { name: 'TIME', value: minutes(left), color: left <= 10 ? AMBER : INK }], x, y, across / 4);
+        { name: 'HEIGHT', value: String(Math.round(h_ * FEET / 10) * 10), unit: 'ft', color: h_ < 30 ? RED : h_ < LOW.roof ? OK : AMBER }, { name: 'TIME', value: minutes(left), color: left <= 10 ? AMBER : INK }], x, y, across / 4);
       g.restore();
     },
 
@@ -431,7 +434,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       // Upright in the cockpit the three scales stand in the same place, with both figures beside the word.
       const scales = near && m.phase === 'hold' && m.missing.length() < (escort ? 300 : 90), together = scales && !!view && w <= h;
       // With the head turned the plate would hang slanted at the edge: the helmet says it then (`glance` in main.ts).
-      const under = aside && scales ? 0 : together ? 0 : cells([{ name: 'RANGE', value: m.far > 950 ? miles(m.far) : String(Math.round(m.far)), unit: m.far > 950 ? 'NM' : 'm' }, { ...third, color: m.good ? OK : INK }], x, y, across / 2);
+      const under = aside && scales ? 0 : together ? 0 : cells([{ name: 'RANGE', value: m.far > 370 ? miles(m.far) : String(Math.round(m.far)), unit: m.far > 370 ? 'NM' : 'm' }, { ...third, color: m.good ? OK : INK }], x, y, across / 2);
       if (scales && !aside) {
         // Three scales: the dot has to come to the middle. Right and left, up and down, forward and back
         const word = m.sign(), wide = 210, cx = w / 2, cy = w > h ? Math.max(top + 118, high * 0.26, ...boxes.map((b) => b[1] + b[3] + 4)) : view ? bottom - 58 : under + 6;
@@ -601,7 +604,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       // On an upright phone the F-22's and F/A-18E's glass is a thumb wide: the figures stay large enough to read, and there are fewer of them.
       const tight = !glass.helmet && plain < 0.78, u = tight ? 0.8 : plain;
       const night = WEATHER.uNight.value > 0;
-      tint = `rgba(6,14,12,${night ? 0.133 : tight ? 0.2 : 0.17})`;
+      tint = `rgba(6,14,12,${night ? 0.055 : tight ? 0.2 : 0.238})`;
       tinted = tight || !glass.helmet && !night ? pane : null;
       const cx = (tl.x + br.x) / 2;
       g.strokeStyle = g.fillStyle = ink;
@@ -720,7 +723,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       const lx = tl.x + (tight ? 0 : 5 * u), rx = br.x - (tight ? 43 : 47) * u;
       box(lx, String(Math.round(Math.max(readings.speed * KNOTS, f.spec.leastShown ?? 0))), 34 * u);
       box(rx + 2 * u, String(Math.round(readings.height * FEET / 10) * 10), 42 * u);
-      places.speed = [lx, boxY - 25 * u, 34 * u, 36 * u]; places.height = [rx + 2 * u, boxY - 25 * u, 42 * u, 36 * u]; boxes = [places.speed, places.height, [lx, boxY + 14 * u, 46 * u, (glass.helmet ? 96 : 54) * u]]; scale = tl.y + 32 * u;
+      places.speed = [lx, boxY - 25 * u, 34 * u, 36 * u]; places.height = [rx + 2 * u, boxY - 25 * u, 42 * u, 36 * u]; boxes = [places.speed, places.height, [lx, boxY + 14 * u, 46 * u, (glass.helmet ? 96 : 54) * u], [rx, boxY + 12 * u, 46 * u, (f.heightAboveGround < 450 ? 30 : 16) * u]]; scale = tl.y + 32 * u;
       places.climb = [br.x - 42 * u, boxY + 14 * u, 40 * u, 14 * u]; places.list = [lx - 1 * u, boxY + 14 * u, 44 * u, 40 * u];
       places.heading = [cx - gw * 0.32, tl.y + 2 * u, gw * 0.64, 30 * u]; places.alarm = [cx - gw * 0.3, tl.y + 34 * u, gw * 0.6, 22 * u];
       font(11.5);

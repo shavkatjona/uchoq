@@ -26,7 +26,7 @@ export const MEDALS = [
   { id: 'drink', mode: 'refuel', name: "Filled up in the sky [Osmonda to'ldirdi]", about: "Fill your tanks in the air [Havoda bakni to'ldiring]" },
   { id: 'oneshot', mode: 'refuel', name: 'First try [Bir urinishda]', about: "Refuel without a single disconnect [Tankerdan bir marta ham uzilmay to'ldiring]" },
   { id: 'grass', mode: 'low', name: "Grass cutter [O't tebratgan]", about: 'Fly below 25 meters and live [25 metrdan past uchib, omon qoling]' },
-  { id: 'patient', mode: 'low', name: 'Friend of the ground [Yer bilan tillashgan]', about: 'Stay below 120 meters for 60 seconds [60 soniya uzluksiz 120 metrdan past uching]' },
+  { id: 'patient', mode: 'low', name: 'Friend of the ground [Yer bilan tillashgan]', about: 'Stay below 400 ft for 60 seconds [60 soniya uzluksiz 400 ft (120 metr)dan past uching]' },
   { id: 'heir', mode: 'story', name: 'Lochin One [Lochin bir]', about: "Fly season one of the story [Hikoyaning birinchi mavsumini uchib o'ting]" },
   { id: 'swallow', mode: 'story', name: "Qaldirg'och", about: "Fly season two of the story [Hikoyaning ikkinchi mavsumini uchib o'ting]" },
 ] as const satisfies readonly Medal[];
