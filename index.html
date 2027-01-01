@@ -104,15 +104,16 @@
   <main id="menu" hidden>
     <header>
       <h1>Lochin Air</h1>
-      <button type="button" id="sky" aria-label="Weather" aria-haspopup="true"><svg viewBox="0 0 24 24" aria-hidden="true"></svg></button>
+      <button type="button" id="sky" aria-haspopup="true"><svg viewBox="0 0 24 24" aria-hidden="true"></svg><span></span></button>
       <button type="button" id="open-medals" aria-label="Rank and medals"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h8v6l-4 3-4-3zM12 11l1.500 3.300 3.500.4-2.600 2.400.7 3.600L12 18.900 8.900 20.700l.7-3.600L7 14.700l3.500-.4z"/></svg></button>
       <button type="button" class="open-settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="2.700"/><circle cx="9" cy="17" r="2.700"/></svg></button>
     </header>
     <div id="space"></div>
     <section id="home">
       <button type="button" id="jet-open" aria-haspopup="dialog"><b class="jet-name"></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l8 8-8 8"/></svg></button>
-      <button type="button" id="mission" aria-haspopup="dialog"><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l8 8-8 8"/></svg></button>
+      <p id="goal"><small></small><b></b></p>
       <button type="button" id="next" class="sign"><span></span></button>
+      <button type="button" id="mission" class="plain" aria-haspopup="dialog"><span>Missions <i class="uz" lang="uz">[Topshiriqlar]</i></span></button>
     </section>
     <section id="yard" role="dialog" aria-label="Jets" hidden>
       <button type="button" id="yard-close" class="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg><span>Jets <i class="uz" lang="uz">[Samolyotlar]</i></span></button>
@@ -129,7 +130,7 @@
     <header><button type="button" id="pick-close" class="back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg><h2 id="pick-title"></h2></button><button type="button" id="pick-find" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500 21 21"/></svg></button></header>
     <div id="pick-now"><i></i><div><p id="pick-next">Next <i class="uz" lang="uz">[Keyingi]</i></p><h3 id="pick-name"></h3><p id="pick-facts"></p><p id="pick-about"></p></div></div>
     <button type="button" id="pick-fly" class="sign"><span></span></button>
-    <div id="pick-side" class="scroll"><button type="button" id="daily" hidden><b></b><small></small><em></em></button><div id="pick-cats"></div></div>
+    <div id="pick-side" class="scroll"><div id="pick-cats"></div><button type="button" id="daily" hidden><b></b><small></small><em></em></button></div>
     <div id="pick-list" class="scroll" role="radiogroup" aria-label="Missions"></div>
     <form id="pick-search"><input id="pick-text" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false" placeholder="Name of a mission" aria-label="Name of a mission"><div id="pick-chips"></div><p id="pick-count" role="status"></p><div id="pick-found" class="scroll" role="radiogroup" aria-label="Found missions"></div></form>
   </section>

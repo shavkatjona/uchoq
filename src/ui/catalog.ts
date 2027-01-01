@@ -23,45 +23,52 @@ export interface Entry {
   picture: string;
   /** What is said of it; none: what is said of its mode */
   about?: string;
+  /** Not offered as the next one until the story and the challenges are behind the player */
+  later?: boolean;
 }
 export interface Part { name: string; entries: Entry[] }
-export interface Section { id: string; name: string; picture: string; parts: Part[] }
+export interface Section { id: string; name: string; about: string; picture: string; parts: Part[] }
 
+// A flight in the player's own jet has a picture with no jet in it, so that it never shows another one than is flown.
 const of = (mission: Mission, name: string, level: Entry['level'], minutes?: number, more: Partial<Entry> = {}): Entry => ({ id: mission, name, mission, level, minutes, picture: `mode-${mission}.webp`, ...more });
 const lesson = (n: number, name: string, more: Partial<Entry> = {}) => of('learn', name, 1, 2, { id: `learn-${n}`, set: { 'lesson-part': String(n) }, ...more });
-const landing = (id: string, name: string, level: Entry['level'], trial = '', weather = 'clear', by = '', about?: string) => of('landing', name, level, 2, { about, id: `landing${id && `-${id}`}`, set: { trial, 'landing-how': by || trial, 'landing-by': by, weather } });
+const landing = (id: string, name: string, level: Entry['level'], trial = '', weather = 'clear', by = '', about?: string) => of('landing', name, level, 2, { about, picture: `view-runway${weather === 'clear' ? '' : `-${weather}`}.webp`, later: id !== '' && !by, id: `landing${id && `-${id}`}`, set: { trial, 'landing-how': by || trial, 'landing-by': by, weather } });
+const sky = (weather: string, name: string) => of('free', name, 1, undefined, { id: weather === 'clear' ? 'free' : `free-${weather}`, set: { weather }, picture: `view-${weather}.webp` });
 
+/** Four groups, so that the first page of the missions is understood at a glance. New missions go into these; a group may hold as many chapters as it needs. */
 export const SECTIONS: Section[] = [
-  { id: 'training', name: 'Training [Mashq]', picture: 'mode-takeoff.webp', parts: [
-    { name: 'First lessons [Birinchi darslar]', entries: [
-      lesson(0, 'Stick and throttle [Dastak va tortqi]'), lesson(1, 'Reading the glass [Oynadagi belgilar]', { about: "Speed, height and the nose are all shown on the glass before you. Learn to read them. [Tezlik, balandlik va burun holati ko'z oldingizdagi oynada. Ularni o'qishni o'rganasiz.]" }), lesson(2, 'The screens [Ekranlar]', { about: "What each screen in the cockpit tells you. [Kabinadagi har bir ekran nimani ko'rsatishini bilib olasiz.]" }), lesson(3, 'The buttons [Tugmalar]', { about: "Gear, flaps and brakes: when to use which. [Shassi, zakrilka va tormoz: qaysi biri qachon kerak.]" }), lesson(4, 'First landing [Birinchi qo\'nish]', { picture: 'mode-landing.webp', about: "Your first time down to the runway, with hints all the way. [Yo'lakka birinchi marta qo'nasiz, maslahatlar oxirigacha yoningizda.]" }),
+  { id: 'learn', name: 'Learn [O\'rganish]', about: 'Steer, take off, land [Boshqarish, uchish, qo\'nish]', picture: 'mode-takeoff.webp', parts: [
+    { name: 'First flight [Birinchi parvoz]', entries: [
+      lesson(0, 'Stick and throttle [Dastak va tortqi]'),
+      of('takeoff', 'From the runway [Yo\'lakdan]', 1, 1, { picture: 'view-strip.webp', id: 'takeoff-runway', set: { begin: 'runway', weather: 'clear' }, about: "The engine is running and the runway is ahead. Full power, and up. [Dvigatel ishlab turibdi, yo'lak oldingizda. To'liq tortqi va osmonga.]" }),
     ] },
-    { name: 'Takeoff [Uchib chiqish]', entries: [
-      of('takeoff', 'From the runway [Yo\'lakdan]', 1, 1, { id: 'takeoff-runway', set: { begin: 'runway' }, about: "The engine is running and the runway is ahead. Full power, and up. [Dvigatel ishlab turibdi, yo'lak oldingizda. To'liq tortqi va osmonga.]" }),
-      of('takeoff', 'Cold start [Sovuq dvigateldan]', 1, 4, { id: 'takeoff-parking', set: { begin: 'parking' } }),
+    { name: 'The cockpit [Kabina]', entries: [
+      lesson(1, 'Reading the glass [Oynadagi belgilar]', { about: "Speed, height and the nose are all shown on the glass before you. Learn to read them. [Tezlik, balandlik va burun holati ko'z oldingizdagi oynada. Ularni o'qishni o'rganasiz.]" }), lesson(2, 'The screens [Ekranlar]', { about: "What each screen in the cockpit tells you. [Kabinadagi har bir ekran nimani ko'rsatishini bilib olasiz.]" }), lesson(3, 'The buttons [Tugmalar]', { about: "Gear, flaps and brakes: when to use which. [Shassi, zakrilka va tormoz: qaysi biri qachon kerak.]" }), lesson(4, 'First landing [Birinchi qo\'nish]', { picture: 'mode-landing.webp', about: "Your first time down to the runway, with hints all the way. [Yo'lakka birinchi marta qo'nasiz, maslahatlar oxirigacha yoningizda.]" }),
     ] },
     { name: 'Landing [Qo\'nish]', entries: [
-      landing('teacher', 'Instructor lands [Ustoz ko\'rsatadi]', 1, '', 'clear', 'teacher', "The instructor lands and explains each move. You watch. [Ustoz qo'nadi va har bir harakatini tushuntiradi. Siz kuzatasiz.]"), landing('', 'Your landing [O\'zingiz qo\'ning]', 2), landing('night', 'Night landing [Tungi qo\'nish]', 2, '', 'night', '', "Only the runway lights show the way down. [Yo'lni faqat yo'lak chiroqlari ko'rsatadi.]"),
+      landing('teacher', 'Instructor lands [Ustoz ko\'rsatadi]', 1, '', 'clear', 'teacher', "The instructor lands and explains each move. You watch. [Ustoz qo'nadi va har bir harakatini tushuntiradi. Siz kuzatasiz.]"), landing('', 'Your landing [O\'zingiz qo\'ning]', 2),
+    ] },
+    { name: 'Harder [Qiyinroq]', entries: [
+      of('takeoff', 'Cold start [Sovuq dvigateldan]', 1, 4, { picture: 'view-strip.webp', later: true, id: 'takeoff-parking', set: { begin: 'parking', weather: 'clear' } }),
+      landing('night', 'Night landing [Tungi qo\'nish]', 2, '', 'night', '', "Only the runway lights show the way down. [Yo'lni faqat yo'lak chiroqlari ko'rsatadi.]"),
       landing('fog', 'Into the fog [Tuman ichida]', 3, '', 'fog', '', "The runway shows only at the last moment. Trust your instruments. [Yo'lak faqat oxirida ko'rinadi. Asboblarga ishoning.]"), landing('cross', 'Crosswind [Yon shamol]', 3, 'cross', 'clear', '', "A strong wind from the side pushes you off the runway. [Yondan esgan kuchli shamol yo'lakdan surib yuboradi.]"), landing('glide', 'No engine [Dvigatelsiz]', 3, 'glide', 'clear', '', "The engine is dead. You glide, and there is only one try. [Dvigatel o'chgan. Sirpanib qo'nasiz, imkoniyat bitta.]"),
     ] },
   ] },
-  { id: 'combat', name: 'Combat [Jang]', picture: 'mode-duel.webp', parts: [{ name: '', entries: [
-    of('duel', 'Dogfight [Havo jangi]', 3, 4, { plane: 'f35' }), of('strike', 'Mountain strike [Tog\' missiyasi]', 3, 2, { plane: 'f18' }),
-  ] }] },
-  { id: 'escort', name: 'Escort and refueling [Hamrohlik, yoqilg\'i]', picture: 'mode-escort.webp', parts: [{ name: '', entries: [
-    of('escort', 'Silent airliner [Sirli samolyot]', 2, 3, { plane: 'f35' }), of('refuel', 'Air refueling [Havoda yoqilg\'i]', 3, 2, { plane: 'f35' }),
-  ] }] },
-  { id: 'records', name: 'Races and records [Poyga va rekord]', picture: 'mode-race.webp', parts: [{ name: '', entries: [
-    of('race', 'Gorge race [Dara poygasi]', 3, 1, { plane: 'f35' }), of('low', 'Low flying [Past parvoz]', 2, 2, { plane: 'f35' }), of('range', 'Target practice [Nishon mashqi]', 2, 2),
-  ] }] },
-  { id: 'story', name: 'Story [Hikoya]', picture: 'story-dawn.webp', parts: SEASONS.map((s, k) => ({
+  { id: 'story', name: 'Story [Hikoya]', about: 'Your career, chapter by chapter [Uchuvchi yo\'li, bobma-bob]', picture: 'story-dawn.webp', parts: SEASONS.map((s, k) => ({
     name: `Season ${k + 1} [${k + 1}-mavsum]`,
     entries: CHAPTERS.slice(k ? SEASONS[k - 1].last + 1 : 0, s.last + 1).map((c, i): Entry => {
       const n = (k ? SEASONS[k - 1].last + 1 : 0) + i;
       return { id: `story-${n + 1}`, name: c.title, mission: c.mission, level: 2, chapter: n, plane: c.plane, picture: pictureOf(c) };
     }),
   })) },
-  { id: 'free', name: 'Free flight [Erkin parvoz]', picture: 'mode-free.webp', parts: [{ name: '', entries: [of('free', 'Free flight [Erkin parvoz]', 1)] }] },
+  { id: 'challenges', name: 'Challenges [Sinovlar]', about: 'Dogfight, race, refueling and more [Havo jangi, poyga, yoqilg\'i olish]', picture: 'mode-duel.webp', parts: [{ name: '', entries: [
+    of('range', 'Target practice [Nishon mashqi]', 2, 2, { set: { weather: 'clear' } }), of('low', 'Low flying [Past parvoz]', 2, 2, { plane: 'f35' }), of('escort', 'Airliner escort [Hamrohlik]', 2, 3, { plane: 'f35' }),
+    of('race', 'Gorge race [Dara poygasi]', 3, 1, { plane: 'f35' }), of('refuel', 'Air refueling [Havoda yoqilg\'i]', 3, 2, { plane: 'f35' }),
+    of('duel', 'Dogfight [Havo jangi]', 3, 4, { plane: 'f35' }), of('strike', 'Mountain strike [Tog\' missiyasi]', 3, 2, { plane: 'f18' }),
+  ] }] },
+  { id: 'free', name: 'Free flight [Erkin parvoz]', about: 'No task, just fly [Topshiriqsiz, shunchaki uching]', picture: 'mode-free.webp', parts: [{ name: '', entries: [
+    sky('clear', 'Clear day [Ochiq kun]'), sky('dawn', 'Dawn [Tong]'), sky('night', 'Night [Tun]'), sky('rain', 'Rain [Yomg\'ir]'), sky('fog', 'Fog [Tuman]'),
+  ] }] },
 ];
 export const entriesOf = (s: Section) => s.parts.flatMap((p) => p.entries);
 export const ALL = SECTIONS.flatMap(entriesOf);
@@ -93,8 +100,14 @@ export function reached(e: Entry, saved: Saved, plane: PlaneId): Reached {
     default: return marks(Number(saved(`best-${e.mission}`)) || 0, e.mission);
   }
 }
-/** What to fly next: the first one that is not behind the player. Free flight is never owed. */
-export const nextOf = (saved: Saved, plane: PlaneId): Entry => ALL.find((e) => { const r = reached(e, saved, plane); return e.mission !== 'free' && !r.done && !r.locked; }) ?? ALL[ALL.length - 1];
+const BASICS = ALL.filter((e) => !e.later && sectionOf(e).id === 'learn'), BEYOND = [...ALL.filter((e) => e.chapter !== undefined), ...ALL.filter((e) => sectionOf(e).id === 'challenges')];
+/** What to fly next: the basics, the story, which brings in every kind of mission by itself, the challenges, and last the harder landings.
+    Who is past a step is not sent back to the ones before it: after a landing nobody has to learn the stick. Free flight is never owed. */
+export function nextOf(saved: Saved, plane: PlaneId): Entry {
+  const done = (e: Entry) => reached(e, saved, plane).done, open = (e: Entry) => { const r = reached(e, saved, plane); return !r.done && !r.locked; };
+  const basics = BEYOND.some(done) ? [] : BASICS.slice(BASICS.reduce((last, e, i) => (done(e) ? i + 1 : last), 0));
+  return [...basics, ...BEYOND, ...ALL.filter((e) => e.later)].find(open) ?? ALL.find((e) => e.id === 'free')!;
+}
 
 export interface Filter { text: string; plane: PlaneId | ''; level: 0 | 1 | 2 | 3; result: '' | 'new' | 'done' }
 const flat = (s: string) => s.toLowerCase().replace(/['’‘`]/g, '');

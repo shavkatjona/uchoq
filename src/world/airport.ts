@@ -120,12 +120,19 @@ function paving(a: Assets) {
         // The sky mirrored in worn stone, seen only at a flat angle
         vec3 back = kind < 3.5 ? skyColor(normalize(vec3(ray.x, mix(0.25 * d, abs(ray.y) + 0.04 * d + g1.r * 0.03 * d, uRain), ray.z))) : vec3(0.0);
         if (kind < 3.5) c += back * mix(0.055, 0.62, uRain) * pow(1.0 - min(abs(ray.y) / d, 1.0), 6.0 - 2.5 * uRain); // wet, it mirrors much more
-        c *= 1.0 - 0.3 * uRain;
+        // Wet stone is darker, and concrete, which drinks water, still darker in patches.
+        c *= 1.0 - uRain * (kind == 2.0 ? 0.40 + 0.16 * clamp(0.5 + 2.2 * g3.b + g2.r, 0.0, 1.0) : 0.3);
         if (uRain > 0.0 && kind < 3.5) {
           // Water stands in the hollows, a film that mirrors like glass; drops keep it from being quite smooth
-          vec2 lie = texture2D(grain, vec2(p.x / 37.0, p.y / 260.0) + 0.1).rg;
+          vec2 lie = texture2D(grain, p / (kind == 2.0 ? vec2(53.0, 71.0) : vec2(37.0, 260.0)) + 0.1, kind == 2.0 ? 1.7 : 0.0).rg;
           float pool = smoothstep(0.50, 0.78, 0.6 * lie.x + 0.4 * lie.y + 0.35 * g3.r + 0.12 * g2.r) * (1.0 - 0.3 * smoothstep(0.1, 0.4, s1.r)), flat2 = 1.0 - min(abs(ray.y) / d, 1.0);
-          c = mix(c, c * 0.62 + back * (0.03 + 0.92 * pow(flat2, 4.0)), pool * 0.85 * uRain);
+          if (kind == 2.0) {
+            // On the level concrete it stands in flat puddles with a clear edge, that show the folds of the cloud.
+            pool = smoothstep(0.580, 0.630, 0.6 * lie.x + 0.4 * lie.y + 0.30 * g3.r + 0.07 * g2.r + 0.03 * g1.g); c *= mix(vec3(1.0), vec3(0.90, 0.97, 1.08), uRain);
+            vec3 v = vec3(ray.x, abs(ray.y), ray.z) / d; v.xz += 0.03 * g1.rb * exp(-d / 30.0); vec2 q = v.xz / (v.y + 0.10);
+            back = skyColor(v) * (1.0 - 1.5 * (texture2D(grain, q * 0.031 + 0.2).g * 0.60 + texture2D(grain, q.yx * 0.097).r * 0.40 - 0.52) * smoothstep(0.0, 0.22, v.y));
+          }
+          c = mix(c, c * 0.62 + back * (0.03 + 0.92 * pow(flat2, 4.0)), pool * (kind == 2.0 ? 0.96 : 0.85) * uRain);
         }
         // Under the jet little of the sky is seen: a soft shade below the body and wings, a dark one where each tyre stands
         if (jet.w > 0.0) {
@@ -575,7 +582,10 @@ function lights(points: number[], colors: number[], size: number, day = 1, rows?
         f *= 1.0 + 2.2 * uDawn * pow(along, 24.0) * far; // straight on, the beams still stand out of the bright dawn haze
         f *= mix(1.0, max(pow(max(gl_PointSize / max(next, 0.01), 1.0) * min(row.z, 1.0 + gl_PointSize / max(beside, 0.01)), mix(-0.7, -0.5, along * along)), mix(0.08, 0.40 + 0.30 * uNight, pow(along, 24.0))), far); // a row is not endless` : ''}
         // Only a lamp near enough to be more than a dot has a glow round it; that glow stands before the ground, not half sunk in it.
-        glow = max(uFog, 0.85 * uNight) * smoothstep(3.0, 9.0, gl_PointSize / scale); gl_PointSize *= 1.0 + 1.6 * glow; mv.xyz *= 1.0 - 4.0 * max(uFog, uNight) / max(d, 12.0);
+        glow = max(uFog, 0.85 * uNight) * smoothstep(3.0, 9.0, gl_PointSize / scale); gl_PointSize *= 1.0 + 1.6 * glow; 
+        // The ground before the lamp must not cut the lower half of its glow off.
+        float ahead = glow * gl_PointSize * d / max(high * projectionMatrix[1][1], 1.0) * d / max(abs(cameraPosition.y - position.y), 0.02 * d);
+        mv.xyz *= 1.0 - clamp(ahead, 4.0, max(0.4 * d, 4.0)) * max(uFog, uNight) / max(d, 12.0);
         gl_Position = projectionMatrix * mv; gl_Position.z -= 0.0002 * gl_Position.w; }`,
     fragmentShader: `varying vec3 c; varying float f, glow; uniform float uNight;
       void main(){ float r = length(gl_PointCoord - .5) * 2.0, wide = max(1.0 - r, 0.0);

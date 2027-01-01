@@ -21,7 +21,7 @@ export const MEDALS = [
   { id: 'brave', mode: 'duel', name: 'Brave pilot [Mard uchuvchi]', about: 'Shoot down 3 bandits, even if you lose the fight [Jangda yutqazsangiz ham, kamida 3 raqibni urib tushiring]' },
   { id: 'clean', mode: 'race', name: 'Clean run [Toza parvoz]', about: "Fly through every gate in the gorge [Daradagi hamma halqadan o'ting]" },
   { id: 'shadow', mode: 'race', name: "Faster than your ghost [O'z soyasidan o'zdi]", about: "Beat your own best time [O'zingizning eng tez vaqtingizni yangilang]" },
-  { id: 'guide', mode: 'escort', name: 'Leader [Yetakchi]', about: 'Lead the silent airliner to the airfield [Sirli samolyotni aerodromga boshlab keling]' },
+  { id: 'guide', mode: 'escort', name: 'Leader [Yetakchi]', about: 'Lead the silent airliner to the airfield [Jim samolyotni aerodromga boshlab keling]' },
   { id: 'steady', mode: 'escort', name: "Wing to wing [Qo'shaloq qanot]", about: 'Stay beside it without drifting away once [Uning yonida bir marta ham uzoqlashmay turing]' },
   { id: 'drink', mode: 'refuel', name: "Filled up in the sky [Osmonda to'ldirdi]", about: "Fill your tanks in the air [Havoda bakni to'ldiring]" },
   { id: 'oneshot', mode: 'refuel', name: 'First try [Bir urinishda]', about: "Refuel without a single disconnect [Tankerdan bir marta ham uzilmay to'ldiring]" },

@@ -30,6 +30,9 @@ export function createSky(detail: Texture, far: Texture) {
         if (uRain > 0.0) {
           vec2 q = v.xz / (max(v.y, 0.0) + 0.10); float fold = texture2D(detail, q * 0.031 + 0.2).g * 0.60 + texture2D(detail, q.yx * 0.097).r * 0.40;
           c *= 1.0 - 1.5 * uRain * (fold - 0.52 + 0.3 * (n - 0.45)) * smoothstep(0.0, 0.22, v.y);
+          // Threads of falling rain in the curtains, blown a little aside
+          vec2 h = normalize(v.xz + 1e-5); float side_ = abs(h.x) > abs(h.y) ? h.y / abs(h.x) : 2.0 + h.x / abs(h.y);
+          c *= 1.0 - 0.26 * uRain * (texture2D(detail, vec2(side_ * 0.37 + 0.10 * v.y, v.y * 0.03)).r + 0.5 * texture2D(detail, vec2(side_ * 1.1 + 0.30 * v.y, v.y * 0.05 + 0.3)).g - 0.75) * smoothstep(0.0, 0.05, v.y) * exp(-max(v.y, 0.0) * 7.0);
         }
         c += vec3(1.0, 0.94, 0.84) * (smoothstep(0.99985, 0.99995, mu) * 30.0 + 1.2 * pow(mu, 900.0)) * mix(vec3(1.0), vec3(1.0, 0.62, 0.32), uDawn) * (1.0 - uRain) * (1.0 - uNight);
         if (uNight > 0.0) {
@@ -83,7 +86,13 @@ export const CLOUDS = (() => {
     list.push({ p, size, kind: Math.floor(rnd() * 8) + (rnd() < 0.5 ? 0 : 10) });
     // Companions make banks instead of evenly scattered single clouds.
     for (let i = 0; i < 2 && rnd() < 0.6; i++) {
-      list.push({ p: new Vector3(p.x + (rnd() - 0.5) * 5200, p.y, p.z + (rnd() - 0.5) * 3800), size: size * (0.4 + rnd() * 0.5), kind: Math.floor(rnd() * 8) });
+      const at = new Vector3(p.x + (rnd() - 0.5) * 5200, p.y, p.z + (rnd() - 0.5) * 3800), small = size * (0.4 + rnd() * 0.5), kind = Math.floor(rnd() * 8);
+      // Seen from the airfield one right behind the other would look like two storeys: it stands to the side instead.
+      const apart = Math.atan2(at.x, at.z) - Math.atan2(p.x, p.z), off = Math.atan2(Math.sin(apart), Math.cos(apart)), room = 0.42 * (size + small) / Math.hypot(at.x, at.z);
+      if (Math.abs(off) < room) { const turn = (off < 0 ? -room : room) - off, c = Math.cos(turn), s = Math.sin(turn), { x, z } = at; at.x = x * c + z * s; at.z = z * c - x * s; }
+      // The sky over the airfield stays open.
+      if (Math.abs(at.x) < 2600 && Math.abs(at.z) < 12_000) at.x = (at.x < 0 ? -1 : 1) * 2600;
+      list.push({ p: at, size: small, kind });
     }
   }
   return list;
@@ -141,7 +150,7 @@ export function createClouds(sheet: Texture) {
   const material = new ShaderMaterial({
     transparent: true, depthWrite: false, side: DoubleSide,
     uniforms: { ...WEATHER, sheet: { value: sheet } },
-    vertexShader: `attribute vec4 at; attribute float kind; varying vec2 u; varying vec3 w; varying float fade, low; varying vec4 under;
+    vertexShader: `attribute vec4 at; attribute float kind; varying vec2 u; varying vec3 w, bulge; varying float fade, low; varying vec4 under;
       void main(){
         vec3 to = normalize(cameraPosition - at.xyz);
         vec3 r = normalize(cross(vec3(0.0, 1.0, 0.0), to));
@@ -149,23 +158,24 @@ export function createClouds(sheet: Texture) {
         float k = mod(kind, 10.0), x = kind >= 10.0 ? -position.x : position.x;
         low = position.y; u = vec2((mod(k, 4.0) + x * 0.496 + 0.5) * 0.25, (floor(k / 4.0) + 1.0 - (0.006 + position.y * 0.988)) * 0.5);
         w = at.xyz + (r * position.x + up * position.y) * at.w * 0.5;
+        bulge = r * position.x * 0.9 + up * (position.y * 1.5 - 0.6);
         // It stays whole until the white of its inside takes over, see inCloud.
 vec3 far = cameraPosition - at.xyz - vec3(0.0, at.w * 0.19, 0.0); fade = smoothstep(0.36, 0.47, length(far * vec3(1.0, 2.0, 1.0)) / at.w);
         under = vec4(0.0);
         if (position.z > 0.5) {
           vec3 near = normalize(vec3(to.x, 0.0, to.z) + vec3(1e-4, 0.0, 0.0));
           w = at.xyz + (r * position.x * 0.47 + near * position.y * 0.36) * at.w; w.y += at.w * 0.012;
-          under = vec4(position.xy, smoothstep(0.03, 0.16, -to.y), 1.0); u = w.xz / at.w * 5.0 + kind * 7.3; low = 0.0;
+          under = vec4(position.xy, smoothstep(0.03, 0.16, -to.y), 1.0); u = w.xz / at.w * 5.0 + kind * 7.3; low = 0.0; bulge = r * position.x * 0.8 + near * position.y * 0.6 - vec3(0.0, 0.5, 0.0);
           if (to.y > 0.30) { w.y += at.w * 0.10; w.xz += near.xz * at.w * 0.04; under.zw = vec2(smoothstep(0.30, 0.62, to.y), 2.0); low = 1.0; }
           else if (to.y > -0.03) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
         } else fade *= 1.0 - 0.85 * smoothstep(0.55, 0.85, to.y); // from steeply above its side would stand up like a board
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
       }`,
-    fragmentShader: `varying vec2 u; varying vec3 w; varying float fade, low; varying vec4 under; uniform sampler2D sheet;
+    fragmentShader: `varying vec2 u; varying vec3 w, bulge; varying float fade, low; varying vec4 under; uniform sampler2D sheet;
       ${AIR}
       float lump(vec2 p){ vec2 i = floor(p), f = p - i; f *= f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(12.7, 78.2)), dot(i + vec2(1.0, 0.0), vec2(12.7, 78.2)), dot(i + vec2(0.0, 1.0), vec2(12.7, 78.2)), dot(i + 1.0, vec2(12.7, 78.2)))) * 437.58); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
       void main(){
-        vec4 t;
+        vec4 t; float thin = 0.0;
         if (under.w > 1.5) {
           // From above: round heaps, higher towards the middle, each bright on the side of the sun and blue in the hollows
           float h[2]; float thick = 0.0; vec2 bend = 210.0 * vec2(heap(w.xz / 330.0), heap(w.zx / 330.0 + 9.0)) + 50.0 * vec2(heap(w.zx / 90.0 + 4.0), heap(w.xz / 90.0));
@@ -181,6 +191,8 @@ vec3 far = cameraPosition - at.xyz - vec3(0.0, at.w * 0.19, 0.0); fade = smooths
           t = vec4(mix(0.75, 0.10, deep) + 0.5 * (rough - 0.5), 0.85 - 0.42 * deep + 0.5 * (rough - 0.5), 0.0, smoothstep(0.0, 0.5, thick) * under.z);
         } else {
           t = texture2D(sheet, u);
+          // Light gets through near the edge: a blurred copy of the outline tells how near that is.
+          thin = 1.0 - texture2D(sheet, u, 3.5).a; thin *= thin * smoothstep(0.18, 0.45, low);
           // The picture ends in a straight line; the real base is ragged.
           t.a *= smoothstep(0.0, 0.10, low - 0.05 * lump(w.xz / 210.0 + w.y / 70.0) - 0.05 * lump(w.xz / 75.0 + w.y / 25.0));
         }
@@ -190,11 +202,14 @@ vec3 far = cameraPosition - at.xyz - vec3(0.0, at.w * 0.19, 0.0); fade = smooths
         float mu = max(dot(normalize(ray), SUN), 0.0);
         // Thick clouds are grey underneath, where the sun reaches last.
         float base = mix(0.56, 1.0, smoothstep(0.02, 0.36, low));
-        vec3 c = vec3(1.0, 0.93, 0.84) * mix(vec3(1.0), vec3(1.0, 0.58, 0.36), uDawn) * t.r * 1.35 * base + vec3(0.30, 0.40, 0.56) * mix(vec3(1.0), vec3(0.80, 0.55, 0.55), uDawn) * t.g * 0.8;
+        // The pictures were lit from above. A low sun lights the side turned to it; a cloud before the sun is dark inside and its rim glows.
+        vec3 sight = normalize(ray); float lit = smoothstep(-0.75, 0.85, dot(bulge - sight * sqrt(max(1.0 - dot(bulge, bulge), 0.0)), SUN));
+        lit = under.w > 1.5 ? 1.0 : mix(1.0, 0.16 + 1.05 * lit, mix(0.45, 1.0, uDawn));
+        vec3 c = vec3(1.0, 0.93, 0.84) * mix(vec3(1.0), vec3(1.0, 0.58, 0.36), uDawn) * t.r * 1.35 * base * lit + vec3(0.30, 0.40, 0.56) * mix(vec3(1.0), vec3(0.80, 0.55, 0.55), uDawn) * t.g * 0.8;
         // Under rain they are torn grey rags below the closed cover, darker than it.
         c = mix(c, skyColor(normalize(ray)) * (0.52 + 0.42 * t.r), uRain);
         c = c * mix(1.0, 0.030, uNight) * mix(vec3(1.0), vec3(0.75, 0.9, 1.25), uNight) + uFlash * 0.5 * t.r;
-        c += vec3(1.0, 0.9, 0.74) * uLit * pow(mu, 8.0) * (1.0 - t.a) * 1.4 * (1.0 - uRain);
+        c += vec3(1.0, 0.9, 0.74) * uLit * (pow(mu, 8.0) * (1.0 - t.a) * 1.4 + (0.25 * pow(mu, 5.0) + 1.1 * pow(mu, 40.0)) * thin) * (1.0 - uRain);
         // From down in the fog nothing of them is seen.
         gl_FragColor = vec4(veil(c, ray, cameraPosition.y), t.a * fade * (1.0 - 0.45 * uRain) * (uFog > 0.0 ? smoothstep(0.02, 0.6, fogged(cameraPosition.y, w.y, length(ray))) : 1.0) * (uDeck > 0.0 && cameraPosition.y < ${ROOF.toFixed(1)} ? smoothstep(0.02, 0.6, decked(cameraPosition.y, w.y, length(ray))) : 1.0));
         #include <tonemapping_fragment>
