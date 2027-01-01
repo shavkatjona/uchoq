@@ -91,13 +91,13 @@ const wires = () => {
 const chimney = () => new Shape().box(0, -0.9, 0, 0.5, 1.6, 0.5, [0.33, 0.17, 0.11]).box(0, 0.7, 0, 0.62, 0.1, 0.62, concrete).geometry();
 
 /** `at`: where, and a number of its own. `size`: along, high, across, and the turn about the vertical (for wires: the way to the next post) */
-function material(wire: boolean, far: number) {
+function material(wire: boolean, far: number, share: { value: number }) {
   return new ShaderMaterial({
-    side: DoubleSide, uniforms: { ...WEATHER },
-    vertexShader: `attribute vec4 at, size, tint; attribute vec3 off; varying vec3 w, q; flat varying vec4 dye; flat varying float own;
+    side: DoubleSide, uniforms: { ...WEATHER, share },
+    vertexShader: `uniform float share; attribute vec4 at, size, tint; attribute vec3 off; varying vec3 w, q; flat varying vec4 dye; flat varying float own;
       void main(){
         own = at.w; dye = tint; q = position * size.xyz;
-        float away = distance(cameraPosition, at.xyz), up = smoothstep(${far.toFixed(1)}, ${(far * 0.82).toFixed(1)}, away);
+        float away = distance(cameraPosition, at.xyz), up = smoothstep(${far.toFixed(1)} * share, ${(far * 0.82).toFixed(1)} * share, away);
         ${wire ? `vec2 side = normalize(vec2(-size.z, size.x)); float t = position.x, thick = max(0.011, 0.00042 * away) * up;
         w = at.xyz + size.xyz * t + vec3(side.x * position.z, -3.2 * t * (1.0 - t) + position.y * thick, side.y * position.z); q = vec3(0.0);` : `float c = cos(size.w), s = sin(size.w); vec3 p = (q + off) * vec3(1.0, up, 1.0); w = at.xyz + vec3(c * p.x + s * p.z, p.y, c * p.z - s * p.x);`}
         gl_Position = up <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(w, 1.0);
@@ -128,14 +128,15 @@ function material(wire: boolean, far: number) {
 
 /** Kinds: 0 to 5 as in `things` of town.json (seat, washing, hay, oven, person, bed), then those that are put up here */
 const WASHING = 1, PERSON = 4, BED = 5, PIPE = 6, POST = 7, WIRES = 8, CHIMNEY = 9, MAST = 10;
-const MADE: [() => InstancedBufferGeometry, number, number][] = [[seat, 260, 400], [washing, 260, 260], [hay, 300, 260], [oven, 230, 400], [person, 210, 500], [bed, 240, 2600], [pipe, 260, 1400], [post, 480, 420], [wires, 260, 300], [chimney, 380, 1200], [mast, 480, 160]];
+const MADE: [() => InstancedBufferGeometry, number, number][] = [[seat, 170, 250], [washing, 190, 200], [hay, 230, 200], [oven, 160, 250], [person, 140, 300], [bed, 210, 2400], [pipe, 200, 1000], [post, 420, 420], [wires, 240, 300], [chimney, 300, 900], [mast, 420, 160]];
 
 /** What lives in the yards and streets of a village close by: each block is laid out once, and every forty metres of flight those in reach are gathered anew. */
 export function yards(townAt: (x: number, z: number) => number) {
-  const sets = MADE.map(([make, far, most], kind) => {
-    const g = make(), at = new InstancedBufferAttribute(new Float32Array(most * 4), 4), size = new InstancedBufferAttribute(new Float32Array(most * 4), 4), mesh = new Mesh(g, material(kind === WIRES, far));
+  /** How much of its reach everything keeps: less from higher up, where small things are only specks, and less on a weak phone */
+  const share = { value: 1 }, sets = MADE.map(([make, far, most], kind) => {
+    const g = make(), at = new InstancedBufferAttribute(new Float32Array(most * 4), 4), size = new InstancedBufferAttribute(new Float32Array(most * 4), 4), mesh = new Mesh(g, material(kind === WIRES, far, share));
     g.setAttribute('at', at); g.setAttribute('size', size); g.instanceCount = 0; mesh.frustumCulled = false; mesh.visible = false;
-    return { g, at, size, mesh, far: far + 40, most };
+    return { g, at, size, mesh, far, most };
   });
   const own = (x: number, z: number) => { const s = Math.sin(x * 12.99 + z * 78.23) * 43758.55; return s - Math.floor(s); }, known = new Map<number, number[]>();
   /** One block as rows of nine: kind, where, a number of its own, size and turn */
@@ -176,8 +177,9 @@ export function yards(townAt: (x: number, z: number) => number) {
   let lx = NaN, lz = NaN;
   return {
     meshes: sets.map((s) => s.mesh),
-    update(eye: Vector3) {
-      const on = eye.y - groundHeight(eye.x, eye.z) < 420;
+    /** `thrift`: 1, or more on a weak phone */
+    update(eye: Vector3, thrift = 1) {
+      const high = eye.y - groundHeight(eye.x, eye.z), on = high < HIGH; share.value = Math.min(1, Math.sqrt((HIGH * 1.1 - high) / (HIGH * 0.6))) / Math.sqrt(thrift);
       // In rain and at night people are indoors, and the washing with them.
       const out = WEATHER.uRain.value < 0.5 && WEATHER.uNight.value < 0.5;
       sets.forEach((s, k) => { s.mesh.visible = on && s.g.instanceCount > 0 && (out || (k !== PERSON && k !== WASHING)); });
@@ -196,7 +198,7 @@ export function yards(townAt: (x: number, z: number) => number) {
       const n = sets.map(() => 0);
       for (const b of near) for (let k = 0; k < b.length; k += 9) {
         const s = sets[b[k]], c = n[b[k]];
-        if (c >= s.most || (b[k + 1] - eye.x) ** 2 + (b[k + 3] - eye.z) ** 2 > s.far ** 2) continue;
+        if (c >= s.most || (b[k + 1] - eye.x) ** 2 + (b[k + 3] - eye.z) ** 2 > (s.far * share.value + 40) ** 2) continue;
         for (let e = 0; e < 4; e++) { s.at.array[c * 4 + e] = b[k + 1 + e]; s.size.array[c * 4 + e] = b[k + 5 + e]; }
         n[b[k]]++;
       }
@@ -207,6 +209,7 @@ export function yards(townAt: (x: number, z: number) => number) {
 /** In which yard each of the things stands */
 const YARD = Array.from({ length: town.things.length / 6 }, (_, i) => { const [u, v] = [town.things[i * 6 + 1], town.things[i * 6 + 2]], y = town.yards; for (let k = 0; k < y.length; k += 5) if (u >= y[k] && u <= y[k] + y[k + 2] && v >= y[k + 1] && v <= y[k + 1] + y[k + 3]) return k; return 0; });
 /** The blocks round the viewer, the nearest first */
-const AROUND: [number, number][] = [];
+/** Seen from higher up nobody misses them */
+const HIGH = 260, AROUND: [number, number][] = [];
 for (let i = -3; i < 3; i++) for (let j = -3; j < 3; j++) AROUND.push([i, j]);
 AROUND.sort((a, b) => Math.hypot(a[0] + 0.5, a[1] + 0.5) - Math.hypot(b[0] + 0.5, b[1] + 0.5));
