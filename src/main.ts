@@ -327,7 +327,7 @@ const mouse = matchMedia('(hover: hover) and (pointer: fine)');
 let ahead!: View;
 const head = { x: 0, y: 0 };
 /** Further than the picture of the panel reaches the head turns for real: to the left and up, in radians. `aim` is the whole angle to the side. */
-const gaze = { aim: 0, side: 0, up: 0, lean: 0, key: 0 };
+const gaze = { aim: 0, side: 0, up: 0, lean: 0, key: 0, /** How fast the head turns, radians a second */ pace: 0 };
 /** Whether the world is drawn over the full height of the screen, because the panel has moved out of the way */
 let tall = false;
 let canvasHeight = 0, lastTop = 190;
@@ -431,7 +431,10 @@ function turnHead(dt: number) {
   const enemy = hunted(), chase = enemy ? v.copy(enemy).sub(flight.pos).applyQuaternion(headTilt.copy(flight.quat).invert()) : null, chaseUp = chase ? Math.atan2(chase.y, Math.hypot(chase.x, chase.z)) : 0, chaseAside = chase ? Math.atan2(chase.x, -chase.z) : 0;
   const across = !chase && beside(mission) && mode === 'flying' && !want.x && !want.y && meet.looking ? v.copy(meet.big.pos).sub(flight.pos).applyQuaternion(headTilt.copy(flight.quat).invert()) : null;
   const goal = chase ? clamp(-chaseAside, -OVER, OVER) : key ? gaze.key : across ? clamp((wide ? 0.42 : 0.2) - Math.atan2(across.x, -across.z), -1.1, 0) : Math.sign(want.x) * Math.min(OVER, Math.abs(want.x) / F + 2.2 * Math.max(0, far - 0.2) ** 1.4);
-  gaze.aim += clamp((goal - gaze.aim) * k, -6 / heavy * dt - (snap ? 9 : 0), 6 / heavy * dt + (snap ? 9 : 0));
+  // A head has a weight: it needs a tenth of a second to reach its full speed.
+  const most = 6 / heavy, gain = most * 10 * dt, was = gaze.aim;
+  gaze.aim += snap ? (goal - gaze.aim) * k : clamp((goal - gaze.aim) * k, Math.max(-most, Math.min(gaze.pace, 0) - gain) * dt, Math.min(most, Math.max(gaze.pace, 0) + gain) * dt);
+  gaze.pace = dt > 0 && !snap ? (gaze.aim - was) / dt : 0;
   if (Math.abs(gaze.aim) < 1e-4) gaze.aim = 0;
   const edge = Math.atan(reach.x / F) * 0.85, past = Math.max(0, Math.abs(gaze.aim) - edge), left = Math.min(Math.abs(gaze.aim), edge) * (1 - smooth(past / 0.9));
   const round_ = smooth((Math.abs(gaze.aim) - left) / 0.5);
@@ -552,7 +555,9 @@ const outline = Array.from({ length: 9 }, () => new Vector3());
 const nudge = new Quaternion();
 
 /** How far the outside camera is led round the jet, and up, in radians */
-const round = { x: 0, y: 0 };
+const round = { x: 0, y: 0, fast: 0, lift: 0 };
+/** One step of a spring that never swings past its goal: it sets off and stops gently. Gives back the new distance from the goal and the new speed. */
+function glide(off: number, speed: number, pace: number, dt: number): [number, number] { const a = (speed + pace * off) * dt, e = Math.exp(-pace * dt); return [(off + a) * e, (speed - pace * a) * e]; }
 
 /** How far a wing tip `at` is brought back so that it never passes `edge`: nothing well inside, then more and more, without a corner */
 function yields(at: number, edge: number, room = 0.16) { const u = Math.max(0, at - edge + room); return u - room * (1 - Math.exp(-u / room)); }
@@ -657,7 +662,7 @@ function watchEnd() {
 }
 
 /** How far the outside camera has dropped back, 0 to 1 */
-let aback = 0;
+let aback = 0, abackWish = 0;
 
 /** The menu's camera in the hangar: on an upright screen high before the nose, so that the jet lies along the picture; on a wide one low beside it.
     `lens`: the angle a picture as wide as 100 takes of it, `tall`: the share of that which the jet needs in height. */
@@ -706,17 +711,21 @@ function placeCamera(dt: number) {
     // Left behind a little when the jet speeds up.
     // While flares leave, the camera drops back to see them fall away, and then closes up again.
     const thrown = (mission === 'strike' ? strike.flares : mission === 'duel' ? duel.decoys.list : []).some((a) => a.age < 1.5);
-    aback += ((thrown ? 1 : 0) - aback) * (snap ? 1 : 1 - Math.exp(-dt * (thrown ? 3.2 : 1.3)));
+    // It sets off gently: eased once only, it would leap seven metres in the first picture.
+    abackWish += ((thrown ? 1 : 0) - abackWish) * (snap ? 1 : 1 - Math.exp(-dt * (thrown ? 4.2 : 2.2))); aback += (abackWish - aback) * (snap ? 1 : 1 - Math.exp(-dt * (thrown ? 4.2 : 2.2)));
     const far = 24 - 4.5 * widened + 0.45 * pull + 70 * aback;
     // A finger or the right mouse button walks the camera round the jet. Let go, and it comes back.
-    const drag = controls.look(), ease = snap ? 1 : 1 - Math.exp(-dt * 7), free = drag.y > -9000;
+    const drag = controls.look(), free = drag.y > -9000;
     const enemy = hunted(); let side = free ? clamp(-drag.x * 0.009, -Math.PI, Math.PI) : 0, high = free ? clamp(drag.y * 0.006, -0.15, 1.2) : 0.6;
     if (enemy) {
       // The camera stands so that the jet is between it and the enemy: both are in the picture.
       v.copy(enemy).sub(flight.pos); side = Math.atan2(course.z * v.x - course.x * v.z, course.x * v.x + course.z * v.z); high = clamp(0.12 - Math.atan2(v.y, Math.hypot(v.x, v.z)), -0.9, 0.9);
     }
-    const turn_ = side - round.x; round.x += Math.atan2(Math.sin(turn_), Math.cos(turn_)) * (enemy && !snap ? 1 - Math.exp(-dt * 4) : ease); round.x = Math.atan2(Math.sin(round.x), Math.cos(round.x));
-    round.y += (high - round.y) * ease;
+    // A finger is followed closely. Towards an enemy, and back behind the jet, the camera swings like something with a weight.
+    const off = Math.atan2(Math.sin(round.x - side), Math.cos(round.x - side)), pace = enemy ? 6 : free && (drag.x || drag.y) ? 20 : 9;
+    if (snap) { round.x = side; round.y = high; round.fast = round.lift = 0; }
+    else { const [x, fast] = glide(off, round.fast, pace, dt), [y, lift] = glide(round.y - high, round.lift, pace, dt); round.x = side + x; round.fast = fast; round.y = high + y; round.lift = lift; }
+    round.x = Math.atan2(Math.sin(round.x), Math.cos(round.x));
     const aside = Math.min(1, Math.hypot(round.x, round.y) * 2.5);
     // At the shelter there is a wall behind the jet: there it is seen from the front, and the camera walks back as it rolls out.
     const door = way.active ? 2.45 * (1 - smooth((way.at - 6) / 40)) : 0;
