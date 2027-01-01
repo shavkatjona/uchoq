@@ -178,6 +178,6 @@ export function skin() {
 export function shade(strength = .66) {
   return inAir(new THREE.MeshBasicMaterial({ color: 0x05080d, blending: THREE.CustomBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -24, ...LAID, side: THREE.DoubleSide }), (s) => {
     s.uniforms.near_ = near; s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += .02 + distance(cameraPosition, (modelMatrix * vec4(position, 1.)).xyz) * .0013;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 near_;').replace('gl_FragColor.rgb = hazed(gl_FragColor.rgb, cameraPosition, vAir);', `{ vec3 d = vAir - near_.xyz; d -= uSun * dot(d, uSun); gl_FragColor = vec4(0.008, .011, .018, ${strength.toFixed(2)} * uDay.x * smoothstep(.86, .99, length(d) / near_.w) * through(cameraPosition, vAir).g); }`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 near_;').replace('gl_FragColor.rgb = hazed(gl_FragColor.rgb, cameraPosition, vAir);', `{ vec3 d = vAir - near_.xyz; d -= uSun * dot(d, uSun); gl_FragColor = vec4(vec3(.008, .011, .018) * (uNight.x > .5 || uNight.y > .5 ? 0. : 1.), ${strength.toFixed(2)} * uDay.x * smoothstep(.86, .99, length(d) / near_.w) * through(cameraPosition, vAir).g); }`);
   }, 'shade' + strength);
 }
