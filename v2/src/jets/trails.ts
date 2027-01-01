@@ -4,7 +4,7 @@ import type { Flight } from '../sim/flight';
 import type { JetId } from './model';
 import { AIR, air, SUN, SUNLIGHT } from '../world/sky';
 
-/** What a jet leaves in the air: mist over the wing in a hard pull, whirls from the roots and the tips, the cloud near the speed of sound, a white trail high up, smoke of the tyres.
+/** What a jet leaves in the air: mist over the wing in a hard pull, whirls from the roots and the tips, the cloud near the speed of sound, a white trail high up.
     Shapes follow photographs of these jets; how much load it takes is a judgement for a damp spring morning. */
 interface Look { /** Over each wing: inner and outer edge, each with its front and back, and the height */ wing: [number, number, number, number, number, number, number]; /** Where the whirl begins, and where it is at the tail */ root: [number, number, number]; end: [number, number, number]; pipes: [number, number, number][]; middle: number; wide: number }
 const LOOKS: Record<JetId, Look> = {
@@ -30,7 +30,7 @@ const FACE = 'void face(vec3 c, float s, float turn) { float x = cos(turn), y = 
 const quad = (n: number) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0]), 3)); g.setIndex([0, 1, 2, 2, 1, 3]); g.instanceCount = n; return g; };
 const stuff = (vertexShader: string, more: Record<string, THREE.IUniform> = {}) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...air, map: { value: puff() }, tint: { value: new THREE.Color(1, 1, 1) }, ...more }, vertexShader: `varying vec2 v, q; varying vec3 w, up; varying float a;\n${FACE}\n${vertexShader}`, fragmentShader: FRAG });
 
-const SMOKE = 90, N = 64, P1 = new THREE.Vector3(), P2 = new THREE.Vector3(), P3 = new THREE.Vector3();
+const N = 64, P1 = new THREE.Vector3(), P2 = new THREE.Vector3(), P3 = new THREE.Vector3();
 /** A band left behind in the air, face to the eye, thinner with age. */
 class Band {
   mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; private at = Array.from({ length: N }, () => new THREE.Vector3()); private age = new Float32Array(N); private pw = new Float32Array(N); private n = 0; private p = new Float32Array(N * 6); private m = new Float32Array(N * 4);
@@ -49,8 +49,8 @@ class Band {
 
 export class Trails {
   group = new THREE.Group(); private tips = [new Band(.85, 4, .045, .13), new Band(.85, 4, .045, .13)]; private cold = [new Band(26, 90, .9, .7), new Band(26, 90, .9, .7)];
-  private mist: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>; private bell: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; private smoke: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>; private own = { t: { value: 0 }, wing: { value: 0 }, whirl: { value: 0 }, shock: { value: 0 }, body: { value: new THREE.Matrix4() }, edge: { value: [new THREE.Vector4(), new THREE.Vector4()] }, root: { value: new THREE.Vector3() }, end: { value: new THREE.Vector3() }, ring: { value: new THREE.Vector3() } };
-  private puffs: { at: THREE.Vector3; go: THREE.Vector3; age: number; own: number; floor: number }[] = []; private sat = new Float32Array(SMOKE * 4); private sl = new Float32Array(SMOKE * 2); private rub = 0; private owed = 0; private was = true; private id: JetId | null = null;
+  private mist: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>; private bell: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; private own = { t: { value: 0 }, wing: { value: 0 }, whirl: { value: 0 }, shock: { value: 0 }, body: { value: new THREE.Matrix4() }, edge: { value: [new THREE.Vector4(), new THREE.Vector4()] }, root: { value: new THREE.Vector3() }, end: { value: new THREE.Vector3() }, ring: { value: new THREE.Vector3() } };
+  private id: JetId | null = null;
   constructor() {
     const WING = 110, WHIRL = 44, RING = 0, all = WING * 2 + WHIRL * 2 + RING, r = rng(3), g = quad(all), s = new Float32Array(all * 4), k = new Float32Array(all * 2);
     for (let i = 0; i < all; i++) { const kind = i < WING * 2 ? 0 : i < WING * 2 + WHIRL * 2 ? 1 : 2; s.set([r() ** (kind ? 1 : 1.25), r(), r(), r()], i * 4); k.set([kind, i % 2 ? 1 : -1], i * 2); } g.setAttribute('seed', new THREE.InstancedBufferAttribute(s, 4)); g.setAttribute('kind', new THREE.InstancedBufferAttribute(k, 2));
@@ -72,23 +72,18 @@ void main() { float R = length(o.xy), g = atan(o.y, o.x), back = step(-.001, o.z
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }` })); this.bell.frustumCulled = false; this.bell.renderOrder = 6; this.bell.visible = false;
-    const h = quad(SMOKE); h.setAttribute('at', new THREE.InstancedBufferAttribute(this.sat, 4)); h.setAttribute('look', new THREE.InstancedBufferAttribute(this.sl, 2)); this.smoke = new THREE.Mesh(h, stuff('attribute vec4 at; attribute vec2 look; void main() { a = look.x; if (a < .003) { gl_Position = vec4(2.); return; } face(at.xyz, at.w, look.y); a *= smoothstep(1.5, 7., distance(w, cameraPosition)); }', { tint: { value: new THREE.Color(.62, .64, .68) } })); this.smoke.frustumCulled = false; this.smoke.renderOrder = 7; this.smoke.visible = false;
-    this.group.add(this.mist, this.bell, this.smoke, ...[...this.tips, ...this.cold].map((b) => b.mesh)); void SUN;
+    this.group.add(this.mist, this.bell, ...[...this.tips, ...this.cold].map((b) => b.mesh)); void SUN;
   }
-  clear() { for (const b of [...this.tips, ...this.cold]) b.clear(); this.puffs.length = 0; this.rub = 0; this.was = true; this.mist.visible = this.bell.visible = this.smoke.visible = false; }
+  clear() { for (const b of [...this.tips, ...this.cold]) b.clear(); this.mist.visible = this.bell.visible = false; }
   /** `root`: the jet as it stands in the world, zero at its nose. */
   update(dt: number, t: number, f: Flight, root: THREE.Object3D, eye: THREE.Vector3) {
     const L = LOOKS[f.s.id], o = this.own; if (this.id !== f.s.id) { this.id = f.s.id; this.clear(); const [x0, f0, b0, x1, f1, b1, y] = L.wing; o.edge.value[0].set(x0, f0, b0, y); o.edge.value[1].set(x1, f1, b1, y); o.root.value.fromArray(L.root); o.end.value.fromArray(L.end); }
     root.updateWorldMatrix(true, false); const M = o.body.value.copy(root.matrixWorld), high = f.pos.y + 397, damp = clamp(1.25 - high / 4600), al = f.alpha * 57.3, live = !f.crashed;
-    o.t.value = t % 300; o.wing.value = live ? clamp((f.nz - 4) / 3.4) * damp * smooth(7, 11, al) : 0; o.whirl.value = live ? clamp((al - 9) / 9) * clamp((f.nz - 2.4) / 2.6) * damp : 0;
+    o.t.value = t % 300; o.wing.value = live ? clamp((f.nz - 4) / 3.4) * damp * smooth(4.5, 8, al) : 0; o.whirl.value = live ? clamp((al - 9) / 9) * clamp((f.nz - 2.4) / 2.6) * damp : 0;
     const m = f.mach, come = clamp(.95 + .9 * Math.sin(t * 5.3) * Math.sin(t * 3.1 + 1) + .35 * Math.sin(t * 17)); o.shock.value = live ? clamp((m - .94) / .03) * clamp((1.03 - m) / .025) * clamp(damp * 1.5 - .2) * come : 0; o.ring.value.set(L.middle + 3.6 * clamp((m - .94) / .08), L.wide, 0); this.mist.visible = o.wing.value > .01 || o.whirl.value > .01; this.bell.visible = o.shock.value > .01;
     const line = live && !f.onGround ? clamp((f.nz - 2.9) / 2.5) * clamp(damp + .25) * .75 : 0;
     for (const [i, b] of this.tips.entries()) { const e = i ? 1 : -1; if (f.s.id === 'f14') { const a = (f.sweep - 20) / 57.3, x = 9.72 - 2.72, z = 13.1 - 10.55; P3.set(e * (2.72 + x * Math.cos(a) - z * Math.sin(a)), .36, 10.55 + x * Math.sin(a) + z * Math.cos(a)); } else P3.set(e * f.s.tip[0], f.s.tip[2], f.s.tip[1] + .9); b.update(dt, P3.applyMatrix4(M), line, eye); }
     const ice = live ? smooth(7900, 9100, high) * clamp(f.engines[0].n * 2 - .6) * .7 : 0; for (const [i, b] of this.cold.entries()) { const p = L.pipes[i]; if (!p) continue; b.update(dt, P3.set(p[0], p[1], p[2] + 24).applyMatrix4(M), ice, eye); }
-    // The wheels meet the concrete standing still and are dragged along until they turn as fast as the jet rolls: a third of a second of smoke.
-    const g = f.onGround && live, v = f.vel.length(); if (g && !this.was && v > 35) { this.rub = .33 * Math.min(v / 70, 1.3); this.owed = 1; } this.was = f.onGround;
-    if (this.rub > 0 && dt > 0) { this.owed += Math.min(dt, this.rub) * v / .9; this.rub -= dt; const many = Math.floor(this.owed); for (; this.owed >= 1; this.owed--) for (const e of [-1, 1]) { if (this.puffs.length >= SMOKE) this.puffs.shift(); const at = new THREE.Vector3(e * f.s.main[0], f.s.ground, f.s.main[1]).applyMatrix4(M).addScaledVector(f.vel, -(this.owed - 1) / many * dt); this.puffs.push({ floor: at.y = f.ground(at.x, at.z), at, go: f.vel.clone().multiplyScalar(.09 + .09 * Math.random()).setY(.5 + .8 * Math.random()).add(f.wind), age: 0, own: Math.random() }); } }
-    while (this.puffs.length && this.puffs[0].age > 3) this.puffs.shift(); this.smoke.visible = this.puffs.length > 0; if (this.puffs.length) { this.sl.fill(0); this.puffs.forEach((q, i) => { q.age += dt; q.at.addScaledVector(q.go, dt * Math.exp(-q.age * 1.3)); const s = .55 + (2.1 + 1.3 * q.own) * (1 - Math.exp(-q.age * 1.8)); this.sat.set([q.at.x, Math.max(q.at.y, q.floor + s * .66), q.at.z, s], i * 4); this.sl.set([(.3 + .3 * ((q.own * 7) % 1)) * clamp(q.age * 14) * (1 - smooth(.25, 3, q.age)), q.own * 40 + q.age * .4], i * 2); }); this.smoke.geometry.attributes.at.needsUpdate = this.smoke.geometry.attributes.look.needsUpdate = true; }
   }
 }
 
