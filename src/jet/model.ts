@@ -527,12 +527,13 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
       const inward = look.toe && f.onGround && f.flaps > 0.25 ? look.toe * clamp(1 - f.alpha / 0.21, 0, 1) * (1 - f.airbrake) : 0;
       toe += clamp(inward - toe, -dt, dt);
       // Positive angles turn a trailing edge down on both sides.
+      const wing = look.finsBrake ? clamp(1 - f.gear, 0, 1) : 1;
       for (const [side, sign] of [['R', 1], ['L', -1]] as const) {
         // Without a separate air brake the flaps rise and both rudders turn outwards.
         const splay = twoFins ? f.airbrake : 0;
         // The F-22 has two on each wing: the outer pair rises and the inner one drops, which brakes without lifting the jet.
-        turn(`flap${side}`, Math.min(lowest, s.flap - sign * s.aileron * (ailerons ? 0.7 : 1) + splay * (ailerons ? 0.5 : -0.45)));
-        turn(`ail${side}`, Math.min(lowest, s.flap * (look.toe ? 0.6 + 0.4 * f.flaps : 0.6) - sign * s.aileron - splay * 0.6));
+        turn(`flap${side}`, Math.min(lowest, s.flap - sign * s.aileron * (ailerons ? 0.7 : 1) + splay * wing * (ailerons ? 0.5 : -0.45)));
+        turn(`ail${side}`, Math.min(lowest, s.flap * (look.toe ? 0.6 + 0.4 * f.flaps : 0.6) - sign * s.aileron - splay * wing * 0.6));
         turn(`slat${side}`, -Math.min(f.spec.lead, s.slat + splay * 0.2));
         turn(`stab${side}`, s.elevator - sign * s.aileron * 0.35);
         turn(`brakeU${side}`, -f.airbrake * 0.95);
