@@ -28,7 +28,7 @@ export class JetModel {
   /** Each part also has a coarse list of triangles over the same corners (tools/lo.mjs): the shadow is thrown by it, and from afar the jet is drawn with it. */
   private lighten(g: THREE.Object3D, b: ArrayBuffer) {
     const n = new Uint32Array(b, 0, 1)[0], head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))) as Record<string, number>; let at = 4 + n; const list = new Map<string, Uint16Array>(); for (const [k, c] of Object.entries(head)) { list.set(k, new Uint16Array(b, at, c)); at += c * 2; }
-    g.traverse((o) => { const m = o as THREE.Mesh, k = m.parent ? m.parent.children.indexOf(m) : 0, c = m.isMesh && m.castShadow ? list.get(m.name) ?? list.get(m.parent!.name + (k ? '_' + k : '')) : undefined; if (!c?.length) return; const q = m.geometry, all = q.index!.array, full = all.length, both = new Uint16Array(full + c.length); both.set(all); both.set(c, full); q.setIndex(new THREE.BufferAttribute(both, 1)); const own = () => this.far ? q.setDrawRange(full, c.length) : q.setDrawRange(0, full); own(); this.ranges.push(own); m.onBeforeShadow = () => q.setDrawRange(full, c.length); m.onAfterShadow = own; });
+    g.traverse((o) => { const m = o as THREE.Mesh, k = m.parent ? m.parent.children.indexOf(m) : 0, c = m.isMesh && m.castShadow ? list.get(m.name) ?? list.get(m.parent!.name + (k ? '_' + k : '')) : undefined; if (!c?.length) return; const q = m.geometry, all = q.index!.array, full = all.length, both = new Uint16Array(full + c.length); both.set(all); both.set(c, full); q.setIndex(new THREE.BufferAttribute(both, 1)); { const l = new THREE.BufferGeometry(); l.setAttribute('position', q.attributes.position); l.setIndex(new THREE.BufferAttribute(c, 1)); this.outline.push([m, l]); } const own = () => this.far ? q.setDrawRange(full, c.length) : q.setDrawRange(0, full); own(); this.ranges.push(own); m.onBeforeShadow = () => q.setDrawRange(full, c.length); m.onAfterShadow = own; });
   }
   /** The legs are telescopes: the wheel goes the whole way, the strut above it less and less up to its hinge. */
   private struts() {
@@ -37,6 +37,8 @@ export class JetModel {
       leg.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; const p = m.geometry.attributes.position, a = new Float32Array(p.count * 3); let roll = false; for (let q: THREE.Object3D | null = m; q; q = q.parent) if (q === hub) roll = true; for (let k = 0; k < p.count; k++) a[k * 3 + i] = roll ? 1 : THREE.MathUtils.clamp((top - V.fromBufferAttribute(p, k).applyMatrix4(m.matrixWorld).applyMatrix4(back).y) / (top - low), 0, 1); m.geometry.setAttribute('aLeg', new THREE.BufferAttribute(a, 3)); });
     });
   }
+  /** What throws the shadow: each part and its coarse triangles alone. */
+  outline: [THREE.Mesh, THREE.BufferGeometry][] = [];
   private ranges: (() => void)[] = []; private far = false;
   /** Coarse from afar. */
   coarse(on: boolean) { if (on !== this.far) { this.far = on; for (const f of this.ranges) f(); } }
