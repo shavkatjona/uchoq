@@ -162,6 +162,14 @@ vec3 air(vec3 c, vec3 ray, float eyeY){
   return veil(c * light, ray, eyeY);
 }`.replaceAll('%TOP%', FOG_TOP.toFixed(1)).replaceAll('%THICK%', FOG_THICK.toFixed(1)).replaceAll('%LID%', LID.toFixed(1)).replaceAll('%ROOF%', ROOF.toFixed(1));
 
+/** From high up the satellite's stretched colours are a chessboard of orange and black green. The eye sees pale soil, softer contrasts and the blue of the air below. For the ground, and the land painted on the sky past its edge. */
+export const ALOFT = `vec3 aloft(vec3 c, float d, float eyeY){
+  float k = smoothstep(1500.0, 5500.0, d), tone = max(dot(c, vec3(0.3, 0.6, 0.1)), 0.004);
+  c = mix(c, tone * vec3(1.24, 0.99, 0.66), 0.64 * k * smoothstep(1.06, 1.42, c.r / max(c.g, 0.002)));
+  c = mix(c, vec3(tone), 0.12 * k) * mix(1.0, pow(tone / 0.14, -0.22), k);
+  return mix(c, vec3(0.105, 0.145, 0.205), 0.13 * smoothstep(1800.0, 9000.0, eyeY) * k);
+}`;
+
 /** What the airfield's own lamps light on the ground at night: rounds under the runway's edge lamps, the bars before it, the blue ones of the taxiways. Only for the ground and the paving. */
 export const SPILL = `vec3 spill(vec2 p){
   float x = abs(p.x), z = mod(p.y + 1430.0, 60.0) - 30.0, r2 = (x - 25.0) * (x - 25.0) + z * z;

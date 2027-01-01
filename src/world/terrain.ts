@@ -6,7 +6,7 @@ import {
 import { WINTER, loadWinter, type Assets } from '../assets';
 import { RUN, creek, floor, gorge, middle } from '../sim/gorge';
 import { groundHeight, inGorge, setGorge, type setRelief } from '../sim/terrain-height';
-import { AIR, SPILL, SUN_DIR, withAir, WEATHER } from './air';
+import { AIR, ALOFT, SPILL, SUN_DIR, withAir, WEATHER } from './air';
 import { paved } from '../sim/field';
 import { WIDE, cloudShade } from './sky';
 import { Builder, M } from './solid';
@@ -240,7 +240,7 @@ function groundMaterial(a: Assets) {
     fragmentShader: `precision highp sampler2DArray;
       varying vec3 w, nrm; varying vec4 l; uniform sampler2DArray sheet;
       uniform float snow, thrift; uniform sampler2D near, mid, far, detail, land, town, field, cliff, shade, thrown, river;
-      ${AIR} ${SPILL}
+      ${AIR} ${SPILL} ${ALOFT}
       /** Bushes strewn over a slope: x how much of this spot is leaf, y how much is their shadow. Too small to see, they melt into an even tone. */
       // Outside the better pictures every stretch of farms has its own habits: which way the strips run, how narrow they are, what is mostly sown.
       vec3 habit(vec2 cell, float m){ return m < 23000.0 ? vec3(0.0, 1.0, 1.0) : vec3(step(0.5, fract(sin(dot(floor(cell / vec2(9.0, 5.0)), vec2(39.3, 11.1))) * 917.3)), 0.6 + 1.3 * fract(sin(dot(floor((cell + 3.0) / vec2(13.0, 7.0)), vec2(17.9, 53.7))) * 611.7), 0.45 + 1.7 * fract(sin(dot(floor((cell + 5.0) / vec2(11.0, 8.0)), vec2(71.1, 23.9))) * 373.1)); }
@@ -585,6 +585,8 @@ function groundMaterial(a: Assets) {
         c *= mix(vec3(1.0), mix(vec3(0.97, 0.93, 0.82), vec3(0.62, 0.73, 0.50), thicket), scrubby);
         c *= clamp(1.0 + grain * (1.0 - 0.75 * built * smoothstep(0.12, 0.5, close)), 0.3, 2.0);
         c = mix(c, c * vec3(0.93, 1.05, 0.86), clamp(a2.b * 2.0 * f2, -0.5, 0.5));
+
+        if (d > 1500.0) c = aloft(c, d, cameraPosition.y);
 
         // Spring: the high ranges still carry snow. It lasts longest on the sides away from the sun and in the gullies; ribs and walls come out of it first.
         if (w.y > 1500.0) {
