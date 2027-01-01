@@ -443,6 +443,13 @@ export class Sound {
     this.burst('bandpass', 1500, 1.6, 0.16, 0.8); this.burst('highpass', 2600, 0.5, 0.3);
   }
 
+  /** A round of the gun bursts on another jet: a dull knock, hardly heard beyond a few hundred metres */
+  round(far: number) {
+    if (!this.ctx) return;
+    const k = loud(far);
+    this.burst('lowpass', 620, 0.9 * k, 0.2); this.burst('bandpass', 1300, 0.35 * k * k, 0.07);
+  }
+
   /**
    * The gun fires so fast that the shots run together into one tearing growl, whose pitch is the pace of the shots.
    * Inside it comes through the frame of the jet, dull and close; outside it is sharp and leaves an echo.

@@ -1114,14 +1114,15 @@ const ENTRY = 3.4;
 /** Until when the symbols on the glass slip after a hit on the player's jet */
 let slipped = 0;
 /** Bangs seen and not heard yet: their sound and their push come over the distance, and the jet may be running from them */
-const bangs: { when: number; far: number; near: number; sort: 'big' | 'small' | 'rocket' }[] = [];
-const bang = (at: Vector3, sort: 'big' | 'small' | 'rocket', near = 0) => { const late = reach(at, flight.pos, flight.vel); if (late < 9) bangs.push({ when: clock + late, far: late * 340, near, sort }); };
+type Bang = 'big' | 'small' | 'rocket' | 'round';
+const bangs: { when: number; far: number; near: number; sort: Bang }[] = [];
+const bang = (at: Vector3, sort: Bang, near = 0) => { const late = reach(at, flight.pos, flight.vel); if (late < 9) bangs.push({ when: clock + late, far: late * 340, near, sort }); };
 const arrive = () => {
   for (let i = bangs.length - 1; i >= 0; i--) {
     const b = bangs[i];
     if (clock < b.when) continue;
     bangs.splice(i, 1); shake = Math.max(shake, b.near); if (b.near > 0.4) thump('heavy'); else if (b.near > 0) thump('light');
-    if (b.sort === 'rocket') sound.whoosh(b.far); else sound.blast(b.sort === 'big', b.far);
+    if (b.sort === 'rocket') sound.whoosh(b.far); else if (b.sort === 'round') sound.round(b.far); else sound.blast(b.sort === 'big', b.far);
   }
 };
 const entry = { on: false, t: 0, /** The same way of filming, slowed down, for his end */ last: false, over: false, seen: false, side: 1, at: new Vector3(), quat: new Quaternion(), roll: new Quaternion(), back: { outside: false, passing: false } };
@@ -1742,7 +1743,7 @@ function frame(now: number) {
         else if (what === 'lit') { sound.ignite(outside); thump('heavy'); shake = Math.max(shake, 0.9); }
         else if (what === 'pass') { sound.pass(); thump('medium'); shake = Math.max(shake, 0.7); }
         else if (what === 'launch') bang(at, 'rocket');
-        else if (what === 'hit') sound.pop();
+        else if (what === 'hit') { bang(at, 'round'); thump('light'); }
         else if (what === 'struck') { slipped = clock + 0.42; sound.clunk(); thump('medium'); shake = Math.max(shake, 0.8); }
         else if (what === 'air') { bang(at, 'small', near); arrive(); }
       });
