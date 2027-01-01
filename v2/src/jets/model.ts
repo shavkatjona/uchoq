@@ -3,8 +3,8 @@ import { glb, PHONE, tex } from '../util';
 
 export type JetId = 'f14' | 'f35' | 'f22';
 /** What the moving parts do; angles in degrees, the rest 0 to 1. */
-export interface Pose { gear: number; canopy: number; flap: number; slat: number; stabL: number; stabR: number; ailL: number; ailR: number; rud: number; noz: number; vane: number; sweep: number; spin: number; steer: number; lamps: boolean; burn: number; brake: number }
-export const REST: Pose = { gear: 1, canopy: 0, flap: 0, slat: 0, stabL: 0, stabR: 0, ailL: 0, ailR: 0, rud: 0, noz: 0, vane: 0, sweep: 20, spin: 0, steer: 0, lamps: false, burn: 0, brake: 0 };
+export interface Pose { gear: number; canopy: number; flap: number; slat: number; stabL: number; stabR: number; ailL: number; ailR: number; rud: number; noz: number; vane: number; sweep: number; spin: number; steer: number; lamps: boolean; burn: number; brake: number; spoilL: number; spoilR: number }
+export const REST: Pose = { gear: 1, canopy: 0, flap: 0, slat: 0, stabL: 0, stabR: 0, ailL: 0, ailR: 0, rud: 0, noz: 0, vane: 0, sweep: 20, spin: 0, steer: 0, lamps: false, burn: 0, brake: 0, spoilL: 0, spoilR: 0 };
 const D = Math.PI / 180;
 
 export class JetModel {
@@ -18,7 +18,19 @@ export class JetModel {
     this.skin.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.own); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFar;').replace('#include <project_vertex>', '#include <project_vertex>\nvFar = (modelMatrix * vec4(transformed, 1.)).xyz - cameraPosition;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFar; uniform float uCut; uniform vec3 uAhead, uUp, uRoom;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (uCut > 0.) { float a = dot(vFar, uAhead); if (a > 1.95 && dot(vFar, uUp) > -.275 * a) discard; float b = dot(vFar, uUp); if (a < 1.5 && a > -.7 && b < uRoom.y && b > uRoom.z && abs(dot(vFar, cross(uAhead, uUp))) < uRoom.x) discard; }'); };
     const lamp = (c: number) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0, roughness: .2 }); this.lamps = { lampR: lamp(0xff1808), lampG: lamp(0x10ff50), lampW: lamp(0xfff2dd), lampS: lamp(0xff2010) };
     this.root.add(g); g.traverse((o) => { if (o.name && !o.name.startsWith('m_') && !(o as THREE.Mesh).isMesh) { this.parts[o.name] = o; this.rest[o.name] = o.quaternion.clone(); this.at[o.name] = o.position.clone(); } const m = o as THREE.Mesh; if (!m.isMesh) return; const k = (m.material as THREE.Material).name; m.material = k === 'glass' ? this.glass : this.lamps[k] ?? this.skin; m.castShadow = k === 'jet'; m.receiveShadow = true; if (k === 'glass') m.renderOrder = 5; });
-    this.fire(); return this;
+    if (this.id === 'f14') this.plates(); this.fire(); return this;
+  }
+  private doors: { g: THREE.Group; well: THREE.Mesh; k: number; w: 'spoilL' | 'spoilR' | 'brake' }[] = [];
+  /** F-14: four spoilers on each wing before the flap, and the speed brakes between the fins. Cut out of the skin where the surface really lies. */
+  private plates() {
+    this.root.updateMatrixWorld(true); const ray = new THREE.Raycaster(), under = new THREE.MeshStandardMaterial({ color: 0xc9cbc8, roughness: .6 }), well = new THREE.MeshStandardMaterial({ color: 0x2b2c2d, roughness: .9 });
+    const make = (at: THREE.Object3D, hit: THREE.Object3D, x0: number, x1: number, z0: number, z1: number, up: number, w: 'spoilL' | 'spoilR' | 'brake') => {
+      const P: THREE.Vector3[] = [], U: THREE.Vector2[] = [], nx = 5, nz = 3; for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = x0 + (x1 - x0) * i / (nx - 1), z = z0 + (z1 - z0) * j / (nz - 1), o = at.localToWorld(new THREE.Vector3(x, up * 3, z)), d = at.localToWorld(new THREE.Vector3(x, 0, z)).sub(o).normalize(); ray.set(o, d); const h = ray.intersectObject(hit, false)[0]; if (!h) return; P.push(at.worldToLocal(h.point.clone())); U.push(h.uv!.clone()); }
+      const mid = P[0].clone().add(P[nx - 1]).multiplyScalar(.5), geo = (lift: number, flip: boolean) => { const g = new THREE.BufferGeometry(), I: number[] = []; g.setAttribute('position', new THREE.Float32BufferAttribute(P.flatMap((p) => [p.x - mid.x, p.y - mid.y + lift * up, p.z - mid.z]), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U.flatMap((u) => [u.x, u.y]), 2)); for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1; I.push(...(flip ? [a, b, c, b, d, c] : [a, c, b, b, c, d])); } g.setIndex(I); g.computeVertexNormals(); return g; };
+      const turned = (z1 - z0) * (x1 - x0) * up < 0, g = new THREE.Group(); g.position.copy(mid); const top = new THREE.Mesh(geo(.022, turned), this.skin), low = new THREE.Mesh(geo(.004, !turned), under), hole = new THREE.Mesh(geo(.006, turned), well); hole.position.copy(mid); top.castShadow = true; low.receiveShadow = top.receiveShadow = hole.receiveShadow = true; g.add(top, low); at.add(g, hole); g.visible = hole.visible = false; this.doors.push({ g, well: hole, k: (z1 > z0 ? -1 : 1) * up, w });
+    };
+    for (const s of ['L', 'R'] as const) { const k = s === 'R' ? 1 : -1, wing = this.parts['wing' + s], flap = this.parts['flap' + s], hit = wing.children.find((c) => c.name.startsWith('m_'))!; const frame = new THREE.Group(); frame.position.copy(flap.position); frame.quaternion.copy(flap.quaternion); wing.add(frame); frame.updateWorldMatrix(true, false); const skin = (hit as THREE.Mesh).isMesh ? hit : hit.children[0]; for (let i = 0; i < 4; i++) make(frame, skin, .25 + i * 1.35, 1.5 + i * 1.35, -.62 * k, -.16 * k, 1, s === 'R' ? 'spoilR' : 'spoilL'); }
+    const body = this.parts.body.children.find((c) => c.name.startsWith('m_'))!, skin = (body as THREE.Mesh).isMesh ? body : body.children[0]; for (const up of [1, -1]) make(this.root, skin, -.62, .62, 15.1, 16.3, up, 'brake');
   }
   /** Burning gas behind the engines: cones of light with shock diamonds. */
   private fire() {
@@ -42,9 +54,10 @@ export class JetModel {
     const nose = Math.min(1, g / .8), main = Math.min(1, g / .85), door = Math.min(1, g / .35);
     this.turn('gearN', (1 - nose) * (f14 ? 102 : 104)); if (this.parts.gearN) { const q = this.parts.gearN; if (nose > .98) { Q.setFromAxisAngle(AX.z, 0); } q.scale.setScalar(nose < .02 ? .001 : 1); if (nose > .98 && p.steer) { Q.setFromAxisAngle(V.set(0, 1, 0), -p.steer * D); q.quaternion.premultiply(Q); } }
     for (const s of ['L', 'R']) { const k = s === 'R' ? 1 : -1; this.turn('gear' + s, f22 ? (1 - main) * 98 * k * 1 : (1 - main) * 100 * k); this.parts['gear' + s]?.scale.setScalar(main < .02 ? .001 : 1);
-      this.turn('doorM' + s, door * (f14 ? 88 : -90) * k); this.turn('doorN' + s, door * 92 * k); this.turn('slat' + s, -p.slat * (f14 ? 17 : 28) * k * -1); this.turn('flap' + s, p.flap * k); this.turn('rud' + s, p.rud + p.brake * 25 * k); this.turn('nozT' + s, (p.vane + p.noz * 6) * k); this.turn('nozB' + s, (p.vane - p.noz * 6) * k); this.turn('wing' + s, (p.sweep - 20) * -k); this.turn('wheel' + s, -p.spin * k); }
+      this.turn('doorM' + s, door * (f14 ? 88 : -90) * k); this.turn('doorN' + s, door * 92 * k); this.turn('slat' + s, -p.slat * (f14 ? 17 : 28) * k * -1); this.turn('flap' + s, p.flap * k); this.turn('rud' + s, p.rud + (f14 ? 0 : p.brake * 25 * k)); this.turn('nozT' + s, (p.vane + p.noz * 6) * k); this.turn('nozB' + s, (p.vane - p.noz * 6) * k); this.turn('wing' + s, (p.sweep - 20) * -k); this.turn('wheel' + s, -p.spin * k); }
     this.turn('ailR', p.ailR); this.turn('ailL', -p.ailL); this.turn('stabR', p.stabR); this.turn('stabL', -p.stabL); this.turn('wheelN', -p.spin); this.turn('canopy', (this.id === 'f35' ? -p.canopy * 32 : p.canopy * (f14 ? 27 : 36)));
     if (this.id === 'f35') { this.turn('flapR', p.flap + p.ailR); this.turn('flapL', -(p.flap + p.ailL)); }
+    for (const d of this.doors) { const a = d.w === 'brake' ? p.brake * 55 : p[d.w]; d.g.visible = d.well.visible = a > .4; d.g.rotation.x = a * D * d.k; }
     for (const [k, m] of Object.entries(this.lamps)) m.emissiveIntensity = !p.lamps ? 0 : k === 'lampW' ? 9 * g : k === 'lampS' ? 14 * Math.max(0, 1 - ((t * .95) % 1) * 7) : 5;
     this.heat.value = p.burn; for (const f of this.flames) { f.visible = p.burn > .02; if (!f.userData.core) { f.scale.z = (this.id === 'f35' ? 6 : 5) * (.3 + .7 * p.burn) * (1 + .04 * Math.sin(t * 61)); ((f as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.time.value = t; } }
   }
