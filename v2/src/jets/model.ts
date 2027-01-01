@@ -93,7 +93,9 @@ export class JetModel {
     for (const [k, m] of Object.entries(this.lamps)) m.emissiveIntensity = !p.lamps ? 0 : k === 'lampW' ? 9 * g : k === 'lampS' ? 14 * Math.max(0, 1 - ((t * .95) % 1) * 7) : 5;
     this.heat.value = p.burn; for (const f of this.flames) { f.visible = p.burn > .02; if (!f.userData.core) { f.scale.z = (this.id === 'f35' ? 6 : 5) * (.3 + .7 * p.burn) * (1 + .04 * Math.sin(t * 61)); ((f as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.time.value = t; } }
   }
-  surroundings(env: THREE.Texture | null, k = 1) { for (const m of [this.skin, this.glass]) if (m.envMap !== env) { m.envMap = env; m.needsUpdate = true; } this.skin.envMapIntensity = k; }
+  surroundings(env: THREE.Texture | null, k = 1) { for (const m of [this.skin, this.glass]) if (m.envMap !== env) { m.envMap = env; m.needsUpdate = true; } this.skin.envMapIntensity = k * this.lift; }
+  /** The dark jets take more of the light that the floor and the sky throw back, or nothing can be told apart on them in the shade. By judgement. */
+  get lift() { return this.id === 'f14' ? 1 : 1.5; }
 }
 /** Moves the points of the wings up with the load; x: lift at the tip, y: where the wing begins, z: its length, w: where the tail begins. */
 export const flexed = (v: string) => v.replace('#include <common>', '#include <common>\nuniform mat4 uBack; uniform vec3 uLift, uLeg; uniform vec4 uFlex; attribute vec3 aLeg; /* nothing on meshes without it */').replace('#include <project_vertex>', 'vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.); mvPosition.xyz += uLift * dot(aLeg, uLeg); if (uFlex.x != 0.) { vec3 jet = (uBack * mvPosition).xyz; float span = clamp((abs(jet.x) - uFlex.y) / uFlex.z, 0., 1.2); mvPosition.xyz += uLift * uFlex.x * span * span * (1. - smoothstep(uFlex.w - .25, uFlex.w + .25, jet.z)); } gl_Position = projectionMatrix * mvPosition;');

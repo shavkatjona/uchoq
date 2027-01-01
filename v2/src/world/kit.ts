@@ -25,6 +25,8 @@ export class Kit {
   private m = new THREE.Matrix4(); private stack: THREE.Matrix4[] = []; private v = new THREE.Vector3(); private col = new THREE.Color(); private seed = 1;
   /** Everything inside f stands at u, v, turned by yaw (from u towards v), and throws one shadow. */
   at(u: number, v: number, yaw: number, f: () => void, y = 0) { this.stack.push(this.m.clone()); this.m.multiply(new THREE.Matrix4().makeRotationY(yaw).setPosition(u, y, -v)); const top = this.stack.length === 1, from = this.P.length; if (top) this.hull = []; this.seed = (this.seed * 16807) % 2147483647; f(); if (top) { this.cast(); this.spot(from); } this.m.copy(this.stack.pop()!); return this; }
+  /** Where things are being put just now. */
+  here() { return this.m.clone(); }
   private p(a: V3) { return this.v.set(a[0], a[1], a[2]).applyMatrix4(this.m); }
   /** Four corners, anticlockwise from outside; the first two along the bottom. */
   quad(a: V3, b: V3, c: V3, d: V3, s: Skin, off: [number, number] = [0, 0]) {
