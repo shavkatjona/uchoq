@@ -125,6 +125,8 @@ export class Land {
       m.visible = !cam || this.seen.intersectsBox(this.boxes[i]);
     });
   }
+  /** For another eye at the same place, a mirror: the squares of ground that it sees. Gives back how to undo it. */
+  aside(cam: THREE.Camera) { const old = this.rings.map((m) => m.visible); this.seen.setFromProjectionMatrix(this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); this.rings.forEach((m, i) => { m.visible = this.seen.intersectsBox(this.boxes[i]); }); return () => this.rings.forEach((m, i) => { m.visible = old[i]; }); }
   life!: Life; private nearHomes = { value: new THREE.Vector3() }; private homes = new Homes(); get homesReady() { return this.homes.done; } private dull!: Uint8Array;
   /** 1 in the sun, less under a cloud. */
   private sunAt(x: number, z: number) { const k = (NM - 1) / (2 * RF); return this.dull[Math.round(clamp((z + RF) * k, 0, NM - 1)) * NM + Math.round(clamp((x + RF) * k, 0, NM - 1))] / 255; }
