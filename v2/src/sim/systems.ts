@@ -1,6 +1,6 @@
 import type { Flight } from './flight';
 import type { JetId } from '../jets/model';
-import { clamp, toward } from '../maths';
+import { toward } from '../maths';
 
 const KT = 1.94384;
 export type Switch = 'batt' | 'apu' | 'engR' | 'engL' | 'gen' | 'air' | 'park' | 'canopy' | 'gear' | 'flap';
@@ -37,5 +37,10 @@ export class Systems {
     if (on.park && f.hyd) w.push('PARK BRAKE'); if (f.fuel < f.s.fuelMax * .12) w.push('FUEL LOW'); if (air && !on.gear && kt < 190 && f.agl < 300 && f.vs < -1) w.push('GEAR UP'); this.warn = w;
   }
 }
-/** Small things between the keys and the stick: a key is not a stick, so it comes on and goes off softly. */
-export class Hands { p = 0; r = 0; y = 0; step(dt: number, want: { p: number; r: number; y: number }, stick: boolean) { const k = stick ? 14 : 3.2; this.p = toward(this.p, want.p, dt * (want.p ? k : 6)); this.r = toward(this.r, want.r, dt * (want.r ? k : 7)); this.y = toward(this.y, want.y, dt * 4); void clamp; } }
+/** Between the keys and the stick: a key is only on or off, so a tap moves the stick a little and holding it moves it far; near the ground never to its end. */
+export class Hands {
+  p = 0; r = 0; y = 0;
+  step(dt: number, want: { p: number; r: number; y: number }, stick: boolean, low = false) {
+    const lim = low && !stick ? .42 : 1, go = (x: number, w: number, k: number) => toward(x, w * lim, dt * (stick ? 14 : w ? (w * x < 0 ? 7 : k) : 5)); this.p = go(this.p, want.p, low ? 1.0 : 2); this.r = go(this.r, want.r, low ? 1.1 : 2.4); this.y = toward(this.y, want.y, dt * 2.5);
+  }
+}

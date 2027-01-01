@@ -53,6 +53,7 @@ export class Base {
     for (const [w, p] of WAYS) { const q = new THREE.Mesh(this.ribbon(p.map(([x, y]) => px(x, y)), w), w > 30 ? fresh : old); q.receiveShadow = true; q.renderOrder = -1; g.add(q); }
     // the hangar's own forecourt and the yellow line to the runway
     lay([[-945, 300], [-855, 300], [-855, 430], [-945, 430]], old);
+    lay([[-857, 352], [-812, 352], [-812, 413], [-857, 413]], old);
     const yellow = inAir(new THREE.MeshStandardMaterial({ color: 0xd9a514, roughness: .8, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16 }), (s) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += distance(cameraPosition, (modelMatrix * vec4(position, 1.)).xyz) * .0015;'); }, 'line');
     for (const r of ROUTES) { const q = new THREE.CatmullRomCurve3(r.map(([u, v]) => new THREE.Vector3(u, v, 0)), false, 'centripetal').getSpacedPoints(190), l = new THREE.Mesh(this.ribbon(q.map((p) => [p.x, p.y] as const), .3), yellow); l.receiveShadow = true; g.add(l); }
     { const [hu, hv] = [-1230, 52]; for (const o of [0, .6, 1.5, 2.1]) { const dash = o > 1; const l: THREE.BufferGeometry[] = []; for (let i = -8; i < 8; i++) { const q = new THREE.PlaneGeometry(dash ? .55 : 1.02, .22).rotateX(-Math.PI / 2); q.translate(hu + i + .5, 0, -(hv - o)); l.push(q); } for (const q of l) g.add(new THREE.Mesh(q, yellow)); } }
