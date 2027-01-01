@@ -2,12 +2,15 @@
 """Cuts the spoken takes into single lines, gives them the sound of a cockpit radio, and joins them
 into one file with a list of where each line starts.
 
-    python3 tools/build_radio.py <folder with the takes and cuts.json>
+    python3 tools/build_radio.py <folder with the takes and cuts.json> [uz]
+
+With uz the takes are the Uzbek ones: only radio-uz.webm, radio-uz.mp3 and the Uzbek times are written. Without it only the English ones.
 
 cuts.json: take -> [[line, from, to], ...] in seconds, from the word times that ElevenLabs gives with a take.
 Texts are in tools/radio.txt, the cast and how names are respelt for it in tools/voices.json.
 The player's lines (p_) are written only, and stand as long as reading them takes.
-Writes public/radio.webm (Opus), public/radio.mp3 for browsers that cannot read it, and src/radio-lines.json. Needs numpy, scipy and ffmpeg.
+Writes public/radio.webm (Opus), public/radio.mp3 for browsers that cannot read it, and src/radio-lines.json: start and length in English,
+the text, start and length in Uzbek. Needs numpy, scipy and ffmpeg.
 """
 import json, subprocess, sys
 from pathlib import Path
@@ -81,21 +84,26 @@ def texts(file):
 
 
 def main():
+    uzbek = sys.argv[2:] == ['uz']
     said, words = pieces(Path(sys.argv[1])), texts(ROOT / 'tools/radio.txt')
+    before = json.loads((ROOT / 'src/radio-lines.json').read_text())
     parts, lines, at = [], {}, 0
     silence = np.zeros(int(0.12 * RATE))
-    for id, (en, uz) in words.items():
-        text = f'{en} [{uz}]'
-        if id[0] == 'p':  # long enough to be read
-            lines[id] = [None, round(max(1.7, len(en) * 0.062 + 0.4), 3), text]
-            continue
-        y = beside(said[id]) if id[0] == 'u' else radio(said[id], id[0])
-        lines[id] = [round(at / RATE, 3), round(len(y) / RATE, 3), text]
-        parts += [y, silence]; at += len(y) + len(silence)
+    for id, both in words.items():
+        text = f'{both[0]} [{both[1]}]'
+        read_ = lambda t: round(max(1.7, len(t) * 0.062 + 0.4), 3)  # long enough to be read
+        if id[0] == 'p': mine = [None, read_(both[uzbek])]
+        else:
+            y = beside(said[id]) if id[0] == 'u' else radio(said[id], id[0])
+            mine = [round(at / RATE, 3), round(len(y) / RATE, 3)]
+            parts += [y, silence]; at += len(y) + len(silence)
+        # A new line has no voice in the other language until that is built too.
+        old = before.get(id, [None, read_(both[0]), text, None, read_(both[1])])
+        lines[id] = [*old[:2], text, *mine] if uzbek else [*mine, text, *old[3:]]
 
-    save('radio', np.concatenate(parts))
+    save('radio-uz' if uzbek else 'radio', np.concatenate(parts))
     (ROOT / 'src/radio-lines.json').write_text('{\n' + ',\n'.join(f'  {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}' for k, v in lines.items()) + '\n}\n')
-    print(f'{len(lines)} lines, {at / RATE:.0f} s, {(ROOT / "public/radio.mp3").stat().st_size // 1024} KB; longest {max(v[1] for v in lines.values())} s, shortest {min(v[1] for v in lines.values())} s')
+    print(f'{len(lines)} lines, {at / RATE:.0f} s')
 
 
 if __name__ == '__main__': main()

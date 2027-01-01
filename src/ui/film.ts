@@ -1,5 +1,5 @@
 import './film.css';
-import { put } from '../words';
+import { label, put } from '../words';
 import { canFilm, canHand, hand } from '../movie';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -20,7 +20,7 @@ export function createFilmBar(work: Work, turned: () => boolean) {
   const root = $('film'), at = $<HTMLInputElement>('film-at'), line = $('film-line'), ask = $('film-ask'), say = $('film-say'), share = $('film-share'), ways = $('film-ways'), take = $('film-take');
   let playing = true, busy = false, stop = false, ready: Blob | null = null, seen = 0, drag = false;
   const wake = () => { seen = performance.now(); root.classList.remove('calm'); };
-  const play = (on: boolean) => { playing = on; root.classList.toggle('still', !on); $('film-play').setAttribute('aria-label', on ? 'Pause' : 'Play'); wake(); };
+  const play = (on: boolean) => { playing = on; root.classList.toggle('still', !on); label($('film-play'), on ? 'Pause [Pauza]' : 'Play [Davom etish]'); wake(); };
   root.addEventListener('pointermove', wake);
   root.addEventListener('pointerdown', (e) => {
     const sleeping = root.classList.contains('calm'); wake();
@@ -86,7 +86,7 @@ export function createFilmBar(work: Work, turned: () => boolean) {
     get busy() { return busy; },
     open(jet: string) {
       root.hidden = false; ask.hidden = true; $('film-bar').hidden = false; root.classList.remove('making');
-      $('film-name').firstElementChild!.textContent = jet; put($('film-name').lastElementChild!, 'Shahrisabz valley, Uzbekistan'); play(true);
+      $('film-name').firstElementChild!.textContent = jet; put($('film-name').lastElementChild!, "Shahrisabz valley, Uzbekistan [Shahrisabz vodiysi, O'zbekiston]"); play(true);
     },
     close() { root.hidden = true; },
     /** The end of the film: it waits there with its buttons in sight. */

@@ -1,3 +1,4 @@
+import { say } from '../words';
 import { miles, range } from './units';
 import { Quaternion, Vector3, type PerspectiveCamera } from 'three';
 import { clamp, FEET, GEAR_LENGTH, KNOTS, type Flight } from '../sim/flight';
@@ -80,7 +81,9 @@ export function createHud(canvas: HTMLCanvasElement) {
     g.fillText(s, x, y);
   };
 
-  const plate = (x: number, y: number, wide: number, tall: number) => {
+  /** How far down the counters and alarms of a mission reach in this picture: what is said stands below them */
+  let foot = 0, held = 0, heldAt = 0;
+  const plate = (x: number, y: number, wide: number, tall: number) => { foot = Math.max(foot, y + tall);
     g.shadowBlur = 0;
     g.beginPath(); g.roundRect(x, y, wide, tall, 8); g.fillStyle = 'rgba(12,16,19,.72)'; g.fill();
     g.strokeStyle = 'rgba(255,255,255,.2)'; g.lineWidth = 1; g.stroke();
@@ -93,13 +96,13 @@ export function createHud(canvas: HTMLCanvasElement) {
     list.forEach((c, i) => {
       const mid = x + each * (i + 0.5);
       if (i) { g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(x + each * i, y + 8, 1, tall - 16); }
-      g.fillStyle = DIM; g.font = `600 11px ${WORDS}`; text(c.name, mid, y + 14);
+      g.fillStyle = DIM; g.font = `600 11px ${WORDS}`; text(say(c.name), mid, y + 14);
       g.font = `700 20px ${WORDS}`;
-      const long = g.measureText(c.value).width;
+      const long = g.measureText(say(c.value)).width;
       g.font = `600 13px ${WORDS}`;
       const unit = c.unit ? g.measureText(c.unit).width + 4 : 0;
       g.fillStyle = DIM; if (c.unit) text(c.unit, mid + (long - unit) / 2 + 4, y + 33, 'left');
-      g.fillStyle = c.color ?? INK; g.font = `700 20px ${WORDS}`; text(c.value, mid - (long + unit) / 2, y + 33, 'left');
+      g.fillStyle = c.color ?? INK; g.font = `700 20px ${WORDS}`; text(say(c.value), mid - (long + unit) / 2, y + 33, 'left');
       if (c.more) { g.fillStyle = DIM; g.font = `600 12px ${WORDS}`; text(c.more, mid, y + 48); }
     });
     return y + tall;
@@ -232,7 +235,7 @@ export function createHud(canvas: HTMLCanvasElement) {
     // Outside there is no panel, so the arc keeps above the buttons.
     danger(at, far, f, eye, top, inside ? low : h * (h >= w ? 0.6 : h < 500 ? 0.5 : 0.8));
     if (h >= w) return 0;
-    if (Math.floor(performance.now() / 160) % 4) cells([{ name: 'MISSILE', value: miles(far), unit: 'NM', color: RED }], x, under, across);
+    if (Math.floor(performance.now() / 160) % 4) cells([{ name: 'MISSILE [RAKETA]', value: miles(far), unit: 'NM', color: RED }], x, under, across);
     return 46;
   };
 
@@ -250,10 +253,10 @@ export function createHud(canvas: HTMLCanvasElement) {
       g.fillStyle = t <= 0 ? 'rgba(241,244,245,.34)' : t < 0.4 ? AMBER : RED;
       g.beginPath(); for (const [px, py] of part) g.lineTo(x + 36 + px, y + 28 + py); g.closePath(); g.fill();
     });
-    g.fillStyle = DIM; g.font = `600 11px ${WORDS}`; text('YOUR JET', x + 72, y + 19, 'left');
+    g.fillStyle = DIM; g.font = `600 11px ${WORDS}`; text(say('YOUR JET [SAMOLYOTINGIZ]'), x + 72, y + 19, 'left');
     g.fillStyle = left <= 40 ? RED : AMBER; g.font = `700 22px ${WORDS}`; text(`${left}%`, x + 72, y + 42, 'left');
     const worst = torn.indexOf(Math.max(...torn));
-    g.fillStyle = DIM; g.font = `600 13px ${WORDS}`; text(['nose', 'left wing', 'right wing', 'tail'][worst], x + 122, y + 41, 'left');
+    g.fillStyle = DIM; g.font = `600 13px ${WORDS}`; text(say(['nose [burun]', 'left wing [chap qanot]', "right wing [o'ng qanot]", 'tail [dum]'][worst]), x + 122, y + 41, 'left');
     return y + 54;
   };
 
@@ -290,14 +293,14 @@ export function createHud(canvas: HTMLCanvasElement) {
     fade(left: number) { if (left < 1) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-in'; g.fillStyle = `rgba(0,0,0,${left.toFixed(2)})`; g.fillRect(0, 0, canvas.width, canvas.height); g.restore(); } },
     /** Plain numbers for the outside view: the same units as in the cockpit, and everyday ones below. */
     drawOutside(f: Flight, top: number) {
-      boxes = []; tinted = null; outlined = false; g.clearRect(0, 0, w, h);
+      boxes = []; foot = 0; tinted = null; outlined = false; g.clearRect(0, 0, w, h);
       const up = Math.round(f.vel.y * FEET * 60 / 50) * 50, wide = w > h;
       // Sideways they stand between the hint and the round buttons, upright under the radio.
       const from = wide ? 74 + Math.max(Math.min(w * 0.31, 420), Math.min(w * 0.34, w > 1000 ? 420 : 300)) : 10, to = w - (wide ? 118 : 10), each = Math.min(wide ? 122 : 130, (to - from) / 3);
       cells([
-        { name: 'AIRSPEED', value: String(Math.round(f.indicated * KNOTS)), unit: 'kt', more: `${Math.round(f.indicated * 3.6)} km/h` },
-        { name: 'ALTITUDE', value: String(Math.round(f.altitude * FEET / 10) * 10), unit: 'ft', more: `${Math.round(f.altitude / 5) * 5} m` },
-        { name: up < 0 ? 'DESCENT' : 'CLIMB', value: String(Math.abs(up)), unit: 'ft/min', more: `${Math.abs(f.vel.y).toFixed(0)} m/s` },
+        { name: 'AIRSPEED [TEZLIK]', value: String(Math.round(f.indicated * KNOTS)), unit: 'kt', more: `${Math.round(f.indicated * 3.6)} km/h` },
+        { name: 'ALTITUDE [BALANDLIK]', value: String(Math.round(f.altitude * FEET / 10) * 10), unit: 'ft', more: `${Math.round(f.altitude / 5) * 5} m` },
+        { name: up < 0 ? 'DESCENT [PASAYISH]' : "CLIMB [KO'TARILISH]", value: String(Math.abs(up)), unit: 'ft/min', more: `${Math.abs(f.vel.y).toFixed(0)} m/s` },
       ], (from + to) / 2 - each * 1.5, wide ? top : top + 24, each);
       const [alarm] = warning(f);
       if (alarm) { g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 6; g.fillStyle = RED; g.font = `700 24px ${WORDS}`; text(alarm, w / 2, h * (wide ? 0.26 : 0.24)); g.shadowBlur = 0; }
@@ -365,8 +368,8 @@ export function createHud(canvas: HTMLCanvasElement) {
       // The counters stand over the glass's lower edge: they are not cut off with the signs of the world.
       g.restore(); g.save();
       const across = 184, [x, y] = corner(across, top, view);
-      let under = 6 + (s.phase === 'home' ? cells([{ name: 'TARGET', value: 'Hit', color: OK }], x, y, across)
-        : cells([{ name: 'TARGET', value: miles(togo), unit: 'NM' }, { name: 'TIME', value: minutes(clock), color: clock <= 20 ? AMBER : INK }], x, y, across / 2));
+      let under = 6 + (s.phase === 'home' ? cells([{ name: 'TARGET [NISHON]', value: 'Hit [Urildi]', color: OK }], x, y, across)
+        : cells([{ name: 'TARGET [NISHON]', value: miles(togo), unit: 'NM' }, { name: 'TIME [VAQT]', value: minutes(clock), color: clock <= 20 ? AMBER : INK }], x, y, across / 2));
       const threat = s.threat(f);
       if (threat) under += incoming(threat.missile.at, threat.far, f, eye, place, top, low, !!view, x, under, across);
       if (s.seen > 0.02 && s.phase !== 'home') {
@@ -402,7 +405,7 @@ export function createHud(canvas: HTMLCanvasElement) {
         }
       }
       const across = 246, [x, y] = corner(across, top, view);
-      cells([{ name: 'TIME', value: r.time.toFixed(1) }, { name: 'GATE', value: `${Math.min(r.next + (r.phase === 'done' ? 0 : 1), RACE.rings)}/${RACE.rings}` }, { name: 'DELTA', value: r.gap === null ? '-' : signed(r.gap), color: r.gap === null ? DIM : r.gap <= 0 ? OK : AMBER }], x, y, across / 3);
+      cells([{ name: 'TIME [VAQT]', value: r.time.toFixed(1) }, { name: 'GATE [HALQA]', value: `${Math.min(r.next + (r.phase === 'done' ? 0 : 1), RACE.rings)}/${RACE.rings}` }, { name: 'DELTA [FARQ]', value: r.gap === null ? '-' : signed(r.gap), color: r.gap === null ? DIM : r.gap <= 0 ? OK : AMBER }], x, y, across / 3);
       const last = r.rings[r.next - 1];
       if (last && r.since < 1.7) {
         const missed = last.state === 2, words = missed ? `+${RACE.fine} s` : r.gap === null ? r.time.toFixed(1) : signed(r.gap);
@@ -417,8 +420,8 @@ export function createHud(canvas: HTMLCanvasElement) {
     drawLow(l: Low, f: Flight, top: number, view: View | null) {
       g.save();
       const h_ = Math.max(0, Math.round(f.heightAboveGround)), across = 292, [x, y] = corner(across, top, view), left = Math.ceil(l.left);
-      cells([{ name: 'SCORE', value: String(Math.round(l.points)) }, { name: 'MULTIPLIER', value: `×${l.chain.toFixed(1)}`, color: l.chain >= 2 ? OK : INK },
-        { name: 'HEIGHT', value: String(Math.round(h_ * FEET / 10) * 10), unit: 'ft', color: h_ < 30 ? RED : h_ < LOW.roof ? OK : AMBER }, { name: 'TIME', value: minutes(left), color: left <= 10 ? AMBER : INK }], x, y, across / 4);
+      cells([{ name: 'SCORE [BALL]', value: String(Math.round(l.points)) }, { name: "MULTIPLIER [KO'PAYTMA]", value: `×${l.chain.toFixed(1)}`, color: l.chain >= 2 ? OK : INK },
+        { name: 'HEIGHT [YERGACHA]', value: String(Math.round(h_ * FEET / 10) * 10), unit: 'ft', color: h_ < 30 ? RED : h_ < LOW.roof ? OK : AMBER }, { name: 'TIME [VAQT]', value: minutes(left), color: left <= 10 ? AMBER : INK }], x, y, across / 4);
       g.restore();
     },
 
@@ -448,23 +451,23 @@ export function createHud(canvas: HTMLCanvasElement) {
         else if (m.far > 250) {
           const s = Math.max(14, 21 / m.far * zoom); g.lineWidth = 2;
           g.beginPath(); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { g.moveTo(big.x + a * s, big.y + b * s * 0.5); g.lineTo(big.x + a * s, big.y + b * s); g.lineTo(big.x + a * s * 0.5, big.y + b * s); } g.stroke();
-          g.font = '700 14px Arial, sans-serif'; distance(m.far, big.x, view && big.y - s < scale + 20 ? big.y + s + 18 : big.y - s - 8, escort ? 'BOGEY  ' : 'BULOQ  ');
+          g.font = '700 14px Arial, sans-serif'; distance(m.far, big.x, view && big.y - s < scale + 20 ? big.y + s + 18 : big.y - s - 8, escort ? say("BOGEY [NOMA'LUM]") + '  ' : 'BULOQ  ');
         }
       }
       // The place beside the airliner, as a ring in the air
       if (escort && m.phase === 'hold' && !m.good) {
         const p = place(m.spot(dir)), far = dir.distanceTo(f.pos);
-        if (seen(p) && far > 25) { g.strokeStyle = g.fillStyle = '#ffa03a'; g.lineWidth = 2.6; g.beginPath(); g.arc(p.x, p.y, clamp(16 / far * zoom, 10, 90), 0, 7); g.stroke(); g.font = '700 13px Arial, sans-serif'; text('HERE', p.x, p.y + clamp(16 / far * zoom, 10, 90) + 17); }
+        if (seen(p) && far > 25) { g.strokeStyle = g.fillStyle = '#ffa03a'; g.lineWidth = 2.6; g.beginPath(); g.arc(p.x, p.y, clamp(16 / far * zoom, 10, 90), 0, 7); g.stroke(); g.font = '700 13px Arial, sans-serif'; text(say('HERE [SHU YERGA]'), p.x, p.y + clamp(16 / far * zoom, 10, 90) + 17); }
       }
       const across = 186, [x, y] = corner(across, top, view), hold = escort ? 20 : 20;
-      const third = escort ? m.phase === 'follow' ? { name: 'FOLLOWING', value: `${Math.round(m.along)}`, unit: 's' } : m.phase === 'rock' ? { name: 'ROCK WINGS', value: `${m.swings}/3` } : { name: 'ON STATION', value: `${Math.floor(m.held)}/${hold}`, unit: 's' } : { name: 'FUEL', value: `${Math.round(Math.min(1, m.held / hold) * 100)}`, unit: '%' };
+      const third = escort ? m.phase === 'follow' ? { name: 'FOLLOWING [ERGASHDI]', value: `${Math.round(m.along)}`, unit: 's' } : m.phase === 'rock' ? { name: 'ROCK WINGS [SILKITISH]', value: `${m.swings}/3` } : { name: 'ON STATION [YONIDA]', value: `${Math.floor(m.held)}/${hold}`, unit: 's' } : { name: 'FUEL [BAK]', value: `${Math.round(Math.min(1, m.held / hold) * 100)}`, unit: '%' };
       // Upright in the cockpit the three scales stand in the same place, with both figures beside the word.
       const scales = near && m.phase === 'hold' && m.missing.length() < (escort ? 300 : 90), together = scales && !!view && w <= h;
       // With the head turned the plate would hang slanted at the edge: the helmet says it then (`glance` in main.ts).
-      const under = aside && scales ? 0 : together ? 0 : cells([{ name: 'RANGE', value: m.far > 370 ? miles(m.far) : String(Math.round(m.far)), unit: m.far > 370 ? 'NM' : 'm' }, { ...third, color: m.good ? OK : INK }], x, y, across / 2);
+      const under = aside && scales ? 0 : together ? 0 : cells([{ name: 'RANGE [MASOFA]', value: m.far > 370 ? miles(m.far) : String(Math.round(m.far)), unit: m.far > 370 ? 'NM' : 'm' }, { ...third, color: m.good ? OK : INK }], x, y, across / 2);
       if (scales && !aside) {
         // Three scales: the dot has to come to the middle. Right and left, up and down, forward and back
-        const word = m.sign(), wide = 210, cx = w / 2, cy = w > h ? Math.max(top + 118, high * 0.26, ...boxes.map((b) => b[1] + b[3] + 4)) : view ? bottom - 58 : under + 6;
+        const word = say(m.sign()), wide = 210, cx = w / 2, cy = w > h ? Math.max(top + 118, high * 0.26, ...boxes.map((b) => b[1] + b[3] + 4)) : view ? bottom - 58 : under + 6;
         plate(cx - wide / 2, cy, wide, 46);
         g.fillStyle = m.good ? OK : AMBER; g.font = `800 17px ${WORDS}`; text(word, cx, cy + 20);
         if (together) { g.fillStyle = INK; g.font = `700 14px ${WORDS}`; text(`${Math.round(m.far)} m`, cx - wide / 2 + 10, cy + 19, 'left'); text(`${third.value}${third.unit === '%' ? '%' : ` ${third.unit ?? ''}`}`, cx + wide / 2 - 10, cy + 19, 'right'); }
@@ -514,7 +517,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       g.beginPath(); g.arc(a.x, a.y, 2, 0, 7); g.fill();
       }
       const left = Math.ceil(r.left), [x, y] = corner(168, top, view);
-      cells([{ name: 'BALLOONS', value: String(r.burst) }, { name: 'TIME', value: minutes(left), color: left <= 10 ? AMBER : INK }], x, y, 84);
+      cells([{ name: 'BALLOONS [SHARLAR]', value: String(r.burst) }, { name: 'TIME [VAQT]', value: minutes(left), color: left <= 10 ? AMBER : INK }], x, y, 84);
       g.restore();
     },
 
@@ -592,18 +595,21 @@ export function createHud(canvas: HTMLCanvasElement) {
       // On a narrow phone the button for looking at the jet stands at the left edge, beside the figures.
       const across = 222, [mid, y] = corner(across, top, view), x = view && w < 460 && h > w ? Math.max(mid, w - 12 - across) : mid, hurt = Math.round(d.health * 100), plane = Math.round(d.plane.health * 100);
       const friendly = d.role === 'chased' ? { name: 'BURGUT', value: `${d.mateLeft} s`, color: d.mateLeft < 20 ? RED : AMBER }
-        : plane < 100 || d.plane.shotAt ? { name: 'HUMO', value: `${plane}%`, color: d.plane.shotAt || plane < 45 ? RED : AMBER } : { name: 'TIME', value: minutes(Math.floor(d.time)) };
-      let under = 6 + cells([{ name: 'KILLS', value: `${d.downed} / ${FOES}` }, { name: 'SCORE', value: String(d.points) }, friendly], x, y, across / 3);
+        : plane < 100 || d.plane.shotAt ? { name: 'HUMO', value: `${plane}%`, color: d.plane.shotAt || plane < 45 ? RED : AMBER } : { name: 'TIME [VAQT]', value: minutes(Math.floor(d.time)) };
+      let under = 6 + cells([{ name: 'KILLS [URILDI]', value: `${d.downed} / ${FOES}` }, { name: 'SCORE [BALL]', value: String(d.points) }, friendly], x, y, across / 3);
       if (hurt < 100) under = 6 + wounds(d.torn, hurt, x, under, across);
       const threat = d.threat(f);
       if (threat) under += incoming(threat.missile.at, threat.far, f, eye, place, top, low, !!view, x, under, across);
-      else if (d.behind(f) && blink) cells([{ name: 'BANDIT', value: 'On your six', color: RED }], x, under, across);
-      else if (d.spiked && blink) cells([{ name: 'WARNING', value: 'Locking on to you', color: AMBER }], x, under, across);
+      else if (d.behind(f) && blink) cells([{ name: 'BANDIT [RAQIB]', value: 'On your six [Orqangizda]', color: RED }], x, under, across);
+      else if (d.spiked && blink) cells([{ name: 'WARNING [DIQQAT]', value: 'Locking on to you [Nishonga olyapti]', color: AMBER }], x, under, across);
       g.restore();
     },
 
     /** Where the signs stood when last drawn: x, y, width, height. The lesson points at them. */
     places,
+
+    /** The lowest edge of the counters and alarms; for a moment longer than they stand there, because an alarm blinks */
+    foot() { const now = performance.now(); if (foot >= held || now - heldAt > 1500) { held = foot; heldAt = now; } return held; },
 
     draw(f: Flight, eye: PerspectiveCamera, view: View, range?: Gun & { missilesLeft?: number }) {
       g.clearRect(0, 0, w, h);
