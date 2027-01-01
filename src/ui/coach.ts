@@ -101,7 +101,7 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   // Past the runway: a round of the field and another try
   if (mission === 'landing' && ft > 150) {
     if (north && togo <= 0) return ft < 1200 ? 'Go around: add throttle and climb [Qayta aylanamiz: tortqini oshirib, balandlang]' : 'Now turn left and head back [Endi chapga buriling va orqaga qayting]';
-    if (!north && f.pos.z < 8100) return `Fly downwind beside the runway: ${Math.max(1, Math.round((8100 - f.pos.z) / 1852))} NM to go [Yo'lak yonidan orqaga uching: yana ${Math.max(1, Math.round((8100 - f.pos.z) / 1852))} NM]`;
+    if (!north && f.pos.z < 8100) return `Fly downwind beside the runway: ${Math.max(1, Math.round((8100 - f.pos.z) / 1852))} NM to go [Yo'lak yonidan orqaga uching: yana ${Math.max(1, Math.round((8100 - f.pos.z) / 1852))} NM, taxminan ${Math.max(1, Math.round((8100 - f.pos.z) / 1000))} km]`;
     if (!north) return "Now turn toward the runway [Endi yo'lakka qarab buriling]";
   }
   if (f.lowFuel && !approach) return "Low fuel: return to base [Yoqilg'i kam: aerodromga qayting]";

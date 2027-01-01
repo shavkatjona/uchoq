@@ -34,7 +34,7 @@ export function gliding(f: Flight, by: (touch: string, keys: string) => string, 
   if (left > 2600) return by('Too high: tap Brake to come down faster [Juda balandsiz: tormozni bosing, tezroq pasayasiz]', 'Too high: press B to come down faster [Juda balandsiz: B ni bosing, tezroq pasayasiz]');
   if (f.controls.brake) return by("Brake off: save your altitude [Tormozni o'chiring: balandlikni tejang]", "Press B, brake off: save your altitude [B ni bosib, tormozni o'chiring: balandlikni tejang]");
   if (kt > BEST + 35 && h > 150) return "Too fast: raise the nose a little [Tezlik katta: burunni biroz ko'taring]";
-  const far = (Math.max(0, togo) / 1852).toFixed(1); return `Good: hold about 240 kt. ${far} NM to the runway [Yaxshi: tezlikni 240 kt atrofida ushlang. Yo'lakkacha ${far} NM]`;
+  const far = (Math.max(0, togo) / 1852).toFixed(1); return `Good: hold about 240 kt. ${far} NM to the runway [Yaxshi: tezlikni 240 kt atrofida ushlang. Yo'lakkacha ${far} NM, ya'ni ${(Math.max(0, togo) / 1000).toFixed(1).replace('.', ',')} km]`;
 }
 
 /** A pilot for the tests: it flies the glide with the same stick, wheels and brake as the player */
