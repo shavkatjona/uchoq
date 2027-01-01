@@ -82,7 +82,7 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>, de
         const coat = coatOf.get(e) ?? (e.ace ? '#23211f' : i ? '#4a3f3a' : '#6f7f93'); coatOf.set(e, coat);
         if (coats[i] !== coat) { coats[i] = coat; for (const m of skins[i]) (m.color as Color).set(coat); }
         // The burner while it pulls hard; tail, ailerons and wings work as its turn asks
-        const pose = poses[i]; pose.rpm = e.life > 0 && e.load > 2.5 ? 1 : 0.7; pose.mime(e.quat, e.load, e.tilt, e.vel.length(), dt);
+        const pose = poses[i]; pose.rpm += clamp((e.life > 0 && e.load > 2.5 ? 1 : 0.7) - pose.rpm, -0.5 * dt, 0.5 * dt); pose.mime(e.quat, e.load, e.tilt, e.vel.length(), dt);
         j.update(pose, clock); pose.pos.copy(e.pos); mists[i].update(dt, pose, eye.position, clock, j.flex());
         const k = fires[i], hurt = 1 - e.life;
         if (k.foe !== e) { Object.assign(k, { foe: e, life: e.life, flash: 0, side: Math.random() < 0.5 ? -1 : 1 }); for (const t of k.tips) ribbons.cut(t); }
@@ -109,7 +109,7 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>, de
       if (mate) {
         const m = d.mate; mate.group.visible = !m.gone;
         if (!m.gone) {
-          mate.group.position.copy(m.pos); mate.group.quaternion.copy(m.quat); mate.group.scale.setScalar(size_(m.pos)); friend.rpm = m.load > 3 ? 1 : 0.8; friend.mime(m.quat, m.load, m.tilt, m.vel.length(), dt); mate.update(friend, clock); friend.pos.copy(m.pos); haze.update(dt, friend, eye.position, clock, mate.flex());
+          mate.group.position.copy(m.pos); mate.group.quaternion.copy(m.quat); mate.group.scale.setScalar(size_(m.pos)); friend.rpm += clamp((m.load > 3 ? 1 : 0.8) - friend.rpm, -0.5 * dt, 0.5 * dt); friend.mime(m.quat, m.load, m.tilt, m.vel.length(), dt); mate.update(friend, clock); friend.pos.copy(m.pos); haze.update(dt, friend, eye.position, clock, mate.flex());
           if (m.life <= 0) ribbons.ribbon(m.quat, m.pos, dt, 1.8, 7, true); else if (d.peril > 0.55) ribbons.ribbon(m, m.pos, dt, 3, 1.8);
         }
       }
