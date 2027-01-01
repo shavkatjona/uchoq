@@ -2,7 +2,7 @@ import { DoubleSide,
   BackSide, BufferAttribute, CanvasTexture, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial,
   SphereGeometry, Vector3, type Texture,
 } from 'three';
-import { AIR, FOG_THICK, FOG_TOP, LID, ROOF, SUN_DIR, WEATHER } from './air';
+import { AIR, ALOFT, FOG_THICK, FOG_TOP, LID, ROOF, SUN_DIR, WEATHER } from './air';
 
 /** How wide the map of the ground is, in metres */
 export const WIDE = 102_400;
@@ -15,7 +15,7 @@ export function createSky(detail: Texture, far: Texture) {
     vertexShader: `varying vec3 d;
       void main(){ d = position; gl_Position = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.0); }`,
     fragmentShader: `varying vec3 d; uniform sampler2D detail, far; uniform float winter;
-      ${AIR}
+      ${AIR} ${ALOFT}
       void main(){
         vec3 v = normalize(d);
         vec3 c = skyColor(v);
@@ -50,6 +50,7 @@ export function createSky(detail: Texture, far: Texture) {
             // As the ground's own shader treats the picture from far off
             vec3 g = texture2D(far, abs(mod(q / ${WIDE.toFixed(1)} + 0.5, 2.0) - 1.0) * vec2(-1.0) + 1.0).rgb;
             g /= 1.0 + 1.5 * max(dot(g, vec3(0.3, 0.6, 0.1)) - 0.16, 0.0); g.b = min(g.b, 0.72 * g.g + 0.10 * g.r); g += vec3(0.022, 0.032, 0.010) * smoothstep(0.11, 0.015, dot(g, vec3(0.3, 0.6, 0.1)));
+            g = aloft(g, away, cameraPosition.y);
             g *= vec3(1.0, 0.93, 0.82) * 1.09 + vec3(0.060, 0.084, 0.092);
             c = mix(skyColor(v), veil(g * uLit, v * away, cameraPosition.y), smoothstep(0.0, -0.075, v.y));
           }
