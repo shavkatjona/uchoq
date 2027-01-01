@@ -14,6 +14,7 @@ import { villageShade } from './shadows';
 import town from './town.json';
 import { STEPS, corners, reaches } from './coarser';
 import { createTraffic } from './traffic';
+import { createSpans } from './spans';
 import { onLake } from '../sim/lakes';
 import { RIVERS } from '../sim/rivers';
 import { BLOCK, COS, SIN, LANES, TURN, houses, local, world } from './village';
@@ -836,9 +837,9 @@ type Trees = ReturnType<typeof setRelief>;
 export function createTerrain(a: Assets, lone: Trees) {
   const group = new Group();
   const material = groundMaterial(a), cast = villageShade(); material.uniforms.thrown.value = cast.texture;
-  const mapped = townMap(a), townAt = (x: number, z: number) => (onLake(x, z, 70) || inRiver(x, z, 25) ? 0 : mapped(x, z)), close = bushes(a, townAt), homes = houses(townAt), low = [...scrub(a, townAt), gardens(a, townAt)], masts = powerLines(townAt), cars = createTraffic(townAt);
+  const mapped = townMap(a), townAt = (x: number, z: number) => (onLake(x, z, 70) || inRiver(x, z, 25) ? 0 : mapped(x, z)), close = bushes(a, townAt), homes = houses(townAt), low = [...scrub(a, townAt), gardens(a, townAt)], masts = powerLines(townAt), cars = createTraffic(townAt), spans = createSpans(townAt, (x, z) => inRiver(x, z, 20));
   const land = [ground(FAR, 512, 16, NEAR / 2, material), ground(NEAR, 256, 8, 0, material)];
-  group.add(cars.mesh, ...land, trees(a, lone.filter(([x, z]) => !inRiver(x, z) && !onLake(x, z, 10))), ...homes.meshes, close.mesh, ...low.map((l) => l.mesh), masts.group);
+  group.add(cars.mesh, ...land, trees(a, lone.filter(([x, z]) => !inRiver(x, z) && !onLake(x, z, 10))), ...homes.meshes, close.mesh, ...low.map((l) => l.mesh), masts.group, spans.group);
   let lamps: Points | null = null;
   const finer = material.clone(); let patch: Group | null = null, wood: ReturnType<typeof spruces> | null = null, winter = false;
   // The clone reads the same pictures, not copies of them.
@@ -860,6 +861,6 @@ export function createTerrain(a: Assets, lone: Trees) {
     /** Lamps in the streets and windows, made when the first night falls */
     night(on: boolean) { if (on && !lamps) group.add(lamps = streetLamps(townAt)); if (lamps) lamps.visible = on; },
     /** `scale`: pixels of the picture for a point of the screen */
-    update(eye: Vector3, scale = 1, time = 0) { for (const g of land) g.userData.update(eye, winter); cast.update(); cars.update(eye, time); if (winter) cars.mesh.visible = false; if (lamps) (lamps.material as ShaderMaterial).uniforms.scale.value = scale; for (const l of [close, homes, masts, ...low]) l.update(eye); if (winter) wood?.update(eye); if (winter) { for (const l of [close, ...low]) l.mesh.visible = false; } },
+    update(eye: Vector3, scale = 1, time = 0) { for (const g of land) g.userData.update(eye, winter); cast.update(); cars.update(eye, time); spans.update(eye); spans.group.visible = !winter; if (winter) cars.mesh.visible = false; if (lamps) (lamps.material as ShaderMaterial).uniforms.scale.value = scale; for (const l of [close, homes, masts, ...low]) l.update(eye); if (winter) wood?.update(eye); if (winter) { for (const l of [close, ...low]) l.mesh.visible = false; } },
   };
 }
