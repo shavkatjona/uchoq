@@ -4,6 +4,7 @@ import { canvas, clamp, smooth } from '../util';
 import type { JetId } from './model';
 import type { Act } from './cockpit';
 import type { Matter } from './matter';
+import { gear } from './gear';
 
 type V3 = [number, number, number];
 /** A limb between two joints, thick at a and b, with a colour. Limbs that meet flow into each other. */
@@ -39,6 +40,7 @@ const finger = (r: number[], c: number, ...p: V3[]): Limb[] => [...chain(r.map((
 /** Folds of cloth: sharp little ridges that run round a limb. */
 const folds = (x: number, y: number, z: number, k: number, deep: number) => { const a = noise(x * k, y * k, z * k * 1.7), b = noise(x * k * 2.3 + 9, y * k * 2.3, z * k * 3.1); return -deep * (1 - Math.abs(a * 2 - 1)) ** 2 - deep * .45 * (1 - Math.abs(b * 2 - 1)) ** 2 + deep * .5; };
 const shop = new Map<string, THREE.BufferGeometry>(), make = (k: string, f: () => THREE.BufferGeometry) => { let g = shop.get(k); if (!g) shop.set(k, g = f()); return g; };
+const worn = new Map<string, ReturnType<typeof gear>>();
 const seam = (x: number, y: number, z: number) => folds(x, y, z, 48, .0011);
 /** Right hand round an upright stick: the palm on the right, the fingers round the front, the thumb on top. */
 const gripHand = () => make('grip', () => {
@@ -67,7 +69,7 @@ interface Arm { side: 1 | -1; hold: THREE.Object3D; hand: THREE.Mesh; poke: THRE
 export class Pilot {
   root = new THREE.Group(); private arms: Arm[] = []; private m: THREE.MeshStandardMaterial; private shins: { g: THREE.Group; x: number }[] = [];
   constructor(id: JetId, matter: Matter, stick: THREE.Group, lever: THREE.Group, pedal: V3, steel: THREE.Material) {
-    const f14 = id === 'f14'; this.m = matter.coat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .93, envMapIntensity: 1 }), 0, 1.5, 24); const put = (g: THREE.BufferGeometry, to: THREE.Object3D = this.root) => { const x = new THREE.Mesh(g, this.m); x.castShadow = x.receiveShadow = true; to.add(x); return x; };
+    const f14 = id === 'f14'; this.m = matter.coat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .93, envMapIntensity: 1 }), 0, .9, 24); const put = (g: THREE.BufferGeometry, to: THREE.Object3D = this.root) => { const x = new THREE.Mesh(g, this.m); x.castShadow = x.receiveShadow = true; to.add(x); return x; };
     // legs: the knee is where thigh and shin of their lengths meet
     const hip: V3 = [.095, -.685, .07], foot: V3 = [pedal[0], pedal[1] - .035, pedal[2] + .075], knee = (() => { const a = .475, b = .47, dy = foot[1] - hip[1], dz = foot[2] - hip[2], d = Math.min(Math.hypot(dy, dz), a + b - .004), g = Math.acos(clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1)), t = Math.atan2(dy, -dz) + g; return [.185, hip[1] + Math.sin(t) * a, hip[2] - Math.cos(t) * a] as V3; })();
     const L: Limb[] = [], toe: V3 = [foot[0] + .012, foot[1] + .085, foot[2] - .075]; const x = (p: V3, s: number): V3 => [p[0] * s, p[1], p[2]], mix = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -75,6 +77,7 @@ export class Pilot {
     L.push(...chain([.165, .150, .150], SUIT, [0, -.64, .12], [0, -.48, .12], [0, -.34, .135]));
     const pocket = (px: number, py: number, pz: number) => { const sx = Math.abs(px), t = clamp((hip[2] - pz) / (hip[2] - knee[2])); return t > .38 && t < .72 && sx > mix(hip, knee, t)[0] + .030 ? -.006 * smooth(.38, .42, t) * smooth(.72, .68, t) : 0; };
     const body = make(`body-${id}`, () => mesh(flesh(L, .045, (a, b, c) => folds(a, b, c, 15, .0075) + folds(a + 5, b, c, 42, .0022) + pocket(a, b, c)), [-.36, foot[1] - .12, toe[2] - .07], [.36, -.17, .31], .0135, (p, _n, c) => c === BOOT ? c : (() => { const t = clamp((hip[2] - p[2]) / (hip[2] - knee[2])); return p[1] > knee[1] - .1 && (Math.abs(t - .30) < .012 || Math.abs(t - .82) < .012) && c === GSUIT ? STRAP : c; })())); put(body);
+    { const key = `gear-${id}`, t = flesh(L, .045); let k = worn.get(key); if (!k) worn.set(key, k = gear((a, b, c) => t.f(a, b, c) - .003, [f14 ? -.325 : -.325, -.60, .10])); put(k.cloth); const q = new THREE.Mesh(k.metal, matter.coat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .42, metalness: .75, envMapIntensity: 1 }), 0, .12)); q.receiveShadow = true; this.root.add(q); }
     // board on the thigh with the day's numbers
     { const s = f14 ? -1 : 1, [c, d] = canvas(300, 420); d.fillStyle = '#e9e6d8'; d.fillRect(0, 0, 300, 420); d.fillStyle = '#1b1d1e'; d.font = '700 30px "Share Tech Mono", monospace'; ['LOCHIN 1', '', 'GND   121.70', 'TWR   124.10', 'RWY 07   077°', 'CHQ    24 NM', 'ALT   9800 FT', 'SPD   400 KT', '', 'ILS 25  110.3', 'ALT   2600 FT'].forEach((t, i) => d.fillText(t, 22, 46 + i * 34)); d.strokeStyle = '#a33'; d.lineWidth = 3; d.strokeRect(10, 10, 280, 48); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const g = new THREE.Group(), p = mix(hip, knee, .66), a = Math.atan2(knee[1] - hip[1], hip[2] - knee[2]); g.position.set(p[0] * s, p[1] + .104, p[2]); g.rotation.set(a - .02, 0, 0); const plate = new THREE.Mesh(new RoundedBoxGeometry(.128, .010, .178, 2, .003), new THREE.MeshStandardMaterial({ color: 0x23261f, roughness: .6 })), card = new THREE.Mesh(new THREE.PlaneGeometry(.110, .154).rotateX(-Math.PI / 2).translate(0, .0058, .004), new THREE.MeshStandardMaterial({ map: t, roughness: .85 })), clip = new THREE.Mesh(new RoundedBoxGeometry(.05, .008, .016, 2, .003).translate(0, .008, -.080), steel); for (const q of [plate, card, clip]) { q.castShadow = q.receiveShadow = true; g.add(q); } matter.coat(plate.material, .5, .6); matter.coat(card.material, 0, .5); const band = new THREE.Mesh(new THREE.TorusGeometry(.088, .004, 6, 40).scale(1, 1, 5), new THREE.MeshStandardMaterial({ color: 0x3b3f33, roughness: .95 })); band.position.y = -.090; matter.coat(band.material, 0, 1.5, 24); g.add(band); this.root.add(g); }
     // arms
