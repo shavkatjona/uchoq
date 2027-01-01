@@ -745,8 +745,8 @@ function placeCamera(dt: number) {
     // While flares leave, the camera drops back to see them fall away, and then closes up again.
     const thrown = (mission === 'strike' ? strike.flares : mission === 'duel' ? duel.decoys.list : []).some((a) => a.age < 1.5);
     // It sets off gently: eased once only, it would leap seven metres in the first picture.
-    abackWish += ((thrown ? 1 : 0) - abackWish) * (snap ? 1 : 1 - Math.exp(-dt * (thrown ? 4.2 : 2.2))); aback += (abackWish - aback) * (snap ? 1 : 1 - Math.exp(-dt * (thrown ? 4.2 : 2.2)));
-    const far = 24 - 4.5 * widened + 0.45 * pull + 70 * aback;
+    abackWish += ((thrown ? 1 : 0) - abackWish) * (snap ? 1 : 1 - Math.exp(-dt * (thrown ? 3.3 : 1.6))); aback += (abackWish - aback) * (snap ? 1 : 1 - Math.exp(-dt * (thrown ? 3.3 : 1.6)));
+    const far = 24 - 4.5 * widened + 0.45 * pull + 38 * aback;
     // A finger or the right mouse button walks the camera round the jet. Let go, and it comes back.
     const drag = controls.look(), free = drag.y > -9000;
     const enemy = hunted(); let side = free ? clamp(-drag.x * 0.009, -Math.PI, Math.PI) : 0, high = free ? clamp(drag.y * 0.006, -0.15, 1.2) : 0.6;
