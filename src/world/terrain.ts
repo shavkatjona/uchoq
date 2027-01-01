@@ -17,6 +17,7 @@ import { createTraffic } from './traffic';
 import { bridged, createSpans, crossings } from './spans';
 import { onLake } from '../sim/lakes';
 import { RIVERS } from '../sim/rivers';
+import { createRocks } from './rocks';
 import { yards } from './yards';
 import { BLOCK, COS, SIN, LANES, TURN, GRID, houses, local, straight, world } from './village';
 
@@ -472,7 +473,7 @@ function groundMaterial(a: Assets) {
         vec3 crop = texture2D(field, (pick < 0.5 ? q2 : q2.yx) * vec2(1.0, 0.23) / 128.0).rgb;
         // Cotton and ploughed land lie in rows. Corn stands close like a fur, and only the tractor's two wheels leave lines in it, every 16 m.
         bool corn = sown < 0.5 || (sown > 0.72 && sown < 0.88);
-        float rows = (crop.r - 0.45) * (0.25 + 0.5 * fract(pick * 7.0)) * (corn ? 0.16 : 0.60) * exp(-d / 420.0) + ((crop.g - 0.5) * 1.3 + (crop.b - 0.5) * 0.9 * smoothstep(150.0, 900.0, d)) * smoothstep(-200.0, 900.0, d);
+        float rows = (crop.r - 0.45) * (0.25 + 0.5 * fract(pick * 7.0)) * (corn ? 0.13 : 0.36) * exp(-d / 420.0) + ((crop.g - 0.5) * 1.3 + 1.1 * a3.b * smoothstep(150.0, 900.0, d)) * smoothstep(-200.0, 900.0, d);
         if (corn && d < 3000.0) { float u = pick < 0.5 ? q2.x : q2.y; rows -= 0.42 * line(abs(abs(mod(u + 0.5 * a2.g, 16.0) - 8.0) - 0.9), 0.28, fwidth(u)) * smoothstep(3000.0, 1200.0, d); }
         float dug = 0.0; sunk = (0.45 - crop.r) * (corn ? 0.10 : 0.26) * exp(-d / 420.0);
         if (d < 1100.0) {
@@ -595,14 +596,27 @@ function groundMaterial(a: Assets) {
         float rock = smoothstep(0.24, 0.44, slope + 0.25 * a3.g);
         // Ledges and boulders come through the grass of steeper hills too
         rock = max(rock, 0.85 * smoothstep(0.045, 0.14, slope) * smoothstep(0.20, 0.30, edge + 0.35 * a3.b) * wild);
-        if (rock > 0.01 && d < 14000.0) {
+        // High up the turf is thin: crags with sharp edges stand out of it, and below them lies what the frost has broken off.
+        float alpine = smoothstep(1150.0, 1900.0, w.y + 500.0 * a4.g) * wild * smoothstep(14000.0, 9000.0, d), scree = 0.0, rim2 = 0.0;
+        if (alpine > 0.01) {
+          float crest = 1.35 * a3.b + 0.70 * a3.r + 0.34 * a2.g + 0.16 * a1.r * f1 + 0.9 * clamp(carve, -0.25, 0.25) + 1.15 * min(slope, 0.4) - 0.36 + 0.16 * (1.0 - alpine), soft3 = clamp(0.02 + pixel / 160.0, 0.02, 0.2);
+          rock = max(rock, alpine * smoothstep(-soft3, soft3, crest)); rim2 = alpine * smoothstep(-0.07, -0.01, crest) * smoothstep(0.05, 0.0, crest);
+          scree = alpine * smoothstep(-0.20, -0.04, crest + 0.20 * a2.b + 0.10 * a1.g * f1) * smoothstep(0.03, 0.10, slope);
+          c = mix(c, vec3(0.235, 0.215, 0.190) * (1.0 + 0.8 * a2.r + 1.1 * a1.b * f1), scree * 0.5);
+        }
+        if (rock > 0.03 && d < 14000.0) {
           vec3 up = abs(normalize(nrm)); float side = up.x / (up.x + up.z);
-          vec3 s1 = mix(texture(sheet, vec3(w.xy / 23.0, 11.0)).rgb, texture(sheet, vec3(w.zy / 23.0, 11.0)).rgb, side), s2 = mix(texture(sheet, vec3(w.xy / 130.0, 11.0)).rgb, texture(sheet, vec3(w.zy / 130.0, 11.0)).rgb, side);
-          float tilt = w.y + 0.16 * w.z + 0.1 * w.x + 26.0 * a3.r, bed = texture2D(detail, vec2(tilt / 310.0, 0.37)).g + 0.6 * texture2D(detail, vec2(tilt / 83.0, 0.71)).r - 0.8;
+          vec3 s1, s2;
+          // Crags on a slope change so quickly from one side to the other that one look at the picture is enough.
+          if (alpine > 0.5) { vec2 on = (side > 0.5 ? w.zy : w.xy) + vec2(0.0, 0.3 * p.x), ox = (side > 0.5 ? dFdx(w).zy : dFdx(w).xy), oy = (side > 0.5 ? dFdy(w).zy : dFdy(w).xy); s1 = textureGrad(sheet, vec3(on / 23.0, 11.0), ox / 23.0, oy / 23.0).rgb; s2 = vec3(0.246 * (1.0 + 1.4 * a2.b + 0.9 * a3.g)); }
+          else { s1 = mix(texture(sheet, vec3(w.xy / 23.0, 11.0)).rgb, texture(sheet, vec3(w.zy / 23.0, 11.0)).rgb, side); s2 = mix(texture(sheet, vec3(w.xy / 130.0, 11.0)).rgb, texture(sheet, vec3(w.zy / 130.0, 11.0)).rgb, side); }
+          float tilt = w.y + 0.16 * w.z + 0.1 * w.x + 26.0 * a3.r, bed = alpine > 0.5 ? 0.9 * a3.g + 0.8 * a2.r : texture2D(detail, vec2(tilt / 310.0, 0.37)).g + 0.6 * texture2D(detail, vec2(tilt / 83.0, 0.71)).r - 0.8;
           float g1 = dot(s1, vec3(0.333)), g2 = dot(s2, vec3(0.333));
           vec3 stone = mix(vec3(0.150, 0.118, 0.088), vec3(0.345, 0.270, 0.195), clamp(0.5 + 1.5 * bed, 0.0, 1.0));
           stone *= clamp(0.35 + 0.65 * g1 / 0.246, 0.4, 1.7) * clamp(0.3 + 0.7 * g2 / 0.246, 0.4, 1.7);
+          stone = mix(stone, dot(stone, vec3(0.3, 0.6, 0.1)) * vec3(1.02, 1.0, 0.97), 0.7 * alpine);
           c = mix(c, stone, rock * 0.88 * smoothstep(14000.0, 8000.0, d));
+          c *= 1.0 - 0.42 * rim2; // the foot of a crag lies in its own shade
         }
         f2 *= 1.0 - 0.6 * wild;
         float grain = (a1.r * 1.3 * f1 + (a1.g * 0.5) * f1 + (a2.g + a2.r) * mix(0.95, 0.22, exp(-d / 500.0)) * f2) * (1.0 - 0.45 * lawn) + a3.b * 0.55 * f3 * (1.0 - 0.4 * lawn);
@@ -631,7 +645,9 @@ function groundMaterial(a: Assets) {
         if (w.y > 1500.0) {
           vec3 up = normalize(nrm); vec2 q4 = p + a3.rg * 120.0;
           float gully = textureLod(detail, q4 / 2300.0, max(3.0, log2(max(pixel, 0.01) * ${DETAIL.toFixed(1)}) - 11.17)).g - 0.5;
-          float over = w.y - 2150.0 - 900.0 * dot(up.xz, vec2(-0.30, 0.95)) + 1500.0 * gully + 260.0 * a3.b + 420.0 * a4.r, white = smoothstep(-90.0, 260.0, over) * (1.0 - 0.9 * smoothstep(0.26, 0.46, slope + 0.34 * a3.g + 0.12 * a2.g + 0.35 * max(carve, 0.0) - 0.00005 * max(over, 0.0)));
+          float over = w.y - 2150.0 - 900.0 * dot(up.xz, vec2(-0.30, 0.95)) + 1500.0 * gully + 260.0 * a3.b + 420.0 * a4.r, sharp = smoothstep(9000.0, 1500.0, d);
+          // From close by its edge is thin and ragged: tongues in the hollows, single patches, stones that have melted free
+          over += sharp * (420.0 * a2.g + 260.0 * a1.g * f1); float white = smoothstep(mix(-90.0, 30.0, sharp), mix(260.0, 110.0, sharp), over) * (1.0 - 0.92 * rock * alpine * smoothstep(900.0, 200.0, over - 500.0 * a2.b)) * (1.0 - 0.9 * smoothstep(0.26, 0.46, slope + 0.34 * a3.g + 0.12 * a2.g + 0.35 * max(carve, 0.0) - 0.00005 * max(over, 0.0)));
           c = mix(c, mix(vec3(0.40, 0.47, 0.58), vec3(0.66, 0.69, 0.73), 0.62 + 0.38 * sin(clamp(2.0 * carve + 0.7 * a3.b, -1.5, 1.5))), white * 0.94);
         }
 
@@ -710,11 +726,11 @@ function bushes(a: Assets, townAt: (x: number, z: number) => number, bridge: (u:
       return group[0] < 0.6 ? [group[2] + off, group[3] + group[1], 2] : [group[2] + group[1] * 0.62, group[3] + off, 2];
     }
     const row = Math.floor(i / 5 / 13), step = (Math.floor(i / 5) % 13) * 3 + i % 5;
-    return row % 2 ? [(row * 5 % 23) * 200 + 5, (row * 3 % 14) * 320 + 20 + step * 7.4, 1] : [(row * 7 % 23) * 200 + 8 + step * 4.9, (row * 5 % 14) * 320 + 5, 1];
+    return row % 2 ? [(row * 5 % 23) * 200 + 5, (row * 3 % 14) * 320 + 20 + step * 7.4 + (rnd() - 0.5) * 4, 1] : [(row * 7 % 23) * 200 + 8 + step * 4.9 + (rnd() - 0.5) * 3, (row * 5 % 14) * 320 + 5 + (rnd() - 0.5) * 1.2, 1];
   });
   return scattered(a, home, wide, long, reach, reach, (i) => (home[i][2] === 1 ? (i % 4 ? 3 : 5) : [0, 1, 4, 6, 2][(i * 7 >> 2) % 5]), (x, z, i) => {
     const poplar = home[i][2] === 1, steep = Math.hypot(groundHeight(x + 40, z) - groundHeight(x, z), groundHeight(x, z + 40) - groundHeight(x, z)), bare = (Math.abs(x) < 640 && Math.abs(z) < 2600) || onLake(x, z, 15) || inRiver(x, z) || townAt(x, z) > 0.35 || (!home[i][2] && steep < 5.5 && i % 16) || groundHeight(x, z) > 2050 || (poplar && inGorge(x, z)) || bridge(...local(x, z)) || (poplar && Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) > 2.5);
-    return bare ? 0 : (poplar ? 11 : 4) + (i * 7919 % 100) / 100 * (poplar ? 8 : 6);
+    return bare ? 0 : (poplar ? (i % 11 ? 9 : 5) : 4) + (i * 7919 % 100) / 100 * (poplar ? (i % 11 ? 11 : 3) : 6);
   });
 }
 
@@ -730,7 +746,7 @@ function gardens(a: Assets, townAt: (x: number, z: number) => number) {
     const s = (n * 4801 + 7) % spots, k = s % (list.length / 2) * 2, b = Math.floor(s / (list.length / 2)), u = list[k], v = list[k + 1];
     home.push([(b % side) * BLOCK + u, Math.floor(b / side) * BLOCK + v, u < 7 || u > BLOCK - 7 ? 1 : 0]);
   }
-  return scattered(a, home, wide, wide, wide / 2, 1100, (i) => (home[i][2] ? 5 : [0, 1, 4, 0, 6][i % 5]), (x, z, i) => {
+  return scattered(a, home, wide, wide, wide / 2, 1100, (i) => (home[i][2] ? 5 : [0, 1, 4, 2, 6, 1, 4][i % 7]), (x, z, i) => {
     // The way in to the runway stays clear.
     if (underLights(x, z, 110) || (Math.abs(x) < 280 && Math.abs(z) < 2150) || (Math.abs(x) < 500 && Math.abs(z) < 1750) || inGorge(x, z) || onLake(x, z, 20) || inRiver(x, z, 10)) return 0;
     const lived = townAt(x, z); if (lived < 0.34 && (lived + townAt(x + 110, z) + townAt(x - 110, z) + townAt(x, z + 110) + townAt(x, z - 110)) / 5 < 0.08 + 0.1 * (i % 7) / 7) return 0;
@@ -855,6 +871,12 @@ function trees(a: Assets, list: Trees) {
   return plants(a, at, look, 5200, true);
 }
 
+/** No two trees from one picture: each is broader or slimmer, leans a little and carries its crown another way (`own` comes of the place it stands at). */
+const GROWN = `
+  float grown(vec2 at){ return fract(sin(dot(floor(at * 2.0), vec2(12.99, 78.23))) * 437.58); }
+  float slim(float kind){ return step(2.5, kind) * step(kind, 5.5) * step(0.5, abs(kind - 4.0)); } // the two poplars stand straight
+  float across(vec2 p, float own, float straight, float grass){ return p.x * mix(mix(0.80, 1.26, own), 1.0, grass) + (1.0 - grass) * (fract(own * 7.3) - 0.5) * mix(0.13, 0.03, straight) * p.y; }`;
+
 /** Every tree is a picture that turns to the viewer; all of them are one draw call, and their shadows another. */
 function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, shade: boolean) {
   const count = at.length / 4;
@@ -866,22 +888,24 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, 
   g.instanceCount = count;
   const m = new ShaderMaterial({
     uniforms: { ...WEATHER, sheet: { value: a.trees }, reach: { value: reach } },
-    vertexShader: `attribute vec4 at, look; uniform float reach; varying vec2 u; varying vec3 tint, w, side; varying vec2 tuft; uniform vec3 uSun;
+    vertexShader: `attribute vec4 at, look; uniform float reach; varying vec2 u; varying vec3 tint, w, side; varying vec2 tuft; flat varying vec2 self; uniform vec3 uSun; ${GROWN}
       void main(){
         vec2 to = normalize(cameraPosition.xz - at.xz);
         side = vec3(position.x * 2.0, dot(to, uSun.xz), dot(vec2(to.y, -to.x), uSun.xz));
         float kind = mod(look.w, 10.0), x = look.w >= 10.0 ? -position.x : position.x;
         u = vec2((mod(kind, 4.0) + x * 0.985 + 0.5) * 0.25, (floor(kind / 4.0) + 0.995 - position.y * 0.985) * 0.5);
-        tint = look.rgb; tuft = vec2(step(6.5, kind) * step(kind, 7.5), position.y);
+        tint = look.rgb; tuft = vec2(step(6.5, kind) * step(kind, 7.5), position.y); self = vec2(grown(at.xz), slim(kind));
         float away = distance(cameraPosition, at.xyz), size = at.w * (1.0 - smoothstep(reach * 0.8, reach, away));
-        w = at.xyz + vec3(to.y, 0.0, -to.x) * position.x * size + vec3(0.0, position.y * size, 0.0);
+        w = at.xyz + vec3(to.y, 0.0, -to.x) * across(position.xy, self.x, self.y, tuft.x) * size + vec3(0.0, position.y * size, 0.0);
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         if (away > reach) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }`,
-    fragmentShader: `varying vec2 u; varying vec3 tint, w, side; varying vec2 tuft; uniform sampler2D sheet;
+    fragmentShader: `varying vec2 u; varying vec3 tint, w, side; varying vec2 tuft; flat varying vec2 self; uniform sampler2D sheet;
       ${AIR} ${SPILL}
       void main(){
-        vec4 t = texture2D(sheet, u); float dry = tuft.x, from = distance(w, cameraPosition);
+        // Boughs reach out elsewhere on every tree; at the sides of the picture nothing moves, lest its neighbour shows.
+        float stir = mix(0.010, 0.0012, self.y) * (1.0 - side.x * side.x) * (1.0 - tuft.x) * smoothstep(0.1, 0.45, tuft.y) * (sin(tuft.y * 11.0 + self.x * 50.0) + 0.6 * sin(tuft.y * 23.0 + side.x * 4.0 + self.x * 90.0));
+        vec4 t = texture2D(sheet, u + vec2(stir, 0.0)); float dry = tuft.x, from = distance(w, cameraPosition);
         // A tuft of a few pixels is a small round clump, not a square one.
         if (dry > 0.5 && tuft.y > mix(1.0, 0.95 - 0.8 * side.x * side.x, smoothstep(8.0, 30.0, from))) discard;
         // Shrunken copies of a tree get thinner; a lower bar far away keeps the crowns full.
@@ -889,13 +913,17 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, 
         vec3 c = t.rgb * tint * 0.80 * vec3(0.90, 1.0, 0.78); float lit = dot(c, vec3(0.3, 0.6, 0.1));
         // The pictures' lime green and white stems turn to the duller green of leaves in the sun.
         c = mix(c, lit * vec3(0.88, 1.10, 0.52), 0.35) / (1.0 + 2.2 * max(lit - 0.10, 0.0));
+        // Mulberry, elm, apricot, willow: dark, fresh, yellowish, silvery
+        float sort = mix(1.0, 0.59, self.y) * fract(self.x * 13.7); c *= mix(sort < 0.35 ? vec3(0.78, 0.86, 0.74) : sort < 0.6 ? vec3(0.98, 1.06, 0.80) : sort < 0.85 ? vec3(1.14, 1.10, 0.80) : vec3(1.06, 1.10, 1.16), vec3(1.0), dry);
+        // The crown shades its own lower half and the stem
+        c *= mix(mix(0.62, 1.10, smoothstep(0.08, 0.80, tuft.y + 0.10 * side.x * side.x)), 1.0, dry);
         // Grass beside the runway is as dry as the ground it grows from.
         c = mix(c, mix(0.35 + 6.0 * dot(t.rgb, vec3(0.3, 0.6, 0.1)), 0.85 + 0.35 * tuft.y, smoothstep(10.0, 50.0, from)) * mix(vec3(0.125, 0.128, 0.040), vec3(0.200, 0.170, 0.080), fract(tint.r * 37.0)), dry);
         c = mix(c, vec3(0.075, 0.095, 0.045), smoothstep(1500.0, 4500.0, distance(w, cameraPosition)) * 0.8);
         // A crown is round: the half towards the sun is bright, and against a low sun it stands dark.
         float facing = clamp(side.y * sqrt(max(1.0 - side.x * side.x, 0.0)) + side.z * side.x + 0.55 * SUN.y, 0.0, 1.0);
-        c *= mix(vec3(1.0), vec3(0.70, 0.74, 0.78), uRain); // wet leaves, no sun on them
-        c *= mix(vec3(1.0), mix(vec3(0.42, 0.45, 0.50), vec3(1.34, 1.30, 1.20), facing), (0.5 + 0.5 * uDawn) * (1.0 - uRain) * (1.0 - uNight) * (1.0 - uFog) * (1.0 - 0.6 * dry));
+        c *= mix(vec3(1.0), vec3(0.58, 0.62, 0.68), uRain); // wet leaves, no sun on them
+        c *= mix(vec3(1.0), mix(vec3(0.42, 0.45, 0.50), vec3(1.34, 1.30, 1.20), facing), (0.75 + 0.25 * uDawn) * (1.0 - uRain) * (1.0 - uNight) * (1.0 - uFog) * (1.0 - 0.6 * dry));
         vec3 near = uNight > 0.0 && abs(w.x) < 200.0 && abs(w.z) < 2400.0 ? veil(c * spill(w.xz), w - cameraPosition, cameraPosition.y) * uNight : vec3(0.0);
         gl_FragColor = vec4(air(c, w - cameraPosition, cameraPosition.y) + near, 1.0);
         #include <tonemapping_fragment>
@@ -912,13 +940,13 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, 
   const dark = new Mesh(g, new ShaderMaterial({
     transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -300,
     uniforms: { ...WEATHER, sheet: { value: a.trees } },
-    vertexShader: `attribute vec4 at, look; varying vec2 u; varying float fade; uniform vec3 uSun;
+    vertexShader: `attribute vec4 at, look; varying vec2 u; varying float fade; uniform vec3 uSun; ${GROWN}
       void main(){
         float kind = mod(look.w, 10.0), x = look.w >= 10.0 ? -position.x : position.x, away = distance(cameraPosition, at.xyz);
         u = vec2((mod(kind, 4.0) + x * 0.985 + 0.5) * 0.25, (floor(kind / 4.0) + 0.995 - position.y * 0.985) * 0.5);
         fade = 1.0 - smoothstep(${(far * 0.6).toFixed(1)}, ${far.toFixed(1)}, away);
         float lean = length(uSun.xz); vec2 s = -uSun.xz / lean;
-        vec2 q = at.xz + (vec2(s.y, -s.x) * position.x + s * position.y * min(lean / uSun.y, 5.0)) * at.w;
+        vec2 q = at.xz + (vec2(s.y, -s.x) * across(position.xy, grown(at.xz), slim(kind), 0.0) + s * position.y * min(lean / uSun.y, 5.0)) * at.w;
         gl_Position = projectionMatrix * viewMatrix * vec4(q.x, at.y + 0.03 * at.w + 0.05, q.y, 1.0);
         if (away > ${far.toFixed(1)} || at.w < 0.1) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }`,
@@ -987,9 +1015,9 @@ type Trees = ReturnType<typeof setRelief>;
 export function createTerrain(a: Assets, lone: Trees) {
   const group = new Group();
   const material = groundMaterial(a), cast = villageShade(); material.uniforms.thrown.value = cast.texture;
-  const mapped = townMap(a), townAt = (x: number, z: number) => (onLake(x, z, 70) || inRiver(x, z, 25) ? 0 : mapped(x, z)), crossed = crossings(townAt, (x, z) => inRiver(x, z, 20)), road = bridged(crossed), close = bushes(a, townAt, road.near), homes = houses(townAt), kept = yards(townAt), low = [...scrub(a, townAt), gardens(a, townAt)], masts = powerLines(townAt), cars = createTraffic(townAt, (x, z) => inRiver(x, z, 10) || onLake(x, z, 15), road.at), spans = createSpans(crossed);
+  const mapped = townMap(a), townAt = (x: number, z: number) => (onLake(x, z, 70) || inRiver(x, z, 25) ? 0 : mapped(x, z)), crossed = crossings(townAt, (x, z) => inRiver(x, z, 20)), road = bridged(crossed), close = bushes(a, townAt, road.near), homes = houses(townAt), kept = yards(townAt), rocks = createRocks((x, z) => !onLake(x, z, 10) && !inRiver(x, z) && !inGorge(x, z)), low = [...scrub(a, townAt), gardens(a, townAt)], masts = powerLines(townAt), cars = createTraffic(townAt, (x, z) => inRiver(x, z, 10) || onLake(x, z, 15), road.at), spans = createSpans(crossed);
   const land = [ground(FAR, FAR / CELLS.outer, 16, NEAR / 2, material), ground(NEAR, NEAR / CELLS.inner, 8, 0, material)];
-  group.add(cars.mesh, ...land, trees(a, lone.filter(([x, z]) => !inRiver(x, z) && !onLake(x, z, 10))), ...homes.meshes, ...kept.meshes, close.mesh, ...low.map((l) => l.mesh), masts.group, spans.group);
+  group.add(cars.mesh, ...land, trees(a, lone.filter(([x, z]) => !inRiver(x, z) && !onLake(x, z, 10))), ...homes.meshes, ...kept.meshes, rocks.group, close.mesh, ...low.map((l) => l.mesh), masts.group, spans.group);
   let lamps: Points | null = null;
   const finer = material.clone(); let patch: Group | null = null, wood: ReturnType<typeof spruces> | null = null, winter = false;
   // The clone reads the same pictures, not copies of them.
@@ -1011,6 +1039,6 @@ export function createTerrain(a: Assets, lone: Trees) {
     /** Lamps in the streets and windows, made when the first night falls */
     night(on: boolean) { if (on && !lamps) group.add(lamps = streetLamps(townAt)); if (lamps) lamps.visible = on; },
     /** `scale`: pixels of the picture for a point of the screen */
-    update(eye: Vector3, scale = 1, time = 0) { for (const g of land) g.userData.update(eye, winter); cast.update(); cars.update(eye, time); spans.update(eye); spans.group.visible = !winter; if (winter) cars.mesh.visible = false; if (lamps) (lamps.material as ShaderMaterial).uniforms.scale.value = scale; for (const l of [close, homes, kept, masts, ...low]) l.update(eye); if (winter) wood?.update(eye); if (winter) { for (const l of [close, ...low]) l.mesh.visible = false; } },
+    update(eye: Vector3, scale = 1, time = 0) { for (const g of land) g.userData.update(eye, winter); cast.update(); cars.update(eye, time); spans.update(eye); spans.group.visible = !winter; if (winter) cars.mesh.visible = false; if (lamps) (lamps.material as ShaderMaterial).uniforms.scale.value = scale; kept.update(eye, THRIFT.value); for (const l of [close, homes, rocks, masts, ...low]) l.update(eye); if (winter) wood?.update(eye); if (winter) { for (const l of [close, ...low]) l.mesh.visible = false; } },
   };
 }

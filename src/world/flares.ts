@@ -95,6 +95,11 @@ export function createFlareScene() {
       }
       if (count) { start.lerp(now, count * step / gap); fresh = true; }
     },
+    /** Metal that drags along the concrete at `speed`: a fan of sparks behind it, low over the ground */
+    sparks(place: Vector3, speed: Vector3, count: number) {
+      for (let i = 0; i < count; i++) wisp(p.set(R() - 0.5, 0, R() - 0.5).multiplyScalar(1.6).add(place), way.copy(speed).multiplyScalar(0.25 + 0.6 * R()).add(p.clone().sub(place).multiplyScalar(4)).setY(0.6 + 3.6 * R() * R()), 0, 0.25 + R() * 0.5, 1);
+      fresh = true;
+    },
     /** Whatever is drawn next behind `what` begins anew, not where its last ribbon ended */
     cut(what: object) { tails.delete(what); },
     /** `lists`: the flares of every jet that throws them. `high`: the picture's height in pixels, halved */
