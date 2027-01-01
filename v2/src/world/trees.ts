@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { raw, tex } from '../util';
-import { inAir } from './sky';
+import { inAir, near } from './sky';
 
 /** The trees of tools/trees.py seen from the side: nine pictures on one sheet, each turned to the eye and leaning back under it, lit by the way each tuft faces. */
 const CELLS = ['poplar', 'poplar2', 'elm', 'elm2', 'mulberry', 'apricot', 'willow', 'young', 'juniper'];
@@ -11,6 +11,17 @@ export const tall = (x: number) => Math.floor((((x * .137) % 1) + 1) % 1 * 8) < 
 export const POPLAR = .27;
 /** Light that comes through leaves when the sun is behind them; `q` is the colour. */
 const THROUGH = 'outgoingLight += diffuseColor.rgb * uDay.x * (vec3(.05, .06, .02) + vec3(.40, .44, .14) * pow(clamp(dot(normalize(vAir - cameraPosition), uSun), 0., 1.), 3.));';
+/** From an offset w in the world back to where the instance's own matrix brings it there. */
+const BACK = 'vec3(dot(instanceMatrix[0].xyz, w) / dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, w) / dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, w) / dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz))';
+/** The tree's own outline laid on the ground away from the sun, holes between the leaves and all. For flat ground; see shade() in kit.ts for where it gives way to the real shadow. */
+export const treeShade = async () => {
+  const map = await tex('tex/trees.webp', { srgb: true, flip: true });
+  return inAir(new THREE.MeshBasicMaterial({ map, blending: THREE.CustomBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -24, side: THREE.DoubleSide }), (s) => {
+    s.uniforms.near_ = near; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float cell; uniform vec3 uSun;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = (vec2(mod(cell, 3.), 2. - floor(cell / 3.)) + uv) / 3.;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      { vec3 foot = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.)).xyz; vec2 sz = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz)), l = -uSun.xz / uSun.y, r = normalize(vec2(l.y, -l.x)); vec3 w = vec3(r.x, 0., r.y) * position.x * sz.x + vec3(l.x, 0., l.y) * position.y * sz.y; w.y = .02 + distance(cameraPosition, foot + w) * .0013; w = transpose(mat3(modelMatrix)) * w; transformed = ${BACK}; }`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 near_;').replace('gl_FragColor.rgb = hazed(gl_FragColor.rgb, cameraPosition, vAir);', `{ vec3 d = vAir - near_.xyz; d -= uSun * dot(d, uSun); float a = smoothstep(.1, .75, texture2D(map, vMapUv, 1.).a); gl_FragColor = vec4(.008, .011, .018, .60 * a * uDay.x * smoothstep(.86, .99, length(d) / near_.w) * through(cameraPosition, vAir).g); }`);
+  }, 'treeshade');
+};
 let mat: Promise<THREE.Material> | undefined;
 export const treeMat = () => mat ??= (async () => {
   const [map, n] = await Promise.all([tex('tex/trees.webp', { srgb: true, flip: true }), tex('tex/trees-n.webp', { flip: true })]);
@@ -20,7 +31,7 @@ export const treeMat = () => mat ??= (async () => {
       float pick = cell < 0. ? floor(fract(instanceMatrix[3].x * .137) * 8.) : cell, flip = fract(instanceMatrix[3].x * .731) < .5 ? -1. : 1.; vMapUv = (vec2(mod(pick, 3.), 2. - floor(pick / 3.)) + vec2(.5 + (uv.x - .5) * flip, uv.y)) / 3.;`).replace('#include <begin_vertex>', `#include <begin_vertex>
       { vec3 foot = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.)).xyz; vec2 sz = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz)); vec3 to = cameraPosition - foot - vec3(0., sz.y * .5, 0.); float l = max(length(to.xz), .01), e = clamp(atan(to.y, l), -.2, 1.25) * .62; vec3 f = vec3(to.x / l, 0., to.z / l), x = vec3(f.z, 0., -f.x), y = vec3(-f.x * sin(e), cos(e), -f.z * sin(e));
       vSide = x * flip; vFace = f; vec3 w = transpose(mat3(modelMatrix)) * (x * position.x * sz.x + y * position.y * sz.y + f * sin(e) * sz.y * .3);
-      transformed = vec3(dot(instanceMatrix[0].xyz, w) / dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, w) / dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, w) / dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz)); }`);
+      transformed = ${BACK}; }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tuft; varying vec3 vSide, vFace;').replace('#include <map_fragment>', '{ vec4 m = texture2D(map, vMapUv); m.a *= 1. + .11 * log2(max(fwidth(vMapUv.y) * 768., 1.)); diffuseColor *= m; }')
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 q_ = texture2D(tuft, vMapUv).xyz * 2. - 1.; vec3 normal = normalize((viewMatrix * vec4(normalize(vSide * q_.x + vec3(0., q_.y * .8 + .42, 0.) + vFace * max(q_.z * .8, .05)), 0.)).xyz); vec3 nonPerturbedNormal = normal;')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= .2; material.specularF90 = .1;').replace('#include <opaque_fragment>', THROUGH + '\n#include <opaque_fragment>');
