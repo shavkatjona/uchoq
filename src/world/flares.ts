@@ -57,7 +57,8 @@ export function createFlareScene() {
   const vertexShader = (glow: boolean) => `attribute vec2 look; uniform float high; varying float b;
     void main(){ vec4 p = viewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p; b = look.y;
       float px = look.x * projectionMatrix[1][1] * high / max(-p.z, 0.1);
-      gl_PointSize = ${glow ? 'clamp(px * 5.0, 22.0 * min(1.0, look.x * 1.4), 420.0) * step(0.62, look.x)' : 'clamp(px, 3.2 * min(1.0, look.x * 1.4), 200.0)'}; if (look.y <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`;
+      b *= ${glow ? 'mix(0.16, 1.0, smoothstep(0.1, 1.0, px * 5.0 / (high * 0.045)))' : '1.0'}; // far away the glares of a whole volley lie on top of each other: faint enough to stay a handful of sparkling points and not a white disc
+      gl_PointSize = ${glow ? 'clamp(px * 5.0, high * 0.017, 420.0) * step(0.62, look.x)' : 'clamp(px, 3.2 * min(1.0, look.x * 1.4), 200.0)'}; if (look.y <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`;
   const flame = new Points(fg, new ShaderMaterial({
     transparent: true, depthWrite: false, uniforms, vertexShader: vertexShader(false),
     // White where it burns, a rim of yellow
