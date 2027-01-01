@@ -53,9 +53,24 @@ def gear(o, bone, size=.8, rough=None, W=None):
     if isinstance(bone, str): K[:, ORDER.index(BONES[bone][0])] = 1
     else: K = bone([v.co for v in o.data.vertices])
     dress(o, K, size); return o
+def cut(m, h):
+    """The part of m where the height h of its corners is above nought; new corners where the edge runs through a face."""
+    h = np.where(np.abs(h) < .001, np.where(h > 0, .001, -.001), h); v, W, uv, F, at, tx = list(m.v), list(m.W), list(map(tuple, m.uv)), [], {}, {}
+    for f in m.F:
+        g = []
+        for (a, s), (b, t) in zip(f, f[1:] + f[:1]):
+            if h[a] > 0: g.append((a, s))
+            if (h[a] > 0) != (h[b] > 0):
+                k = h[a] / (h[a] - h[b]); e = (min(a, b), max(a, b))
+                if e not in at: at[e] = len(v); v.append(m.v[a] * (1 - k) + m.v[b] * k); W.append(m.W[a] * (1 - k) + m.W[b] * k)
+                c = (min(s, t), max(s, t))
+                if c not in tx: tx[c] = len(uv); uv.append(tuple(np.asarray(m.uv[s]) * (1 - k) + np.asarray(m.uv[t]) * k))
+                g.append((at[e], tx[c]))
+        if len(g) > 2: F.append(g)
+    return Mesh(np.array(v), np.array(uv), F, np.array(W))
 def shell(m, keep, lift, iters=3):
-    """Cloth over cloth: the faces of m where `keep` holds for all corners, pushed out and smoothed."""
-    F = [f for f in m.F if all(keep[i] for i, _ in f)]; q = Mesh(m.v, m.uv, F, m.W).tight(); n = np.zeros_like(q.v); nb = [set() for _ in q.v]; ed = {}
+    """Cloth over cloth: the part of m where `keep` is above nought, cut straight through the faces, pushed out and smoothed."""
+    q = cut(m, keep).tight(); n = np.zeros_like(q.v); nb = [set() for _ in q.v]; ed = {}
     for f in q.F:
         i = [a for a, _ in f]; c = np.cross(q.v[i[1]] - q.v[i[0]], q.v[i[2]] - q.v[i[0]])
         for a, b in zip(i, i[1:] + i[:1]): n[a] += c; nb[a].add(b); nb[b].add(a); k = (min(a, b), max(a, b)); ed[k] = ed.get(k, 0) + 1
@@ -79,7 +94,7 @@ def stand(b, arms=.13):
     for a, s in (('l', -1), ('r', 1)):
         d = lambda x, y: b.J[y] - b.J[x]; c = turn((0, 1, 0), s * .10); up = between(c @ d('upperarm_' + a, 'lowerarm_' + a), np.array([s * arms, -.03, -1])); R['clavicle_' + a] = c; R['upperarm_' + a] = up; g = up @ c; f = between(g @ d('lowerarm_' + a, 'hand_' + a), np.array([s * .05, .20, -1])); R['lowerarm_' + a] = f; g = turn((0, .2, -1), -s * .12) @ f @ g; h = between(g @ d('hand_' + a, 'middle_01_' + a), np.array([-s * .02, .16, -1])); R['hand_' + a] = turn((0, 0, 1), s * .1) @ h
         for i, n in enumerate(('index', 'middle', 'ring', 'pinky')):
-            for j, k in ((1, .28), (2, .42), (3, .3)): R[f'{n}_0{j}_{a}'] = turn((-.15, 1, 0) if s < 0 else (-.15, -1, 0), (k + .07 * i) * (1 if s < 0 else 1) * 1.) 
+            for j, k in ((1, .28), (2, .42), (3, .3)): R[f'{n}_0{j}_{a}'] = turn((-.15, 1, 0) if s < 0 else (-.15, -1, 0), -(k + .07 * i)) 
         t = between(d('thigh_' + a, 'calf_' + a), np.array([s * .035, .01, -1])); R['thigh_' + a] = t; q = between(t @ d('calf_' + a, 'foot_' + a), np.array([s * .03, -.05, -1])); R['calf_' + a] = q; R['foot_' + a] = np.linalg.inv(q @ t) @ np.eye(3) if False else turn((0, 0, 1), -s * .10) @ np.linalg.inv(q @ t)
     return R
 def finish(name, parts, J, size):
@@ -159,22 +174,28 @@ if __name__ == '__main__':
     b, suit, shoe, hair, eye, brow, skin, J = person(kind)
     cloth = {'chief': ((.055, .075, .13), 3.2, .25), 'man': ((.085, .095, .05), 3.2, .3), 'pilot': ((.10, .115, .065), 3.0, .35)}[kind]
     parts = [obj('suit', suit, mat('suit', tex(suit, 'diffuse.png'), nrm=tex(suit, 'normal.png'), rough=.88, hue=cloth), 1.), obj('shoe', shoe, mat('shoe', tex(shoe, 'diffuse.png'), nrm=tex(shoe, 'normal.png'), rough=.5, hue=((.035, .032, .03), 1.6, .3)), .8), obj('eye', eye, mat('eye', glob.glob(eye.dir + '/brown*')[0], rough=.12, alpha=True), 1.6), obj('brow', brow, mat('brow', tex(brow, '.png'), rough=.7, alpha=True), 1.6)]
-    hands = skin.W[:, [ORDER.index(x) for x in ORDER if x[:4] in ('hand', 'inde', 'midd', 'ring', 'pink', 'thum')]].sum(1); hs = obj('skin', skin, mat('skin', skinpic('middleage_asian_male'), rough=.55, tint=(.80, .74, .70)), 1.9)
+    E_ = eye.v.mean(0); head = skin.W[:, ORDER.index('head')] > .8; top = skin.v[head][:, 2].max(); ear = skin.v[head & (abs(skin.v[:, 2] - E_[2] + .02) < .02)]; ex = np.abs(ear[:, 0]).max(); ey = ear[np.abs(ear[:, 0]) > ex - .004][:, 1].mean(); face = skin.v[head & (abs(skin.v[:, 2] - E_[2]) < .006) & (abs(skin.v[:, 0]) < .01)][:, 1].max(); print('eye', E_, 'top', top, 'ear', ex, ey, 'face', face)
+    def scalp(N, c, g):
+        """Short hair seen through at its edge: dark skin below it, with a soft border."""
+        q = N.nodes.new('ShaderNodeSeparateXYZ'); N.links.new(g.outputs['Object'], q.inputs[0]); r = []
+        for out, a, b_ in ((1, ey - .002, ey - .022), (2, E_[2] - .060, E_[2] - .040)): m = N.nodes.new('ShaderNodeMapRange'); [setattr(m.inputs[i], 'default_value', float(x)) for i, x in ((1, a), (2, b_))]; N.links.new(q.outputs[out], m.inputs[0]); r.append(m.outputs[0])
+        m = N.nodes.new('ShaderNodeMath'); m.operation = 'MULTIPLY'; N.links.new(r[0], m.inputs[0]); N.links.new(r[1], m.inputs[1]); x = N.nodes.new('ShaderNodeMix'); x.data_type = 'RGBA'; N.links.new(m.outputs[0], x.inputs[0]); N.links.new(c, x.inputs[6]); x.inputs[7].default_value = (.022, .017, .014, 1); return x.outputs[2]
+    hands = skin.W[:, [ORDER.index(x) for x in ORDER if x[:4] in ('hand', 'inde', 'midd', 'ring', 'pink', 'thum')]].sum(1); hs = obj('skin', skin, mat('skin', skinpic('middleage_asian_male'), rough=.55, tint=(.80, .74, .70), paint=None if kind == 'pilot' else scalp), 1.9)
     if kind != 'man': # gloves
         hs.data.materials.append(mat('gloves', col=(.055, .055, .048), rough=.72)); [setattr(p, 'material_index', 1) for p in hs.data.polygons if all(hands[i] > .5 for i in p.vertices)]
-    parts.append(hs); E_ = eye.v.mean(0); head = skin.W[:, ORDER.index('head')] > .8; top = skin.v[head][:, 2].max(); ear = skin.v[head & (abs(skin.v[:, 2] - E_[2] + .02) < .02)]; ex = np.abs(ear[:, 0]).max(); ey = ear[np.abs(ear[:, 0]) > ex - .004][:, 1].mean(); face = skin.v[head & (abs(skin.v[:, 2] - E_[2]) < .006) & (abs(skin.v[:, 0]) < .01)][:, 1].max(); print('eye', E_, 'top', top, 'ear', ex, ey, 'face', face)
+    parts.append(hs)
     move = lambda o, d, k=(1, 1, 1): (o.data.transform(Matrix.Translation(Vector(d)) @ Matrix.Diagonal((*k, 1))), o)[1]
     if kind != 'pilot': # a cap: the crown follows the skull, the brim is stiff
-        slope = lambda v: E_[2] + .044 + (v[:, 1] - face) * .25; crown = shell(skin, head & (skin.v[:, 2] > slope(skin.v)) , .013, 9); crown.v[:, 2] += .004; cm = mat('cap', col=cloth[0] if kind == 'man' else (.05, .065, .11), rough=.9); parts.append(obj('cap', crown, cm, 1.1)); f = crown.v[np.abs(crown.v[:, 0]) < .02]; fy = f[f[:, 1] > ey][:, 1].max(); fz = f[f[:, 1] > fy - .004][:, 2].min() + .010
-        u = np.linspace(-1, 1, 25); t = np.linspace(0, 1, 9); U_, T = np.meshgrid(u, t); rim = crown.v[(crown.v[:, 2] < slope(crown.v) + .016)]; side = lambda x: np.array([rim[np.argmin(np.abs(rim[:, 0] - a) - .4 * rim[:, 1])][1] for a in x]); x0 = .069 * u; y0 = fy - .007 - 6.2 * x0 ** 2 - 90 * x0 ** 4; X = x0 * (1 + .04 * T); Y = y0 + T * (.066 * np.sqrt(np.clip(1 - .96 * U_ ** 2, 0, 1))); Z = fz - .012 * T - 4.6 * X ** 2 * (.7 + T); P_ = np.stack([X, Y, Z], 2)[::-1]
+        slope = lambda v: E_[2] + .044 + (v[:, 1] - face) * .25; crown = shell(skin, np.minimum(skin.W[:, ORDER.index('head')] - .8, skin.v[:, 2] - slope(skin.v)), .013, 9); crown.v[:, 2] += .004; cm = mat('cap', col=cloth[0] if kind == 'man' else (.05, .065, .11), rough=.9); parts.append(obj('cap', crown, cm, 1.1)); f = crown.v[np.abs(crown.v[:, 0]) < .02]; fy = f[f[:, 1] > ey][:, 1].max(); fz = f[f[:, 1] > fy - .004][:, 2].min() + .010
+        u = np.linspace(-1, 1, 25); t = np.linspace(0, 1, 9); U_, T = np.meshgrid(u, t); rim = crown.v[(crown.v[:, 2] < slope(crown.v) + .016)]; side = lambda x: np.array([rim[np.argmin(np.abs(rim[:, 0] - a) - .4 * rim[:, 1])][1] for a in x]); x0 = .069 * u; y0 = fy - .007 - 6.2 * x0 ** 2 - 90 * x0 ** 4; X = x0 * (1 + .04 * T); Y = y0 + T * (.066 * np.sqrt(np.clip(1 - .997 * U_ ** 2, 0, 1))); Z = fz - .012 * T - 4.6 * X ** 2 * (.7 + T); P_ = np.stack([X, Y, Z], 2)[::-1]
         for l in (0, .004): o = sheet(P_, np.zeros(P_.shape[:2], bool), 'cover') if False else None
         m_ = bpy.data.meshes.new('brim'); h_, w_ = P_.shape[:2]; top_ = P_.reshape(-1, 3); q = [(a * w_ + c, a * w_ + c + 1, (a + 1) * w_ + c + 1, (a + 1) * w_ + c) for a in range(h_ - 1) for c in range(w_ - 1)]; m_.from_pydata(top_.tolist(), [], q); o = bpy.data.objects.new('brim', m_); sc.collection.objects.link(o); z = o.modifiers.new('s', 'SOLIDIFY'); z.thickness = .004; z.offset = 0; o['mat'] = 'cover'; bpy.context.view_layer.objects.active = o; o.select_set(True); bpy.ops.object.modifier_apply(modifier='s'); o = gear(o, 'head', 1.); o.data.materials[0] = cm; parts.append(o)
-        bald = hair.v[:, 2] > slope(hair.v) + .020; hair.F = [f for f in hair.F if not any(bald[i] for i, _ in f)]; hair.tight()
+        bald = hair.v[:, 2] > slope(hair.v) + .034; hair.F = [f for f in hair.F if not any(bald[i] for i, _ in f)]; hair.tight()
     else: bald = None
     if kind != 'pilot': parts.append(obj('hair', hair, mat('hair', tex(hair, '.png'), rough=.6, alpha=True), 1.1))
     if kind == 'chief':
         arm = suit.W[:, [ORDER.index(x) for x in ORDER if x[:8] in ('upperarm', 'lowerarm')]].sum(1); z = suit.v[:, 2]; waist = J['pelvis'][2] - .03; neck = (np.hypot(suit.v[:, 0], suit.v[:, 1] + .01) < .088) & (z > J['neck'][2] - .075); v_ = (suit.v[:, 1] > .03) & (np.abs(suit.v[:, 0]) < .004 + np.clip(z - J['chest'][2] - .13, 0, 1) * .40)
-        vk = (arm < .42) & (z > waist) & ~neck & ~v_ & (suit.W[:, ORDER.index('thigh_l')] + suit.W[:, ORDER.index('thigh_r')] < .6); vest = shell(suit, vk, .017, 7); inner = vk.copy()
+        sx = np.abs(suit.v[:, 0]); rn = np.hypot(suit.v[:, 0], suit.v[:, 1] + .01) - .094; front = np.where(suit.v[:, 1] > .0, sx - .004 - np.clip(z - J['chest'][2] - .13, 0, 1) * .40, 1.); hang = (.42 - arm) * .12; vh = np.minimum.reduce([hang, z - waist, np.maximum(rn, J['neck'][2] - .075 - z), front]); vest = shell(suit, vh, .017, 5); inner = vh > 0
         for _ in range(2): bad = {i for f in suit.F if not all(inner[i] for i, _ in f) for i, _ in f}; inner[list(bad)] = False
         o = parts[0]; B_ = bmesh.new(); B_.from_mesh(o.data); B_.verts.ensure_lookup_table(); bmesh.ops.delete(B_, geom=[x for x in B_.verts if inner[x.index]], context='VERTS'); B_.to_mesh(o.data); B_.free(); zb = J['belly'][2]
         def strips(N, c, g):
@@ -192,9 +213,9 @@ if __name__ == '__main__':
     if kind == 'pilot':
         ix = ORDER.index; z = suit.v[:, 2]; arm = suit.W[:, [ix(x) for x in ORDER if x[:8] in ('upperarm', 'lowerarm')]].sum(1); x_ = np.abs(suit.v[:, 0]); neck = (np.hypot(suit.v[:, 0], suit.v[:, 1] + .01) < .10) & (z > J['neck'][2] - .09)
         # G-trousers over belly and legs, open at the crotch and the knees
-        kz = J['shinL'][2]; leg = (z < J['belly'][2] + .02) & (z > .17) & ~((np.abs(z - kz) < .065) & (suit.v[:, 1] > -.02)) & ~((x_ < .05) & (z < J['pelvis'][2] + .03) & (z > J['pelvis'][2] - .16)) & (arm < .1); parts.append(obj('gsuit', shell(suit, leg, .008, 4), mat('gsuit', tex(suit, 'diffuse.png'), nrm=tex(suit, 'normal.png'), rough=.8, hue=((.060, .070, .042), 1.8, .5)), .8))
+        kz = J['shinL'][2]; leg = np.minimum.reduce([J['belly'][2] + .02 - z, z - .17, np.maximum(np.abs(z - kz) - .065, -.02 - suit.v[:, 1]), np.maximum.reduce([x_ - .05, z - J['pelvis'][2] - .03, J['pelvis'][2] - .16 - z]), (.1 - arm) * .2]); parts.append(obj('gsuit', shell(suit, leg, .008, 4), mat('gsuit', tex(suit, 'diffuse.png'), nrm=tex(suit, 'normal.png'), rough=.8, hue=((.060, .070, .042), 1.8, .5)), .8))
         # survival vest with its pockets, straps of the harness
-        vk = (arm < .25) & (z > J['belly'][2] + .03) & (z < J['clavL'][2] - .005) & ~neck & ~((suit.v[:, 1] > .03) & (x_ < .02)) & (x_ < .17); vest = shell(suit, vk, .014, 7); parts.append(obj('vest', vest, mat('vest', col=(.050, .058, .036), rough=.85), .9)); at = lambda x, zz, back=False: (lambda l: l.min() if back else l.max())(vest.v[(np.abs(vest.v[:, 0] - x) < .035) & (np.abs(vest.v[:, 2] - zz) < .035)][:, 1]); c = J['chest'][2]
+        vh = np.minimum.reduce([(.25 - arm) * .12, z - J['belly'][2] - .03, J['clavL'][2] - .005 - z, np.maximum(np.hypot(suit.v[:, 0], suit.v[:, 1] + .01) - .10, J['neck'][2] - .09 - z), np.where(suit.v[:, 1] > .0, x_ - .02, 1.), .17 - x_]); vest = shell(suit, vh, .014, 5); parts.append(obj('vest', vest, mat('vest', col=(.050, .058, .036), rough=.85), .9)); at = lambda x, zz, back=False: (lambda l: l.min() if back else l.max())(vest.v[(np.abs(vest.v[:, 0] - x) < .035) & (np.abs(vest.v[:, 2] - zz) < .035)][:, 1]); c = J['chest'][2]
         for s in (-1, 1):
             for dz_, h, d_, w_ in ((.005, .10, .032, .085), (.135, .11, .028, .08)): y = at(s * .085, c + dz_); parts += [gear(box('x', (s * .085, y + d_ * .4, c + dz_), (w_, d_, h), 'vest', .010), 'chest', .9), gear(box('x', (s * .085, y + d_ * .9, c + dz_ + h * .32), (w_ + .004, .008, h * .36), 'vest', .003), 'chest', .8), gear(box('x', (s * .085, y + d_ * .9 + .006, c + dz_ + h * .2), (.018, .006, .018), 'black', .002), 'chest', .6)]
             pt = [(s * .105, at(s * .10, c + .20, True) if False else -.02, J['clavL'][2] + .062), (s * .098, .055, J['clavL'][2] + .035), (s * .075, at(s * .075, c + .20) + .012, c + .20), (s * .05, at(s * .05, c + .09) + .014, c + .09), (s * .035, at(s * .04, c - .0) + .012, c - .02)]; parts.append(gear(hose(pt, .017, 'strap', 7, 6), 'chest', .7)); o = parts[-1]; parts.append(gear(box('x', (pt[2][0], pt[2][1] + .016, pt[2][2]), (.045, .016, .055), 'steel', .004), 'chest', .6))
