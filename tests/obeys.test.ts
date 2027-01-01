@@ -28,7 +28,7 @@ function follow(f: Flight, id: keyof typeof PLANES, mission: 'landing' | 'free')
     if (Math.abs(off) > 0.04 && i % 20 === 0) c.throttle = Math.max(0, Math.min(1, c.throttle + Math.sign(off) * 0.08));
     if (/Tap Gear/.test(text)) c.gearDown = true; if (/Tap Flaps/.test(text)) c.flaps = 1;
     c.roll = f.onGround ? (/left stick/.test(text) ? -0.25 : /right stick/.test(text) ? 0.25 : 0) : x;
-    c.pitch = (/raise the nose|hold the nose|climb straight/i.test(text) || (/climb( to|$)|and climb/.test(text) && f.vel.y < 5)) && pitch < 0.24 ? (little ? 0.14 : 0.22) : (/stick up/.test(text) && pitch > 0.02) || (/come down to/.test(text) && f.vel.y > -6) ? -0.14 : 0;
+    c.pitch = (/raise the nose|hold the nose|climb straight/i.test(text) || (/climb( to|$)|and climb/.test(text) && f.vel.y < 5)) && pitch < 0.24 ? (little ? 0.14 : 0.22) : (/stick up/.test(text) && pitch > 0.02) || (/come down/.test(text) && f.vel.y > -6) ? -0.14 : 0;
     if (f.onGround && /brake/i.test(text)) c.brake = true;
     f.update(1 / 60);
     if (f.crash) return false;
@@ -42,7 +42,7 @@ test('whoever only does what the words say gets down on the runway most of the t
   const down: string[] = []; let all = 0;
   for (const id of ['f16', 'f35', 'f18', 'f22'] as const) for (const far of [3000, 7000]) for (let run = 1; run <= 4; run++) { all++; if (land(id, far, run)) down.push(`${id} ${far} ${run}`); }
   // One in ten before the words looked ahead
-  expect(down.length / all, down.join()).toBeGreaterThan(0.7);
+  expect(down.length / all, down.join()).toBeGreaterThan(0.75);
   // And stops near the middle of it
   expect(offs.reduce((a, b) => a + b, 0) / offs.length).toBeLessThan(8);
 }, 60_000);
@@ -72,5 +72,5 @@ test('short of fuel in free flight, the words lead from anywhere to the beginnin
   }
   expect(lost).toEqual([]);
   // From there to the ground by the words alone: none of them before the words kept to the height and the speed
-  expect(down / all).toBeGreaterThan(0.5);
+  expect(down / all).toBeGreaterThan(0.65);
 }, 60_000);
