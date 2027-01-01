@@ -211,11 +211,12 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
     },
 
     /** The sun stands still in the world, so its light moves over the panel as the jet turns. */
-    light(quat: Quaternion) {
+    /** `mist`: how deep in a cloud, 0 to 1. In there the light comes from everywhere and nothing throws a shadow. */
+    light(quat: Quaternion, mist = 0) {
       sun.copy(SUN_DIR).applyQuaternion(inv.copy(quat).invert());
       const lit = clamp(sun.y * 0.9 + 0.15, 0, 1) * clamp(0.75 + sun.z * 0.45, 0.25, 1);
       // At night the light comes from the screens, see createSpill. Lightning shows it for a moment.
-      const night = WEATHER.uNight.value, rain = WEATHER.uRain.value, fog = WEATHER.uFog.value, dawn = WEATHER.uDawn.value, dull = Math.max(rain, fog);
+      const night = WEATHER.uNight.value, rain = WEATHER.uRain.value, fog = WEATHER.uFog.value, dawn = WEATHER.uDawn.value, dull = Math.max(rain, fog, mist);
       // At dawn the sun stands low: ahead it leaves the panel in a dim, brownish shade, from behind it lies on it like gold. Under the rain cloud the light is flat, grey and weak,
       // in fog pale and without any sun. The world outside has these lights already; how strong they are in here is by judgement.
       const behind = dawn * clamp(0.5 + 0.8 * sun.z + 0.25 * Math.abs(sun.x), 0, 1), day = 0.34 - 0.34 * lit;
@@ -226,7 +227,7 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
       washed.most = night ? 0 : sheen(sun, dull); washed.mid = GRID.w / 2 - sun.x * 620; washed.tone = dawn ? '255,206,150' : '255,246,228';
       glow.style.opacity = (0.95 * (dawn ? behind : lit * (1 - dull)) * (1 - night)).toFixed(2);
       // The canopy's frame keeps the sun off a band of the panel. The band has a sharp edge, and it wanders as the jet turns.
-      const seen = dull || night ? 0 : clamp(sun.y * 2.2, 0, 1) * clamp(1.15 + sun.z * 0.5, 0, 1);
+      const seen = rain || fog || night ? 0 : (1 - mist) * clamp(sun.y * 2.2, 0, 1) * clamp(1.15 + sun.z * 0.5, 0, 1);
       frame.style.opacity = (0.72 * seen).toFixed(2);
       if (seen) frame.style.transform = `translate(${(-sun.x / Math.max(sun.y, 0.35) * 32).toFixed(1)}%,${(-sun.z / Math.max(sun.y, 0.35) * 24).toFixed(1)}%)`;
       sweep.style.transform = `translate(${(-sun.x * 45).toFixed(1)}%,${(-sun.z * 12).toFixed(1)}%)`;

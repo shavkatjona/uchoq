@@ -34,7 +34,7 @@ import { cloud, guide, inTelegram, onBack, startTelegram, tg, tgPhone, thump, we
 import { createKeeper } from './keep';
 import { en, join, put, uz } from './words';
 import { hint, turned as hasTurned, type Mission } from './ui/coach';
-import { createCanopy } from './ui/canopy';
+import { createCanopy, createMist } from './ui/canopy';
 import { createGlass } from './ui/glass';
 import { createControls } from './ui/controls';
 import { createFilmBar } from './ui/film';
@@ -187,7 +187,7 @@ const sound = new Sound();
 /** What the jet did in this flight, for the film */
 const record = new Tape();
 const radio = new Radio((from, length, clear) => { sound.speak(from, length, clear); if (mode === 'flying') record.notes.push({ t: elapsed, kind: 'speak', from, length, clear }); }, () => sound.hush());
-const glass = createGlass($('cockpit')), canopy = createCanopy($('tubes'));
+const glass = createGlass($('cockpit')), canopy = createCanopy($('tubes')), mist = createMist();
 /** Where the jet stands while the menu is open */
 const hall = createHangar(renderer);
 const flight = new Flight(), pilot = new Pilot(), sight = createSight($('hud'));
@@ -1931,7 +1931,9 @@ function frame(now: number) {
   renderer.render(world, eye);
   if (mode === 'menu') { indoors(dt); return; }
   quarry(inside && tall); glance(inside && tall);
+  const own = { side: gaze.side, wide: 2 * Math.atan(Math.tan(eye.fov * Math.PI / 360) * eye.aspect), beam: WEATHER.uBeam.value.w / 0.85, flame: flight.afterburner };
   if (inside && tall) {
+    mist.draw(renderer, eye, flight.quat, canopy.white, flight.speed, mode === 'paused' ? 0 : dt, amplified && !$('nvc').hidden, own);
     // The cameras sit outside on the jet: through them the pilot looks down through the floor.
     // Goggles sit on the head: the own jet stays in their way.
     if (!sighted) drawOwn(); else if (craft.plane.id !== 'f35') { renderer.toneMappingExposure = DAYLIGHT; drawOwn(); }
@@ -1944,13 +1946,14 @@ function frame(now: number) {
     else if (mission === 'range') touch.stores = [{ name: 'GUN', left: range.rounds, of: craft.plane.gun.rounds }];
     if (now > nextPanel) { nextPanel = now + 100; touch.swapped = mission === 'range' && !wide; screens.draw(flight, cockpit.small, taught ? undefined : found()); }
     cockpit.draw(flight);
-    cockpit.light(flight.quat);
+    cockpit.light(flight.quat, canopy.white);
   }
 
   // Rain falls from the grey lid down, not above it. A cloud is white from the inside, and darker on the panel.
   const flown = mode === 'flying' || mode === 'paused', look_ = inside ? view.boresight : MIDDLE;
   if (!inside) { MIDDLE.x = width / 2; MIDDLE.y = canvasHeight / 2; }
-  canopy.draw(mode === 'paused' ? 0 : dt, flown && !entry.on ? inCloud(eye.position) * (1 - inDeck(eye.position.y)) : 0, inside && flown ? falling() : 0, flight.speed, look_.x, look_.y, width, canvasHeight, inside, amplified && !$('nvc').hidden);
+  canopy.draw(mode === 'paused' ? 0 : dt, flown && !entry.on ? inCloud(eye.position) * (1 - inDeck(eye.position.y)) : 0, inside && flown ? falling() : 0, flight.speed, look_.x, look_.y, width, canvasHeight, inside, amplified && !$('nvc').hidden,
+    inside ? own : null, inside && tall);
   glass.draw(eye, flight.quat, inside && flown && !entry.on ? 1 - canopy.white : 0, width, canvasHeight);
   cheer();
   if (entry.on) { if (mode === 'flying') radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike, duel, race, meet, way, low, trial, weather, taught, chapter }); }
