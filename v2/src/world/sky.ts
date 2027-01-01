@@ -74,8 +74,11 @@ export class Sky {
       void main() {
         vec3 r = normalize(d), c = skyAt(r); float mu = dot(r, uSun);
         if (r.y > .01) { // high ice cloud, combed by the wind
-          vec2 p = r.xz / (r.y + .06) * 1.15 + time * .00006; float w = fbm(p * vec2(.55, .6) + 3.); vec2 q = vec2(p.x * .8 + p.y * .6, p.y * .8 - p.x * .6); float s = fbm(q * vec2(.9, 5.) + w * 2.4);
-          float k = smoothstep(.42, .95, s * .75 + w * .5) * smoothstep(.01, .16, r.y); c = mix(c, vec3(1.9, 1.95, 2.05) * (1. + .9 * pow(max(mu, 0.), 12.)), k * .42); }
+          vec2 p = r.xz / (r.y + .10) * .9 + time * .00006; vec2 q = vec2(p.x * .8 + p.y * .6, p.y * .8 - p.x * .6); // q.x along the wind
+          float where = smoothstep(.50, .74, fbm(q * vec2(.42, .7) + 11.3)), k = 0.; if (where > 0.) { float bend = fbm(q * vec2(.8, 1.1) + 5.), body = fbm(q * vec2(1.1, 2.2) + bend * 2.);
+          float hair = fbm(vec2(q.x * 1.5 + bend * 1.5, (q.y + bend * .55 + .12 * sin(q.x * 1.7)) * 9.)), fine = fbm(vec2(q.x * 4. + 9., (q.y + bend * .55) * 26.));
+          k = where * smoothstep(.34, .85, body * .55 + hair * .5 + (fine - .5) * .22) * smoothstep(.015, .2, r.y); } k += .10 * smoothstep(.45, .8, fbm(q * .5 + 31.)) * smoothstep(.03, .3, r.y); // a thin veil elsewhere
+          c = mix(c, vec3(2.0, 2.05, 2.15) * (1. + .9 * pow(max(mu, 0.), 12.)), min(k, 1.) * .55); }
         float s = acos(clamp(mu, -1., 1.)); c += disc * vec3(1., .94, .84) * (smoothstep(.0062, .0046, s) * 60. + .9 * exp(-s * 42.) + .22 * exp(-s * 9.));
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
