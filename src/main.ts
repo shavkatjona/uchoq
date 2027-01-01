@@ -78,6 +78,7 @@ import { Wakes } from './sim/wake';
 import { DUEL, Duel, type Foe } from './sim/duel';
 import { createDuelScene } from './world/duel';
 import { contacts, createTactical } from './ui/tactical';
+import { photos } from './ui/chart';
 import { createFlareScene } from './world/flares';
 import { createStorm } from './world/storm';
 import { createSpeed } from './world/speed';
@@ -152,6 +153,7 @@ Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near:
 sun.shadow.normalBias = 0.04;
 const dome = new HemisphereLight(0xa9c6ee, 0x68655c, 1.0);
 world.add(sun, sun.target, dome);
+photos.mid = assets.mid; photos.far = assets.far;
 const sky = createSky(assets.detail, assets.far), clouds = createClouds(assets.clouds), rush = createSpeed(), land = createTerrain(assets, lone), airport = createAirport(assets, renderer);
 const vapour = createVapour(assets.detail, assets.clouds), target = createTarget();
 world.add(target.group);

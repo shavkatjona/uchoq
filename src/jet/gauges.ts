@@ -1,3 +1,4 @@
+import { POUND } from '../ui/units';
 import { clamp, type Flight } from '../sim/flight';
 import { BEARING } from '../world/air';
 import type { DrawPanel } from './cockpit';
@@ -94,7 +95,7 @@ export function classicPanel(left: HTMLCanvasElement, right: HTMLCanvasElement):
     needle(287, 1356, 40, (ft / 10_000) * T * 2, '#f2f0e4', 8); needle(287, 1356, 57, ((ft % 1000) / 1000) * T * 2, '#f2f0e4', 4); hub(287, 1356);
     needle(285, 1205, 56, clamp(fpm / 6000, -1, 1) * T * 0.75 - T / 2); hub(285, 1205);
     needle(828, 1357, 57, (-0.75 + 1.5 * rpm / 100) * T); hub(828, 1357);
-    needle(980, 1355, 57, (-0.75 + 1.5 * clamp(f.fuel / f.spec.fuel, 0, 1.03)) * T, f.lowFuel ? '#ff6a4a' : undefined); hub(980, 1355);
+    needle(980, 1355, 57, (-0.75 + 1.5 * clamp(f.fuel * POUND / 7000, 0, 1.03)) * T, f.lowFuel ? '#ff6a4a' : undefined); hub(980, 1355);
     for (const [x, y] of [[136, 1356], [287, 1356], [285, 1205], [828, 1357], [980, 1355]]) dome(x, y, 57);
 
     // Beside the glass, never off in the F-16 (forum.dcs.world/topic/335032): a V when too slow for landing, a ring at the right angle to the air,
@@ -131,7 +132,7 @@ export function classicPanel(left: HTMLCanvasElement, right: HTMLCanvasElement):
     // Small display above the right-hand gauges
     g.font = '700 17px "Courier New", monospace'; g.textAlign = 'left'; g.textBaseline = 'middle';
     const moving = f.gear > 0.01 && f.gear < 0.99;
-    g.fillStyle = moving ? '#ffb52e' : f.gear > 0.5 ? '#4dff7c' : '#2f7f48';
+    g.fillStyle = moving ? '#ffb52e' : f.gear > 0.5 ? '#4dff7c' : '#0f2616';
     for (const x of [812, 834, 823]) { g.beginPath(); g.arc(x, x === 823 ? 1139 : 1157, 7, 0, 7); g.fill(); }
     if (small) {
       g.font = '700 29px Arial, sans-serif'; g.fillStyle = f.controls.brake ? '#ffb52e' : f.flaps > 0.01 ? '#4dff7c' : '#2f7f48';
