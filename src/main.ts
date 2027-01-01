@@ -1012,13 +1012,18 @@ function quarry(turned_: boolean) {
 }
 
 /** The F-35's figures are in the helmet: when the head leaves the nose, and its symbols with it, the ones that matter stay before the eyes. */
-const visor = $('visor'), figures = [...visor.children] as HTMLElement[];
+const visor = $('visor'), figures = [...visor.querySelectorAll<HTMLElement>('i,b,span')];
 function glance(turned_: boolean) {
-  const k = turned_ && view.symbols.helmet && mode === 'flying' ? smooth((Math.max(Math.abs(gaze.side), gaze.up) - 0.3) / 0.2) : 0;
+  // The F-16's and F/A-18E's pilots have a small sight on the visor (JHMCS), of little use with goggles in front of it; the F-22 never got it
+  // (globalsecurity.org, "JHMCS", DOT&E 2004; speed, height and load in it: Wikipedia). Where its figures stand, and 20 degrees, are by judgement.
+  const small = !view.symbols.helmet; if (visor.classList.contains('sight') !== small) visor.classList.toggle('sight', small);
+  const k = turned_ && (small ? view.symbols.sight && tubes.hidden : true) && mode === 'flying' ? smooth((Math.max(Math.abs(gaze.side), gaze.up) - 0.3) / 0.2) : 0;
   visor.hidden = k === 0; if (!k) return;
   visor.style.opacity = k.toFixed(2);
+  if (small) visor.style.setProperty('--wide', `${Math.round(view.focal * 2 * Math.tan(Math.PI / 18))}px`);
   // Upright the radio's words stand at the height of the panel's edge, also while the head is turned: the figures stay above them.
-  visor.style.top = wide ? '' : `${Math.round(Math.min(canvasHeight * 0.4, hood() - 88))}px`;
+  visor.style.left = small ? `${Math.round(view.boresight.x)}px` : '';
+  visor.style.top = small ? `${Math.round(view.boresight.y)}px` : wide ? '' : `${Math.round(Math.min(canvasHeight * 0.4, hood() - 88))}px`;
   const to = Math.round(((flight.attitude().heading + BEARING - gaze.side) * 180 / Math.PI + 720) % 360) || 360, climb = Math.round(flight.vel.y * FEET * 60 / 50) * 50;
   [`${String(to).padStart(3, '0')}°`, String(Math.round(flight.indicated * KNOTS)), String(Math.round(flight.altitude * FEET / 10) * 10), `G ${flight.load.toFixed(1)}`, `${climb > 0 ? '+' : ''}${climb}`]
     .forEach((s, i) => { if (figures[i].textContent !== s) figures[i].textContent = s; });
