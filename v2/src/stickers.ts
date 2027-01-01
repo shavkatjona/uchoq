@@ -70,7 +70,7 @@ export class Livery {
   private drop(s: Sticker) { for (const m of this.made.get(s) ?? []) { m.removeFromParent(); m.geometry.dispose(); } this.made.delete(s); }
   private tex = new Map<string, Promise<[THREE.MeshStandardMaterial, number]>>();
   private look(s: Sticker) { const k = `${s.kind}|${s.value}|${s.font}|${s.color}`; let m = this.tex.get(k); if (!m) this.tex.set(k, m = paint(s).then(([c, r]) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return [this.jet.painted(new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: 1, metalness: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, envMap: this.env, envMapIntensity: this.glow })) as THREE.MeshStandardMaterial, r]; })); return m; }
-  surroundings(env: THREE.Texture | null, k = 1) { if (env === this.env) return; this.env = env; this.glow = k; if (this.own) { this.printed(this.own); this.own.needsUpdate = true; } for (const p of this.tex.values()) void p.then(([m]) => { m.envMap = env; m.envMapIntensity = k; m.needsUpdate = true; }); }
+  surroundings(env: THREE.Texture | null, k = 1) { if (env === this.env) return; k *= this.jet.lift; this.env = env; this.glow = k; if (this.own) { this.printed(this.own); this.own.needsUpdate = true; } for (const p of this.tex.values()) void p.then(([m]) => { m.envMap = env; m.envMapIntensity = k; m.needsUpdate = true; }); }
   private busy = new Map<Sticker, number>();
   async build(s: Sticker) {
     const turn = (this.busy.get(s) ?? 0) + 1; this.busy.set(s, turn); const [mat, ratio] = await this.look(s); if (this.busy.get(s) !== turn || !this.list.includes(s)) return; this.drop(s); const out: THREE.Mesh[] = [];
