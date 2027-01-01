@@ -14,7 +14,7 @@ import type { createFlareScene } from './flares';
 import { haloPicture, missileShape, paint } from './strike';
 
 /** As many at once as the last fight has, and all missiles that can be in the air */
-const JETS = 2, MISSILES = 8, CHUTES = 3;
+const JETS = 3, MISSILES = 8, CHUTES = 3;
 
 /** The other jets, the missiles and what is left of those that were hit. They are F-16s in dark paint, as the squadrons fly them that play the enemy in training. */
 export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>) {
@@ -29,6 +29,7 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>) {
   const friend = new Flight(); friend.startInAir(3000, 240, 1); friend.gear = 0; friend.rpm = 0.85;
   const wing = new Vector3(), smoke = {}, trail = {};
   let jets: ReturnType<typeof createJet>[] = [];
+  const coatOf = new WeakMap<Foe, string>();
   const skins: MeshStandardMaterial[][] = [], coats: string[] = [];
   const pose = new Flight(); pose.startInAir(3000, 240, 1); pose.gear = 0; pose.rpm = 0.95;
   const forward = new Vector3(0, 0, 1);
@@ -66,13 +67,14 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>) {
       const sharp = eye.projectionMatrix.elements[5] * high, size_ = (at: Vector3) => larger(at.distanceTo(eye.position), sharp);
       if (own_ && d.health < 0.7 && d.phase === 'fight') ribbons.ribbon(trail, wing.set(0.8, 0.3, 7.5).applyQuaternion(own_.quat).add(own_.pos), dt, 2.6, 2 + 4 * (1 - d.health), d.health < 0.4); else ribbons.cut(trail);
       jets.forEach((j, i) => {
-        const e: Foe | undefined = d.foes[i];
+        // The last place is for one that still falls while the next ones come.
+        const e: Foe | undefined = i < JETS - 1 ? d.foes[i] : d.wrecks[d.wrecks.length - 1];
         j.group.visible = !!e && !e.gone;
         if (!e || e.gone) return;
         const big = size_(e.pos);
         j.group.position.copy(e.pos); j.group.quaternion.copy(e.quat); j.group.scale.setScalar(big);
         // The ace wears black; the others of his squadron are brown and blue-grey.
-        const coat = e.ace ? '#23211f' : i ? '#4a3f3a' : '#6f7f93';
+        const coat = coatOf.get(e) ?? (e.ace ? '#23211f' : i ? '#4a3f3a' : '#6f7f93'); coatOf.set(e, coat);
         if (coats[i] !== coat) { coats[i] = coat; for (const m of skins[i]) (m.color as Color).set(coat); }
         // The burner while it pulls hard, and wing flaps that follow the pull
         pose.rpm = e.life > 0 && e.load > 2.5 ? 1 : 0.7; pose.surfaces.elevator = -0.05 * Math.min(e.load, 6);
@@ -83,7 +85,7 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>) {
         k.life = e.life; k.flash = Math.max(0, k.flash - dt * 4);
         // Torn back along the jet, and longer the more it has taken
         k.parts.forEach((s, n) => {
-          s.visible = (hurt > 0.01 || k.flash > 0) && e.falling < 14;
+          s.visible = (hurt > 0.01 || k.flash > 0) && e.falling < 40;
           if (!s.visible) return;
           const size = (0.9 + 2.6 * hurt) * (1 - n * 0.16) * (0.8 + 0.4 * Math.random()) + (n ? 0 : 7 * k.flash);
           s.scale.setScalar(size * 2.1 * big); s.material.opacity = clamp(0.45 + hurt, 0, 1) * (1 - n * 0.2);
