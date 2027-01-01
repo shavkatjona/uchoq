@@ -428,12 +428,15 @@ export function createHud(canvas: HTMLCanvasElement) {
       }
       const across = 186, [x, y] = corner(across, top, view), hold = escort ? 20 : 20;
       const third = escort ? m.phase === 'follow' ? { name: 'FOLLOWING', value: `${Math.round(m.along)}`, unit: 's' } : m.phase === 'rock' ? { name: 'ROCK WINGS', value: `${m.swings}/3` } : { name: 'ON STATION', value: `${Math.floor(m.held)}/${hold}`, unit: 's' } : { name: 'FUEL', value: `${Math.round(Math.min(1, m.held / hold) * 100)}`, unit: '%' };
-      const under = cells([{ name: 'RANGE', value: m.far > 950 ? (m.far / 1000).toFixed(1) : String(Math.round(m.far)), unit: m.far > 950 ? 'km' : 'm' }, { ...third, color: m.good ? OK : INK }], x, y, across / 2);
-      if (near && m.phase === 'hold' && m.missing.length() < (escort ? 300 : 90)) {
+      // Upright in the cockpit the three scales stand in the same place, with both figures beside the word.
+      const scales = near && m.phase === 'hold' && m.missing.length() < (escort ? 300 : 90), together = scales && !!view && w <= h;
+      const under = together ? 0 : cells([{ name: 'RANGE', value: m.far > 950 ? (m.far / 1000).toFixed(1) : String(Math.round(m.far)), unit: m.far > 950 ? 'km' : 'm' }, { ...third, color: m.good ? OK : INK }], x, y, across / 2);
+      if (scales) {
         // Three scales: the dot has to come to the middle. Right and left, up and down, forward and back
         const word = m.sign(), wide = 210, cx = w / 2, cy = w > h ? Math.max(top + 118, high * 0.26, ...boxes.map((b) => b[1] + b[3] + 4)) : view ? bottom - 58 : under + 6;
         plate(cx - wide / 2, cy, wide, 46);
         g.fillStyle = m.good ? OK : AMBER; g.font = `800 17px ${WORDS}`; text(word, cx, cy + 20);
+        if (together) { g.fillStyle = INK; g.font = `700 14px ${WORDS}`; text(`${Math.round(m.far)} m`, cx - wide / 2 + 10, cy + 19, 'left'); text(`${third.value}${third.unit === '%' ? '%' : ` ${third.unit ?? ''}`}`, cx + wide / 2 - 10, cy + 19, 'right'); }
         const reach = escort ? [120, 80, 140] : [24, 20, 45], room = escort ? [44, 30, 46] : [3.6, 3, 5], v3 = [m.missing.x, -m.missing.y, m.missing.z];
         for (let i = 0; i < 3; i++) {
           const mid = cx + (i - 1) * 66, half = 27, y0 = cy + 34;
