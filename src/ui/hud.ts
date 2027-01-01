@@ -798,7 +798,9 @@ export function createHud(canvas: HTMLCanvasElement) {
       // Against snow a pilot lowers the dark visor: a shade behind the signs, without an edge, so that green can be read on white.
       if (snowy) {
         const r = gw * 0.72, y = view.boresight.y + 32 * u, shade = g.createRadialGradient(cx, y, r * 0.35, cx, y, r);
-        shade.addColorStop(0, 'rgba(6,16,20,.42)'); shade.addColorStop(1, 'rgba(6,16,20,0)');
+        // At dawn and over fog a light one does, and on final next to none: it would turn the runway's lamps grey.
+        const pale = WEATHER.uDawn.value + WEATHER.uFog.value > 0, deep = !pale ? 0.42 : f.controls.gearDown ? 0.05 : WEATHER.uFog.value > 0 ? 0.36 : 0.18;
+        shade.addColorStop(0, `rgba(6,16,20,${deep})`); shade.addColorStop(1, 'rgba(6,16,20,0)');
         g.save(); g.translate(0, y * 0.2); g.scale(1, 0.8); g.fillStyle = shade; g.fillRect(cx - r, y - r, 2 * r, 2 * r); g.restore();
       }
 
