@@ -1,6 +1,7 @@
 import { BufferAttribute, Color, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, type Vector3 } from 'three';
 import { drawnHeight, groundHeight } from '../sim/terrain-height';
 import { AIR, WEATHER } from './air';
+import { OVERCAST, overcast } from './sky';
 import town from './town.json';
 
 /** Streets and field tracks run along the real fields, which lie askew to the runway. */
@@ -24,7 +25,9 @@ export const GRID = `
 type TownAt = (x: number, z: number) => number;
 
 /** What stands where: `at` is the middle and a number of its own from 0 to 1, `size` its extent and which way the street lies. */
-const PLACE = `attribute vec4 at, size; varying vec3 q, w; flat varying vec3 half_; flat varying float part, own, street;
+/** For the vertex shader of whatever is lit by `lit` */
+export const DULL = `uniform vec3 uSun; flat varying float dull; ${OVERCAST}`;
+const PLACE = `${DULL} attribute vec4 at, size; varying vec3 q, w; flat varying vec3 half_; flat varying float part, own, street;
   // Yard walls lean as the grid does, so that they stay on their plots; a house keeps its square corners and only turns with the street.
   vec3 stand(vec3 p, bool house){
     float a = ${COS.toFixed(6)} * at.x - ${SIN.toFixed(6)} * at.z, b = ${SIN.toFixed(6)} * at.x + ${COS.toFixed(6)} * at.z + 60.0 * sin(a / 265.0) + 10.0 * sin(a / 97.0 + 1.0);
@@ -36,13 +39,14 @@ const PLACE = `attribute vec4 at, size; varying vec3 q, w; flat varying vec3 hal
 
 /** Whitewash, clay, yellow brick, grey blocks: the walls of the valley's villages (tones by judgement, not measured) */
 export const WALLS = `
+  flat varying float dull;
   float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 4375.85); }
   vec3 plaster(float n){ return n < 0.34 ? vec3(0.62, 0.59, 0.52) : n < 0.60 ? vec3(0.40, 0.315, 0.215) : n < 0.82 ? vec3(0.47, 0.36, 0.22) : n < 0.93 ? vec3(0.36, 0.35, 0.33) : vec3(0.42, 0.50, 0.50); }
   float puffs(vec2 p){ vec2 i = floor(p), f = p - i; f *= f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y); }
   /** One where a is inside from..to, with an edge as soft as a pixel */
   float within(float a, float from, float to, float px){ return smoothstep(from - px, from + px, a) * smoothstep(to + px, to - px, a); }
   vec3 lit(vec3 c, vec3 n, float open){
-    float sun = max(dot(n, SUN), 0.0) * open * (1.0 - uRain) * mix(1.0, 0.8, uDawn);
+    float sun = max(dot(n, SUN), 0.0) * open * (1.0 - 0.85 * smoothstep(0.25, 0.6, dull)) * (1.0 - uRain) * mix(1.0, 0.8, uDawn);
     return c * (vec3(1.0, 0.92, 0.79) * sun * 1.75 + mix(vec3(0.42, 0.50, 0.60), vec3(0.70, 0.715, 0.73), uRain) * (0.62 + 0.38 * n.y) * (0.75 + 0.25 * open) + vec3(0.10, 0.085, 0.06) * max(0.3 - n.y, 0.0));
   }`;
 
@@ -65,7 +69,7 @@ function shape() {
 
 function houseMaterial() {
   return new ShaderMaterial({
-    side: DoubleSide, uniforms: { ...WEATHER },
+    side: DoubleSide, uniforms: { ...WEATHER, ...overcast() },
     vertexShader: `${PLACE} attribute float kind; attribute vec3 roof; flat varying vec3 top;
       void main(){
         // Half of the larger houses have a hipped roof: the ridge is shorter and the ends slope as well.
@@ -75,7 +79,7 @@ function houseMaterial() {
         if (roof.x < 0.0 && p.y > 0.9) p = vec3(p.x, 0.80, p.z); // a vine on its frame is only a little arched
         if (p.y > 0.9) p.x -= sign(p.x) * (inset + (hipped ? abs(p.x) - 0.5 : 0.0));
         q = p * size.xyz; half_ = size.xyz * vec3(0.5, 0.62, 0.5); own = at.w; street = size.w; top = roof;
-        w = stand(q, true); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+        dull = overcast(at.xyz); w = stand(q, true); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
       }`,
     fragmentShader: `varying vec3 q, w; flat varying vec3 half_, top; flat varying float part, own, street;
       ${AIR}${WALLS}
@@ -150,14 +154,14 @@ function fence() {
 
 function fenceMaterial() {
   return new ShaderMaterial({
-    side: DoubleSide, uniforms: { ...WEATHER },
+    side: DoubleSide, uniforms: { ...WEATHER, ...overcast() },
     vertexShader: `${PLACE} attribute vec3 kind;
       void main(){
         part = kind.x; own = at.w; street = size.w; half_ = size.xyz * 0.5;
         // Beyond some hundred metres a wall two metres high is less than a pixel: it sinks into its painted line.
         float away = distance(cameraPosition.xz, at.xz), high = (part < 0.5 ? 2.1 + 0.5 * fract(own * 5.1) : 1.75) * smoothstep(620.0, 480.0, away);
         q = vec3((position.x - 0.5) * size.x + kind.y, position.y * (high + 1.0) - 1.0, ((position.z - 0.5) * size.z + kind.z) * -street);
-        w = stand(q, false); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+        dull = overcast(at.xyz); w = stand(q, false); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         if (away > 620.0 || (part > 1.5 && street > 0.0)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }`,
     fragmentShader: `varying vec3 q, w; flat varying vec3 half_; flat varying float part, own, street;

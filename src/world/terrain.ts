@@ -8,7 +8,7 @@ import { RUN, creek, floor, gorge, middle } from '../sim/gorge';
 import { CELLS, INNER, drawnHeight, groundHeight, inGorge, setGorge, type setRelief } from '../sim/terrain-height';
 import { AIR, ALOFT, SPILL, SUN_DIR, withAir, WEATHER } from './air';
 import { blocked, paved } from '../sim/field';
-import { WIDE, cloudShade } from './sky';
+import { OVERCAST, WIDE, overcast } from './sky';
 import { Builder, M } from './solid';
 import { villageShade } from './shadows';
 import town from './town.json';
@@ -237,14 +237,14 @@ function groundMaterial(a: Assets) {
   // Read up to six times for one spot, so each reading has to be cheap.
   WINTER.rock.anisotropy = 2;
   return new ShaderMaterial({
-    uniforms: { ...WEATHER, thrift: THRIFT, near: { value: a.near }, mid: { value: a.mid }, far: { value: a.far }, detail: { value: a.detail }, land: { value: null }, town: { value: a.town }, field: { value: a.field }, sheet: { value: a.materials }, cliff: { value: WINTER.rock }, shade: { value: cloudShade() }, thrown: { value: null }, river: { value: riverMap() }, cut: { value: new Vector4() }, snow: { value: 0 } },
+    uniforms: { ...WEATHER, thrift: THRIFT, near: { value: a.near }, mid: { value: a.mid }, far: { value: a.far }, detail: { value: a.detail }, land: { value: null }, town: { value: a.town }, field: { value: a.field }, sheet: { value: a.materials }, cliff: { value: WINTER.rock }, ...overcast(), thrown: { value: null }, river: { value: riverMap() }, cut: { value: new Vector4() }, snow: { value: 0 } },
     // Under a finer piece of ground the coarse one sinks out of sight.
     vertexShader: `attribute vec4 lie; varying vec3 w, nrm; varying vec4 l; uniform vec4 cut;
       void main(){ w = position; nrm = normal; l = lie; if (all(greaterThan(w.xz, cut.xy)) && all(lessThan(w.xz, cut.zw))) w.y -= 1500.0; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
     fragmentShader: `precision highp sampler2DArray;
       varying vec3 w, nrm; varying vec4 l; uniform sampler2DArray sheet;
-      uniform float snow, thrift; uniform sampler2D near, mid, far, detail, land, town, field, cliff, shade, thrown, river;
-      ${AIR} ${SPILL} ${ALOFT} ${GRID}
+      uniform float snow, thrift; uniform sampler2D near, mid, far, detail, land, town, field, cliff, thrown, river;
+      ${AIR} ${SPILL} ${ALOFT} ${GRID} ${OVERCAST}
       /** Bushes strewn over a slope: x how much of this spot is leaf, y how much is their shadow. Too small to see, they melt into an even tone. */
       // Outside the better pictures every stretch of farms has its own habits: which way the strips run, how narrow they are, what is mostly sown.
       vec3 habit(vec2 cell, float m){ return m < 23000.0 ? vec3(0.0, 1.0, 1.0) : vec3(step(0.5, fract(sin(dot(floor(cell / vec2(9.0, 5.0)), vec2(39.3, 11.1))) * 917.3)), 0.6 + 1.3 * fract(sin(dot(floor((cell + 3.0) / vec2(13.0, 7.0)), vec2(17.9, 53.7))) * 611.7), 0.45 + 1.7 * fract(sin(dot(floor((cell + 5.0) / vec2(11.0, 8.0)), vec2(71.1, 23.9))) * 373.1)); }
@@ -427,6 +427,8 @@ function groundMaterial(a: Assets) {
         // Rivers: a wide bed of gravel, and in it two or three threads of water that wander.
         vec2 course = m < 24500.0 ? texture2D(river, p / ${MID.toFixed(1)} + 0.5).rg * 255.0 - vec2(180.0, 255.0) : vec2(-180.0); float inside = course.x, ragged = inside + 34.0 * a3.g + 16.0 * a2.r + 4.0 * a1.g * f1, bed = smoothstep(-3.0 - pixel, 3.0 + pixel, ragged);
         float plain = (1.0 - lawn) * (1.0 - bed), charted = 1.0 - smoothstep(22000.0, 24000.0, m); // the finer picture ends there
+        // The shadow of a cloud, torn at the rim as the cloud is; whatever stands in it throws none of its own.
+        float dulled = overcast(w); if (dulled > 0.0) dulled = smoothstep(0.25, 0.60, dulled + (0.55 * a3.g + 0.30 * a2.r) * smoothstep(0.02, 0.2, dulled)) * (1.0 - max(uRain, uFog));
         vec2 q2 = gridded(p);
         float lived = texture2D(land, p / ${LAND.toFixed(1)} + 0.5).r * smoothstep(135.0, 165.0, beyond), built = smoothstep(0.25, 0.42, lived * (1.0 + (2.2 * a3.g + 1.6 * a2.g) * smoothstep(700.0, 1800.0, d))) * plain * smoothstep(50600.0, 50000.0, m);
         float close = 0.0, flat_ = 0.0, sunk = 0.0, rut = 0.0, riffle = 0.0;
@@ -451,7 +453,7 @@ function groundMaterial(a: Assets) {
         // Close by, real trees stand there or nothing: a painted crown gives way to the ground of its yard.
         float bare2 = smoothstep(900.0, 450.0, d), blot = smoothstep(0.42, 0.85, cast2.b) * bare2; if (blot > 0.0) street = mix(street, textureLod(town, q2 / ${BLOCK.toFixed(1)}, 4.0).rgb * clamp(0.55 + light * 2.2, 0.6, 1.25) * (1.0 + 0.7 * a1.r + 0.5 * a2.g), blot);
         cast2.g = max(cast2.g, smoothstep(0.1, 0.32, cast2.b) * (1.0 - bare2));
-        street *= mix(1.0, 4.2, cast2.r * (1.0 - blot)) * mix(vec3(1.0), mix(vec3(0.24, 0.27, 0.32), vec3(0.50, 0.55, 0.64), uDawn), cast2.g * (1.0 - 0.9 * max(uRain, uFog)));
+        street *= mix(1.0, 4.2, cast2.r * (1.0 - blot)) * mix(vec3(1.0), mix(vec3(0.24, 0.27, 0.32), vec3(0.50, 0.55, 0.64), uDawn), cast2.g * (1.0 - 0.9 * max(dulled, max(uRain, uFog))));
         if (built > 0.0 && d < 900.0) {
           // Bare yards close by: trodden earth, paler where one walks, weeds and litter along the rest
           float earth = smoothstep(1.08, 1.22, street.r / max(street.g, 0.01)) * smoothstep(0.10, 0.20, street.g) * smoothstep(900.0, 350.0, d);
@@ -657,7 +659,7 @@ function groundMaterial(a: Assets) {
         // The low sun of the dawn grazes the plain and picks out every slope that faces it.
         float sunny = mix(clamp(dot(normalize(nrm), SUN) * (1.0 + 1.9 * uDawn), 0.0, 1.0), 0.5, max(uRain, 0.18 * uDawn));
         c *= vec3(1.0,0.93,0.82) * 0.98 * mix(0.6, 1.34, sunny * 1.05) + vec3(0.060,0.084,0.092);
-        c *= mix(vec3(1.0), vec3(0.50, 0.56, 0.66), texture2D(shade, p / 76000.0 + 0.5).r * (1.0 - uRain) * (1.0 - 0.6 * uDawn));
+        c *= mix(vec3(1.0), vec3(0.45, 0.52, 0.65), dulled * (1.0 - 0.45 * uDawn));
         if (uRain > 0.0) {
           // Rain soaks in: bare earth and dirt tracks turn dark, dry grass loses its straw yellow. Water stands in the ruts and hollows and shows the sky.
           float bare = smoothstep(0.98, 1.20, c.r / max(c.g, 0.002)) * (1.0 - wet), grey = dot(c, vec3(0.3, 0.6, 0.1));
@@ -889,20 +891,20 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, 
   g.setAttribute('look', new InstancedBufferAttribute(look, 4));
   g.instanceCount = count;
   const m = new ShaderMaterial({
-    uniforms: { ...WEATHER, sheet: { value: a.trees }, reach: { value: reach } },
-    vertexShader: `attribute vec4 at, look; uniform float reach; varying vec2 u; varying vec3 tint, w, side; varying vec2 tuft; flat varying vec2 self; uniform vec3 uSun; ${GROWN}
+    uniforms: { ...WEATHER, sheet: { value: a.trees }, reach: { value: reach }, ...overcast() },
+    vertexShader: `attribute vec4 at, look; uniform float reach; varying vec2 u; varying vec3 tint, w, side; varying vec2 tuft; flat varying vec2 self; flat varying float dull; uniform vec3 uSun; ${GROWN} ${OVERCAST}
       void main(){
         vec2 to = normalize(cameraPosition.xz - at.xz);
         side = vec3(position.x * 2.0, dot(to, uSun.xz), dot(vec2(to.y, -to.x), uSun.xz));
         float kind = mod(look.w, 10.0), x = look.w >= 10.0 ? -position.x : position.x;
         u = vec2((mod(kind, 4.0) + x * 0.985 + 0.5) * 0.25, (floor(kind / 4.0) + 0.995 - position.y * 0.985) * 0.5);
-        tint = look.rgb; tuft = vec2(step(6.5, kind) * step(kind, 7.5), position.y); self = vec2(grown(at.xz), slim(kind));
+        tint = look.rgb; tuft = vec2(step(6.5, kind) * step(kind, 7.5), position.y); self = vec2(grown(at.xz), slim(kind)); dull = smoothstep(0.25, 0.6, overcast(at.xyz));
         float away = distance(cameraPosition, at.xyz), size = at.w * (1.0 - smoothstep(reach * 0.8, reach, away));
         w = at.xyz + vec3(to.y, 0.0, -to.x) * across(position.xy, self.x, self.y, tuft.x) * size + vec3(0.0, position.y * size, 0.0);
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         if (away > reach) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }`,
-    fragmentShader: `varying vec2 u; varying vec3 tint, w, side; varying vec2 tuft; flat varying vec2 self; uniform sampler2D sheet;
+    fragmentShader: `varying vec2 u; varying vec3 tint, w, side; varying vec2 tuft; flat varying vec2 self; flat varying float dull; uniform sampler2D sheet;
       ${AIR} ${SPILL}
       void main(){
         // Boughs reach out elsewhere on every tree; at the sides of the picture nothing moves, lest its neighbour shows.
@@ -925,7 +927,7 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, 
         // A crown is round: the half towards the sun is bright, and against a low sun it stands dark.
         float facing = clamp(side.y * sqrt(max(1.0 - side.x * side.x, 0.0)) + side.z * side.x + 0.55 * SUN.y, 0.0, 1.0);
         c *= mix(vec3(1.0), vec3(0.58, 0.62, 0.68), uRain); // wet leaves, no sun on them
-        c *= mix(vec3(1.0), mix(vec3(0.42, 0.45, 0.50), vec3(1.34, 1.30, 1.20), facing), (0.75 + 0.25 * uDawn) * (1.0 - uRain) * (1.0 - uNight) * (1.0 - uFog) * (1.0 - 0.6 * dry));
+        c *= mix(vec3(1.0), mix(vec3(0.42, 0.45, 0.50), vec3(1.34, 1.30, 1.20), facing * (1.0 - dull)) * (1.0 - vec3(0.34, 0.30, 0.18) * dull), (0.75 + 0.25 * uDawn) * (1.0 - uRain) * (1.0 - uNight) * (1.0 - uFog) * (1.0 - 0.6 * dry));
         vec3 near = uNight > 0.0 && abs(w.x) < 200.0 && abs(w.z) < 2400.0 ? veil(c * spill(w.xz), w - cameraPosition, cameraPosition.y) * uNight : vec3(0.0);
         gl_FragColor = vec4(air(c, w - cameraPosition, cameraPosition.y) + near, 1.0);
         #include <tonemapping_fragment>
@@ -941,12 +943,12 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, 
   const far = Math.min(reach, 1800);
   const dark = new Mesh(g, new ShaderMaterial({
     transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -300,
-    uniforms: { ...WEATHER, sheet: { value: a.trees } },
-    vertexShader: `attribute vec4 at, look; varying vec2 u; varying float fade; uniform vec3 uSun; ${GROWN}
+    uniforms: { ...WEATHER, ...overcast(), sheet: { value: a.trees } },
+    vertexShader: `attribute vec4 at, look; varying vec2 u; varying float fade; uniform vec3 uSun; ${GROWN} ${OVERCAST}
       void main(){
         float kind = mod(look.w, 10.0), x = look.w >= 10.0 ? -position.x : position.x, away = distance(cameraPosition, at.xyz);
         u = vec2((mod(kind, 4.0) + x * 0.985 + 0.5) * 0.25, (floor(kind / 4.0) + 0.995 - position.y * 0.985) * 0.5);
-        fade = 1.0 - smoothstep(${(far * 0.6).toFixed(1)}, ${far.toFixed(1)}, away);
+        fade = (1.0 - smoothstep(${(far * 0.6).toFixed(1)}, ${far.toFixed(1)}, away)) * (1.0 - 0.85 * smoothstep(0.25, 0.6, overcast(at.xyz)));
         float lean = length(uSun.xz); vec2 s = -uSun.xz / lean;
         vec2 q = at.xz + (vec2(s.y, -s.x) * across(position.xy, grown(at.xz), slim(kind), 0.0) + s * position.y * min(lean / uSun.y, 5.0)) * at.w;
         gl_Position = projectionMatrix * viewMatrix * vec4(q.x, at.y + 0.03 * at.w + 0.05, q.y, 1.0);
