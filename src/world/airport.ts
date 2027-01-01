@@ -7,7 +7,7 @@ import {
 import type { Assets, ParkedJet } from '../assets';
 import { columns, corners, summed } from '../pack';
 import type { PlaneId } from '../planes';
-import { EXITS, LINED, PAVED, SHELTERS, STANDS, TAXI, along, type Route, type Strip } from '../sim/field';
+import { EXITS, LINED, PAVED, SHELTERS, STANDS, TAXI, along, type Path, type Route, type Strip } from '../sim/field';
 import { RUNWAY } from '../sim/terrain-height';
 import { AIR, SPILL, FOG_THICK, FOG_TOP, LID, SUN_DIR, WEATHER } from './air';
 import { createBustle } from './bustle';
@@ -827,8 +827,9 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
   group.add(lamps, wet);
 
   // Green lamps in the middle of the way to the runway: they are lit ahead of the jet and go out behind it.
-  const every = 12, chain = Array.from({ length: Math.floor((LINED + 24) / every) }, (_, i) => along((i + 1) * every));
-  const guide = lights(chain.flatMap(([x, z]) => [x, 0.12, z]), new Array(chain.length * 3).fill(0), 0.42), guideTint = guide.geometry.getAttribute('tint') as BufferAttribute;
+  // The way back after a landing may be longer than the way out: there are lamps for both, and they are laid anew when the way changes.
+  const every = 12, most = 170, guide = lights(new Array(most * 3).fill(0), new Array(most * 3).fill(0), 0.42), guideTint = guide.geometry.getAttribute('tint') as BufferAttribute, guideAt = guide.geometry.getAttribute('position') as BufferAttribute;
+  let laid: Path | null = null, lamped = 0; guide.frustumCulled = false;
   guide.visible = false; group.add(guide);
   // The lamps in the mouths of the shelters, lit after dark
   const sheds = lights(SHELTERS.flatMap((z) => [220.5, 7.2, z, 297.5, 7.2, z]), SHELTERS.flatMap(() => [1, 0.93, 0.78, 1, 0.93, 0.78]), 0.7); sheds.visible = false; group.add(sheds);
@@ -867,7 +868,12 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
       papiTint.needsUpdate = true;
       guide.visible = way.active;
       if (way.active) {
-        chain.forEach((_, i) => { const far = (i + 1) * every - way.at, k = far < 2 ? 0 : far < 170 ? 1.2 : 0.25; guideTint.setXYZ(i, 0.08 * k, k, 0.32 * k); });
+        if (laid !== way.path) {
+          laid = way.path; lamped = Math.min(most, Math.floor((way.home ? way.left + way.at - 6 : LINED + 24) / every));
+          for (let i = 0; i < lamped; i++) { const [x, z] = along((i + 1) * every, laid); guideAt.setXYZ(i, x, 0.12, z); }
+          guideAt.needsUpdate = true; guide.geometry.setDrawRange(0, lamped);
+        }
+        for (let i = 0; i < lamped; i++) { const far = (i + 1) * every - way.at, k = far < 2 ? 0 : far < 170 ? 1.2 : 0.25; guideTint.setXYZ(i, 0.08 * k, k, 0.32 * k); }
         guideTint.needsUpdate = true;
       }
       for (const l of [lamps, papi, guide, sheds]) (l.material as ShaderMaterial).uniforms.scale.value = pixelRatio;

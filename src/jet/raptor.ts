@@ -1,9 +1,11 @@
 import { kilopounds, pounds, pph } from '../ui/units';
-import { clamp } from '../sim/flight';
+import { clamp, type Flight } from '../sim/flight';
 import { readings } from './readings';
 import { messages } from './messages';
 import type { DrawPanel, PanelSpec } from './cockpit';
 import { fuelFlow, horizon } from './panorama';
+import { beam } from './beam';
+import { BEARING } from '../world/air';
 
 /** The F-22: head-up display on one curved glass, keypad below it, two small screens, one large with a smaller one on each side and below. No canopy bow. */
 export const RAPTOR: PanelSpec = {
@@ -73,16 +75,9 @@ export function raptorPanel(map: HTMLCanvasElement): DrawPanel {
     // Large screen: the land below, the jet in the middle, the way to the runway and how far it is
     screen(447, 1184, 222, 223, () => g.drawImage(map, 447, 1184, 222, 223));
 
-    // Left: artificial horizon under a rose that shows the runway
-    screen(226, 1215, 173, 173, () => {
-      const cx = 312, cy = 1301;
-      horizon(g, 226, 1215, 173, 173, cx, cy, pitch, bank, 2.1);
-      g.strokeStyle = AMBER; g.lineWidth = 4; g.beginPath(); g.moveTo(cx - 46, cy); g.lineTo(cx - 16, cy); g.lineTo(cx - 16, cy + 8); g.moveTo(cx + 46, cy); g.lineTo(cx + 16, cy); g.lineTo(cx + 16, cy + 8); g.stroke();
-      if (Math.hypot(f.pos.x, f.pos.z) > 300) {
-        g.save(); g.translate(cx, cy); g.rotate(Math.atan2(-f.pos.x, f.pos.z) - heading);
-        g.fillStyle = GREEN; g.beginPath(); g.moveTo(0, -80); g.lineTo(9, -63); g.lineTo(-9, -63); g.fill(); g.restore();
-      }
-    });
+    // Left: a full attitude indicator with figures on its ladder, a scale for the bank, the heading below with the way to the runway, and on final the two beams.
+    // Laid out as such electronic indicators usually are, from memory; what the F-22 itself shows here is not published.
+    screen(226, 1215, 173, 173, () => attitude(g, f, text, pitch, bank, heading));
 
     // Right: the jet from above with its wheels, flaps, brake and burner
     screen(717, 1215, 174, 173, () => {
@@ -120,6 +115,59 @@ export function raptorPanel(map: HTMLCanvasElement): DrawPanel {
       text('min', 479, 1658, 15, DIM, 'left'); text(left > 0 && left < 100 ? String(Math.round(left)) : '--', 637, 1658, 20, low ? RED : WHITE, 'right');
     });
   };
+}
+
+type Write = (s: string, x: number, y: number, size: number, color?: string, align?: CanvasTextAlign) => void;
+const DEG = Math.PI / 180;
+
+function attitude(g: G, f: Flight, text: Write, pitch: number, bank: number, heading: number) {
+  const x = 226, y = 1215, w = 173, cx = 312.5, cy = 1290, k = 3.1, r = 64;
+  const nose = clamp(pitch / DEG, -89, 89), line = nose * k;
+  g.save(); g.translate(cx, cy); g.rotate(-bank);
+  // A little of the sky and of the ground always stays in sight, so that up is known in a steep dive too
+  const edge = clamp(line, -66, 66);
+  g.fillStyle = '#2b78b0'; g.fillRect(-200, edge - 400, 400, 400); g.fillStyle = '#69421f'; g.fillRect(-200, edge, 400, 400);
+  g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.beginPath();
+  if (edge === line) { g.moveTo(-200, line); g.lineTo(200, line); }
+  const from = Math.ceil((nose - 15) / 5) * 5;
+  for (let p = from; p <= nose + 15; p += 5) {
+    const at = line - p * k, half = p % 10 ? 11 : 23;
+    if (p && Math.abs(p) <= 85 && Math.abs(at) < 47) { g.moveTo(-half, at); g.lineTo(half, at); }
+  }
+  g.stroke();
+  for (let p = from; p <= nose + 15; p += 5) {
+    const at = line - p * k;
+    if (p && p % 10 === 0 && Math.abs(p) <= 80 && Math.abs(at) < 44 && Math.abs(at) > 11) { text(String(Math.abs(p)), -28, at + 1, 18, '#fff', 'right'); text(String(Math.abs(p)), 28, at + 1, 18, '#fff', 'left'); }
+  }
+  // The pointer stays with the sky, its scale with the jet
+  g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, -r + 1); g.lineTo(6.5, -r + 12); g.lineTo(-6.5, -r + 12); g.fill();
+  g.restore();
+  g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.beginPath();
+  for (const d of [-60, -45, -30, -20, -10, 0, 10, 20, 30, 45, 60]) { const a = d * DEG, l = d % 30 ? 5 : 9; g.moveTo(cx + Math.sin(a) * r, cy - Math.cos(a) * r); g.lineTo(cx + Math.sin(a) * (r + l), cy - Math.cos(a) * (r + l)); }
+  g.stroke();
+  g.strokeStyle = '#1a1204'; g.lineWidth = 7.5; const wings = () => { g.beginPath(); g.moveTo(cx - 50, cy); g.lineTo(cx - 20, cy); g.lineTo(cx - 20, cy + 8); g.moveTo(cx + 50, cy); g.lineTo(cx + 20, cy); g.lineTo(cx + 20, cy + 8); g.moveTo(cx - 2, cy); g.lineTo(cx + 2, cy); g.stroke(); };
+  wings(); g.strokeStyle = '#ffd23c'; g.lineWidth = 4.5; wings();
+  // Heading, and where the runway lies from here
+  const top = y + w - 31, turn = Math.atan2(-f.pos.x, f.pos.z) - heading, off = Math.atan2(Math.sin(turn), Math.cos(turn)) / DEG, course = (heading + BEARING) / DEG, step = 2.3;
+  g.fillStyle = '#04080a'; g.fillRect(x, top, w, 31);
+  g.strokeStyle = '#9fb2b0'; g.lineWidth = 2; g.beginPath();
+  for (let d = Math.ceil((course - 38) / 10) * 10; d <= course + 38; d += 10) { const at = cx + (d - course) * step; g.moveTo(at, top); g.lineTo(at, top + (d % 30 ? 6 : 11)); }
+  g.stroke();
+  g.fillStyle = '#04080a'; g.fillRect(cx - 24, top + 1, 48, 30); text(String(Math.round((course % 360 + 360) % 360) || 360).padStart(3, '0'), cx, top + 17, 26, WHITE);
+  if (Math.hypot(f.pos.x, f.pos.z) > 300) {
+    // At the edge it points to the side on which the runway lies
+    const at = cx + clamp(off * step, -78, 78), side = Math.abs(off * step) > 78 ? Math.sign(off) : 0;
+    g.fillStyle = GREEN; g.beginPath();
+    if (side) { g.moveTo(at + 6 * side, top + 17); g.lineTo(at - 6 * side, top + 9); g.lineTo(at - 6 * side, top + 25); } else { g.moveTo(at, top + 1); g.lineTo(at + 8, top - 11); g.lineTo(at - 8, top - 11); }
+    g.fill();
+  }
+  const on = beam(f, heading);
+  if (on) {
+    const gx = x + w - 11, ly = top - 23, span = 40;
+    g.fillStyle = 'rgba(3,7,9,.55)'; g.fillRect(gx - 8, cy - span - 8, 17, 2 * span + 16);
+    g.fillStyle = '#fff'; for (const i of [-1, -0.5, 0.5, 1]) { g.beginPath(); g.arc(gx, cy + i * span, 2.6, 0, 7); g.fill(); g.beginPath(); g.arc(cx + i * span, ly, 2.6, 0, 7); g.fill(); }
+    g.fillStyle = '#ff6cf0'; for (const [px, py] of [[gx, cy + on.high * span], [cx - on.right * span, ly]]) { g.beginPath(); g.moveTo(px, py - 8); g.lineTo(px + 7, py); g.lineTo(px, py + 8); g.lineTo(px - 7, py); g.fill(); }
+  }
 }
 
 /** The F-22 from above, about 150 units long. */

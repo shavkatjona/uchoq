@@ -52,11 +52,28 @@ export const WAY: [number, number][] = [
   [PARKING.x, PARKING.z], ...bend(247, PARKING.z, 12, 12, true), ...bend(259, 1010, -20, 20, false), ...bend(170, 1030, -20, 20, true),
   ...bend(150, L - 96, -26, 26, false), ...bend(26, L - 70, -26, -30, true), [0, L - 150],
 ];
+/** A way over the field, and how many metres from its beginning each of its points lies */
+export interface Path { way: [number, number][]; miles: number[] }
+const measured = (way: [number, number][]): Path => ({ way, miles: way.reduce<number[]>((m, [x, z], i) => { m.push(i ? m[i - 1] + Math.hypot(x - way[i - 1][0], z - way[i - 1][1]) : 0); return m; }, []) });
+const OUT = measured(WAY);
 /** Metres from the parking place at each of those points */
-export const MILES = WAY.reduce<number[]>((m, [x, z], i) => { m.push(i ? m[i - 1] + Math.hypot(x - WAY[i - 1][0], z - WAY[i - 1][1]) : 0); return m; }, []);
+export const MILES = OUT.miles;
+
+/** The stand on the apron that is kept free for the player, and where a jet stands in it */
+export const STAND = { x: 332, z: STANDS[2] };
+/** From where the jet stands on the runway to that stand: off at the next exit before its nose, along the taxiway and the yellow lines of
+ *  the apron. Nothing when it stands across the runway, beside it or past the last exit. */
+export function homeward(x: number, z: number, heading: number): Path | null {
+  const ahead = Math.cos(heading) > 0 ? -1 : 1, near = (e: number) => (e - z) * ahead;
+  const exit = EXITS.filter((e) => near(e) > 45).sort((a, b) => near(a) - near(b))[0];
+  if (exit === undefined || Math.abs(x) > W || Math.abs(Math.sin(heading)) > 0.5) return null;
+  const s = -Math.sign(exit);
+  return measured([[0, z], ...bend(0, exit - ahead * 30, 26, ahead * 30, false), ...bend(124, exit, 26, s * 26, true), ...bend(150, -s * 20, 20, s * 20, false),
+    ...bend(185, 0, 20, -20, true), ...bend(205, STAND.z + 16, 16, -16, false), [STAND.x, STAND.z]]);
+}
 
 /** The point so many metres along the way */
-export function along(m: number): [number, number] {
+export function along(m: number, { way: WAY, miles: MILES } = OUT): [number, number] {
   let i = 1; while (i < MILES.length - 1 && MILES[i] < m) i++;
   const t = Math.min(1, Math.max(0, (m - MILES[i - 1]) / (MILES[i] - MILES[i - 1])));
   return [WAY[i - 1][0] + (WAY[i][0] - WAY[i - 1][0]) * t, WAY[i - 1][1] + (WAY[i][1] - WAY[i - 1][1]) * t];
@@ -66,7 +83,7 @@ export function along(m: number): [number, number] {
 export const STOP = MILES[WAY.findIndex(([x, z]) => x === 26 && z === L - 70)] - 43, LINED = MILES[MILES.length - 2];
 
 /** How far along the way a spot is, looking only near where the jet was before, and how far beside it (right is more than nothing) */
-export function follow(x: number, z: number, before: number) {
+export function follow(x: number, z: number, before: number, { way: WAY, miles: MILES } = OUT) {
   let best = { at: before, off: Infinity };
   for (let i = 1; i < WAY.length; i++) {
     if (MILES[i] < before - 60 || MILES[i - 1] > before + 90) continue;
@@ -77,24 +94,31 @@ export function follow(x: number, z: number, before: number) {
   return best;
 }
 
-/** The way to the runway, and how much of it lies behind the jet */
+/** The way to the runway or back from it, and how much of it lies behind the jet */
 export class Route {
   at = 0;
   /** Metres to the right of the middle, less than nothing to the left */
   off = 0;
   /** From the parking place until the jet stands on the runway */
   active = false;
-  start(on: boolean) { this.at = this.off = 0; this.active = on; }
+  /** After a landing, back to the apron */
+  home = false;
+  path = OUT;
+  start(on: boolean) { this.at = this.off = 0; this.active = on; this.home = false; this.path = OUT; }
+  back(path: Path) { this.start(true); this.home = true; this.path = path; }
+  /** Metres still to go */
+  get left() { return this.path.miles[this.path.miles.length - 1] - this.at; }
   /** On the runway, and not yet pointing down it from its middle: `aim` is how far the nose should still come round, right is more than nothing */
-  get turning() { return this.at > LINED - 4; }
+  get turning() { return !this.home && this.at > LINED - 4; }
   aim = 0;
   /** Which way to turn, 0 for straight on; it changes its mind only at a clear difference, so that the words stay calm */
   swing = 0;
   update({ x, z }: { x: number; z: number }, onGround: boolean, heading = 0, speed = 0) {
     if (!this.active) return;
-    const { at, off } = follow(x, z, this.at);
+    const { at, off } = follow(x, z, this.at, this.path);
     if (Number.isFinite(off)) this.off = off;
     this.at = Math.max(this.at, at);
+    if (this.home) { if (!onGround) this.active = false; return; }
     // Back to the middle at a shallow angle, and straight once there
     const round = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)); this.aim = round(Math.max(-0.5, Math.min(0.5, -x / 40)) - heading);
     if (Math.abs(this.aim) > 0.35) this.swing = Math.sign(this.aim); else if (Math.abs(this.aim) < 0.08 || this.aim * this.swing < 0) this.swing = 0;
@@ -103,7 +127,7 @@ export class Route {
 }
 
 /** Metres to the next bend, which way it goes (1 right) and whether the jet is in it now */
-export function bendAhead(at: number): { far: number; way: number } | null {
+export function bendAhead(at: number, { way: WAY, miles: MILES } = OUT): { far: number; way: number } | null {
   for (let i = 1; i < WAY.length - 1; i++) {
     if (MILES[i] < at - 1) continue;
     const [a, b, c] = [WAY[i - 1], WAY[i], WAY[i + 1]], turn = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);

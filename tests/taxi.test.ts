@@ -3,7 +3,7 @@ import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { PLANES, type PlaneId } from '../src/planes';
 import { Radio } from '../src/radio';
-import { MILES, Route, STOP, WAY, along, bendAhead, blocked, paved } from '../src/sim/field';
+import { MILES, Route, STAND, STOP, WAY, along, bendAhead, blocked, homeward, paved } from '../src/sim/field';
 import { Flight, clamp } from '../src/sim/flight';
 import { Range } from '../src/sim/range';
 import { Strike } from '../src/sim/strike';
@@ -77,5 +77,32 @@ describe('from the shelter to the runway', () => {
     expect(f.running).toBe(true); expect(f.power).toBe(1); expect(Math.round(f.turns())).toBe(60);
     f.controls.throttle = 0.4; for (let i = 0; i < 900 && !f.crash; i++) f.update(1 / 30);
     expect(f.crash).toBe('building');
+  });
+});
+
+describe('from the runway back to the stand', () => {
+  it('leads over paving past every building, whichever way the jet rolled out', () => {
+    for (const [z, heading] of [[600, 0], [470, 0], [100, 0.1], [-360, 0], [-1200, -0.1], [-900, Math.PI], [0, Math.PI], [900, 3.1]] as [number, number][]) {
+      const path = homeward(4, z, heading)!, end = path.miles[path.miles.length - 1]; expect(path, `${z}`).toBeTruthy();
+      for (let m = 0; m < end; m += 3) { const [x, y] = along(m, path); expect(paved(x, y, 0), `${z}, ${m}: ${x} ${y}`).toBe(true); expect(blocked(x, y, 6), `${z}, ${m}: ${x} ${y}`).toBe(false); }
+      expect(along(end, path)).toEqual([STAND.x, STAND.z]);
+    }
+  });
+  it('is offered only to one who stands along the runway with an exit before the nose', () => {
+    expect(homeward(0, -1320, 0)).toBeNull(); expect(homeward(40, 0, 0)).toBeNull(); expect(homeward(0, 0, 1.2)).toBeNull(); expect(homeward(0, 1320, Math.PI)).toBeNull();
+  });
+  it.each(['f16', 'f35', 'f18', 'f22'] as PlaneId[])('%s gets there by the words alone, and the engine runs out', (id) => {
+    const f = new Flight(), way = new Route(), plane = PLANES[id], said: string[] = []; f.spec = plane.flight; f.startOnRunway(); f.pos.z = 100; f.pos.x = 5; f.controls.brake = true; f.update(1 / 30);
+    way.back(homeward(f.pos.x, f.pos.z, f.attitude().heading)!);
+    let t = 0, worst = 0; const c = f.controls;
+    for (; t < 260 && !f.crash && !f.cold; t += 1 / 30) {
+      const words = hint(f, plane, 'landing', t, true, way); if (said[said.length - 1] !== words) said.push(words);
+      const slow = /^Too fast|^Turn ahead|^Slowing|^Your stand/.test(words); c.brake = slow; c.throttle = slow ? 0 : f.speed < 2 ? 0.3 : f.speed < 11 ? 0.2 : 0;
+      const [x, z] = along(way.at + 4 + f.speed, way.path), turn = Math.atan2(x - f.pos.x, -(z - f.pos.z)) - f.attitude().heading; c.roll = way.left < 18 ? 0 : clamp(Math.atan2(Math.sin(turn), Math.cos(turn)) * 2.5, -1, 1);
+      if (way.left < 12 && f.speed < 0.3 && f.running) f.cut();
+      f.update(1 / 30); way.update(f.pos, f.onGround, f.attitude().heading, f.speed); worst = Math.max(worst, Math.abs(way.off));
+    }
+    const say = `${id} ${t.toFixed(0)} s, off ${worst.toFixed(1)}, ends ${f.pos.x.toFixed(1)} ${f.pos.z.toFixed(1)} ${f.attitude().heading.toFixed(2)}, ${f.crash}: ${said.slice(0, 40).join(' | ')}`; if (process.env.TALK) writeFileSync(`${process.env.TALK}/home-${id}.txt`, say);
+    expect(f.crash, say).toBeFalsy(); expect(f.cold, say).toBe(true); expect(worst, say).toBeLessThan(8); expect(Math.hypot(f.pos.x - STAND.x, f.pos.z - STAND.z), say).toBeLessThan(13);
   });
 });
