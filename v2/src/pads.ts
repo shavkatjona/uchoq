@@ -4,7 +4,7 @@ import { clamp } from './maths';
 /** `gas` 1 open it, -1 close it. `stick` 1 move it all round, 2 pull it. */
 export interface Ask { gas: -1 | 0 | 1; brake: boolean; stick: 0 | 1 | 2; }
 export interface Now { step: string; /** knots over the ground and through the air */ gs: number; kt: number; lever: number; ground: boolean; agl: number; app: number; cruise: number; /** something else holds the speed */ held: boolean; braking: boolean; airbrake: boolean; /** metres to the stop line */ line: number; }
-const GROUND = /^(taxi|line|vacate|home)$/;
+const GROUND = /^(taxi|line|vacate|home|offback|short)$/;
 /** `was` is the last call: one that stands goes out only at a second limit further on, so that it does not flicker when the speed hovers at the first. */
 export function asks(n: Now, was: Ask | null = null): Ask {
   const fast = !!was && (was.gas < 0 || was.brake), weak = !!was && was.gas > 0;
@@ -17,7 +17,7 @@ export function asks(n: Now, was: Ask | null = null): Ask {
   else if (s === 'run') { a.brake = !n.braking; if (n.lever < .4) a.gas = 1; }
   else if (s === 'roll') { if (n.lever < .95) a.gas = 1; }
   else if (s === 'rotate') a.stick = 2;
-  else if (s === 'slow' || s === 'stand') { if (open) a.gas = -1; a.brake = !n.braking; }
+  else if (s === 'slow' || s === 'stand' || s === 'off') { if (open) a.gas = -1; a.brake = !n.braking; }
   else if (!n.ground && !n.held) {
     if (s === 'out') { if (n.kt > n.cruise + (fast ? 45 : 60)) slower(false); else if (n.kt < n.cruise - (weak ? 70 : 90) && n.lever < .6) a.gas = 1; }
     else if (s === 'back' || s === 'down') { if (n.kt > (s === 'down' ? 250 : 320) - (fast ? 15 : 0)) slower(!n.airbrake); else if (n.kt < n.app + (weak ? 25 : 15) && n.lever < .5) a.gas = 1; }
