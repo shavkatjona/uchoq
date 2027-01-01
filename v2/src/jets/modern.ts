@@ -8,7 +8,7 @@ const KT = 1.94384, FT = 3.28084, LB = 2.20462; type D = CanvasRenderingContext2
 export type Page = (d: D, x: number, y: number, w: number, h: number, f: Flight, n: Nav, s: Sys) => void;
 export type Name = 'EFI' | 'TSD' | 'ENG' | 'FUEL' | 'FCS' | 'CKL' | 'ICAWS' | 'CNI' | 'SMS';
 /** Speed as the jet's computer shows it: the probes feel nothing below about 30 knots. */
-export const knots = (f: Flight) => f.onGround && f.cas * KT < 30 ? 0 : Math.round(f.cas * KT);
+export const knots = (f: Flight) => Math.round(f.ias);
 /** Thrust in the jet's own per cent: 100 without afterburner, 150 with all of it. */
 export const thrust = (f: Flight, i = 0) => { const e = f.engines[i], a = clamp((e.n - f.s.idle) / (1 - f.s.idle)); return e.n < .1 ? 0 : Math.round(6 * clamp(e.n / f.s.idle) + 94 * a ** 1.5 + 50 * e.burn); };
 const pounds = (v: number) => (Math.round(v * LB / 50) * 50).toLocaleString('en-US');

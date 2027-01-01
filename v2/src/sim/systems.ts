@@ -7,7 +7,7 @@ export type Switch = 'batt' | 'apu' | 'engR' | 'engL' | 'gen' | 'air' | 'park' |
 /** Everything between the switches and the jet: power, the small turbine, starting the engines, canopy, warnings. */
 export class Systems {
   on: Record<Switch, boolean> = { batt: false, apu: false, engR: false, engL: false, gen: false, air: false, park: true, canopy: false, gear: true, flap: false, test: false, idleR: false, idleL: false };
-  power = false; apu = 0; canopy = 1; boot = 0; warn: string[] = []; stall = false; pull = false; /** Light test: how far it is, 0 when it does not run. */ test = 0; tested = false; /** The last thing that was refused, in words. */ refuse = '';
+  power = false; apu = 0; canopy = 1; boot = 0; warn: string[] = []; stall = false; pull = false; /** Light test: how far it is, 0 when it does not run. */ test = 0; tested = false; /** Has been in the air since the start. */ flown = false; /** The last thing that was refused, in words. */ refuse = '';
   constructor(public id: JetId, public f: Flight) {}
   /** An engine as its switch names it; the F-35 has only one. */
   engine(k: 'engR' | 'engL') { const e = this.f.engines; return this.id === 'f35' ? e[0] : e[k === 'engL' ? 0 : 1]; }
@@ -16,7 +16,7 @@ export class Systems {
   press(k: Switch) {
     const { f, on } = this, f14 = this.id === 'f14'; this.refuse = ''; const no = (s: string) => { this.refuse = s; return false; };
     // the F-14's throttles stand at OFF until the engine turns fast enough: then IDLE lets the fuel in
-    if (k === 'idleR' || k === 'idleL') { const e = this.engine(k === 'idleR' ? 'engR' : 'engL'); if (on[k]) return no('Dvigatel ishlayapti, dastakni pastdagi gaz bilan suring'); if (!e.crank) return no('Avval shu dvigatelni aylantiring'); if (e.n < .19) return no('Aylanish 20 foizga yetsin. Yoqilg‘i erta berilsa, dvigatel qizib ketadi'); on[k] = true; return true; }
+    if (k === 'idleR' || k === 'idleL') { const e = this.engine(k === 'idleR' ? 'engR' : 'engL'); if (on[k]) { if (!this.flown || !on.park || f.vel.length() > .5) return no('Dvigatel ishlab tursin: u faqat to‘xtash joyida o‘chiriladi'); on[k] = false; e.on = e.crank = false; return true; } if (!e.crank) return no('Avval shu dvigatelni aylantiring'); if (e.n < .19) return no('Aylanish 20 foizga yetsin. Yoqilg‘i erta berilsa, dvigatel qizib ketadi'); on[k] = true; return true; }
     if (f14 && (k === 'engR' || k === 'engL') && this.engine(k).on) return no('Bu dvigatel allaqachon ishlayapti');
     if (k === 'engR' || k === 'engL') {
       const e = this.engine(k); if (on[k]) { if (!f.onGround) return no('Havoda dvigatel o‘chirilmaydi'); on[k] = false; e.on = e.crank = false; return true; }
@@ -36,7 +36,7 @@ export class Systems {
     for (const k of ['engR', 'engL'] as const) { if (k === 'engL' && this.id === 'f35') continue; const e = this.engine(k); if (e.crank && e.n > .2 && (!f14 || on[k === 'engR' ? 'idleR' : 'idleL'])) e.on = true; if (e.on && e.n > .5 && e.crank) { e.crank = false; if (f14) on[k] = false; /* the starter lets go and its switch springs back */ } }
     f.hyd = f.engines.some((e) => e.n > .45) || (!f14 && this.apu > .95); this.canopy = toward(this.canopy, on.canopy ? 0 : 1, this.power ? dt / 5.5 : 0);
     f.c.gear = on.gear; f.c.flap = on.flap; f.c.park = on.park;
-    if (this.test) { this.test += dt / 5; if (this.test >= 1) { this.test = 0; this.tested = true; on.test = false; } } const w: string[] = [], kt = f.cas * KT, air = !f.onGround; this.stall = air && f.alpha > f.s.stall * .0175 && f.tas > 20; this.pull = air && f.gear < .5 && f.vs < -12 && f.agl < -f.vs * 7 && f.agl < 900;
+    if (!f.onGround && f.agl > 15) this.flown = true; if (this.test) { this.test += dt / 5; if (this.test >= 1) { this.test = 0; this.tested = true; on.test = false; } } const w: string[] = [], kt = f.cas * KT, air = !f.onGround; this.stall = air && f.alpha > f.s.stall * .0175 && f.tas > 20; this.pull = air && f.gear < .5 && f.vs < -12 && f.agl < -f.vs * 7 && f.agl < 900;
     if (this.pull) w.push('PULL UP'); if (this.stall) w.push('STALL'); if (this.canopy > .01) w.push('CANOPY'); for (const [i, e] of f.engines.entries()) if (!e.on) w.push(f.engines.length > 1 ? `ENGINE ${'LR'[i]}` : 'ENGINE'); if (!f.hyd) w.push('HYD PRESS');
     if (on.park && f.hyd) w.push('PARK BRAKE'); if (f.fuel < f.s.fuelMax * .12) w.push('FUEL LOW'); if (air && !on.gear && kt < 190 && f.agl < 300 && f.vs < -1) w.push('GEAR UP'); this.warn = w;
   }

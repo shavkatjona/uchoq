@@ -219,7 +219,7 @@ def join(name, objs, mat=None):
     for o in objs: bpy.data.objects.remove(o)
     n = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(n); n.matrix_world = M; n['mat'] = 'mixed'; return n
 
-MATS = ['skin', 'metal', 'dark', 'bay', 'tyre', 'hot', 'glass', 'chrome', 'white', 'lampR', 'lampG', 'lampW', 'seat', 'nose']
+MATS = ['skin', 'metal', 'dark', 'bay', 'tyre', 'hot', 'glass', 'chrome', 'white', 'lampR', 'lampG', 'lampW', 'seat', 'nose', 'rub', 'cad', 'red', 'stl', 'ti', 'yel', 'lampS']
 
 def child(o, parent):
     w = o.matrix_world.copy(); o.parent = parent; o.matrix_parent_inverse = Matrix.Identity(4); bpy.context.view_layer.update(); o.matrix_basis = parent.matrix_world.inverted() @ w; bpy.context.view_layer.update()
@@ -227,7 +227,7 @@ def child(o, parent):
 def empty(name, p):
     o = bpy.data.objects.new(name, None); bpy.context.scene.collection.objects.link(o); o.matrix_world = Matrix.Translation(Vector(p)); return o
 
-COL = dict(skin=(.28, .30, .32), metal=(.55, .55, .56), dark=(.05, .05, .055), bay=(.75, .76, .74), tyre=(.03, .03, .03), hot=(.2, .18, .17), glass=(.3, .35, .4), chrome=(.8, .8, .82), white=(.8, .8, .8), lampR=(1, .05, .03), lampG=(.03, 1, .3), lampW=(1, 1, 1), seat=(.1, .12, .08), nose=(.2, .22, .24))
+COL = dict(skin=(.28, .30, .32), metal=(.55, .55, .56), dark=(.05, .05, .055), bay=(.75, .76, .74), tyre=(.03, .03, .03), hot=(.2, .18, .17), glass=(.3, .35, .4), chrome=(.8, .8, .82), white=(.8, .8, .8), lampR=(1, .05, .03), lampG=(.03, 1, .3), lampW=(1, 1, 1), seat=(.1, .12, .08), nose=(.2, .22, .24), rub=(.03, .03, .03), cad=(.5, .38, .14), red=(.5, .03, .02), stl=(.16, .15, .15), ti=(.3, .28, .27), yel=(.7, .45, .03), lampS=(1, .1, .05))
 
 def preview(path, views, size=(900, 560), samples=12):
     """Quick pictures for checking by eye."""

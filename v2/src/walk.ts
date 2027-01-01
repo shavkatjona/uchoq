@@ -4,16 +4,24 @@ import { field, HANGAR, world } from './world/field';
 import type { Spec } from './jets/specs';
 
 const EYE = 1.72, W = 39.3, F = HANGAR.v - 16, K = HANGAR.v + 16;
+/** Half the body's width behind the nose cone, the main leg's place, where the tail ends: F-14, F-35, F-22 as they stand in the bays. */
+const JETS = [[2.5, 2.5, 11.6, 17.4], [2.1, 1.98, 9.35, 14.2], [2.3, 1.62, 11.35, 16.5]];
 /** The pilot on foot: from the squadron's door to the ladder, in the frame of the field (u east-ish, v north-ish). */
 export class Walk {
   pos = new THREE.Vector3(); yaw = 0; pitch = -.04; v = new THREE.Vector2(); private beat = 0; private side = 1; onStep = () => {}; moved = 0;
   constructor(public spec: Spec, public bay: number) { const p = world(-838, 348); this.pos.set(p.x, EYE, p.z); this.look(world(HANGAR.u - HANGAR.bays[bay], HANGAR.v - 6, 2.4)); }
   look(p: THREE.Vector3) { const d = p.clone().sub(this.pos); this.yaw = Math.atan2(-d.x, -d.z); this.pitch = Math.atan2(d.y, Math.hypot(d.x, d.z)); }
+  /** Says where carts and boxes stand, in the hangar's frame. */ blocked: (a: number, along: number) => boolean = () => false;
   /** Keeps clear of walls and jets. */
+  test(p: { x: number; z: number }) { const [u, v] = field(p); return this.free(u, v); }
   private free(u: number, v: number) {
     const a = u - HANGAR.u, r = .35; if (Math.abs(Math.abs(a) - W) < .5 + r && v > F - r && v < K + r) return false; for (const x of [-13, 13]) if (Math.abs(a - x) < .3 + r && v > F + 3 - r && v < K - 3 + r) return false; for (const x of [-39, -13, 13, 39]) for (const y of [F, K]) if (Math.hypot(a - x, v - y) < .5 + r) return false;
-    for (const b of [-26, 0, 26]) { const side = Math.abs(a + b), along = v - HANGAR.v; if (side < (along < -3 ? 1.1 : 2.2) + r * .5 && along > -9.6 && along < 8 && !(along > 1 && side > 1.4)) return false; if (Math.abs(a - b + 11.6) < .9 && along > -5 && along < 6) return false; }
-    if (u > -824 && v > 412) return false; return u > -985 && u < -770 && v > 332 && v < 432;
+    for (const [i, b] of HANGAR.bays.entries()) { // z: metres behind the nose; the belly hangs lower than a head, the wings do not
+      const side = Math.abs(a + b), along = v - HANGAR.v, z = along + 9.5, [body, gear, at, end] = JETS[i]; if (z > -.2 && z < end && side < (z < 5.4 ? 1.1 : body) + r) return false; if (Math.hypot(side - gear, z - at) < .4 + r) return false;
+    }
+    if (this.blocked(a, v - HANGAR.v)) return false;
+    if (u > -824 && v > 412 || u > -852 && u < -823 && v > 372.5 || u < -945 && v > 366.5 || Math.hypot(u + 819, v - 361) < .9) return false; // squadron, store, workshop, lamp mast
+    return u > -985 && u < -770 && v > 332 && v < 432;
   }
   update(dt: number, x: number, y: number, run: boolean) {
     const sp = run ? 4.6 : 2.6, l = Math.max(1, Math.hypot(x, y)); this.v.lerp(new THREE.Vector2(x / l * sp, y / l * sp), 1 - Math.exp(-dt * 9)); const s = Math.sin(this.yaw), c = Math.cos(this.yaw), dx = (this.v.x * c - this.v.y * s) * dt, dz = (-this.v.x * s - this.v.y * c) * dt;
