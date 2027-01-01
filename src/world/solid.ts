@@ -26,6 +26,8 @@ export class Builder {
 
   /** Points so far */
   get size() { return this.p.length / 3; }
+  /** Corners of triangles so far */
+  get corners() { return this.index.length; }
 
   at(x: number, z: number, turn = 0, y = 0) { this.ox = x; this.oy = y; this.oz = z; this.cos = Math.cos(turn); this.sin = Math.sin(turn); return this; }
 
@@ -72,6 +74,35 @@ export class Builder {
       }
       for (let i = 0; i < sides; i++) { const q = start + i * 2; this.index.push(q, q + 1, q + 2, q + 2, q + 1, q + 3); }
     }
+  }
+
+  /** A limb or a body: rings of [x, y, z, half depth, half width] joined by a smooth skin. A skin for each length between two rings, or one for all. */
+  limb(rings: [number, number, number, number, number][], skins: Skin | Skin[], sides = 6) {
+    const start = this.p.length / 3, n = sides + 1, last = rings.length - 1;
+    for (let r = 0; r < last; r++) for (const q of [r, r + 1]) {
+      const [x, y, z, deep, wide] = rings[q], a = rings[Math.max(q - 1, 0)], c = rings[Math.min(q + 1, last)];
+      const d: P3 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], l = Math.hypot(...d) || 1; d[0] /= l; d[1] /= l; d[2] /= l;
+      // One axis of the ring lies across, towards z, the other is square to it and to the way the limb runs
+      const k = Math.hypot(d[0], d[1]) || 1, s: P3 = [-d[2] * d[0] / k, -d[2] * d[1] / k, k], f: P3 = [s[1] * d[2] - s[2] * d[1], s[2] * d[0] - s[0] * d[2], s[0] * d[1] - s[1] * d[0]], thin = (a[3] + a[4] - c[3] - c[4]) / 2 / l;
+      for (let i = 0; i < n; i++) {
+        const t = i / sides * Math.PI * 2, u = Math.cos(t), v = Math.sin(t), nu = u * deep, nv = v * wide, m = Math.hypot(nu, nv) || 1, o = [0, 1, 2].map((e) => (s[e] * nu + f[e] * nv) / m + d[e] * thin), w = Math.hypot(...o) || 1;
+        this.point([x + s[0] * u * wide + f[0] * v * deep, y + s[1] * u * wide + f[1] * v * deep, z + s[2] * u * wide + f[2] * v * deep], [o[0] / w, o[1] / w, o[2] / w], i / sides, q / last, Array.isArray(skins) ? skins[r] : skins);
+      }
+    }
+    for (let r = 0; r < last; r++) for (let i = 0; i < sides; i++) { const q = start + r * 2 * n + i; this.index.push(q, q + n, q + 1, q + 1, q + n, q + n + 1); }
+  }
+
+  /** A smooth curved sheet over a grid of points, its picture laid on from above every `tile` metres. */
+  sheet(nu: number, nv: number, at: (u: number, v: number) => P3, s: Skin, tile: number) {
+    const start = this.p.length / 3, e = 0.01;
+    for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
+      const u = i / nu, v = j / nv, p = at(u, v), a = at(Math.max(u - e, 0), v), b = at(Math.min(u + e, 1), v), c = at(u, Math.max(v - e, 0)), d = at(u, Math.min(v + e, 1));
+      const x: P3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], y: P3 = [d[0] - c[0], d[1] - c[1], d[2] - c[2]], o: P3 = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]], l = (Math.hypot(...o) || 1) * (o[1] < 0 ? -1 : 1);
+      this.point(p, [o[0] / l, o[1] / l, o[2] / l], p[0] / tile, p[2] / tile, s);
+    }
+    // Seen from above whichever way u and v run
+    const a = at(0.5, 0.5), b = at(0.6, 0.5), c = at(0.5, 0.6), up = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 0;
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const q = start + i * (nv + 1) + j, r = q + nv + 1; if (up) this.index.push(q, r, q + 1, q + 1, r, r + 1); else this.index.push(q, q + 1, r, q + 1, r + 1, r); }
   }
 
   /** A thin straight bar between two points. */

@@ -313,11 +313,11 @@ function shelter(b: Builder, x: number, z: number, turn: number) {
     b.quad([-9, 0, a1], [-9, 0, a0], [-9, c0, a0], [-9, c1, a1], black);
     b.quad([-deep, 0, z1], [-deep, 0, z0], [-deep, y0, z0], [-deep, y1, z1], skin);
   }
-  // Earth piled against the sides
-  for (const s of [-1, 1]) for (const [q0, y0, q1, y1] of [[17, 0, 9.6, 4.6]]) {
-    const A: [number, number, number] = [-deep, y0, s * q0], B: [number, number, number] = [-1.5, y0, s * q0], C: [number, number, number] = [-1.5, y1, s * q1], D: [number, number, number] = [-deep, y1, s * q1], soil: Skin = { layer: M.GRASS, size: [12.7, 12.7], tint: [0.43, 0.43, 0.29] };
-    if (s > 0) b.quad(A, B, C, D, soil); else b.quad(B, A, D, C, soil);
-  }
+  // Earth heaped against the sides: steep above, running out flat below, sloping down at both ends
+  for (const s of [-1, 1]) b.sheet(8, 5, (u, v) => {
+    const end = Math.min(1, Math.min(u, 1 - u) * 4.5), top = 4.9 * end * (2 - end), q = 1 - v;
+    return [2 - u * (deep + 5), top * q ** 1.6 - 0.05 * v, s * (r - 1.6 + (1 - end) * 1.2 + v * (5 + 5 * end))];
+  }, { layer: M.GRASS, tint: [0.46, 0.64, 0.36] }, 12.7);
 }
 
 const dark = plain(0.02, 0.02, 0.022);
@@ -458,15 +458,33 @@ function lay(a: Assets) {
     b.at(331, z);
 const faded = plain(0.40, 0.285, 0.055), black = plain(0.022, 0.022, 0.024);
     // The ground power unit: a hood with louvres on a frame with four wheels, its drawbar, its panel, the cable to the jet
-    b.box(-3, 0.34, 5.5, 2.3, 0.12, 1.2, dark); b.box(-3, 0.46, 5.5, 2.15, 0.62, 1.2, faded); b.box(-2.85, 1.08, 5.5, 1.75, 0.3, 1.02, faded);
+    b.box(-3, 0.34, 5.5, 2.3, 0.12, 1.2, dark);
+    const hood: [number, number][] = [[0.6, 0.46], [0.6, 0.98], [0.54, 1.12], [0.4, 1.2], [-0.4, 1.2], [-0.54, 1.12], [-0.6, 0.98], [-0.6, 0.46]], x0 = -4.05, x1 = -1.95;
+    for (let k = 0; k < 7; k++) {
+      const [z0, y0] = hood[k], [z1, y1] = hood[k + 1];
+      b.quad([x0, y0, 5.5 + z0], [x1, y0, 5.5 + z0], [x1, y1, 5.5 + z1], [x0, y1, 5.5 + z1], faded, k ? k < 6 ? [1, 1] : [1, 0.68] : [0.68, 1]);
+      if (k && k < 6) for (const [x, t] of [[x0, -1], [x1, 1]]) { const m: [number, number, number] = [x, 0.98, 5.5]; if (t > 0) b.quad(m, [x, y0, 5.5 + z0], [x, y1, 5.5 + z1], m, faded); else b.quad(m, [x, y1, 5.5 + z1], [x, y0, 5.5 + z0], m, faded); }
+    }
+    b.box(-3, 0.46, 5.5, 2.1, 0.52, 1.2, faded);
     wheels(b, [-3.75, -2.25], 0.56, 0.25, 5.5, 0.08);
-    for (const s of [-1, 1]) b.box(-2.7, 0.58, 5.5 + s * 0.6, 1.2, 0.36, 0.03, dark);
-    b.box(-3.78, 0.62, 5.5 - 0.6, 0.4, 0.34, 0.04, plain(0.5, 0.5, 0.47)); b.box(-2.3, 1.38, 5.75, 0.12, 0.28, 0.12, black); b.bar([-4.1, 0.4, 5.5], [-5.3, 0.12, 5.5], 0.07, dark);
-    b.bar([-3.4, 0.5, 4.9], [-2.4, 0.03, 3.6], 0.06, black); b.bar([-2.4, 0.03, 3.6], [-0.6, 0.03, 1.1], 0.06, black); b.bar([-0.6, 0.03, 1.1], [-0.3, 1.3, 0.7], 0.06, black);
+    // On both sides: three doors with dark joints and handles, louvres, and below them the soot of years
+    for (const s of [-1, 1]) {
+      const z = 5.5 + s * 0.604, plate = (x: number, y: number, w: number, h: number, k: Skin) => { if (s > 0) b.quad([x, y, z], [x + w, y, z], [x + w, y + h, z], [x, y + h, z], k); else b.quad([x + w, y, z], [x, y, z], [x, y + h, z], [x + w, y + h, z], k); };
+      for (const x of [-3.42, -2.66]) plate(x, 0.5, 0.018, 0.5, black);
+      plate(-4.02, 0.98, 2.04, 0.014, black);
+      for (let k = 0; k < 5; k++) plate(-2.56, 0.58 + k * 0.075, 0.5, 0.04, black);
+      for (const x of [-3.5, -2.76]) plate(x, 0.72, 0.045, 0.1, plain(0.4, 0.4, 0.39, 0.3));
+      plate(-3.28, 0.74, 0.36, 0.16, plain(0.55, 0.54, 0.5));
+    }
+    b.quad([x0 - 0.005, 0.6, 5.2], [x0 - 0.005, 0.6, 5.8], [x0 - 0.005, 0.95, 5.8], [x0 - 0.005, 0.95, 5.2], plain(0.05, 0.05, 0.055, 0.2));
+    for (const z of [5.3, 5.5, 5.7]) b.box(x0 - 0.015, 0.78, z, 0.02, 0.09, 0.09, plain(0.5, 0.5, 0.47, 0.3));
+    b.lathe(-2.3, 5.75, [[0.06, 1.18], [0.06, 1.46], [0, 1.47]], black, 7); b.bar([-4.1, 0.4, 5.5], [-5.3, 0.12, 5.5], 0.07, dark);
+    b.bar([-3.4, 0.5, 4.9], [-2.4, 0.03, 3.6], 0.06, black); b.bar([-2.4, 0.03, 3.6], [-0.6, 0.03, 1.1], 0.06, black); b.bar([-0.6, 0.03, 1.1], [-0.3, 1.5, 0.45], 0.06, black);
     // A tool trolley, and the ladder to the cockpit
     b.box(3.5, 0.2, -5, 1.5, 0.75, 1.0, olive); b.box(3.5, 0.95, -5, 1.6, 0.05, 1.1, dark); wheels(b, [3, 4], 0.45, 0.14, -5, 0.04, 6);
-    for (const k of [1.6, 2.1]) b.bar([-4.6, 0, k], [-4.0, 2.9, k - 0.6], 0.07, faded);
-    for (let k = 1; k < 8; k++) { const t = k / 8; b.bar([-4.6 + 0.6 * t, 2.9 * t, 1.6 - 0.6 * t], [-4.6 + 0.6 * t, 2.9 * t, 2.1 - 0.6 * t], 0.05, faded); }
+    // It leans on the cockpit's sill and hangs there by two hooks
+    for (const x of [-2.3, -1.85]) { b.bar([x, 0, 1.75], [x, 2.62, 0.8], 0.055, faded); b.bar([x, 2.6, 0.81], [x, 2.66, 0.55], 0.045, grey); b.box(x, 0, 1.75, 0.09, 0.05, 0.12, black); }
+    for (let k = 1; k < 9; k++) { const t = k / 9, y = 2.62 * t, z = 1.75 - 0.95 * t; b.bar([-2.3, y, z], [-1.85, y, z], 0.04, grey); }
     for (const s of [-1.2, 1.2]) for (const k of [1.1, 2.1]) b.box(k, 0, s, 0.18, 0.18, 0.5, plain(0.6, 0.4, 0.04));
   }
   parkedJets(b, a.parked);
