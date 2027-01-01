@@ -385,7 +385,8 @@ export function createHud(canvas: HTMLCanvasElement) {
       const p = place(r.ring.at), far = r.ring.at.distanceTo(f.pos), m = 30, low = Math.min(high, h) - 40;
       if (r.phase !== 'done') {
         if (p.behind || p.x < m || p.x > w - m || p.y < top + 20 || p.y > low) { const c = place(dir.copy(f.vel).multiplyScalar(20).add(f.pos)); pointer(r.ring.at, f, { x: clamp(c.x, 130, w - 130), y: clamp(c.y, top + (w > h ? 60 : 170), low - 120) }, view ? sill(view) : high); }
-        else if (far > 260) {
+        // Sideways the big word of the last ring stands in the same place for a moment: first that, then the distance to the next.
+        else if (far > 260 && !(w > h && r.next > 0 && r.since < 1.7 && Math.abs(p.x - w / 2) < 130)) {
           g.globalAlpha = Math.min(1, (far - 260) / 200); g.lineWidth = 2;
           const s = Math.max(13, r.ring.wide / far * high / 2 * eye.projectionMatrix.elements[5] + 9);
           g.beginPath(); for (const a of [-1, 1]) { g.moveTo(p.x + a * s, p.y - 7); g.lineTo(p.x + a * (s + 9), p.y); g.lineTo(p.x + a * s, p.y + 7); } g.stroke();

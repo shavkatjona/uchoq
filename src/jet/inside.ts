@@ -15,30 +15,36 @@ interface Room {
   half: number; sill: number; front: number; back: number;
   /** Height of the glass over the eyes at the frame behind the seat */
   roof: number;
+  /** Paint of walls and sills: the F-35 is nearly black inside, the others grey like their panels. Tones by judgement. */
+  paint: number;
 }
 const ROOMS: Record<PlaneId, Room> = {
-  f16: { half: 0.4, sill: 0.36, front: -1.05, back: 0.95, roof: 0.2 },
-  f35: { half: 0.43, sill: 0.3, front: -1.0, back: 0.8, roof: 0.2 },
-  f18: { half: 0.42, sill: 0.32, front: -1.05, back: 0.9, roof: 0.22 },
-  f22: { half: 0.44, sill: 0.34, front: -1.05, back: 0.9, roof: 0.3 },
+  f16: { half: 0.4, sill: 0.36, front: -1.05, back: 0.95, roof: 0.2, paint: 0x62686b },
+  f35: { half: 0.43, sill: 0.3, front: -1.0, back: 0.8, roof: 0.2, paint: 0x34373a },
+  f18: { half: 0.42, sill: 0.32, front: -1.05, back: 0.9, roof: 0.22, paint: 0x565b5e },
+  f22: { half: 0.44, sill: 0.34, front: -1.05, back: 0.9, roof: 0.3, paint: 0x5d5d58 },
 };
 
 export function createInside(id: PlaneId, eye: [number, number, number], mirror: Texture) {
-  const { half, sill, front, back, roof } = ROOMS[id], group = new Group();
-  const paint = (color: number, roughness = 0.75, metalness = 0.1) => {
+  const { half, sill, front, back, roof, paint: tone } = ROOMS[id], group = new Group();
+  const paint = (color: number, roughness = 0.75, metalness = 0.1, dim = 1) => {
     const m = new MeshStandardMaterial({ color, roughness, metalness, envMap: mirror, envMapIntensity: 0.25 });
-    m.onBeforeCompile = (s) => { s.uniforms.uFlood = FLOOD; s.fragmentShader = floodlit(s.fragmentShader); };
+    m.onBeforeCompile = (s) => { s.uniforms.uFlood = FLOOD; s.fragmentShader = floodlit(s.fragmentShader, dim); };
+    // three.js would give all of them the first one's shader
+    m.customProgramCacheKey = () => `inside${dim}`;
     return m;
   };
-  const dark = paint(0x1a1916), wall = paint(0x292723), metal = paint(0x3d3a34, 0.5, 0.4), cloth = paint(0x23261f, 0.95, 0), knob = paint(0x8c9398, 0.5, 0.3), stripe = paint(0xc99a12, 0.7), black = paint(0x060708);
+  const dark = paint(0x1a1916), grey = 0.022 / Math.max(0.022, ((tone & 255) / 255) ** 2.2), wall = paint(tone, 0.8, 0.1, grey), metal = paint(tone, 0.55, 0.15, grey), rubber = paint(0x101112, 0.9, 0), worn = paint(tone + 0x1c1c1b, 0.5, 0.35, grey), cloth = paint(0x23261f, 0.95, 0), knob = paint(0x8c9398, 0.5, 0.3), stripe = paint(0xc99a12, 0.7), black = paint(0x060708);
   const put = (g: BufferGeometry, m: MeshStandardMaterial, x = 0, y = 0, z = 0) => { const o = new Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; group.add(o); return o; };
   const box = (w: number, h: number, l: number, m: MeshStandardMaterial, x: number, y: number, z: number) => put(new BoxGeometry(w, h, l), m, x, y, z);
 
   /** A strip of given outline drawn along the cockpit; it narrows towards the nose as the fuselage does. */
+  const narrowed = (z: number) => { const t = (z - front) / (back - front); return 1 - 0.2 * Math.max(0, 0.45 - t) - 0.22 * Math.max(0, t - 0.6); };
+  const screw = new CylinderGeometry(0.0034, 0.0036, 0.0016, 10);
   const run = (outline: [number, number][], m: MeshStandardMaterial, side: number) => {
     const p: number[] = [], index: number[] = [], n = 12;
     for (let i = 0; i <= n; i++) {
-      const t = i / n, z = front + (back - front) * t, narrow = 1 - 0.2 * Math.max(0, 0.45 - t) - 0.22 * Math.max(0, t - 0.6);
+      const t = i / n, z = front + (back - front) * t, narrow = narrowed(z);
       for (const [x, y] of outline) p.push(side * x * narrow, y, z);
     }
     const w = outline.length;
@@ -65,6 +71,10 @@ export function createInside(id: PlaneId, eye: [number, number, number], mirror:
         else put(new CylinderGeometry(0.012, 0.013, 0.014, 12), black, x + u, y + 0.011, z + v);
       }
     }
+    // The rubber the glass is pressed on, the edge where sleeves have rubbed the paint off, and the screws between them
+    run([[half + 0.066, -sill + 0.006], [half + 0.06, -sill + 0.016], [half + 0.045, -sill + 0.019], [half + 0.038, -sill + 0.012]], rubber, side);
+    run([[half - 0.0195, -sill + 0.0015], [half - 0.0225, -sill - 0.003]], worn, side);
+    for (let z = front + 0.08; z < back - 0.1; z += 0.115) put(screw, worn, side * (half + 0.012) * narrowed(z), -sill + 0.0175, z);
     // Hooks that hold the canopy down
     for (const z of [-0.45, 0.05, 0.5]) box(0.02, 0.022, 0.06, dark, side * (half - 0.015), -sill - 0.012, z);
   }
@@ -79,7 +89,7 @@ export function createInside(id: PlaneId, eye: [number, number, number], mirror:
   box(half * 1.7, 0.03, back - 0.42, dark, 0, -sill - 0.03, (back + 0.42) / 2 + 0.02);
   const bow = (z: number, thick: number, w: number, top: number, from = 0, to = Math.PI, m = dark, lean = 0.1) => {
     const points = Array.from({ length: 15 }, (_, i) => { const a = from + i / 14 * (to - from); return new Vector3(-Math.cos(a) * w, -sill + Math.sin(a) ** 0.85 * (sill + top), z + lean * (1 - Math.sin(a))); });
-    put(new TubeGeometry(new CatmullRomCurve3(points), 28, thick, 8), m);
+    return put(new TubeGeometry(new CatmullRomCurve3(points), 28, thick, 8), m);
   };
   // The F-22's glass is one piece without any frame. The F-16's stands upright and covers the inner side of the frame on the jet's model; its feet are held on the sill.
   if (id === 'f16') {
@@ -87,7 +97,9 @@ export function createInside(id: PlaneId, eye: [number, number, number], mirror:
     for (const side of [1, -1]) box(0.05, 0.05, 0.11, dark, side * 0.442, -sill + 0.03, 0.57);
   } else if (id !== 'f22') bow(back - 0.12, 0.018, half * 0.94, roof);
   // The F-35's bow is in the picture down to its edge; here its feet go on to the sill.
-  if (id === 'f35') for (const from of [0, Math.PI - 0.56]) bow(-0.77, 0.021, 0.45, 0.135, from, from + 0.56, wall);
+  // On a wide screen the picture has no bow, so they stay away there.
+  const feet = new Group(); feet.name = 'feet'; group.add(feet);
+  if (id === 'f35') for (const from of [0, Math.PI - 0.56]) feet.add(bow(-0.77, 0.021, 0.45, 0.135, from, from + 0.56, wall));
   group.position.fromArray(eye);
   group.visible = false;
   return group;
