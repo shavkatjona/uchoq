@@ -12,7 +12,6 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   const c = f.controls;
   const kt = f.indicated * KNOTS, ft = f.heightAboveGround * FEET;
   const { heading } = f.attitude();
-  const north = Math.cos(heading) > 0.8;
   const { dir, togo, side, lined } = inbound(f.pos, f.vel, heading), wind = f.breeze.x * dir;
   /** Metres of runway still ahead */
   const left = RUNWAY.halfLength + f.pos.z * dir;
@@ -91,7 +90,9 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
     if (dead || c.throttle <= 0.05) return "Settle down gently: hold the nose [Ohista o'tiring: burunni ushlang]";
     return by("Settle down gently: throttle back, hold the nose [Ohista o'tiring: tortqini tushiring, burunni ushlang]", "Settle down gently: throttle back with Q, hold the nose [Ohista o'tiring: Q bilan tortqini tushiring, burunni ushlang]");
   }
-  const approach = togo < 12_000 && lined && ft < 3500;
+  // Crossing the line of the runway is not being on it: far out the nose has to come round first.
+  const swing = intercept(f.pos, heading), across = mission === 'landing' && dir > 0 && togo > 2500 && Math.abs(swing) > ((swing > 0 ? -bank : bank) > 0.2 ? 0.06 : 0.3);
+  const approach = togo < 12_000 && lined && ft < 3500 && !across;
   if (approach && (mission === 'landing' || c.gearDown)) {
     if (!c.gearDown) return by("Tap Gear: wheels down [Shassini bosing: g'ildiraklar chiqadi]", "Press G: wheels down [G ni bosing: g'ildiraklar chiqadi]");
     // Full power and no longer sinking: the pilot has decided to go around, and words about too much speed would talk them out of it.
@@ -109,6 +110,9 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
     if (f.vel.y < -8.5) return "Sink rate! Raise the nose, add throttle [Juda tez pasayapsiz: burunni ko'taring, tortqini oshiring]";
     if (kt > plane.approach[1]) return 'Too fast: throttle back [Tezlik katta: tortqini kamaytiring]';
     if (kt < plane.approach[0]) return 'Slow: add throttle [Tezlik kam: tortqini oshiring]';
+    // Far out there is time for the slope later: first the line, judged by where the jet will be in a quarter of a minute.
+    const soon = side + f.vel.x * dir * 15;
+    if (togo > 2500 && Math.abs(soon) > 150 + togo * 0.02) return soon > 0 ? "Runway is to the left: turn left a little [Yo'lak chapda: biroz chapga buriling]" : "Runway is to the right: turn right a little [Yo'lak o'ngda: biroz o'ngga buriling]";
     const slope = Math.atan2(f.pos.y - GEAR_LENGTH, togo) * 180 / Math.PI;
     if (slope > 3.8) return 'High on the glideslope: ease the throttle back [Balandsiz: tortqini biroz kamaytiring]';
     if (slope < 2.3) return 'Low on the glideslope: add a little throttle [Pastsiz: tortqini biroz oshiring]';
@@ -118,11 +122,7 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
     return "Looking good! Aim for the start of the runway [Yaxshi! Yo'lak boshiga qarab uching]";
   }
   // Past the runway: a round of the field and another try
-  if (mission === 'landing' && ft > 150) {
-    if (north && togo <= 0) return ft < 1200 ? 'Go around: add throttle and climb [Qayta aylanamiz: tortqini oshirib, balandlang]' : 'Now turn left and head back [Endi chapga buriling va orqaga qayting]';
-    if (!north && f.pos.z < 8100) return `Fly downwind beside the runway: ${Math.max(1, Math.round((8100 - f.pos.z) / 1852))} NM to go [Yo'lak yonidan orqaga uching: yana ${Math.max(1, Math.round((8100 - f.pos.z) / 1852))} NM, taxminan ${Math.max(1, Math.round((8100 - f.pos.z) / 1000))} km]`;
-    if (!north) return "Now turn toward the runway [Endi yo'lakka qarab buriling]";
-  }
+  if (mission === 'landing' && ft > 150 && !f.flameout && !f.starved) { const words = round(f, heading, togo, kt, ft, plane.approach[0]); if (words) return words; }
   if (f.lowFuel && !approach) return "Low fuel: return to base [Yoqilg'i kam: aerodromga qayting]";
   if (mission === 'free' && elapsed < 9 && !easy) return by('Stick a little sideways: bank. Then pull the stick down: turn [Dastakni sal yonga suring: qiyshayish. Keyin dastakni pastga torting: burilish]', 'Tap A or D: bank. Then hold S: turn [A yoki D: qiyshayish. Keyin S ni bosib turing: burilish]');
   if (mission === 'free' && elapsed < 9) return by("Stick sideways: turn. Stick down: climb [Dastak yonga: burilish. Pastga: ko'tarilish]", "A and D: turn. S: climb, W: dive [A va D: burilish. S: ko'tarilish, W: pasayish]");
@@ -180,6 +180,31 @@ function rolling(f: Flight, way: Route, by: (touch: string, keys: string) => str
   if (bend && bend.far < 14) return by(`Follow the green lights, turn ${turn} [Yashil chiroqlar bo'ylab ${side} buriling]`, `Follow the green lights, turn ${turn}: ${bend.way > 0 ? 'D' : 'A'} [Yashil chiroqlar bo'ylab ${side} buriling: ${bend.way > 0 ? 'D' : 'A'}]`);
   if (way.at > STOP - 40 && way.at < LINED) return "Runway is clear: line up [Yo'lak bo'sh: yo'lakka chiqing]";
   return `Follow the green lights, ${Math.max(10, Math.round((LINED - way.at) / 10) * 10)} m to the runway [Yashil chiroqlar bo'ylab yuring, yo'lakkacha ${Math.max(10, Math.round((LINED - way.at) / 10) * 10)} m]`;
+}
+
+/** How far the nose is to the right of the way that meets the line of the runway well before its start, radians */
+function intercept({ x, z }: { x: number; z: number }, heading: number) { const a = heading - Math.atan2(-x, Math.max(z - 3500, 1500)); return Math.atan2(Math.sin(a), Math.cos(a)); }
+
+/** The round of the field after a landing that was broken off: up, left, back beside the runway, left again, and in. Each turn is called until the nose is round. */
+function round(f: Flight, heading: number, togo: number, kt: number, ft: number, slow: number): string {
+  const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), nose = wrap(heading), { x, z } = f.pos, c = f.controls;
+  const up = togo <= 0 && Math.abs(nose) < 0.6 && ft < 1200;
+  // The wheels and flaps stay out on this round, so the speed comes first: about 200 kt suit all four jets.
+  if (kt > 225 && c.throttle > 0.1) return up ? 'Good climb: throttle back, hold about 200 kt [Yaxshi ko\'tarilyapsiz: tortqini kamaytirib, 200 kt atrofida ushlang]' : 'Too fast: throttle back to about 200 kt [Tezlik katta: tortqini kamaytiring, 200 kt yetadi]';
+  if (up) return kt > 180 && f.vel.y > 3 ? 'Keep climbing to 1,200 ft [1200 ft gacha ko\'tariling]' : 'Go around: add throttle and climb [Qayta aylanamiz: tortqini oshirib, balandlang]';
+  if (kt < slow + 8) return 'Slow: add throttle [Tezlik kam: tortqini oshiring]';
+  const inbound = z > 8100 || (z > 4500 && Math.abs(nose) < 1.2 && Math.abs(x) < (z - 3500) * 0.7);
+  // In: to the line of the runway well before its start. Out: back at some 3 km beside it; whoever still points ahead goes round by the left.
+  const lane = x > 500 ? 3000 : -3000, off = inbound ? intercept(f.pos, heading) : wrap(nose - Math.PI - Math.max(-0.3, Math.min(0.3, (x - lane) / 8000))), left = off > 0 || (!inbound && off < -2);
+  // One who is in the turn is told to go on until the nose is round; one who flies level hears of it again only when it is clearly off.
+  const { bank } = f.attitude(), turning = (left ? -bank : bank) > 0.2;
+  if (Math.abs(off) > (turning ? 0.06 : 0.35)) {
+    if (inbound) return left ? "Turn left toward the runway [Yo'lakka qarab chapga buriling]" : "Turn right toward the runway [Yo'lakka qarab o'ngga buriling]";
+    return left ? "Keep turning left, back past the runway [Chapga burilaverib, yo'lak yonidan orqaga qayting]" : "Turn right, back past the runway [O'ngga burilib, yo'lak yonidan orqaga qayting]";
+  }
+  if (ft > 2600) return 'High: come down to 1,500 ft [Balandsiz: 1500 ft gacha pasaying]';
+  const far = inbound ? togo : 8100 - z, miles = Math.max(1, Math.round(far / 1852)), km = Math.max(1, Math.round(far / 1000));
+  return inbound ? `Fly toward the runway: ${miles} NM to go [Yo'lakka qarab uching: yana ${miles} NM, taxminan ${km} km]` : `Fly downwind beside the runway: ${miles} NM to go [Yo'lak yonidan orqaga uching: yana ${miles} NM, taxminan ${km} km]`;
 }
 
 /** Hints that cannot wait: their box turns red. */
