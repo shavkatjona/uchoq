@@ -30,6 +30,9 @@ export function createSky(detail: Texture, far: Texture) {
         if (uRain > 0.0) {
           vec2 q = v.xz / (max(v.y, 0.0) + 0.10); float fold = texture2D(detail, q * 0.031 + 0.2).g * 0.60 + texture2D(detail, q.yx * 0.097).r * 0.40;
           c *= 1.0 - 1.5 * uRain * (fold - 0.52 + 0.3 * (n - 0.45)) * smoothstep(0.0, 0.22, v.y);
+          // Threads of falling rain in the curtains, blown a little aside
+          vec2 h = normalize(v.xz + 1e-5); float side_ = abs(h.x) > abs(h.y) ? h.y / abs(h.x) : 2.0 + h.x / abs(h.y);
+          c *= 1.0 - 0.26 * uRain * (texture2D(detail, vec2(side_ * 0.37 + 0.10 * v.y, v.y * 0.03)).r + 0.5 * texture2D(detail, vec2(side_ * 1.1 + 0.30 * v.y, v.y * 0.05 + 0.3)).g - 0.75) * smoothstep(0.0, 0.05, v.y) * exp(-max(v.y, 0.0) * 7.0);
         }
         c += vec3(1.0, 0.94, 0.84) * (smoothstep(0.99985, 0.99995, mu) * 30.0 + 1.2 * pow(mu, 900.0)) * mix(vec3(1.0), vec3(1.0, 0.62, 0.32), uDawn) * (1.0 - uRain) * (1.0 - uNight);
         if (uNight > 0.0) {

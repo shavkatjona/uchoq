@@ -64,6 +64,11 @@ vec3 skyColor(vec3 v){
     c += vec3(1.0,0.55,0.24) * (0.30 * pow(mu, 9.0) + 0.75 * pow(mu, 110.0));
   }
   if (uRain > 0.0) c = mix(c, mix(vec3(0.31,0.34,0.37), vec3(0.17,0.195,0.22), 1.0 - exp(-up * 2.4)), uRain);
+  if (uRain > 0.0) {
+    // Far showers hang from the cloud as grey curtains, with lighter sky between them.
+    vec2 h = normalize(v.xz + 1e-5); h += 0.16 * up; float fall = sin(9.0 * h.x + 4.0 * h.y + 0.6) + sin(13.0 * h.y - 7.0 * h.x + 1.0) + 0.3 * sin(31.0 * h.x + 23.0 * h.y);
+    c *= 1.0 + uRain * (0.10 - 0.42 * smoothstep(-1.5, 2.1, fall)) * exp(-up * 5.0);
+  }
   if (uNight > 0.0) {
     c = mix(vec3(0.020,0.027,0.046), vec3(0.0035,0.0055,0.013), 1.0 - exp(-up * 3.2));
     // The last red of the evening lies over the end of the runway.
