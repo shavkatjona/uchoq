@@ -168,10 +168,12 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   }
   // Past the runway: a round of the field and another try, with the wheels out and no faster than they can bear
   if (mission === 'landing' && ft > 150 && !approach && !f.flameout && !f.starved) {
-    if (ft < 1300 && f.vel.y < -4 || ft < 700 && f.vel.y < 2) return by('Raise the nose a little: climb [Burunni biroz ko\'taring: balandlang]', 'Tap S: climb [S ni qisqa bosing: balandlang]');
+    if (ft < 1000 && f.vel.y < -4 || ft < 700 && f.vel.y < 2) return by('Raise the nose a little: climb [Burunni biroz ko\'taring: balandlang]', 'Tap S: climb [S ni qisqa bosing: balandlang]');
     // Once the lever is right, the speed sees to itself and the words go on with the way. On the way in the speed of the approach comes before the glideslope asks for everything at once.
     const late = dir > 0 && togo > 2500 && f.pos.z > TURN - 1500, brisk = late ? plane.approach[1] + 15 : 225;
     if (kt > brisk && c.throttle > trim - (late ? 0.05 : 0)) return `Fast enough: throttle back to ${much(trim - (late ? 0.1 : 0.1))} [Tezlik yetadi: tortqini ${much(trim - (late ? 0.1 : 0.1))} ga tushiring]`;
+    // Wheels, flaps and a bank together cost more than the lever for level flight gives: before the speed is gone the words ask for more, ahead of the turn.
+    if (kt < plane.approach[0] + (Math.abs(bank) > 0.25 ? 4 : 0) && c.throttle < trim + 0.2) return `Getting slow: throttle up to ${much(trim + 0.25)} [Tezlik kamayyapti: tortqini ${much(trim + 0.25)} ga oshiring]`;
     if (kt < plane.approach[1] && c.throttle < trim + (late ? 0 : 0.1)) return `Add throttle, to ${much(trim + (late ? 0.05 : 0.15))} [Tortqini ${much(trim + (late ? 0.05 : 0.15))} ga oshiring]`;
     if (ft > 1100 && f.vel.y > 3) return by('High enough: push the stick up a little, fly level [Balandlik yetadi: dastakni biroz tepaga suring, tekis uching]', 'High enough: tap W, fly level [Balandlik yetadi: W ni qisqa bosib, tekis uching]');
     if (togo <= 0 && ft < 700) return 'Go around: climb straight ahead [Qayta aylanamiz: to\'g\'ri balandlang]';

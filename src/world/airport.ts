@@ -329,14 +329,32 @@ function wheels(b: Builder, xs: number[], half: number, r: number, mid = 0, thic
   }
 }
 
+/** A block that looks towards -x and may lean: from x0 (front) to x1 at y0, from a to b at the top, half as wide as `half` below and `lid` above. */
+function block(b: Builder, [x0, x1, a, e, y0, y1, half, lid]: number[], side: Skin, top: Skin = side, front: Skin = side, back: Skin = side) {
+  b.quad([x0, y0, half], [x1, y0, half], [e, y1, lid], [a, y1, lid], side); b.quad([x1, y0, -half], [x0, y0, -half], [a, y1, -lid], [e, y1, -lid], side);
+  b.quad([x1, y0, half], [x1, y0, -half], [e, y1, -lid], [e, y1, lid], back); b.quad([x0, y0, -half], [x0, y0, half], [a, y1, lid], [a, y1, -lid], front);
+  b.quad([a, y1, lid], [e, y1, lid], [e, y1, -lid], [a, y1, -lid], top);
+}
+/** A flat patch that looks forward (towards -x) or back. */
+function patch(b: Builder, x: number, y: number, z: number, h: number, w: number, skin: Skin) {
+  const s = x < 0 ? 1 : -1; b.quad([x, y, z - s * w / 2], [x, y, z + s * w / 2], [x, y + h, z + s * w / 2], [x, y + h, z - s * w / 2], skin);
+}
+const lamp = plain(0.8, 0.8, 0.75, 0.5), tail = plain(0.35, 0.02, 0.015, 0.4);
+
 /** Trucks look towards -x before turning. */
 function truck(b: Builder, x: number, z: number, turn: number, paint: Skin, load: 'tank' | 'box' | 'fire') {
   b.at(x, z, turn);
   b.box(0, 0.75, 0, 8.6, 0.35, 2.3, dark);
-  b.box(-3.2, 1.0, 0, 2.1, 1.0, 2.45, paint);
-  b.box(-3.05, 2.0, 0, 1.8, 0.85, 2.3, glass, paint, glass);
-  b.box(-4.32, 0.7, 0, 0.2, 0.45, 2.4, grey);
-  for (const s of [-1, 1]) b.box(-4.36, 1.2, s * 0.85, 0.12, 0.22, 0.35, plain(0.8, 0.8, 0.75, 0.5));
+  // The cab: doors and nose, then a narrower part with a leaning windscreen, pillars left between the panes
+  block(b, [-4.3, -2.15, -4.2, -2.15, 0.85, 2.0, 1.22, 1.2], paint);
+  block(b, [-4.2, -2.15, -3.85, -2.2, 2.0, 2.95, 1.2, 1.08], paint);
+  b.quad([-4.20, 2.06, -1.08], [-4.20, 2.06, 1.08], [-3.91, 2.84, 0.99], [-3.91, 2.84, -0.99], glass);
+  for (const s of [-1, 1]) {
+    const pane: [number, number, number][] = [[-3.98, 2.06, s * 1.215], [-2.75, 2.06, s * 1.215], [-2.75, 2.8, s * 1.12], [-3.72, 2.8, s * 1.12]]; if (s < 0) pane.reverse();
+    b.quad(pane[0], pane[1], pane[2], pane[3], glass); patch(b, -4.33, 1.05, s * 0.9, 0.2, 0.34, lamp); patch(b, 4.34, 0.8, s * 1.0, 0.16, 0.28, tail);
+    b.bar([-4.1, 2.1, s * 1.4], [-4.1, 2.65, s * 1.4], 0.16, dark);
+  }
+  patch(b, -4.3, 1.3, 0, 0.42, 1.5, dark); b.box(-4.32, 0.62, 0, 0.2, 0.34, 2.4, grey);
   wheels(b, [-3, 1.6, 3], 1.1, 0.52);
   if (load === 'tank') {
     const n = 12, r = 1.15, y = 2.3, on = (k: number): [number, number] => [y + Math.sin(k / n * 6.2832) * r, Math.cos(k / n * 6.2832) * r * 1.05];
@@ -354,7 +372,14 @@ function truck(b: Builder, x: number, z: number, turn: number, paint: Skin, load
 
 function car(b: Builder, x: number, z: number, turn: number, paint: Skin) {
   b.at(x, z, turn);
-  b.box(0, 0.35, 0, 4.3, 0.6, 1.75, paint); b.box(0.2, 0.95, 0, 2.2, 0.55, 1.55, glass, paint);
+  block(b, [-2.15, 2.15, -2.0, 2.05, 0.24, 0.86, 0.87, 0.80], paint);
+  block(b, [-1.15, 1.75, -0.35, 1.05, 0.86, 1.43, 0.78, 0.62], paint);
+  b.quad([-1.13, 0.90, -0.70], [-1.13, 0.90, 0.70], [-0.46, 1.38, 0.57], [-0.46, 1.38, -0.57], glass); b.quad([1.73, 0.90, 0.70], [1.73, 0.90, -0.70], [1.15, 1.38, -0.57], [1.15, 1.38, 0.57], glass);
+  for (const s of [-1, 1]) {
+    for (const [p, q, u, v] of [[-0.93, 0.25, -0.38, 0.25], [0.34, 1.45, 0.34, 1.02]]) { const pane: [number, number, number][] = [[p, 0.91, s * 0.79], [q, 0.91, s * 0.79], [v, 1.36, s * 0.655], [u, 1.36, s * 0.655]]; if (s < 0) pane.reverse(); b.quad(pane[0], pane[1], pane[2], pane[3], glass); }
+    patch(b, -2.13, 0.56, s * 0.62, 0.15, 0.36, lamp); patch(b, 2.14, 0.58, s * 0.66, 0.15, 0.28, tail);
+  }
+  patch(b, -2.16, 0.30, 0, 0.16, 1.5, dark);
   wheels(b, [-1.35, 1.35], 0.82, 0.33);
 }
 

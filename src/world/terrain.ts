@@ -306,6 +306,14 @@ function groundMaterial(a: Assets) {
         // From far off the grain of the picture would show as a pattern, so broad patches take over.
         float crown = l.y < 0.05 ? 0.5 : mix(texture2D(detail, p / 74.0).g + 0.6 * texture2D(detail, p.yx / 27.0).r * f2 - 0.3 * f2, 0.5 + 0.9 * b3.r + 0.5 * b4.b, smoothstep(2.0, 9.0, max(length(dFdx(p)), length(dFdy(p))))), cover = smoothstep(0.62, 0.30, crown + 0.55 - l.y * 0.95) * smoothstep(0.05, 0.35, l.y) * mix(0.35, 0.93, smoothstep(700.0, 2800.0, d));
         c = mix(c, vec3(0.034, 0.044, 0.032) * (0.7 + 0.8 * crown), cover);
+        if (d < 6000.0 && steep < 0.3 && l.x < 0.95 && cover < 0.95) {
+          // The snow on the valley floor is not a tablecloth: waves and hollows the wind left, and close by its sharp ridges, each bright towards the sun and blue behind
+          vec2 to = normalize(SUN.xz), q3 = vec2(0.8 * p.x + 0.6 * p.y, 0.8 * p.y - 0.6 * p.x) + 5.0 * b2.rg;
+          float wide = max(3.2, log2(max(pixel, 0.01) * ${(DETAIL / 640).toFixed(3)}) + 0.5), lee = textureLod(detail, (q3 - to * 11.0) / vec2(430.0, 900.0), wide).g - textureLod(detail, (q3 + to * 11.0) / vec2(430.0, 900.0), wide).g;
+          float ridge = 0.0, fine_ = log2(max(pixel, 0.005) * ${(DETAIL / 13).toFixed(3)});
+          if (d < 900.0) ridge = (textureLod(detail, q3 / vec2(13.0, 74.0), fine_).r - textureLod(detail, (q3 + vec2(0.9, 0.5)) / vec2(13.0, 74.0), fine_).r) * smoothstep(900.0, 600.0, d);
+          sunny = clamp(sunny * (1.0 - clamp(0.08 + 4.2 * lee * smoothstep(6000.0, 3500.0, d) + 1.3 * ridge * exp(-d / 420.0), -0.05, 0.6) * smoothstep(0.3, 0.12, steep) * (1.0 - cover)), 0.0, 1.25);
+        }
         c *= vec3(1.10, 1.03, 0.92) * sunny * 0.98 + vec3(0.16, 0.25, 0.34) * (0.75 + 0.25 * n.y); c *= vec3(0.92, 1.0, 1.01);
         float high = smoothstep(260.0, 560.0, w.y + 300.0 * b4.g + 120.0 * b3.r);
         return mix(base, c, max(high, step(1.0, l.z)));
@@ -387,6 +395,12 @@ function groundMaterial(a: Assets) {
           if (p.y > 1830.0 && p.y < ${LIT.toFixed(1)}) way = min(way, abs(p.x - 13.0 - 1.5 * sin(p.y / 60.0)));
           bare = max(bare, 0.75 * (1.0 - smoothstep(0.35, 0.60 + pixel, abs(way - 0.95) + 0.5 * a1.g * f1)) * min(1.0, 1.4 / pixel));
           grass = mix(grass, vec3(0.235, 0.190, 0.125) * (0.8 + 0.25 * blade), bare);
+          if (p.y > 1840.0 && d < 4000.0) {
+            // Ditches drain the strip under the approach lights: one on each side and one across every 110 m, with lush green along the wet
+            float side_ = abs(p.x), ditch = abs(side_ - 66.0 - 4.0 * sin(p.y / 47.0) - 2.0 * sin(p.y / 17.0)); if (side_ < 66.0) ditch = min(ditch, abs(mod(p.y + 0.11 * p.x + 3.5 * sin(p.x / 21.0 + floor(p.y / 110.0)) + 5.0 * a2.r, 110.0) - 55.0));
+            ditch += 1.6 * a1.g * f1 + 2.0 * max(a2.b, 0.0); float seen2 = smoothstep(4000.0, 2500.0, d);
+            grass = mix(grass, vec3(0.066, 0.092, 0.030) * (0.7 + 0.4 * blade), line(ditch, 2.4, max(pixel, 1.4)) * 0.62 * seen2); grass = mix(grass, vec3(0.040, 0.042, 0.030), line(ditch, 0.5, pixel) * 0.7 * seen2);
+          }
         }
         c = mix(c, grass, lawn);
 
@@ -588,6 +602,9 @@ function groundMaterial(a: Assets) {
         c *= clamp(1.0 + grain * (1.0 - 0.75 * built * smoothstep(0.12, 0.5, close)), 0.3, 2.0);
         c = mix(c, c * vec3(0.93, 1.05, 0.86), clamp(a2.b * 2.0 * f2, -0.5, 0.5));
 
+        // No leaf or grass is as green as a billiard table: some red and blue is always in it. Nor is the soil here pink. The light stays as it was.
+        vec3 leafy = vec3(max(c.r, 0.82 * c.g), max(c.g, 0.79 * c.r), max(c.b, 0.42 * c.g)); c = mix(c, leafy * dot(c, vec3(0.3, 0.6, 0.1)) / max(dot(leafy, vec3(0.3, 0.6, 0.1)), 0.001), smoothstep(6500.0, 2000.0, d));
+
         if (d > 1500.0) c = aloft(c, d, cameraPosition.y);
 
         // Spring: the high ranges still carry snow. It lasts longest on the sides away from the sun and in the gullies; ribs and walls come out of it first.
@@ -698,7 +715,7 @@ function gardens(a: Assets, townAt: (x: number, z: number) => number) {
 function scrub(a: Assets, townAt: (x: number, z: number) => number) {
   const rnd = random(29), spread = (n: number, size: number) => Array.from({ length: n }, () => [rnd() * size, rnd() * size]);
   const slopes = scattered(a, spread(4200, 1800), 1800, 1800, 900, 900, (i) => (i % 4 ? 6 : 1), (x, z, i) =>
-    (Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) + Math.abs(groundHeight(x, z + 40) - groundHeight(x, z)) < 4.2 || groundHeight(x, z) > 2050 || onLake(x, z, 10) || inRiver(x, z) || townAt(x, z) > 0.2 ? 0 : 1.6 + (i * 7919 % 100) / 100 * 2.6));
+    rough(x, z) && townAt(x, z) < 0.2 ? 1.1 + (i * 7919 % 100) / 100 * 2.2 : (Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) + Math.abs(groundHeight(x, z + 40) - groundHeight(x, z)) < 4.2 || groundHeight(x, z) > 2050 || onLake(x, z, 10) || inRiver(x, z) || townAt(x, z) > 0.2 ? 0 : 1.6 + (i * 7919 % 100) / 100 * 2.6));
   const tufts = scattered(a, spread(9000, 110), 110, 110, 55, 40, () => 7, (x, z, i) =>
     (Math.abs(x) > 700 || Math.abs(z) > 2200 || paved(x, z, 3) ? 0 : 0.10 + (i * 7919 % 100) / 100 * 0.20), false, 1.3);
   return [slopes, tufts];
@@ -883,6 +900,9 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, 
 
 /** The strip under the approach lights, which stand before one end of the runway only */
 const LIT = 2390, underLights = (x: number, z: number, near: number) => z > 0 && Math.hypot(Math.max(Math.abs(x) - 45, 0), Math.max(z - LIT, 0)) < near;
+
+/** Where bushes grow wild on final: round the approach lights and beyond them, but not among the lamps */
+const rough = (x: number, z: number) => z > 1950 && z < 3250 && Math.abs(x) < 210 && (Math.abs(x) > 22 || z > LIT + 15);
 
 /** Reads the map of towns, so that houses stand where the ground shows streets. */
 function townMap(a: Assets) {
