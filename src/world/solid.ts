@@ -1,6 +1,9 @@
 import { BufferAttribute, BufferGeometry, ShaderMaterial, type DataArrayTexture, type Texture, type Vector4 } from 'three';
 import { AIR, WEATHER } from './air';
 
+/** Where the open hangar stands: its gate and its middle */
+export const HALL = [392, -222];
+
 /** Layers of materials.webp, in the order they lie in the sheet. PLAIN has no picture, only its tint. */
 export const M = {
   PLAIN: -1, STEEL: 0, DOOR: 1, STUCCO: 2, OLIVE: 3, OFFICE: 4, CAB: 5, SHUTTER: 6, TANK: 7, SLABS: 8, ASPHALT: 9,
@@ -24,6 +27,9 @@ export class Builder {
   /** Everything added is turned round the vertical by this angle and moved here. */
   private ox = 0; private oy = 0; private oz = 0; private cos = 1; private sin = 0;
 
+  /** What is added while this is set stands in the open hangar and takes its light from the gate and the lamps there. */
+  indoors = false;
+
   /** Points so far */
   get size() { return this.p.length / 3; }
   /** Corners of triangles so far */
@@ -37,7 +43,7 @@ export class Builder {
     this.n.push(c * n[0] + k * n[2], n[1], -k * n[0] + c * n[2]);
     this.u.push(u, v);
     this.t.push(t[0] * shade, t[1] * shade, t[2] * shade);
-    this.k.push(s.layer, s.gloss ?? 0);
+    this.k.push(s.layer + (this.indoors ? 0.3 : 0), s.gloss ?? 0);
     return this.p.length / 3 - 1;
   }
 
@@ -172,15 +178,29 @@ export function solidMaterial(materials: DataArrayTexture, shade: { map: Texture
         vec3 r = reflect(v, n);
         float edge = pow(1.0 - max(dot(-v, n), 0.0), 4.0);
         vec3 seen = r.y > 0.0 ? skyColor(r) : vec3(0.16, 0.15, 0.11);
-        c = c * light + seen * vKind.y * (0.12 + 0.75 * edge) + vec3(1.0, 0.9, 0.75) * vKind.y * 3.0 * pow(max(dot(r, SUN), 0.0), 120.0);
-        vec3 lamp = vec3(0.0);
+        bool indoors = abs(fract(vKind.x + 1.0) - 0.3) < 0.1;
+        vec3 hall = vec3(0.0);
+        if (indoors) {
+          // Under the hangar's roof: the sky lights it through the gate, less and less towards the back, and lamps hang in rows under the girders.
+          vec3 p = w - vec3(${HALL[0].toFixed(1)}, 0.0, ${HALL[1].toFixed(1)}), to = vec3(-1.0, 4.5, clamp(p.z, -17.0, 17.0)) - p; float r2 = dot(to, to);
+          light = vec3(0.60, 0.68, 0.80) * (0.22 + 0.78 * max(dot(n, to) / sqrt(r2), 0.0)) * 480.0 / (r2 + 300.0);
+          vec2 row = abs(fract(vec2(p.x / 13.0, p.z / 15.0 + 0.5)) - 0.5);
+          float nook = smoothstep(-1.0, 5.0, min(51.6 - p.x, 29.6 - abs(p.z))) * 0.6 + 0.4;
+          hall = vec3(1.0, 0.92, 0.78) * (0.21 + 0.22 * max(n.y, 0.0) * (1.25 - dot(row, row) * 2.5) + 0.09 * (1.0 - abs(n.y))) * nook * mix(1.0, 0.45, smoothstep(8.0, 15.0, p.y));
+          // Little of it gets under the two jets
+          if (p.y < 0.08) { vec2 a = (p.xz - vec2(18.0, -10.5)) / vec2(5.5, 2.2), b = (p.xz - vec2(24.0, 10.0)) / vec2(5.5, 2.2); float under = 1.0 - 0.62 * max(exp(-dot(a, a)), exp(-dot(b, b))); light *= under; hall *= under; }
+          seen = vec3(0.16, 0.17, 0.18); sunny = 0.0;
+          if (bare.r > 1.5) { hall = vec3(1.0); light = vec3(0.0); }
+        }
+        c = c * light + seen * vKind.y * (0.12 + 0.75 * edge) + vec3(1.0, 0.9, 0.75) * vKind.y * (indoors ? 0.0 : 3.0) * pow(max(dot(r, SUN), 0.0), 120.0);
+        vec3 lamp = indoors ? veil(bare * hall, ray, cameraPosition.y) : vec3(0.0);
         if (uNight > 0.0 && (abs(vKind.x - ${M.OFFICE.toFixed(1)}) < 0.5 || abs(vKind.x - ${M.CAB.toFixed(1)}) < 0.5)) {
           // Someone is still at work behind some of the windows; the tower's cab keeps only a dim green light.
           vec3 wall = texture(sheet, vec3(vUv, floor(vKind.x + 0.5))).rgb; float pane = smoothstep(0.16, 0.05, wall.r) * step(abs(n.y), 0.5), cab = step(abs(vKind.x - ${M.CAB.toFixed(1)}), 0.5);
           vec2 room = floor(vec2(vUv.x * 3.0, vUv.y * 2.0)); float on = step(0.58, fract(sin(dot(room + floor(w.xz / 40.0), vec2(127.1, 311.7))) * 4375.85));
           lamp = veil(mix(vec3(0.30, 0.205, 0.105) * on * (0.6 + 0.4 * fract(room.x * 0.37)), vec3(0.035, 0.06, 0.05), cab) * pane, ray, cameraPosition.y);
         }
-        if (uNight > 0.0) {
+        if (uNight > 0.0 && !indoors) {
           // The floodlights of the apron also fall on the walls that face them.
           vec3 to = vec3(352.0, 25.0, clamp(floor(w.z / 110.0 + 0.5), -3.0, 3.0) * 110.0) - w; float r2 = dot(to, to);
           lamp += veil(bare * vec3(0.95, 0.74, 0.46) * 1500.0 / (r2 + 2200.0) * exp(-r2 / 32000.0) * max(dot(n, to), 0.0) / sqrt(r2 + 1.0), ray, cameraPosition.y);
