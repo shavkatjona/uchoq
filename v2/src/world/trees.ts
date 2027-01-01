@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LAID } from './order';
 import { raw, tex } from '../util';
 import { inAir, near, SUN } from './sky';
 
@@ -16,7 +17,7 @@ const BACK = 'vec3(dot(instanceMatrix[0].xyz, w) / dot(instanceMatrix[0].xyz, in
 /** The tree's own outline laid on the ground away from the sun, holes between the leaves and all. For flat ground; see shade() in kit.ts for where it gives way to the real shadow. */
 export const treeShade = async (laid = false) => {
   const map = await tex('tex/trees.webp', { srgb: true, flip: true });
-  return inAir(new THREE.MeshBasicMaterial({ map, blending: THREE.CustomBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -24, side: THREE.DoubleSide }), (s) => {
+  return inAir(new THREE.MeshBasicMaterial({ map, blending: THREE.CustomBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -24, ...LAID, side: THREE.DoubleSide }), (s) => {
     s.uniforms.near_ = near; if (laid) s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += distance(cameraPosition, (modelMatrix * vec4(position, 1.)).xyz) * .0013;'); else s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float cell; uniform vec3 uSun;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = (vec2(mod(cell, 3.), 2. - floor(cell / 3.)) + uv) / 3.;').replace('#include <begin_vertex>', `#include <begin_vertex>
       { vec3 foot = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.)).xyz; vec2 sz = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz)), l = -uSun.xz / uSun.y, r = normalize(vec2(l.y, -l.x)); vec3 w = vec3(r.x, 0., r.y) * position.x * sz.x + vec3(l.x, 0., l.y) * position.y * sz.y; w.y = .02 + distance(cameraPosition, foot + w) * .0013; w = transpose(mat3(modelMatrix)) * w; transformed = ${BACK}; }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 near_;').replace('gl_FragColor.rgb = hazed(gl_FragColor.rgb, cameraPosition, vAir);', `{ vec3 d = vAir - near_.xyz; d -= uSun * dot(d, uSun); float a = smoothstep(.1, .75, texture2D(map, vMapUv, 1.).a); gl_FragColor = vec4(.008, .011, .018, .60 * a * uDay.x * smoothstep(.86, .99, length(d) / near_.w) * through(cameraPosition, vAir).g); }`);
