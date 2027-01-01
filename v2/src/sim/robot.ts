@@ -9,7 +9,7 @@ const KT = 1.94384;
 /** The A/P button: out to the lake, back, and down to the landing beam. Says false where the pilot has to fly. */
 export function cruise(w: Flow, ap: Autopilot, dt: number) {
   const { f } = w, id = w.step.id, nav = w.nav(); ap.maxBank = 50;
-  if (id === 'out') { ap.hdg = nav.brg; ap.alt = WAYPOINT.h; ap.kt = 420; ap.fly(f, dt); return true; }
+  if (id === 'out') { ap.hdg = nav.brg; ap.alt = WAYPOINT.h; ap.kt = f.s.id === 'f14' ? 500 : 420; ap.fly(f, dt); return true; }
   if (id === 'back' && w.missed) { ap.maxBank = 30; ap.hdg = f.agl < 150 ? 256.6 : nav.brg; ap.alt = 800; ap.kt = 220; ap.fly(f, dt); return true; }
   if (id === 'back' || id === 'down' || id === 'flapdn') { const b = beam(f); ap.hdg = b.d < 21000 ? 256.6 + clamp(b.loc * 6, -30, 30) : nav.brg; ap.alt = Math.min(800, b.d < 14000 ? b.d * .0524 : 1e9); ap.kt = b.d < 19000 ? 220 : 330; ap.fly(f, dt, 7); return true; }
   return false;
