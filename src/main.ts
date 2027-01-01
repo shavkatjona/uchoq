@@ -1028,6 +1028,8 @@ let amplified = false;
 function nightSight() {
   const can = weather === 'night' && craft.plane.id === 'f35' && !outside && !taught && (mode === 'flying' || mode === 'paused') && !entry.on && flight.power > 0.9;
   const key = $('nvc'); if (key.hidden === can) key.hidden = !can;
+  // Its words, until they are known, stand below a long hint.
+  if (can) key.style.marginTop = `${wide || key.classList.contains('known') ? 0 : Math.max(0, hintHigh - 44)}px`;
   const on = can && amplified; renderer.toneMappingExposure = exposure(on, mode === 'paused');
   return on;
 }
@@ -1419,7 +1421,7 @@ function paintFilm(f: Film, at: number, dt: number, aspect: number, points: numb
   sun.position.copy(SUN_DIR).multiplyScalar(40).add(flight.pos); sun.target.position.copy(flight.pos);
   clouds.sort(eye.position, 0, jump || cutHere);
   airport.update(eye.position, renderer.domElement.height / points, 1e4 + f.clock, flight, craft.plane.id, way);
-  renderer.clear(); renderer.render(world, eye);
+  renderer.toneMappingExposure = DAYLIGHT; renderer.clear(); renderer.render(world, eye);
 }
 /** Darkness at the beginning and the end, and how clearly the jet's name stands in the picture */
 const veil = (at: number, long: number) => clamp(1 - at / 0.6, 0, 1) + clamp(1 - (long - at) / 0.9, 0, 1), named = (at: number) => clamp((at - 0.7) / 0.6, 0, 1) * clamp((4.2 - at) / 0.7, 0, 1);
@@ -1638,7 +1640,7 @@ function indoors(dt: number) {
   jet.update(flight, clock); jet.bombs(2); jet.gun(0, false);
   hall.take(jet.group, flight.pos);
   parade(dt); eye.updateMatrixWorld();
-  renderer.clear(); hall.draw(eye);
+  renderer.toneMappingExposure = DAYLIGHT; renderer.clear(); hall.draw(eye);
   canopy.draw(0, 0, 0, 0, width / 2, canvasHeight / 2, width, canvasHeight, false); glass.draw(eye, flight.quat, 0, width, canvasHeight);
   sight.draw(dt, 0, 0, width / 2, height / 2, false);
   if (!$('radio').hidden) { $('radio').hidden = true; $('radio').lastElementChild!.textContent = ''; }
