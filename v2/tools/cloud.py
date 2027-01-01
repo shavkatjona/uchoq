@@ -1,91 +1,65 @@
 """Four puffs of cumulus for src/world/clouds.ts: python3 cloud.py out.webp [preview.png]
-Each is a heap of lumps on lumps with a frayed edge. Red, green: which way its face looks (x right, y up); blue: how open to the sky it lies; alpha: how dense."""
+Each is a real volume: lumps on lumps, eaten away at the rim into wisps. Light is sent through it from five sides and looked at from the front.
+Red, green: from where the light reaches it (right less left, top less bottom); blue: how much reaches it at all; alpha: how much it hides."""
 import sys
 import numpy as np
 from PIL import Image
-from scipy.ndimage import gaussian_filter, zoom
+from scipy.ndimage import gaussian_filter, map_coordinates, zoom
+from scipy.spatial import cKDTree
+n, CELL = 208, 512
+ax = (np.arange(n) + .5) / n * 2 - 1
+Z, Y, X = np.meshgrid(ax, ax, ax, indexing='ij')  # z to the eye, y up, x right
+PTS = np.stack([Z, Y, X], -1).reshape(-1, 3).astype('f4')
 
-N = 384
+
+def lumps(r, cells):
+    """1 in the middle of each lump, 0 in the folds between."""
+    g = np.stack(np.meshgrid(*[np.arange(-cells, cells)] * 3, indexing='ij'), -1).reshape(-1, 3)
+    d, _ = cKDTree((g + r.random(g.shape)) / cells).query(PTS, workers=-1)
+    return np.clip(1 - d * cells, 0, 1).reshape(n, n, n).astype('f4')
 
 
-def noise(r, n, octaves=4, first=6):
-    out, a = np.zeros((n, n, n), np.float32), 1.
-    for o in range(octaves):
-        k = first << o
-        g = r.random((k + 1,) * 3).astype(np.float32)
-        z = zoom(g, n / (k + 1), order=1)[:n, :n, :n]
-        out += (z - .5) * a
-        a *= .55
-    return out
+def soft(r, k):
+    return zoom(r.random((k + 3,) * 3).astype('f4'), n / (k + 3), order=3)[:n, :n, :n] - .5
 
 
 def puff(seed):
     r = np.random.default_rng(seed)
-    n = N // 2
-    ax = (np.arange(n) + .5) / n * 2 - 1
-    f = np.full((n, n, n), -1., np.float32)  # z (to the eye), y (up), x
+    R = np.sqrt((X * r.uniform(.92, 1.08)) ** 2 + (Y * r.uniform(1.02, 1.2)) ** 2 + Z ** 2)
+    f = .60 - R + .34 * soft(r, 4) + .16 * soft(r, 9)
+    f += .30 * (lumps(r, 3) - .45) + .15 * (lumps(r, 7) - .45) + .075 * (lumps(r, 15) - .45) + .035 * (lumps(r, 32) - .45)
+    f += .05 * soft(r, 46)
+    d = np.clip(f / .30, 0, 1) ** 1.25  # thin at the rim, thick within
+    d *= np.clip((.96 - np.sqrt(X * X + Y * Y + Z * Z)) / .14, 0, 1)
+    s = d * (2 / n)
 
-    def ball(c, q):
-        lo = [max(0, int((v - q - .25 + 1) / 2 * n)) for v in c]
-        hi = [min(n, int((v + q + .25 + 1) / 2 * n) + 1) for v in c]
-        X, Y, Z = ax[lo[0]:hi[0]], ax[lo[1]:hi[1]], ax[lo[2]:hi[2]]
-        d = q - np.sqrt((Z[:, None, None] - c[2]) ** 2 + (Y[None, :, None] - c[1]) ** 2 + (X[None, None, :] - c[0]) ** 2)
-        s = f[lo[2]:hi[2], lo[1]:hi[1], lo[0]:hi[0]]
-        k = .045
-        h = np.clip(.5 + .5 * (d - s) / k, 0, 1)
-        s[:] = s + (d - s) * h + k * h * (1 - h)
-
-    def unit():
-        v = r.normal(size=3)
-        return v / np.linalg.norm(v)
-    first = []
-    for _ in range(5):
-        c, q = unit() * r.uniform(.08, .36), r.uniform(.32, .45)
-        first.append((c, q))
-        ball(c, q)
-    second = []
-    for _ in range(80):
-        c, q = first[r.integers(len(first))]
-        p, w = c + unit() * q * .95, r.uniform(.10, .20)
-        if np.linalg.norm(p) + w < .9:
-            second.append((p, w))
-            ball(p, w)
-    for _ in range(700):
-        c, q = second[r.integers(len(second))]
-        p, w = c + unit() * q * .95, r.uniform(.03, .075)
-        if np.linalg.norm(p) + w < .93:
-            ball(p, w)
-    nz = noise(r, n, 4, 9)
-    dens = np.clip((f + nz * .13) / .08 + .15, 0, 1)
-    dens *= np.clip((.97 - np.sqrt(ax[:, None, None] ** 2 + ax[None, :, None] ** 2 + ax[None, None, :] ** 2)) / .1, 0, 1)
-    soft = gaussian_filter(dens, 1.3)
-    wide = gaussian_filter(dens, 9)
-    gz, gy, gx = np.gradient(soft)
-    step = 2 / n * 17
-    T = np.ones((n, n), np.float32)
-    acc = np.zeros((4, n, n), np.float32)
-    for k in range(n - 1, -1, -1):  # from the eye inwards
-        a = 1 - np.exp(-dens[k] * step)
-        w = T * a
-        acc[0] -= gx[k] * w
-        acc[1] -= gy[k] * w
-        acc[2] -= gz[k] * w
-        acc[3] += w * (1 - wide[k])
-        T *= 1 - a
-    al = 1 - T
-    nn = acc[:3] / np.maximum(np.sqrt((acc[:3] ** 2).sum(0)), 1e-6)
-    open_ = acc[3] / np.maximum(al, 1e-4)
-    o = np.stack([nn[0] * .5 + .5, nn[1] * .5 + .5, np.clip((open_ - .25) / .6, 0, 1), al], -1)
-    o = zoom(o, (2, 2, 1), order=1)
-    return np.clip(o[::-1], 0, 1)  # top row first
+    def through(axis, back, k):
+        a = np.cumsum(s, axis=axis) if not back else np.flip(np.cumsum(np.flip(s, axis), axis=axis), axis)
+        a = np.exp(-k * a)
+        return gaussian_filter(a, 1.2)
+    see = through(0, True, 15.)
+    w = see * d * (15. * 2 / n)
+    got = lambda v: (w * v).sum(0)
+    al = np.clip(w.sum(0), 0, 1)
+    L = [got(through(2, True, 5.)), got(through(2, False, 5.)), got(through(1, True, 5.)), got(through(1, False, 5.)), got(through(0, True, 5.))]
+    m = np.maximum(al, .004)
+    right, left, top, low, front = [v / m for v in L]
+    return np.stack([right - left, top - low, (right + left + top + low + 2 * front) / 6, al], -1)[::-1]
 
 
-t = [puff(s) for s in (3, 8, 21, 34)]
-sheet = np.concatenate([np.concatenate(t[:2], 1), np.concatenate(t[2:], 1)], 0)
-Image.fromarray((sheet * 255 + .5).astype(np.uint8), 'RGBA').save(sys.argv[1], quality=82, method=6, exact=True, alpha_quality=90)
-if len(sys.argv) > 2:
-    n = np.concatenate([sheet[..., :2] * 2 - 1], -1)
-    nz = np.sqrt(np.clip(1 - (n ** 2).sum(-1), 0, 1))
-    l = np.clip(n[..., 0] * .5 + n[..., 1] * .6 + nz * .5, 0, 1) * .6 + sheet[..., 2] * .4
-    bg = np.array([.25, .45, .75])
-    Image.fromarray(((bg * (1 - sheet[..., 3:]) + l[..., None] * sheet[..., 3:]).clip(0, 1) * 255).astype(np.uint8)).save(sys.argv[2])
+if __name__ == '__main__':
+    out = np.zeros((2 * CELL, 2 * CELL, 4), 'f4')
+    for i in range(4):
+        p = puff(11 + i)
+        q = np.stack([np.array(Image.fromarray(p[..., k].astype('f4')).resize((CELL, CELL), Image.BICUBIC)) for k in range(4)], -1)
+        print(i, 'mean', q[..., 2][q[..., 3] > .5].mean().round(3), 'cover', (q[..., 3] > .5).mean().round(3), 'span', np.percentile(q[..., 0][q[..., 3] > .5], [5, 95]).round(2), np.percentile(q[..., 1][q[..., 3] > .5], [5, 95]).round(2), flush=True)
+        q[..., :2] = q[..., :2] * .6 + .5
+        y, x = (i // 2) * CELL, (i % 2) * CELL
+        out[y:y + CELL, x:x + CELL] = q
+    im = Image.fromarray((np.clip(out, 0, 1) * 255).astype('u1'), 'RGBA')
+    im.save(sys.argv[1], quality=86, alpha_quality=92, method=6, exact=True)
+    if len(sys.argv) > 2:
+        r, g, b, a = [out[..., k] for k in range(4)]
+        lit = np.clip(b * .8 + .8 * ((r - .5) * .5 + (g - .5) * .8), 0, 1.2)[..., None] * np.array([1, .97, .93]) + .12 * np.array([.6, .75, 1])
+        bg = np.array([.16, .30, .52])
+        Image.fromarray((np.clip(lit * a[..., None] + bg * (1 - a[..., None]), 0, 1) ** (1 / 2.2) * 255).astype('u1')).save(sys.argv[2])
