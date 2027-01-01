@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, ShaderMaterial, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, CustomBlending, DoubleSide, Group, Mesh, OneMinusSrcAlphaFactor, ShaderMaterial, SrcAlphaFactor, Vector3 } from 'three';
 import { drawnHeight } from '../sim/terrain-height';
 import { AIR, WEATHER } from './air';
 import { overcast } from './sky';
@@ -31,6 +31,16 @@ export const road = (() => {
   o.push(ROAD[ROAD.length - 1]);
   return o;
 })();
+/** Metres from the start of the road to each of its points */
+const along = road.reduce<number[]>((o, p, i) => { o.push(i ? o[i - 1] + Math.hypot(p[0] - road[i - 1][0], p[1] - road[i - 1][1]) : 0); return o; }, []);
+export const LENGTH = along[along.length - 1];
+/** The place `s` metres down the road and `off` metres to the right of its middle, and which way a car looks that drives on from there */
+export function onRoad(s: number, off: number) {
+  let a = 1, b = along.length - 1; while (a < b) { const m = (a + b) >> 1; if (along[m] < s) a = m + 1; else b = m; }
+  const [x0, z0] = road[a - 1], [x1, z1] = road[a], l = along[a] - along[a - 1], t = (s - along[a - 1]) / l, dx = (x1 - x0) / l, dz = (z1 - z0) / l;
+  return { x: x0 + (x1 - x0) * t - dz * off, z: z0 + (z1 - z0) * t + dx * off, turn: Math.atan2(-dz, dx) };
+}
+
 /** Which pieces of the road come within 40 m of each square of 64 m, as houses, lamps and trees all ask for it */
 const pieces = new Map<number, number[]>(), square = (x: number, z: number) => Math.floor(x / 64) * 1000 + Math.floor(z / 64);
 for (let i = 1; i < road.length; i++) {
@@ -182,13 +192,15 @@ const solid = () => new ShaderMaterial({
       vec3 ray = w - cameraPosition, n = normalize(m); if (dot(n, ray) > 0.0) n = -n;
       float a = f.x, y = f.y, own = k.y, px = 0.5 * max(length(vec2(dFdx(a), dFdy(a))), length(vec2(dFdx(y), dFdy(y)))), part = mod(k.x, 4.0), type = floor(k.x / 4.0), shine = 0.0, open = 1.0;
       vec3 c = vec3(0.5), glow = vec3(0.0);
+      // On a dark day and early in the morning some lamps are on as well.
+      float dark = max(uNight, 0.30 * max(max(uRain, uFog), uDawn));
       if (k.x > 29.5) {
         // Brick of the mosque, its blue dome, the hut on a roof, the gate
         c = vec3(0.50, 0.40, 0.27) * (0.9 + 0.2 * hash(floor(vec2(a * 2.0, y * 6.0))) * smoothstep(0.3, 0.05, px));
         if (k.x > 30.5 && k.x < 31.5) { c = vec3(0.035, 0.21, 0.27) * (0.9 + 0.25 * within(abs(a - 1.25), -1.0, 0.12, px)); shine = 0.9; }
         else if (k.x > 31.5 && k.x < 32.5) c = vec3(0.44, 0.42, 0.38);
-        else if (k.x > 32.5) { float x = abs(a - 5.5), arch = within(x, -1.0, 3.4 * sqrt(max(1.0 - pow(max(y - 5.0, 0.0) / 5.4, 1.6), 0.0)), px) * step(y, 10.6); c = mix(mix(c, vec3(0.05, 0.19, 0.28), within(x, 3.9, 4.9, px) * 0.8), vec3(0.10, 0.085, 0.07), arch); glow = vec3(1.0, 0.75, 0.45) * 0.20 * arch * uNight; }
-        else if (y < 23.0) glow = vec3(0.9, 0.75, 0.5) * 0.05 * uNight;
+        else if (k.x > 32.5) { float x = abs(a - 5.5), arch = within(x, -1.0, 3.4 * sqrt(max(1.0 - pow(max(y - 5.0, 0.0) / 5.4, 1.6), 0.0)), px) * step(y, 10.6); c = mix(mix(c, vec3(0.05, 0.19, 0.28), within(x, 3.9, 4.9, px) * 0.8), vec3(0.10, 0.085, 0.07), arch); glow = vec3(1.0, 0.75, 0.45) * 0.20 * arch; }
+        else if (y < 23.0) glow = vec3(0.9, 0.75, 0.5) * 0.05;
       } else if (part > 2.5) {
         // Roofs: bitumen with patches and puddle stains, or metal sheet
         if (type > 3.5) { c = (type < 4.5 ? (own < 0.6 ? vec3(0.085, 0.17, 0.27) : vec3(0.30, 0.31, 0.31)) : vec3(0.66, 0.67, 0.67)) * (1.0 - 0.20 * within(mod(a, 1.1), -1.0, 0.10, px)) * (0.92 + 0.14 * puffs(vec2(a * 0.11, y * 0.5) + own * 30.0)); shine = 0.7; }
@@ -211,13 +223,13 @@ const solid = () => new ShaderMaterial({
           c = mix(c, mix(loggia && closed < 0.5 ? vec3(0.045, 0.04, 0.035) : glass, vec3(0.55), sash * closed), pane);
           // An air conditioner under every fourth window
           if (!loggia && type < 1.5 && h > 0.74) c = mix(c, vec3(0.62, 0.62, 0.60), within(abs(x - 0.3), -1.0, 0.4, px) * within(up, 0.25, 0.75, px));
-          float lamp = step(type > 1.5 ? 0.97 : 0.60, hash(vec2(i * 1.7 + own * 31.0, s * 2.3 + part)));
-          glow = mix(vec3(1.0, 0.64, 0.30), vec3(0.80, 0.86, 0.95), step(0.75, hash(vec2(s, i + own * 9.0)))) * 0.30 * pane * (1.0 - 0.7 * sash) * lamp * uNight;
+          float lamp = step(type > 1.5 ? 0.97 : mix(0.84, 0.60, uNight), hash(vec2(i * 1.7 + own * 31.0, s * 2.3 + part)));
+          glow = mix(vec3(1.0, 0.64, 0.30), vec3(0.80, 0.86, 0.95), step(0.75, hash(vec2(s, i + own * 9.0)))) * 0.30 * pane * (1.0 - 0.7 * sash) * lamp;
         } else c = mix(c, vec3(0.28, 0.27, 0.26), walled * 0.7);
         if (part > 0.5 && part < 1.5 && type < 1.5) { float stair = abs(mod(a, 18.0) - 9.0); c = mix(c, vec3(0.10, 0.08, 0.07), within(stair, -1.0, 0.8, px) * within(y, -3.0, 2.3, px)); c = mix(c, wash * 0.8, within(stair, -1.0, 1.7, px) * within(y, 2.4, 2.7, px)); }
       } else if (type < 3.5) {
         float bay = wide.x / max(floor(wide.x / 4.0), 1.0), x = abs(mod(a, bay) - bay * 0.5), arch = within(x, -1.0, 1.1 * sqrt(max(1.0 - pow(max(y - 3.6, 0.0) / 1.9, 1.7), 0.0)), px) * step(1.0, y) * step(y, 5.6);
-        c = vec3(0.53, 0.43, 0.29) * (0.92 + 0.12 * puffs(vec2(a, y) * 0.6)); c = mix(c, vec3(0.05, 0.20, 0.28), within(y, 7.4, 8.3, px) * 0.75); c = mix(c, vec3(0.07, 0.08, 0.09), arch); glow = vec3(1.0, 0.75, 0.45) * 0.24 * arch * uNight;
+        c = vec3(0.53, 0.43, 0.29) * (0.92 + 0.12 * puffs(vec2(a, y) * 0.6)); c = mix(c, vec3(0.05, 0.20, 0.28), within(y, 7.4, 8.3, px) * 0.75); c = mix(c, vec3(0.07, 0.08, 0.09), arch); glow = vec3(1.0, 0.75, 0.45) * 0.24 * arch;
       } else if (type < 4.5) {
         // The stalls under the roof: open between posts, goods in all colours in the shade
         float x = mod(a, 4.0) - 2.0; c = mix(vec3(0.06, 0.055, 0.05), mix(vec3(0.34, 0.11, 0.07), vec3(0.14, 0.20, 0.09), hash(floor(vec2(a * 0.8, 1.0)))) * 0.8, step(y, 1.3) * step(0.2, y)); c = mix(c, vec3(0.45), within(abs(x), 1.85, 3.0, px)); open = 0.45;
@@ -225,7 +237,7 @@ const solid = () => new ShaderMaterial({
         c = vec3(0.64, 0.65, 0.64) * (1.0 - 0.12 * within(mod(a, 1.2), -1.0, 0.08, px)) * (0.9 + 0.15 * puffs(vec2(a * 0.3, y * 0.15))); c = mix(c, vec3(0.10, 0.20, 0.33), within(y, 6.1, 6.7, px)); c = mix(c, vec3(0.16, 0.18, 0.20), within(abs(mod(a, 24.0) - 12.0), -1.0, 2.2, px) * step(y, 4.4) * (part > 1.5 ? 0.0 : 1.0));
       }
       if (part < 2.5) { c = mix(c, vec3(0.24, 0.20, 0.155), 0.4 * smoothstep(1.2, 0.0, y)); c = soaked(c, 0.80); }
-      gl_FragColor = vec4(air(lit(c, n, open) + (shine > 0.0 ? film(ray, n, shine) : vec3(0.0)), ray, cameraPosition.y) + veil(glow, ray, cameraPosition.y) * uNight, 1.0);
+      gl_FragColor = vec4(air(lit(c, n, open) + (shine > 0.0 ? film(ray, n, shine) : vec3(0.0)), ray, cameraPosition.y) + veil(glow, ray, cameraPosition.y) * dark, 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
@@ -263,11 +275,13 @@ export function shadeOf(b: Box, sun: { x: number; y: number; z: number }) {
 }
 
 const ground = () => new ShaderMaterial({
-  transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -80, uniforms: { ...WEATHER, ...overcast() },
+  // Drawn with the solid things, after the land and before the cars, whose light on the road would otherwise cut holes into it
+  blending: CustomBlending, blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -80, uniforms: { ...WEATHER, ...overcast() },
   vertexShader: `${DULL} attribute vec2 face, kind; varying vec3 w; varying vec2 f; flat varying vec2 k;
     void main(){ w = position; f = face; k = kind; dull = overcast(w); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
   fragmentShader: `varying vec3 w; varying vec2 f; flat varying vec2 k;
     ${AIR}${WALLS}
+    float sq(float a){ return a * a; }
     void main(){
       vec3 ray = w - cameraPosition; float d = length(ray), alpha = smoothstep(11000.0, 7000.0, d), shine = 0.0; if (alpha <= 0.0) discard;
       if (k.x > 5.5) { gl_FragColor = vec4(veil(vec3(0.0), ray, cameraPosition.y), alpha * 0.46 * (1.0 - max(murk(w.y), uNight)) * (1.0 - 0.9 * smoothstep(0.25, 0.6, dull)));
@@ -282,13 +296,13 @@ const ground = () => new ShaderMaterial({
         c = tar * (1.0 - 0.12 * within(abs(mod(o, 3.75) - 1.9), 0.55, 1.05, px)); shine = 0.6;
         c = mix(c, vec3(0.62), (within(o, -1.0, 0.10, px) + within(abs(o - 3.75), -1.0, 0.07, px) * dash) * 0.8 * min(1.0, 0.16 / max(px, 0.16)));
         float off = smoothstep(7.5 - px, 7.5 + px, o); if (off > 0.0) { c = mix(c, mix(lawn, flag, smoothstep(11.5 - px, 11.5 + px, o)), off); c = mix(c, vec3(0.46), within(abs(o - 7.55), -1.0, 0.13, px) * min(1.0, 0.25 / max(px, 0.25))); shine *= 1.0 - off; }
-        float pool = exp(-pow(mod(f.x, 40.0) - 20.0, 2.0) / 130.0 - o * o / 90.0); glow = c * vec3(0.98, 0.91, 0.80) * 0.55 * pool;
+        float pool = exp(-sq(mod(f.x, 40.0) - 20.0) / 130.0 - o * o / 90.0); glow = c * vec3(0.98, 0.91, 0.80) * 2.6 * pool;
       } else if (k.x < 1.5) {
         // Drives along the houses with cars at the kerb, paths across a green court, bare earth where the children play
         float deep = ${(LANES[1] - 10).toFixed(1)}, row = min(f.y, deep - f.y), drive = within(abs(row - 18.5), -1.0, 2.6, px), cross_ = within(abs(mod(f.x + 0.10 * f.y + k.y * 30.0, 60.0) - 30.0), -1.0, 1.1, px), play = smoothstep(0.55, 0.68, puffs(vec2(f.x / 23.0, k.y * 50.0) ) ) * step(21.5, row);
         c = mix(lawn, earth, max(play, 0.75 * smoothstep(0.52, 0.70, mid_ * 0.6 + big * 0.4))); c = mix(c, flag * 0.8, cross_); c = mix(c, tar, drive); shine = 0.5 * drive;
         vec2 bay = vec2(f.x / 5.4, step(deep * 0.5, f.y)); float there = step(0.55, hash(floor(bay) + floor(k.y * 90.0))), car = within(abs(fract(bay.x) - 0.5) * 5.4, -1.0, 2.1, px) * within(abs(row - 20.1), -1.0, 0.85, px) * there;
-        c = mix(c, hash(floor(bay) + 3.0) < 0.65 ? vec3(0.60, 0.60, 0.58) : vec3(0.07, 0.08, 0.10), car); glow = c * vec3(1.0, 0.72, 0.38) * 0.35 * exp(-pow(mod(f.x, 48.0) - 24.0, 2.0) / 90.0 - pow(row - 20.0, 2.0) / 60.0);
+        c = mix(c, hash(floor(bay) + 3.0) < 0.65 ? vec3(0.60, 0.60, 0.58) : vec3(0.07, 0.08, 0.10), car); glow = c * vec3(1.0, 0.72, 0.38) * 1.1 * exp(-sq(mod(f.x, 48.0) - 24.0) / 90.0 - sq(row - 20.0) / 60.0);
       } else if (k.x < 2.5) { float bed_ = max(within(f.x, 1.0, 12.0, px), within(f.x, 106.0, 122.0, px)) * within(f.y, 3.0, 50.0, px); c = mix(mix(flag * 0.8, earth, 0.5 * smoothstep(0.4, 0.8, big)), lawn, bed_); c = mix(c, tar, within(f.y, 19.0, 46.0, px) * within(f.x, 34.0, 90.0, px)); shine = 0.3; }
       else if (k.x < 3.5) { vec2 q = mod(f, 6.0); c = flag * (1.0 - 0.18 * fine * max(within(q.x, -1.0, 0.12, px), within(q.y, -1.0, 0.12, px))); shine = 0.6;
         // Only the mosque has gardens beside its square: beds with paths between them
@@ -309,7 +323,7 @@ const ground = () => new ShaderMaterial({
 
 export function createCity(townAt: TownAt) {
   const { plots, boxes, inCity, grows } = layOut(townAt), group = new Group(), houses = new Mesh(solids(boxes), solid()), base = new Mesh(new BufferGeometry(), ground()), was = new Vector3(), middle = new Vector3(-100, 300, 6600);
-  houses.geometry.computeBoundingSphere(); base.renderOrder = -1; group.add(houses, base);
+  houses.geometry.computeBoundingSphere(); base.renderOrder = 0.5; group.add(houses, base);
   return {
     group, inCity, grows,
     update(eye: Vector3) {
