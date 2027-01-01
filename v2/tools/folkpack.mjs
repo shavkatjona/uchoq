@@ -1,0 +1,8 @@
+// node folkpack.mjs in.glb out-prefix near-faces far-faces: thins a body along its seams and packs it twice; pictures and light count as shape, so stripes stay straight
+import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS } from '@gltf-transform/extensions'; import { weld, meshopt, prune, compactPrimitive } from '@gltf-transform/functions'; import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer'; import { statSync } from 'node:fs';
+await MeshoptEncoder.ready; await MeshoptSimplifier.ready; const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder }), [, , src, out, ...n] = process.argv;
+for (const [i, f] of n.entries()) {
+  const d = await io.read(src); await d.transform(weld()); const p = d.getRoot().listMeshes()[0].listPrimitives()[0], k = p.getIndices().getCount() / 3, P = p.getAttribute('POSITION').getArray(), U = p.getAttribute('TEXCOORD_0').getArray(), N = p.getAttribute('NORMAL').getArray(), m = P.length / 3, at = new Float32Array(m * 5); for (let j = 0; j < m; j++) at.set([U[j * 2], U[j * 2 + 1], N[j * 3], N[j * 3 + 1], N[j * 3 + 2]], j * 5);
+  const w = i ? [.5, .5, .1, .1, .1] : [2, 2, .25, .25, .25], [ix, err] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(p.getIndices().getArray()), P, 3, at, 5, w, null, f * 3, i ? .05 : .03); p.getIndices().setArray(ix); compactPrimitive(p); await d.transform(prune(), meshopt({ encoder: MeshoptEncoder, level: 'high', quantizePosition: 14, quantizeTexcoord: 13, quantizeNormal: 10 }));
+  const q = `${out}${i ? '-far' : ''}.glb`; await io.write(q, d); console.log(q, ix.length / 3, 'of', k, 'faces', 'error', err.toFixed(4), statSync(q).size >> 10, 'KB');
+}

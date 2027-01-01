@@ -3,3 +3,9 @@ test.each(['f14', 'f35', 'f22'] as JetId[])('%s too fast with the wheels out: fi
   const f = new Flight(SPECS[id], () => 0), s = new Systems(id, f); s.ready(); s.on.park = s.on.flap = false; f.fly(0, 1500, 0, 90, 230, .4); f.gear = 1; f.c.gear = true; let told = 0, gone = 0; for (let i = 0; i < 60 * 60 && !gone; i++) { f.c.pitch = clamp((1500 - f.pos.y) * .0006 - f.vs * .006, -.3, .4); f.c.roll = clamp(-f.bank, -1, 1); f.c.throttle = 1; s.step(1 / 60); f.step(1 / 60); if (!told && s.fast === 'gear') told = f.time; if (f.harm.gear >= 1) gone = f.time; }
   console.log('limit', id, told.toFixed(1), gone.toFixed(1), Math.round(f.cas * 1.944)); expect(told).toBeGreaterThan(0); expect(gone - told).toBeGreaterThan(2); expect(s.press('gear')).toBe(false); s.on.gear = false; for (let i = 0; i < 600; i++) { s.step(1 / 60); f.step(1 / 60); } expect(f.gear).toBe(1); expect(s.warn).toContain('GEAR DOOR');
 });
+import { Flow } from '../src/flow'; import { Robot } from '../src/sim/robot'; import { world } from '../src/world/field';
+test.each([['f14', 'gear'], ['f14', 'flap'], ['f22', 'gear'], ['f35', 'gear']] as [JetId, 'gear' | 'flap'][])('%s with its %s bent after take-off is led home and lands', (id, k) => {
+  const f = new Flight(SPECS[id], () => 0), s = new Systems(id, f), w = new Flow(s, f), r = new Robot(w, 1), p = world(-1150, 0), seen: string[] = []; f.onRunway = () => true; s.ready(); s.on.park = f.c.park = false; f.flap = 1; f.park(p.x, p.z, 76.6); w.onStep = (x) => seen.push(x.id); w.go('roll');
+  for (let i = 0; i < 60 * 1200 && !w.at('home') && !f.crashed; i++) { r.step(1 / 60); s.step(1 / 60); f.step(1 / 60); w.update(1 / 60); if (w.step.id === 'up' && f.agl > 120 && !f.harm[k]) f.harm[k] = 1; }
+  console.log('bent', id, k, f.crashed, seen.join(' '), JSON.stringify(w.result())); expect(f.crashed).toBe(''); expect(w.at('home')).toBe(true); expect(seen).not.toContain('out'); expect(w.result().off).toBe(false);
+}, 60000);
