@@ -395,6 +395,12 @@ function groundMaterial(a: Assets) {
           if (p.y > 1830.0 && p.y < ${LIT.toFixed(1)}) way = min(way, abs(p.x - 13.0 - 1.5 * sin(p.y / 60.0)));
           bare = max(bare, 0.75 * (1.0 - smoothstep(0.35, 0.60 + pixel, abs(way - 0.95) + 0.5 * a1.g * f1)) * min(1.0, 1.4 / pixel));
           grass = mix(grass, vec3(0.235, 0.190, 0.125) * (0.8 + 0.25 * blade), bare);
+          if (p.y > 1840.0 && d < 4000.0) {
+            // Ditches drain the strip under the approach lights: one on each side and one across every 110 m, with lush green along the wet
+            float side_ = abs(p.x), ditch = abs(side_ - 66.0 - 4.0 * sin(p.y / 47.0) - 2.0 * sin(p.y / 17.0)); if (side_ < 66.0) ditch = min(ditch, abs(mod(p.y + 0.11 * p.x + 3.5 * sin(p.x / 21.0 + floor(p.y / 110.0)) + 5.0 * a2.r, 110.0) - 55.0));
+            ditch += 1.6 * a1.g * f1 + 2.0 * max(a2.b, 0.0); float seen2 = smoothstep(4000.0, 2500.0, d);
+            grass = mix(grass, vec3(0.066, 0.092, 0.030) * (0.7 + 0.4 * blade), line(ditch, 2.4, max(pixel, 1.4)) * 0.62 * seen2); grass = mix(grass, vec3(0.040, 0.042, 0.030), line(ditch, 0.5, pixel) * 0.7 * seen2);
+          }
         }
         c = mix(c, grass, lawn);
 
@@ -706,7 +712,7 @@ function gardens(a: Assets, townAt: (x: number, z: number) => number) {
 function scrub(a: Assets, townAt: (x: number, z: number) => number) {
   const rnd = random(29), spread = (n: number, size: number) => Array.from({ length: n }, () => [rnd() * size, rnd() * size]);
   const slopes = scattered(a, spread(4200, 1800), 1800, 1800, 900, 900, (i) => (i % 4 ? 6 : 1), (x, z, i) =>
-    (Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) + Math.abs(groundHeight(x, z + 40) - groundHeight(x, z)) < 4.2 || groundHeight(x, z) > 2050 || onLake(x, z, 10) || inRiver(x, z) || townAt(x, z) > 0.2 ? 0 : 1.6 + (i * 7919 % 100) / 100 * 2.6));
+    rough(x, z) && townAt(x, z) < 0.2 ? 1.1 + (i * 7919 % 100) / 100 * 2.2 : (Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) + Math.abs(groundHeight(x, z + 40) - groundHeight(x, z)) < 4.2 || groundHeight(x, z) > 2050 || onLake(x, z, 10) || inRiver(x, z) || townAt(x, z) > 0.2 ? 0 : 1.6 + (i * 7919 % 100) / 100 * 2.6));
   const tufts = scattered(a, spread(9000, 110), 110, 110, 55, 40, () => 7, (x, z, i) =>
     (Math.abs(x) > 700 || Math.abs(z) > 2200 || paved(x, z, 3) ? 0 : 0.10 + (i * 7919 % 100) / 100 * 0.20), false, 1.3);
   return [slopes, tufts];
@@ -891,6 +897,9 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, 
 
 /** The strip under the approach lights, which stand before one end of the runway only */
 const LIT = 2390, underLights = (x: number, z: number, near: number) => z > 0 && Math.hypot(Math.max(Math.abs(x) - 45, 0), Math.max(z - LIT, 0)) < near;
+
+/** Where bushes grow wild on final: round the approach lights and beyond them, but not among the lamps */
+const rough = (x: number, z: number) => z > 1950 && z < 3250 && Math.abs(x) < 210 && (Math.abs(x) > 22 || z > LIT + 15);
 
 /** Reads the map of towns, so that houses stand where the ground shows streets. */
 function townMap(a: Assets) {
