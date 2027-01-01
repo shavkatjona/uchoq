@@ -52,7 +52,7 @@ export interface Foe {
   /** The wing it lost when it was shot down: 1 the right one, -1 the left one, 0 none */
   shorn: number;
   turn: number; wary: number; patience: number; after: Prey; ace: boolean; passed: boolean;
-  decoys: Flares; firing: boolean; burst: number; aimed: number; wait: number; weave: number; roll: number;
+  decoys: Flares; firing: boolean; burst: number; aimed: number; wait: number; weave: number; side: number; rested: boolean; roll: number;
   /** How fast it rolls now, and how far its nose stands above its path, radians */
   spin: number; tilt: number;
 }
@@ -165,7 +165,7 @@ export class Duel extends Gun {
 
   private jet(kind: Kind, pos: Vector3, vel: Vector3): Foe {
     return { ...kind, ace: !!kind.ace, passed: false, pos, vel, quat: new Quaternion(), up: UP.clone(), load: 1, life: 1, falling: 0, gone: false, shorn: 0,
-      decoys: new Flares([0.6, -0.7, 5], this.random), firing: false, burst: 0, aimed: 0, wait: 9, weave: this.random() * 6, roll: 0, spin: 0, tilt: 0 };
+      decoys: new Flares([0.6, -0.7, 5], this.random), firing: false, burst: 0, aimed: 0, wait: 9, weave: this.random() * 6, side: 0, rested: false, roll: 0, spin: 0, tilt: 0 };
   }
 
   private cruise(dt: number) {
@@ -515,10 +515,14 @@ export class Duel extends Gun {
       if (!missile.tried && missile.at.distanceTo(e.pos) < 1500) { missile.tried = true; if (this.random() < e.wary) e.decoys.throw(e); }
     } else if (far < 420 && facing > 0.6) { want.crossVectors(to, UP).normalize().multiplyScalar(this.basis.elements[0] >= 0 ? 1 : -1).addScaledVector(dir, 0.6); pull = 7; }
     else if (far < 2600 && aimedAt > 0.88 && facing < 0.3) {
-      // Somebody sits behind it: it turns into them, now higher, now lower.
-      want.copy(to); want.y += Math.sin(e.weave * 0.9) * 0.55; fast = 240;
+      // Somebody sits behind it: it breaks to the side they are on, the nose now higher, now lower, and after each rest it may break the
+      // other way. From straight behind there is no side, so it keeps the one it has.
+      const right = this.lead_.crossVectors(dir, UP).normalize(), over = to.dot(right), rest = Math.sin(e.weave * 0.5) > 0.1;
+      if (Math.abs(over) > 0.25) e.side = Math.sign(over); else if (!e.side || (e.rested && !rest && this.random() < 0.6)) e.side = e.side ? -e.side : this.random() < 0.5 ? -1 : 1;
+      e.rested = rest;
+      want.copy(right).multiplyScalar(e.side).addScaledVector(to, 0.25); want.y += Math.sin(e.weave * 0.9) * 0.45 + clamp((v - 200) / 150, -0.3, 0.3); pull = e.turn * 0.65; fast = 215;
       // Nobody pulls that hard for ever: now and then it lets go for a few seconds, and that is the moment for the gun.
-      if (Math.sin(e.weave * 0.5) > 0.35) { want.lerp(dir, 0.8); pull = 1.6; }
+      if (rest) { want.copy(dir).addScaledVector(right, e.side * 0.05); pull = 1.4; }
     } else if (!mine && this.mark === 0) {
       // Beside the plane, much too near
       this.beside(want).addScaledVector(prey.vel, 1.2).sub(e.pos); fast = clamp(160 + (want.length() - 192) * 0.25, 140, 280); pull = 4;
