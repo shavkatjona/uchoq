@@ -13,7 +13,7 @@ import { Flight } from './sim/flight';
 import { Hands, Systems, type Switch } from './sim/systems';
 import { Autopilot } from './sim/autopilot';
 import { cruise, Robot } from './sim/robot';
-import { beam, Flow, ROUTES } from './flow';
+import { beam, Flow, HOME, ROUTES } from './flow';
 import { breeze, Tower } from './tower';
 import { Smoke } from './world/smoke';
 import { climb, Parked, Walk } from './walk';
@@ -22,6 +22,7 @@ import { Sound } from './sound';
 import { Clouds } from './world/clouds';
 import { Sight } from './sim/sight';
 import { Chase } from './chase';
+import { Surfaces } from './jets/surfaces';
 import { Trails } from './jets/trails';
 import { WAYPOINT } from './plan';
 import { UZ } from './uz';
@@ -40,7 +41,7 @@ sky.shadows(PHONE ? 1536 : 2048, 40); let wide = true;
 const size = () => { gl.setPixelRatio(ratio); gl.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; wide = cam.aspect > 1; cam.updateProjectionMatrix(); }; addEventListener('resize', size); size();
 
 // ---------------------------------------------------------------- what stands in the world
-const people = new People(), land = new Land(), base = new Base(), clouds = new Clouds(), trails = new Trails(), outside = new Chase(), sight = new Sight(); let veil = ''; interface Own { id: JetId; bay: number; m: JetModel; g: THREE.Group; paint: Livery; parked: Parked; crew: ReturnType<People['crew']>; chocks: THREE.Group; home: THREE.Vector3; yaw: number; cock: Cockpit | null }
+const people = new People(), land = new Land(), base = new Base(), clouds = new Clouds(), trails = new Trails(), outside = new Chase(), sight = new Sight(), rams = new Surfaces(); let veil = ''; interface Own { id: JetId; bay: number; m: JetModel; g: THREE.Group; paint: Livery; parked: Parked; crew: ReturnType<People['crew']>; chocks: THREE.Group; home: THREE.Vector3; yaw: number; cock: Cockpit | null }
 const jets = {} as Record<JetId, Own>; let id: JetId = (localStorage.getItem('v2-jet') as JetId) || 'f35'; if (!IDS.includes(id)) id = 'f35'; let mode: Mode = 'load', t = 0, chart: ImageBitmap | null = null;
 async function build() {
   load.tell = () => { ($('#loadb') as HTMLElement).style.width = `${Math.round(load.done / Math.max(18, load.all) * 92)}%`; };
@@ -129,13 +130,16 @@ function cockpit(j: Own) { /* the chief walks round to where the pilot sees him 
 const errand = new Errand(() => people.chief), ahead = (j: Own) => spot(j, 0, -9).sub(spot(j, 0, 0));
 const stow = (j: Own) => j.parked.ladder.drop(spot(j, -11, 1.5), ahead(j), scene);
 function takeAway(j: Own) { const l = j.parked.ladder, z = SPECS[j.id].eye[2]; errand.begin([{ go: spot(j, -2.75, z + .1) }, { act: () => l.lift(scene) }, { go: spot(j, -7, z - 1) }, { go: spot(j, -10.4, 1.5) }, { act: () => l.put(spot(j, -11, 1.5), ahead(j)) }, { go: spot(j, -4.6, -6.5) }]); }
-/** Back from the flight: he fetches it and sets it when the glass is up. */
-function bring(j: Own) { const l = j.parked.ladder, c = people.chief, z = SPECS[j.id].eye[2], at = (x: number, q: number) => j.m.root.localToWorld(new THREE.Vector3(x, 0, q)).setY(0); c.face.copy(at(0, z)); errand.begin([{ go: spot(j, -10.4, 1.5) }, { act: () => l.lift(scene) }, { go: at(-6, z - 2) }, { go: at(-4.2, z), when: () => !play || play.s.on.canopy && play.s.canopy > .9 }, { go: at(-2.9, z + .1) }, { act: () => l.set() }, { go: at(-3.6, z + 1.5) }]); }
+/** The place before the hangar doors where the jet will stand, `l` metres to its left. */
+const outside = (j: Own, l: number, on = 0) => { const r = HOME[j.bay], a = r[r.length - 2], b = r[r.length - 1], p = world(a[0], a[1]), q = world(b[0], b[1]), n = Math.hypot(q.x - p.x, q.z - p.z), x = (q.x - p.x) / n, z = (q.z - p.z) / n; return new THREE.Vector3(q.x + z * l + x * on, 0, q.z - x * l + z * on); };
+/** While the jet is far away the ladder is laid ready where it will stop; he picks it up there and sets it when the glass is up. */
+function ready_(j: Own) { errand.clear(); j.parked.ladder.drop(outside(j, 13), outside(j, 0, 9).sub(outside(j, 0)), scene); people.chief.put(outside(j, 11.5), outside(j, 0, -30)); }
+function bring(j: Own) { const l = j.parked.ladder, c = people.chief, z = SPECS[j.id].eye[2], at = (x: number, q: number) => j.m.root.localToWorld(new THREE.Vector3(x, 0, q)).setY(0); c.face.copy(at(0, z)); errand.begin([{ go: outside(j, 12.3) }, { act: () => l.lift(scene) }, { go: at(-4.4, z - .6), when: () => !play || play.s.canopy > .9 }, { go: at(-2.9, z + .1) }, { act: () => l.set() }, { go: at(-3.6, z + 1.5) }]); }
 function start(at: 'seat' | 'runway' | 'final') {
   { const j = jets[id], c = people.chief, l = j.parked.ladder; if (mode !== 'climb') c.put(at === 'seat' ? spot(j, -3.9, 2.2) : spot(j, -10.2, -2.5), spot(j, 0, 4)); j.parked.show(true); errand.clear(); if (at === 'seat') { l.home(); takeAway(j); } else l.drop(spot(j, -11, 1.5), v0.copy(spot(j, 0, 9)).sub(spot(j, 0, 0)), scene); }
   const j = jets[id], sp = SPECS[id], f = at === 'seat' ? park(j) : new Flight(sp, (x, z) => land.height(x, z)); f.onRunway = (x, z) => { const [u, v] = field({ x, z }); return Math.abs(v) < 21 && Math.abs(u) < 1245 || (u < -700 && v > -10) || (v > 60 && v < 330); }; smoke.clear(); { const q = breeze(); f.wind.set(q.x, 0, q.z); base.wind = q; } const s = new Systems(id, f), w = new Flow(s, f), c = cockpit(j); play = { j, f, s, w, cock: c, ap: new Autopilot(), hands: new Hands(), auto: false, gas: false, fast: false, robot: null, lever: 0, talk: tower() }; w.bay = j.bay; for (const k of IDS) { const q = jets[k]; if (k !== id) { q.parked.show(false); } } for (const g of j.parked.tags) { g.off = true; g.m.visible = false; } j.m.root.visible = true;
   if (at !== 'seat') { s.ready(); f.c.park = false; s.on.park = false; if (at === 'runway') { const p = world(-1150, 0); f.c.flap = s.on.flap; f.flap = 1; f.park(p.x, p.z, 76.6); } else { const p = world(1240 + 13600, 260); s.on.gear = false; s.on.flap = false; f.fly(p.x, 760, p.z, 256.6, 235, .35); f.fuel = sp.fuel * .7; play.lever = .35; } for (const a of Object.values(c.acts)) { a.v = a.want = s.on[a.id as Switch] ? 1 : 0; a.set(a.v); } }
-  chase = false; paused = false; ends = 0; look.rest = look.turned = 0; look.yaw = look.pitch = 0; look.aim = null; look.zoom = 0; trails.clear(); sight.clear(); c.root.add(ring); ring.visible = false; mode = 'fly'; flyPage(); w.onStep = step; w.go(at === 'seat' ? w.steps[0].id : at === 'runway' ? 'roll' : 'down');
+  chase = false; paused = false; ends = 0; look.rest = look.turned = 0; look.yaw = look.pitch = 0; look.aim = null; look.zoom = 0; trails.clear(); sight.clear(); rams.clear(); c.root.add(ring); ring.visible = false; mode = 'fly'; flyPage(); w.onStep = step; w.go(at === 'seat' ? w.steps[0].id : at === 'runway' ? 'roll' : 'down');
 }
 function flyPage() {
   const p = show('flyp'); for (const k in box) delete box[k]; const add = (k: string, e: HTMLElement) => { box[k] = e; p.append(e); return e; }; add('card', el('div', 'card')); add('radio', el('div', 'radio off')); add('warn', el('div', 'warnb hide')); add('strip', el('div', 'strip hide')); p.append(corner(true, Object.assign(el('button', 'ico', ICON.menu, pause), { ariaLabel: 'To‘xtatish' }), Object.assign(el('button', 'ico', ICON.cam, swap), { ariaLabel: 'Kamera' })));
@@ -147,7 +151,7 @@ let braking = false;
 const smoke = new Smoke();
 const tower = () => new Tower((s, l) => { const b = box.radio; if (!b) return; b.innerHTML = `<b>${esc(s.who)}:</b> ${esc(s.text)}`; b.classList.remove('off'); sound.radio(l * .8); }, () => box.radio?.classList.add('off'));
 function step(s: Flow['step']) {
-  if (!play) return; play.talk.step(play.w, s.id, t); if (play.w.i) sound.good(); look.aim = null; look.zoom = 0; look.rest = look.turned = 0; if (!s.sw) look.idle = 99; if (s.id === 'final') { if (play.auto) auto(); } { const c = people.chief; if (s.id === 'taxi') { if (errand.busy) { errand.clear(); stow(play.j); } c.salute(spot(play.j, -10.2, -2.5)); } if (s.id === 'parkin') bring(play.j); } if (s.sw && play.f.onGround) setTimeout(() => { if (play?.w.step === s && !chase) aim(); }, 900); liveText = ''; told = '';
+  if (!play) return; play.talk.step(play.w, s.id, t); if (play.w.i) sound.good(); look.aim = null; look.zoom = 0; look.rest = look.turned = 0; if (!s.sw) look.idle = 99; if (s.id === 'final') { if (play.auto) auto(); } { const c = people.chief; if (s.id === 'taxi') { if (errand.busy) { errand.clear(); stow(play.j); } c.salute(spot(play.j, -10.2, -2.5)); } if (s.id === 'vacate') ready_(play.j); if (s.id === 'parkin') bring(play.j); } if (s.sw && play.f.onGround) setTimeout(() => { if (play?.w.step === s && !chase) aim(); }, 900); liveText = ''; told = '';
   const c = box.card; c.classList.remove('bad'); c.innerHTML = `<small>${s.part}<span>${play.w.i + 1}/${play.w.steps.length}</span></small><h3>${s.do}</h3><p>${s.why}</p><p class="live"></p>`; if (s.sw) c.append(el('button', '', 'Qayerda?', () => { if (chase) swap(); aim(); })); if (['vacate', 'home', 'stand'].includes(s.id)) c.append(el('button', '', 'Shu yerda tugatish', () => { play!.w.over = true; })); keysFor(s); keysOff = t + 9; }
 function aim() { const s = play?.w.step.sw; if (!s) return; look.aim = s; look.idle = 0; }
 function keysFor(s: Flow['step']) { const k = box.keys; if (!k) return; const g = play!.f.onGround, m = (a: string, b: string) => `<span><b>${a}</b>${b}</span>`; k.innerHTML = s.sw && g ? m('Bosish', 'tugmani yoqish') + m('Sichqoncha', 'qarash') : g && s.id !== 'check' ? m('Shift / Ctrl', 'gaz') + m('A D', 'burilish') + m('B', 'tormoz') + m('S', 'dastakni tortish') : m('S W', 'burun yuqori, past') + m('A D', 'og‘ish') + m('Shift / Ctrl', 'gaz') + m('G', 'shassi') + (id === 'f14' ? m('F', 'zakrilka') : '') + m('P', 'avtopilot') + m('C', 'kamera'); }
@@ -182,7 +186,7 @@ function fly(dt: number) {
   if (p.robot) for (const a of Object.values(p.cock.acts)) a.want = s.on[a.id as Switch] ? 1 : 0;
   if (id === 'f14') for (const k of ['engR', 'engL'] as const) { const a = p.cock.acts[k]; if (!s.on[k] && a.want) { a.want = 0; if (!chase) sound.click(); } }
   // the jet as seen
-  const j = p.j; j.g.position.copy(f.pos); j.g.quaternion.copy(f.q); const f14 = id === 'f14', fl = f.flap * (f14 ? 35 : 20); Object.assign(P, { gear: f.gear, canopy: s.canopy, flap: fl, slat: f.slat, stabL: -f.elev * 20 + f.ail * (f14 ? 9 : 4), stabR: -f.elev * 20 - f.ail * (f14 ? 9 : 4), ailL: f.ail * 20 - (id === 'f22' ? f.dump * 24 : 0), ailR: -f.ail * 20 - (id === 'f22' ? f.dump * 24 : 0), spoilL: f14 ? Math.max(f.dump * 55, f.sweep < 57 ? -f.ail * 50 : 0) : 0, spoilR: f14 ? Math.max(f.dump * 55, f.sweep < 57 ? f.ail * 50 : 0) : 0, rud: f.rud * 22, noz: f.engines[0].burn > .05 ? 1 : lerp(.9, 0, smooth(f.s.idle, 1, f.engines[0].n)), vane: id === 'f22' ? -f.elev * 18 * clamp(1 - f.qbar / 25000) : 0, sweep: f.sweep, spin: f.spin, steer: f.steer, lamps: s.power, burn: f.engines[0].burn, brake: f14 ? f.sb : Math.max(f.sb, f.dump) }); smoke.update(f, dt); j.m.set(P, t); bent = j.m.flex(dt, f.nz);
+  const j = p.j; j.g.position.copy(f.pos); j.g.quaternion.copy(f.q); const f14 = id === 'f14'; rams.step(dt, f); Object.assign(P, { gear: f.gear, canopy: s.canopy, flap: rams.flapR, flapL: rams.flapL, slat: f.slat, stabL: rams.stabL, stabR: rams.stabR, ailL: rams.ailL, ailR: rams.ailR, spoilL: rams.spoilL, spoilR: rams.spoilR, rud: rams.rud, noz: f.engines[0].burn > .05 ? 1 : lerp(.9, 0, smooth(f.s.idle, 1, f.engines[0].n)), vane: id === 'f22' ? -f.elev * 18 * clamp(1 - f.qbar / 25000) : 0, sweep: f.sweep, spin: f.spin, steer: f.steer, lamps: s.power, burn: f.engines[0].burn, brake: f14 ? f.sb : Math.max(f.sb, f.dump) }); smoke.update(f, dt); j.m.set(P, t); bent = j.m.flex(dt, f.nz);
   Object.assign(sys, { power: s.power, apu: s.apu, canopy: s.canopy, warn: s.warn, t: f.time + 1800, map: chart, leg: w.at('back') ? 0 : 1, boot: s.boot, test: s.test }); const nav = w.nav();
   // phones that can shiver do so when the wheels meet the ground and when the air tears off the wing
   if (PHONE && !sound.muted && !p.robot) { if (f.touch.n > touched) navigator.vibrate?.(Math.round(20 + 22 * clamp(Math.abs(f.touch.vs), 0, 4))); else if (!f.onGround && f.buffet > .45 && t > shiver) { shiver = t + .28 - .12 * clamp(f.buffet); navigator.vibrate?.(12); } } touched = f.touch.n;
