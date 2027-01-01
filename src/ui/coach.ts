@@ -87,7 +87,7 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   }
 
   // The lever that holds the speed on the way down, wheels and flaps out
-  const trim = f.spec.approach.throttle, much = (t: number) => `${Math.round(clamp01(t) * 20) * 5}%`;
+  const trim = f.spec.approach.throttle, much = (t: number) => `${Math.round(clamp01(t) * 20) * 5}%`, above = (t: number) => c.throttle > Math.round(clamp01(t) * 20) / 20 + 0.045;
   // The runway is 23 m to each side: near its edge the way must be right long before the last moment. What counts is where the jet will be
   // five seconds on: told by the place alone, a beginner keeps turning until the runway has gone by on the other side.
   const soon = side + f.vel.x * dir * (togo > 0 ? Math.min(5, Math.max(2.5, togo / Math.max(f.speed, 30))) : 2.5), edge = 11 + Math.max(0, togo - 300) * 0.016;
@@ -110,9 +110,10 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   }
   // Crossing the line of the runway is not being on it: far out the nose has to come round first.
   const swing = intercept(f.pos, heading), across = mission === 'landing' && dir > 0 && togo > 2500 && Math.abs(swing) > ((swing > 0 ? -bank : bank) > 0.2 ? 0.06 : 0.3);
-  const approach = togo < 12_000 && lined && ft < 3500 && !across;
-  // Short of fuel, or with the wheels out again: the way home, one step at a time
+    // Short of fuel, or with the wheels out again: the way home, one step at a time
   const homing = mission === 'free' && (f.lowFuel || (c.gearDown && elapsed > 30));
+  // (On that way the height, the speed and the line come first: from too high up, too fast or still across the line, nobody gets down in time.)
+  const approach = togo < 12_000 && lined && ft < 3500 && !across && (!homing || c.gearDown || (f.pos.y < togo * 0.08 && kt < 300 && Math.abs(side + f.vel.x * dir * 10) < 700 && Math.abs(Math.sin(heading)) < 0.25));
   if (approach && (mission === 'landing' || c.gearDown || homing)) {
     if (!c.gearDown && kt > 235) return c.throttle > 0.12 ? 'Too fast for the gear: throttle back to 10% [Shassi uchun tezsiz: tortqini 10% ga tushiring]' : 'Let it slow down, then the gear [Sekinlashini kuting, keyin shassi]';
     if (!c.gearDown) return by("Tap Gear: wheels down [Shassini bosing: g'ildiraklar chiqadi]", "Press G: wheels down [G ni bosing: g'ildiraklar chiqadi]");
@@ -131,13 +132,20 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
     if (f.heightAboveGround < 60 && f.vel.y < -5.6) return "Sinking too fast: raise the nose a little [Tez pasayapsiz: burunni biroz ko'taring]";
     if (c.flaps < 1) return by("Tap Flaps until 100% [Zakrilkani bosing: 100% bo'lsin]", "Press F until the flaps are at 100% [F ni bosing: zakrilka 100% bo'lsin]");
     // Four metres a second is usual here. Whatever else is wrong, this comes first.
-    if (f.vel.y < -6.5 && kt > plane.approach[0] + 4) return f.vel.y < -8.5 ? "Sink rate! Raise the nose a little [Juda tez pasayapsiz: burunni biroz ko'taring]" : "Sinking too fast: raise the nose a little [Tez pasayapsiz: burunni biroz ko'taring]";
-    if (f.vel.y < -8.5) return "Sink rate! Raise the nose, add throttle [Juda tez pasayapsiz: burunni ko'taring, tortqini oshiring]";
+    // (High above the way in and high above the ground a steeper way down is what was asked for.)
+    const steep = Math.atan2(f.pos.y, Math.max(togo, 1)), room = togo > 1500 && f.heightAboveGround > 150 && steep > 0.065 ? 3.5 : 0;
+    if (f.vel.y < -6.5 - room && kt > plane.approach[0] + 4) return f.vel.y < -8.5 - room ? "Sink rate! Raise the nose a little [Juda tez pasayapsiz: burunni biroz ko'taring]" : "Sinking too fast: raise the nose a little [Tez pasayapsiz: burunni biroz ko'taring]";
+    if (f.vel.y < -8.5 - room) return "Sink rate! Raise the nose, add throttle [Juda tez pasayapsiz: burunni ko'taring, tortqini oshiring]";
+    // A nose left up after a turn or a dip carries the jet away over the runway, while the words speak of the line.
+    if (f.vel.y > 2 && steep > 0.05 && ft > 200 && kt > plane.approach[0] - 4) return by("You're climbing: push the stick up a little [Ko'tarilib ketyapsiz: dastakni biroz tepaga suring]", "You're climbing: tap W [Ko'tarilib ketyapsiz: W ni qisqa bosing]");
+    // The power that was taken off for the wheels has to come back before the speed is gone, line or no line.
+    if (togo > 2500 && c.throttle < trim - 0.12 && kt < plane.approach[1] + 4 && steep < 0.075) return `Speed is nearly right: throttle up to ${much(trim)} [Tezlik deyarli joyida: tortqini ${much(trim)} ga oshiring]`;
+    if (togo > 2500 && above(trim - 0.15) && kt > plane.approach[1] + 30) return `Too fast: throttle back to ${much(trim - 0.15)} [Tezlik katta: tortqini ${much(trim - 0.15)} ga tushiring]`;
     // Far out there is time for the slope later: first the line, judged by where the jet will be in a quarter of a minute.
     const later = side + f.vel.x * dir * 15;
     if (togo > 2500 && Math.abs(later) > 150 + togo * 0.02) return later > 0 ? "Runway is to the left: turn left a little [Yo'lak chapda: biroz chapga buriling]" : "Runway is to the right: turn right a little [Yo'lak o'ngda: biroz o'ngga buriling]";
     if (beside) return beside;
-    if (kt > plane.approach[1]) return c.throttle < trim - 0.12 ? 'Fast, but slowing down: hold it there [Tezsiz, lekin sekinlayapsiz: shunday tursin]' : `Too fast: throttle back to ${much(trim - 0.15)} [Tezlik katta: tortqini ${much(trim - 0.15)} ga tushiring]`;
+    if (kt > plane.approach[1]) return !above(trim - 0.15) ? 'Fast, but slowing down: hold it there [Tezsiz, lekin sekinlayapsiz: shunday tursin]' : `Too fast: throttle back to ${much(trim - 0.15)} [Tezlik katta: tortqini ${much(trim - 0.15)} ga tushiring]`;
     if (kt < plane.approach[0]) return c.throttle > trim + 0.12 ? 'The speed is coming back: hold the throttle there [Tezlik qaytyapti: tortqi shunday tursin]' : `Slow: add throttle, to ${much(trim + 0.15)} [Tezlik kam: tortqini ${much(trim + 0.15)} ga oshiring]`;
     // Power that was added for the speed has to come off again, and the other way round.
     if (c.throttle > trim + 0.1 && kt > plane.approach[0] + 4) return `Speed is right: throttle back to ${much(trim)} [Tezlik joyida: tortqini ${much(trim)} ga tushiring]`;
@@ -145,14 +153,14 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
     const wait = Math.min(5, togo / Math.max(f.speed, 30) / 2), angle = (t: number) => Math.atan2(f.pos.y - GEAR_LENGTH + f.vel.y * t, togo - f.speed * t) * 180 / Math.PI, slope = angle(0), then = angle(wait);
     if (c.throttle < trim - 0.06 && then < 3.2) return `Nearly on the glideslope: throttle up to ${much(trim)} [Yo'lga tushyapsiz: tortqini ${much(trim)} ga oshiring]`;
     if (slope > 3.5 || then > 3.7) return then < Math.min(slope, 3.7) - 0.05 ? 'High, but coming down to the glideslope: hold it there [Balandsiz, lekin yo\'lga tushyapsiz: shunday tursin]'
-      : c.throttle > trim - 0.1 ? `High on the glideslope: throttle back to ${much(trim - 0.12)} [Balandsiz: tortqini ${much(trim - 0.12)} ga tushiring]` : ft < 160 || slope < 4.6 ? 'High, but coming down: hold it there [Balandsiz, lekin pasayapsiz: shunday tursin]' : by('High on the glideslope: push the stick up a little [Balandsiz: dastakni biroz tepaga suring]', 'High on the glideslope: tap W [Balandsiz: W ni qisqa bosing]');
+        : above(trim - 0.12) ? `High on the glideslope: throttle back to ${much(trim - 0.12)} [Balandsiz: tortqini ${much(trim - 0.12)} ga tushiring]` : ft < 160 || slope < 4.6 ? 'High, but coming down: hold it there [Balandsiz, lekin pasayapsiz: shunday tursin]' : by('High on the glideslope: push the stick up a little [Balandsiz: dastakni biroz tepaga suring]', 'High on the glideslope: tap W [Balandsiz: W ni qisqa bosing]');
     if (slope < 2.4 || then < 2.2) return then > Math.max(slope, 2.2) + 0.05 ? 'Low, but coming back to the glideslope: hold it there [Pastsiz, lekin yo\'lga qaytyapsiz: shunday tursin]'
       : c.throttle < trim + 0.08 ? `Low on the glideslope: add throttle, to ${much(trim + 0.1)} [Pastsiz: tortqini ${much(trim + 0.1)} ga oshiring]` : by('Low on the glideslope: raise the nose a little [Pastsiz: burunni biroz ko\'taring]', 'Low on the glideslope: tap S [Pastsiz: S ni qisqa bosing]');
     if (togo > 5200 && Math.abs(wind) > 1) return `Wind from the ${wind > 0 ? 'left' : 'right'}: the nose points a little ${wind > 0 ? 'left' : 'right'}, that's right [Shamol ${wind > 0 ? 'chapdan' : "o'ngdan"}: burun biroz ${wind > 0 ? 'chapga' : "o'ngga"} qarab turadi, bu to'g'ri]`;
     return "Looking good! Aim for the start of the runway [Yaxshi! Yo'lak boshiga qarab uching]";
   }
-  if (homing && ft > 150 && !approach) {
-    const way = homeward(f), near = Math.hypot(f.pos.x, f.pos.z - GATE) < 12_000, say = near && way.includes('straight') && (ft > 3000 || kt > 300) ? 'Come down to 2000 ft and slow to 250 kt [2000 ft gacha pasaying, tezlikni 250 kt gacha tushiring]' : way;
+  if (homing && !approach) {
+    const say = homeward(f);
     return f.lowFuel ? `Low fuel. ${say}`.replace('[', "[Yoqilg'i kam. ") : say;
   }
   // Past the runway: a round of the field and another try
@@ -168,13 +176,39 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
 /** Where the way in begins, metres south of the field */
 const GATE = 9500;
 
-/** Which way to turn to come home: first to the place where the way in begins, then along the runway */
+/** What each flight was last asked for on the way home. Once asked, it stays asked until it is done: words that come and go at a limit help nobody. */
+const asked = new WeakMap<Flight, { turn: boolean; much: boolean; fast: boolean; slow: boolean; high: boolean; low: boolean; to: number; inbound: boolean }>();
+function asks(f: Flight) { let a = asked.get(f); if (!a) asked.set(f, a = { turn: false, much: false, fast: false, slow: false, high: false, low: false, to: 2000, inbound: false }); return a; }
+/** True from above `from` until below `to` */
+const held = (was: boolean, now: number, from: number, to: number) => now > (was ? to : from);
+
+/** Which way to turn to come home: first to the place where the way in begins, then along the runway. Near it the speed and the height come along with the turn,
+    one at a time: a fast jet only circles round the place, and a high one flies over the field. */
 function homeward(f: Flight) {
-  const { heading } = f.attitude(), x = f.pos.x, z = f.pos.z - GATE, far = Math.hypot(x, z), nm = Math.max(1, Math.round(Math.hypot(f.pos.x, f.pos.z) / 1852));
-  // Near the line of the runway and short of it the jet is led onto that line, the more steeply the farther off it is.
-  const on = f.pos.z > 4500 && Math.abs(x) < 4000 && (far < 3000 || Math.cos(heading) > 0.3), to = on ? -Math.max(-0.6, Math.min(0.6, x / 2500)) : Math.atan2(-x, z);
-  const turn = Math.atan2(Math.sin(to - heading), Math.cos(to - heading));
-  return Math.abs(turn) < 0.14 ? `Runway ${nm} NM: keep flying straight [Yo'lakkacha ${nm} NM: to'g'ri uching]` : turn < 0 ? `Runway ${nm} NM: turn left${turn > -0.5 ? ' a little' : ''} [Yo'lakkacha ${nm} NM: ${turn > -0.5 ? 'biroz ' : ''}chapga buriling]` : `Runway ${nm} NM: turn right${turn < 0.5 ? ' a little' : ''} [Yo'lakkacha ${nm} NM: ${turn < 0.5 ? 'biroz ' : ''}o'ngga buriling]`;
+  const { heading } = f.attitude(), { x, z } = f.pos, far = Math.hypot(x, z - GATE), nm = Math.max(1, Math.round(Math.hypot(x, z) / 1852)), a = asks(f);
+  // Aimed straight at that place, a jet that cannot turn tightly enough circles round it for ever. So it goes past the field beside the runway first,
+  // and turns in from there; one that comes from that side anyway turns in at once. (Six kilometres aside: a gentle turn at 250 kt is that wide.)
+  if (a.inbound ? z < 4500 : z > GATE + 2500 || (z > 7000 + Math.abs(x) * 0.36 && Math.cos(heading) > 0.3)) a.inbound = !a.inbound;
+  // Onto the line of the runway, the more steeply the farther off it is
+  const to = a.inbound ? -Math.max(-1.1, Math.min(1.1, x / 3000)) : Math.atan2((x < 0 ? -6000 : 6000) - x, z - GATE - 5000);
+  const turn = Math.atan2(Math.sin(to - heading), Math.cos(to - heading)), near = far < 15_000;
+  a.turn = held(a.turn, Math.abs(turn), 0.2, 0.07); a.much = held(a.much, Math.abs(turn), 0.6, 0.4);
+  // With the wheels out 200 kt suit all four jets, without them 250.
+  const kt = f.indicated * KNOTS, out = f.controls.gearDown, V = out ? 200 : 250;
+  a.fast = near && held(a.fast, kt, out ? 235 : 290, V + 12); a.slow = kt < (a.slow ? 185 : 165);
+ const ft = f.pos.y * 3.281, slope = z * 3.281;
+  // On the way in the height that is right falls with every mile; what was asked for stays the same until it is reached.
+  const high = near && (a.high ? ft > a.to + 100 : ft > (a.inbound ? Math.min(2700, slope * 0.07) : 2700));
+  if (high && (!a.high || (a.inbound && ft > slope * 0.08))) a.to = a.inbound ? Math.max(800, Math.min(2000, Math.floor(slope * 0.05 / 100) * 100)) : 2000;
+  a.high = high;
+  a.low = f.heightAboveGround * 3.281 < (a.low ? 1400 : 900);
+  const way = a.turn ? [`turn ${turn < 0 ? 'left' : 'right'}${a.much ? '' : ' a little'}`, `${a.much ? '' : 'biroz '}${turn < 0 ? 'chapga' : "o'ngga"} buriling`] : ["keep flying straight", "to'g'ri uching"];
+  const also = a.slow || (a.low && f.controls.throttle < 0.45 && kt < 220) ? (a.low ? ['add throttle and climb', "tortqini oshirib, ko'tariling"] : ['add throttle to 200 kt', 'tortqini oshiring, 200 kt yetadi'])
+    : a.low ? ['climb to 1500 ft', "1500 ft gacha ko'tariling"]
+    : a.fast ? (f.controls.throttle > 0.3 ? [`throttle back to ${V} kt`, `tezlikni ${V} kt gacha tushiring`] : [`let it slow to ${V} kt`, `tezlik ${V} kt ga tushsin`]) : a.high ? [`come down to ${a.to} ft`, `${a.to} ft gacha pasaying`] : null;
+  if (also && !a.turn) way.splice(0, 2);
+  const say = [way[0], also?.[0]].filter(Boolean).join(', '), uz = [way[1], also?.[1]].filter(Boolean).join(', ');
+  return `Runway ${nm} NM: ${say} [Yo'lakkacha ${nm} NM: ${uz}]`;
 }
 
 /** How far each flight is in its first turn: 0 bank, 1 pull, 2 level out, 3 done */
@@ -245,12 +279,14 @@ function round(f: Flight, heading: number, togo: number, kt: number, ft: number,
   // In: to the line of the runway well before its start. Out: back at some 3 km beside it; whoever still points ahead goes round by the left.
   const lane = x > 500 ? 3000 : -3000, off = inbound ? intercept(f.pos, heading) : wrap(nose - Math.PI - Math.max(-0.3, Math.min(0.3, (x - lane) / 8000))), left = off > 0 || (!inbound && off < -2);
   // One who is in the turn is told to go on until the nose is round; one who flies level hears of it again only when it is clearly off.
+  // One who climbs in the turns hears of it there too, and until the height is right: from too high up the jet only flies over the field again.
+  const a = asks(f), high = a.high = held(a.high, ft, 2600, 1800), low = high ? ', come down to 1,500 ft' : '', past = high ? ', 1500 ft gacha pasaying' : '';
   const { bank } = f.attitude(), turning = (left ? -bank : bank) > 0.2;
   if (Math.abs(off) > (turning ? 0.06 : 0.35)) {
-    if (inbound) return left ? "Turn left toward the runway [Yo'lakka qarab chapga buriling]" : "Turn right toward the runway [Yo'lakka qarab o'ngga buriling]";
-    return left ? "Keep turning left, back past the runway [Chapga burilaverib, yo'lak yonidan orqaga qayting]" : "Turn right, back past the runway [O'ngga burilib, yo'lak yonidan orqaga qayting]";
+    if (inbound) return left ? `Turn left toward the runway${low} [Yo'lakka qarab chapga buriling${past}]` : `Turn right toward the runway${low} [Yo'lakka qarab o'ngga buriling${past}]`;
+    return left ? `Keep turning left, back past the runway${low} [Chapga burilaverib, yo'lak yonidan orqaga qayting${past}]` : `Turn right, back past the runway${low} [O'ngga burilib, yo'lak yonidan orqaga qayting${past}]`;
   }
-  if (ft > 2600) return 'High: come down to 1,500 ft [Balandsiz: 1500 ft gacha pasaying]';
+  if (high) return 'High: come down to 1,500 ft [Balandsiz: 1500 ft gacha pasaying]';
   const far = inbound ? togo : 8100 - z, miles = Math.max(1, Math.round(far / 1852)), km = Math.max(1, Math.round(far / 1000));
   return inbound ? `Fly toward the runway: ${miles} NM to go [Yo'lakka qarab uching: yana ${miles} NM, taxminan ${km} km]` : `Fly downwind beside the runway: ${miles} NM to go [Yo'lak yonidan orqaga uching: yana ${miles} NM, taxminan ${km} km]`;
 }

@@ -552,6 +552,9 @@ const nudge = new Quaternion();
 /** How far the outside camera is led round the jet, and up, in radians */
 const round = { x: 0, y: 0 };
 
+/** How far a wing tip `at` is brought back so that it never passes `edge`: nothing well inside, then more and more, without a corner */
+function yields(at: number, edge: number, room = 0.16) { const u = Math.max(0, at - edge + room); return u - room * (1 - Math.exp(-u / room)); }
+
 /** Turns the outside camera, and moves it back if it must, until the whole jet is on the screen and above the controls. */
 function frameJet() {
   const { cg, lamps: { red: [tip, y, z] } } = craft.plane.look;
@@ -559,7 +562,7 @@ function frameJet() {
   const top = 1 - 2 * (wide ? Math.min(0.12, 60 / canvasHeight) : Math.min(0.28, (skyTop() + 112 + (['takeoff', 'landing', 'free', 'learn'].includes(mission) ? 0 : 46)) / canvasHeight)), side = 0.94;
   const bottom = wide ? -0.8 : 1 - 2 * Math.min(1, (controlsTop() - 8) / canvasHeight);
   const tan = Math.tan(eye.fov * Math.PI / 360);
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0, first = true; i < 7; i++) {
     outline[0].set(0, 0, -cg);
     for (const s of [0, 1]) {
       const m = s ? 1 : -1;
@@ -569,23 +572,26 @@ function frameJet() {
       outline[7 + s].set(m * 1.9, 3.5, 15.4 - cg);
     }
     eye.updateMatrixWorld();
-    let left = 9, right = -9, low = 9, high = -9;
+    let left = 9, right = -9, low = 9, high = -9, east = 0, west = 0;
     for (const p of outline) {
       p.applyQuaternion(flight.quat).add(flight.pos).applyMatrix4(eye.matrixWorldInverse);
       // A point beside or behind the camera has no place on the screen: treat it as very near.
       p.z = Math.min(p.z, -2);
       p.applyMatrix4(eye.projectionMatrix);
-      left = Math.min(left, p.x); right = Math.max(right, p.x); low = Math.min(low, p.y); high = Math.max(high, p.y);
+      left = Math.min(left, p.x); right = Math.max(right, p.x); east += Math.exp(14 * p.x); west += Math.exp(-14 * p.x); low = Math.min(low, p.y); high = Math.max(high, p.y);
     }
-    const big = Math.max((right - left) / (2 * side), (high - low) / (top - bottom));
-    if (big > 1) {
-      v.copy(eye.position).sub(flight.pos).multiplyScalar(big * 1.01);
+    const big = Math.max((right - left) / (2 * side - 0.1), (high - low) / (top - bottom));
+    if (big > 1.001) {
+      v.copy(eye.position).sub(flight.pos).multiplyScalar(big);
       eye.position.copy(flight.pos).add(v);
       eye.position.y = Math.max(eye.position.y, groundHeight(eye.position.x, eye.position.z) + 2.5);
       continue;
     }
     // Only as far as needed, so the picture never jumps.
-    const x = Math.max(0, right - side) + Math.min(0, left + side);
+    // Sideways it gives way early and softly: stopped short at the edge, the jet jerks back while it rolls out of a turn.
+    // `east` and `west` pass smoothly from the fin to the wing tip when another one becomes the outermost.
+    const x = !first ? Math.max(0, right - side) + Math.min(0, left + side) : yields(Math.log(east) / 14, side) - yields(Math.log(west) / 14, side);
+    first = false;
     const up = Math.max(0, high - top) + Math.min(0, low - bottom);
     if (Math.abs(x) < 0.002 && Math.abs(up) < 0.002) break;
     nudge.set(Math.atan(up * tan) / 2, -Math.atan(x * tan * eye.aspect) / 2, 0, 1).normalize();
