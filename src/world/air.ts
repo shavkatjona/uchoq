@@ -115,7 +115,7 @@ vec3 veil(vec3 c, vec3 ray, float eyeY){
   float seen = uDeck > 0.0 ? decked(eyeY, eyeY + ray.y, d) : 1.0;
   if (seen < 0.005) return murk(v, eyeY);
   float k = exp(-max(eyeY + ray.y * 0.5, 0.0) / 2700.0);
-  vec3 t = exp(-d * k * (vec3(0.85, 1.35, 2.2) + 9.0 * uRain) * 1e-5 - pow(d / 66000.0, 4.0));
+  vec3 t = exp(-d * k * (vec3(0.85, 1.35, 2.2) + 9.0 * uRain) * 1e-5 - pow(d / (66000.0 + 9.0 * max(eyeY - 1500.0, 0.0)), 4.0)); // high up one sees farther
   vec3 haze = skyColor(normalize(vec3(v.x, max(v.y, 0.0) * 0.5 + 0.035, v.z)));
   c = c * t + haze * (1.0 - t);
   if (uFog > 0.0) {

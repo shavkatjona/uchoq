@@ -7,7 +7,7 @@ import { RUN, creek, floor, gorge, middle } from '../sim/gorge';
 import { groundHeight, inGorge, setGorge, type setRelief } from '../sim/terrain-height';
 import { AIR, SUN_DIR, withAir, WEATHER } from './air';
 import { paved } from '../sim/field';
-import { cloudShade } from './sky';
+import { WIDE, cloudShade } from './sky';
 import { Builder, M } from './solid';
 import { villageShade } from './shadows';
 import town from './town.json';
@@ -16,7 +16,7 @@ import { BLOCK, COS, SIN, LANES, TURN, houses, local, world } from './village';
 
 /** Pixels across detail.webp */
 const DETAIL = 512;
-const NEAR = 20_480, MID = 49_152, FAR = 102_400;
+const NEAR = 20_480, MID = 49_152, FAR = WIDE;
 
 /** One square of ground, cut into blocks so that the ones behind the pilot are skipped. */
 function ground(span: number, cells: number, blocks: number, hole: number, material: ShaderMaterial) {

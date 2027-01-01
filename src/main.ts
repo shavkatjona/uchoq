@@ -146,7 +146,7 @@ Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near:
 sun.shadow.normalBias = 0.04;
 const dome = new HemisphereLight(0xa9c6ee, 0x68655c, 1.0);
 world.add(sun, sun.target, dome);
-const sky = createSky(assets.detail), clouds = createClouds(assets.clouds), rush = createSpeed(), land = createTerrain(assets, lone), airport = createAirport(assets, renderer);
+const sky = createSky(assets.detail, assets.far), clouds = createClouds(assets.clouds), rush = createSpeed(), land = createTerrain(assets, lone), airport = createAirport(assets, renderer);
 const vapour = createVapour(assets.detail, assets.clouds), target = createTarget();
 world.add(target.group);
 world.add(sky, land.group, airport.group, clouds.mesh, rush.group, vapour.group);
@@ -166,7 +166,7 @@ world.add(course3.group, big.group, balloons.group, ground.group, decoys.group, 
 const mirror = new PMREMGenerator(renderer), skyOnly = new Scene();
 const floor = new Mesh(new CircleGeometry(4000, 32).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x9a947c }));
 floor.position.y = -60;
-skyOnly.add(createSky(assets.detail), floor);
+skyOnly.add(createSky(assets.detail, assets.far), floor);
 let reflections = mirror.fromScene(skyOnly, 0, 0.1, 5000).texture;
 /** One mirrored sky for each kind of weather, made when it is first needed */
 const mirrored = new Map<Weather, typeof reflections>([['clear', reflections]]);
