@@ -21,6 +21,7 @@ export class Flight {
   crashed = ''; touch = { vs: 0, v: 0, at: new Vector3(), n: 0 }; private trim = 0; private aCmd = 0; private air = false; time = 0; private feel = { p: 0, r: 0, y: 0 };
   constructor(public s: Spec, public ground: (x: number, z: number) => number) { this.fuel = s.fuel; this.engines = Array.from({ length: s.engines }, () => ({ n: 0, on: false, crank: false, egt: 18, burn: 0, thrust: 0, flow: 0, light: 0 })); }
   get mass() { return this.s.empty + 180 + this.fuel; }
+  /** Knots on the instruments: too little air to measure below 30. */ get ias() { const k = this.cas * 1.94384; return k < 30 ? 0 : k; }
   get onGround() { return this.wow[1] || this.wow[2]; }
   private rnd() { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 1073741823.5 - 1; }
   place(x: number, y: number, z: number, headingDeg: number) { this.pos.set(x, y, z); this.q.setFromAxisAngle(v1.set(0, 1, 0), -headingDeg * D2R); this.vel.set(0, 0, 0); this.w.set(0, 0, 0); }

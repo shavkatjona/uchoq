@@ -13,3 +13,9 @@ test.each((['f14', 'f35', 'f22'] as JetId[]).flatMap((id) => [[id, 319], [id, 15
   for (let i = 0; i < 60 * 1500 && !w.at('home') && !f.crashed; i++) { r.step(1 / 60); s.step(1 / 60); f.step(1 / 60); w.update(1 / 60); if (w.step.id === 'roll' || w.step.id === 'slow') side = Math.max(side, Math.abs(field(f.pos)[1])); }
   const q = w.result(); console.log(id, from, f.crashed, JSON.stringify(q), 'aside', side.toFixed(1)); expect(f.crashed).toBe(''); expect(w.at('home')).toBe(true); expect(q.off).toBe(false); expect(side).toBeLessThan(19);
 }, 60000);
+// breaks off the first landing and comes round once more
+test.each(['f14', 'f35'] as JetId[])('%s goes round', (id) => {
+  const f = new Flight(SPECS[id], () => 0), s = new Systems(id, f), w = new Flow(s, f), r = new Robot(w, 1), p = world(9000, 0, 440); f.onRunway = () => true; s.ready(); s.on.park = f.c.park = false; s.on.gear = f.c.gear = false; f.fly(p.x, p.y, p.z, 256.6, 200, .5); w.go('down'); let up = false, far = 0;
+  for (let i = 0; i < 60 * 1200 && !w.at('vacate') && !f.crashed; i++) { if (w.at('final') && f.agl < 50 && !w.missed) up = true; if (up && !w.missed) { f.c.throttle = 1; r.ap.pitchTo(f, 8, .1); } else r.step(1 / 60); s.step(1 / 60); f.step(1 / 60); w.update(1 / 60); far = Math.max(far, field(f.pos)[0]); }
+  const q = w.result(); console.log('round', id, w.missed, far.toFixed(0), JSON.stringify(q), f.crashed); expect(w.missed).toBe(1); expect(w.at('vacate')).toBe(true); expect(q.off).toBe(false); expect(Math.abs(q.side)).toBeLessThan(12);
+}, 60000);

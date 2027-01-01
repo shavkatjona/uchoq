@@ -160,7 +160,7 @@ function finish() {
 }
 
 // ---------------------------------------------------------------- every frame
-const P: Pose = { ...REST }, sys = { power: false, apu: 0, canopy: 1, warn: [] as string[], t: 0, map: null as ImageBitmap | null, route: [{ x: 0, z: 0 }, WAYPOINT], leg: 1, boot: 0, test: 0 }, eye = new THREE.Vector3(), q0 = new THREE.Quaternion(), e0 = new THREE.Euler(0, 0, 0, 'YXZ'), v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), heave = new THREE.Vector3(); let shake = 0, flew = 0, bent = 0, touched = 0, shiver = 0;
+const P: Pose = { ...REST }, sys = { power: false, apu: 0, canopy: 1, warn: [] as string[], t: 0, map: null as ImageBitmap | null, route: [{ x: 0, z: 0 }, WAYPOINT], leg: 1, boot: 0, test: 0 }, eye = new THREE.Vector3(), q0 = new THREE.Quaternion(), e0 = new THREE.Euler(0, 0, 0, 'YXZ'), v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), heave = new THREE.Vector3(); let shake = 0, lean = 0, flew = 0, bent = 0, touched = 0, shiver = 0;
 function fly(dt: number) {
   const p = play!, { f, s, w, hands } = p, c = f.c, g = f.onGround, K = (a: string, b = '') => (keys.has(a) || keys.has(b) ? 1 : 0); const want = { p: clamp(K('KeyS', 'ArrowDown') - K('KeyW', 'ArrowUp') + pad.y, -1, 1), r: clamp(K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft') + pad.x, -1, 1), y: K('KeyE') - K('KeyQ') };
   if (p.auto && (Math.abs(want.p) > .25 || Math.abs(want.r) > .25)) auto(); const gas = K('ShiftLeft', 'ShiftRight') - K('ControlLeft', 'ControlRight') + K('Equal') - K('Minus'); if (gas) { p.lever = clamp(p.lever + gas * dt * .42); p.gas = false; if (p.auto) auto(); }
@@ -202,7 +202,7 @@ function view(dt: number) {
     const f = play.f; if (chase) {
 if (snap) outside.reset(); snap = false; outside.update(paused ? 0 : dt, f.pos, f.vel, f.heading * D2R, (f.s.id === 'f35' ? 24 : 28) * far, look.yaw, look.pitch, (x, z) => land.height(x, z)); cam.position.copy(outside.at); cam.up.set(0, 1, 0); cam.lookAt(outside.aim); fov = wide ? 52 : 68; near = .4; span = 26;
     } else {
-      const s = f.s; heave.lerp(v0.set(-clamp(f.ny, -1, 1) * .02, -clamp(f.nz - 1, -2, 8) * .006, clamp(f.nx, -1, 1) * .018), 1 - Math.exp(-dt * 6)); shake = f.buffet * .004 + (f.onGround ? clamp(f.vel.length() / 90) * .0022 : 0); const k = shake; play.cock.root.localToWorld(eye.set(heave.x + Math.sin(t * 71) * k, heave.y + Math.sin(t * 83 + 1) * k, heave.z)); cam.position.copy(eye); e0.set(look.pitch, look.yaw, 0); cam.quaternion.copy(j.g.quaternion).multiply(q0.setFromEuler(e0)); fov = (wide ? 64 : 76) * (1 - .5 * look.zoom); near = .08; span = 9; void s;
+      const s = f.s; heave.lerp(v0.set(-clamp(f.ny, -1, 1) * .02, -clamp(f.nz - 1, -2, 8) * .006, clamp(f.nx, -1, 1) * .018), 1 - Math.exp(-dt * 6)); lean += (smooth(5, 10, f.alpha / D2R) * f.gear * (f.onGround ? 0 : 1) - lean) * (1 - Math.exp(-dt * 1.2)); /* on approach the nose is high: the pilot sits up to keep the runway above the dashboard */ shake = f.buffet * .004 + (f.onGround ? clamp(f.vel.length() / 90) * .0022 : 0); const k = shake; play.cock.root.localToWorld(eye.set(heave.x + Math.sin(t * 71) * k, heave.y + lean * .05 + Math.sin(t * 83 + 1) * k, heave.z)); cam.position.copy(eye); e0.set(look.pitch, look.yaw, 0); cam.quaternion.copy(j.g.quaternion).multiply(q0.setFromEuler(e0)); fov = (wide ? 64 : 76) * (1 - .5 * look.zoom); near = .08; span = 9; void s;
     }
   }
   if (play) j.m.seen(cam);

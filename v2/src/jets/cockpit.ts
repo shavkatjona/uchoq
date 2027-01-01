@@ -104,7 +104,7 @@ export class Cockpit {
       pfd(d, 0, b, q, H * .68, f, n); warnings(d, 0, b + H * .70, q, H * .30, s); map(d, q + 4, b, q * 2 - 8, H, f, n, s, this.range); engine(d, q * 3, b, q * .5, H * .72, f); fuel(d, q * 3, b + H * .72, q * .5, H * .28, f); status(d, q * 3.5, b, q * .5, H, f, s); for (const x of [1, 3, 3.5]) line(d, '#33414a', 3, q * x, b, q * x, h); }, .012, 0);
     this.box('hood', .98, .05, .50, 0, -.270, -.97, -.20, 0, 0, .02); this.box('hood', .62, .03, .2, 0, -.215, -.80, -.06, 0, 0, .014); for (const s of [-1, 1]) this.box('hood', .22, .16, .5, s * .42, -.325, -.93, -.16, s * .28, 0, .03); this.box('panel', .98, .30, .03, 0, -.50, -.72, -.32, 0, 0, .01);
     // spare horizon and the landing gear panel
-    this.screen(.075, .075, 0, -.525, -.64, -.42, 0, 256, (d, w, h, f) => { attitude(d, 0, 0, w, h, f, false); text(d, String(Math.round(f.cas * KT)), 6, h * .1, h * .11, COLORS.w); text(d, String(Math.round(f.pos.y * FT / 10) * 10), w - 6, h * .1, h * .11, COLORS.w, 'right'); }, .01, 2);
+    this.screen(.075, .075, 0, -.525, -.64, -.42, 0, 256, (d, w, h, f) => { attitude(d, 0, 0, w, h, f, false); text(d, String(Math.round(f.ias)), 6, h * .1, h * .11, COLORS.w); text(d, String(Math.round(f.pos.y * FT / 10) * 10), w - 6, h * .1, h * .11, COLORS.w, 'right'); }, .01, 2);
     this.plateOf(.17, .13, -.37, -.47, -.655, 1.15, .25, [['LANDING GEAR', 1, ['bHOOK', 'bLT']]]); this.gearHandle(-.335, -.46, -.63, .25);
     this.plateOf(.17, .13, .37, -.47, -.655, 1.15, -.25, [['ENGINE', 1, ['bGEN 1', 'bGEN 2']]]);
     this.plateOf(.185, .62, -.41, -.598, -.02, 0, 0, [['PARK BRAKE', .2, ['bANTI SKID', 'bSTEER']], ['THROTTLE', .48, []], ['COMM', .32, ['kVOL 1', 'kVOL 2', 'kICS', 'bIFF', 'bEMCON', 'kMSL']]]);

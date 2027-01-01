@@ -19,7 +19,7 @@ export function talk(w: Flow, id: string): Say[] {
     case 'hold': return [Y('Minora, Lochin bir, nol yetti yo‘lagi oldida, uchishga tayyorman.')];
     case 'line': return [T(`Lochin bir, nol yetti yo‘lagini egallang, uchishga ruxsat. ${wind(w)}`), Y('Egallayman, uchishga ruxsat, Lochin bir.')];
     case 'out': return [T('Lochin bir, uchganingizni ko‘rdim. Chimqo‘rg‘on tomon, uch ming metr balandlikka chiqing.'), Y('Chimqo‘rg‘on, uch ming metr, Lochin bir.')];
-    case 'back': return [Y('Minora, Lochin bir, nuqtadaman.'), T('Lochin bir, ortga qayting, sakkiz yuz metrga pasaying. Qo‘nish yo‘lagi yigirma besh.'), Y('Sakkiz yuz metr, yigirma besh, Lochin bir.')];
+    case 'back': if (w.missed) return [Y('Lochin bir, ikkinchi doiraga ketyapman.'), T('Lochin bir, ruxsat. Sakkiz yuz metrga chiqing, yo‘lakdan shimolda sharqqa uching.'), Y('Sakkiz yuz metr, sharqqa, Lochin bir.')]; return [Y('Minora, Lochin bir, nuqtadaman.'), T('Lochin bir, ortga qayting, sakkiz yuz metrga pasaying. Qo‘nish yo‘lagi yigirma besh.'), Y('Sakkiz yuz metr, yigirma besh, Lochin bir.')];
     case 'down': return [T('Lochin bir, yo‘lak ko‘rinsa, qo‘nishni davom ettiring. Shassini tekshiring.')];
     case 'final': return [Y('Lochin bir, yo‘lak qarshimda, shassi chiqdi, uchta yashil.'), T(`Lochin bir, yigirma besh, qo‘nishga ruxsat. ${wind(w)}`), Y('Qo‘nishga ruxsat, Lochin bir.')];
     case 'vacate': return [T('Lochin bir, qo‘nishingizni ko‘rdim. Yo‘lak oxirigacha yuring, o‘ngga chiqing.'), Y('Oxirida o‘ngga, Lochin bir.')];

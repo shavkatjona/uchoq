@@ -19,6 +19,8 @@ void HOLD; const HOLD_V = 52;
 export const HOME: [number, number][][] = ROUTES.map((r) => [...r.slice(2).reverse(), [r[0][0], 343]]);
 /** The last fixes before landing on 25: on the middle line, 14 km before the near end. */
 export const FAR_FIX = (() => { const p = world(1240 + 14500, 0); return { name: 'FAF', x: p.x, z: p.z, h: 800 }; })();
+/** Out again after a broken-off landing: north of the line, so that a right turn ends on it. */
+const ROUND = (() => { const p = world(1240 + 15500, 4300); return { name: 'FAF', x: p.x, z: p.z, h: 800 }; })();
 export const AIM = 940; // where the slope lamps point
 /** Landing beam of 25: how far off, degrees, and metres to go. Positive: fly right, fly up. */
 export function beam(f: Flight) { const [u, v] = field(f.pos), d = u - AIM; return { d, loc: Math.atan2(v, u + 1240) / D2R * -1, gs: 3 - Math.atan2(f.agl, Math.max(50, d)) / D2R, v }; }
@@ -64,7 +66,7 @@ function plan(id: Flight['s']['id']): Step[] {
     { id: 'down', part: 'Qo‘nish', do: 'Shassini chiqaring', why: 'LDG GEAR. Tezlik 250 tugundan past bo‘lsin. Uchta yashil chiroq yonsin.', sw: 'gear', done: (w) => w.s.on.gear && w.f.gear > .98 },
     ...(f14 ? [{ id: 'flapdn', part: 'Qo‘nish', do: 'Zakrilkalarni tushiring', why: 'FLAP. Sekin uchganda ham qanot yaxshi ko‘tarsin.', sw: 'flap' as Switch, done: (w: Flow) => (w.s.on.flap && w.f.flap > .9) || (w.f.onGround && w.f.touch.n > 0) }] : []),
     { id: 'final', part: 'Qo‘nish', do: 'Qiyalik bo‘ylab yo‘lakka tushing', why: `Tezlik ${app} tugun. Yo‘lak yonidagi to‘rt chiroq: ikki oq, ikki qizil bo‘lsa, balandlik to‘g‘ri. Oq ko‘p bo‘lsa, balandsiz.`, done: (w) => w.f.onGround && w.f.touch.n > 0 && field(w.f.pos)[0] < 2500 },
-    { id: 'slow', part: 'Qo‘nish', do: 'Gazni yoping, tormozni bosing', why: 'Burun g‘ildiragi yerga tushsin, keyin tekis tormozlang. Tezlik 20 tugunga tushsin.', key: 'brake', done: (w) => w.f.onGround && w.f.vel.length() < 11 },
+    { id: 'slow', part: 'Qo‘nish', do: 'Gazni yoping, tormozni bosing', why: 'Burun g‘ildiragi yerga tushsin, keyin tekis tormozlang. Tezlik 40 tugunga tushsin.', key: 'brake', done: (w) => w.f.onGround && w.f.vel.length() < 20 },
     { id: 'vacate', part: 'Yerda yurish', do: 'Yo‘lak oxirigacha yurib, o‘ngga chiqing', why: 'Yo‘lakni bo‘shatish kerak. Sariq chiziq o‘ngga buriladi, burilishda tezlik 10 tugun.', done: (w) => { const [u, v] = field(w.f.pos); return v > HOLD_V + 16 && u < -1100; } },
     { id: 'home', part: 'Yerda yurish', do: 'Sariq chiziq bo‘ylab angarga qayting', why: 'Tezlik 20 tugun atrofida, burilishda 10 tugun.', done: (w) => w.left() < 14 },
     { id: 'stand', part: 'Yerda yurish', do: 'Angar oldida to‘xtang', why: 'Gaz eng pastda, tormozni bosing. Ichkariga samolyotni texniklar kiritadi.', key: 'brake', done: (w) => w.still > .8 },
@@ -76,7 +78,7 @@ function plan(id: Flight['s']['id']): Step[] {
 }
 /** Leads the player through the flight: one step at a time, from the first switch to the stop after landing. */
 export class Flow {
-  steps: Step[]; i = 0; still = 0; seen = [0, 0, 0, 0]; out = 1e9; toField = 1e9; kt = 0; t = 0; over = false; bay = 1; /** Left the runway while still fast. */ ran = false; onStep: (s: Step) => void = () => {}; apMax = 0;
+  steps: Step[]; i = 0; still = 0; seen = [0, 0, 0, 0]; out = 1e9; toField = 1e9; kt = 0; t = 0; over = false; bay = 1; /** Left the runway while still fast. */ ran = false; /** Landings broken off: the pilot went round once more. */ missed = 0; onStep: (s: Step) => void = () => {}; apMax = 0;
   constructor(public s: Systems, public f: Flight) { this.steps = plan(f.s.id); }
   get step() { return this.steps[Math.min(this.i, this.steps.length - 1)]; }
   at(id: string) { return this.i >= this.index(id); } index(id: string) { return this.steps.findIndex((x) => x.id === id); }
@@ -85,8 +87,13 @@ export class Flow {
     const f = this.f; this.t += dt; this.kt = f.cas * KT; this.still = f.vel.length() < .3 && f.onGround ? this.still + dt : 0; this.out = Math.hypot(f.pos.x - WAYPOINT.x, f.pos.z - WAYPOINT.z); this.toField = Math.hypot(f.pos.x, f.pos.z);
     const c = f.c; this.seen[0] = Math.max(this.step.id === 'check' ? this.seen[0] : 0, c.pitch); this.seen[1] = Math.max(this.step.id === 'check' ? this.seen[1] : 0, -c.pitch); this.seen[2] = Math.max(this.step.id === 'check' ? this.seen[2] : 0, c.roll); this.seen[3] = Math.max(this.step.id === 'check' ? this.seen[3] : 0, -c.roll);
     if (this.step.id === 'slow' && f.onGround && f.vel.length() > 14 && Math.abs(field(f.pos)[1]) > RUNWAY.width / 2) this.ran = true;
+    // not down by the middle of the runway, or climbing away again: once more round
+    if (!f.onGround && f.agl > 12 && (this.step.id === 'final' || this.step.id === 'slow')) { const u = field(f.pos)[0]; if (u < -100 || (u < AIM + 1500 && f.vel.y > 4 && f.agl > 45)) this.around(); }
     let moved = false; while (!this.over && this.t > .25 && this.step.done(this)) { if (this.i === this.steps.length - 1) { this.over = true; break; } this.i++; this.still = 0; moved = true; const t = this.t; this.t = .3; void t; if (this.step.id === 'line' || this.step.id === 'final') break; }
     if (moved) { this.t = 0; this.onStep(this.step); }
+  }
+  private around() {
+    this.missed++; this.f.touch.n = 0; this.ran = false; this.steps[this.index('back')] = { id: 'back', part: 'Qaytish', do: 'Ikkinchi doira: sharqqa qaytib uching', why: 'Gaz bering, 800 metrga chiqing. Yo‘lakni o‘ng tomonda qoldirib uzoqlashing, 220 tugun yetadi.', done: (w) => beam(w.f).d > 12500 && w.f.pos.y < 1500 }; this.go('back');
   }
   /** Metres to the place before the hangar, along the yellow line. */
   left() { const r = HOME[this.bay], [u, v] = field(this.f.pos); let best = 1e9, left = 0, sum = 0; for (let i = r.length - 1; i > 0; i--) { const [a, b] = [r[i - 1], r[i]], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy), t = clamp(((u - a[0]) * dx + (v - a[1]) * dy) / (l * l)), d = Math.hypot(u - a[0] - dx * t, v - a[1] - dy * t); if (d < best) { best = d; left = sum + l * (1 - t); } sum += l; } return left; }
@@ -99,12 +106,12 @@ export class Flow {
   /** The line under the task while the jet rolls in. */
   words() {
     const sp = Math.round(this.f.vel.length() * KT), fast = (n: number) => (sp > n ? ', sekinlang' : ''), [u] = field(this.f.pos);
-    switch (this.step.id) { case 'slow': return `Tezlik ${sp} tugun`; case 'vacate': { const d = Math.round((u + 1185) / 10) * 10; return d > 15 ? `Burilishgacha ${d} m, tezlik ${sp} tugun${fast(d > 150 ? 42 : 17)}` : `Tezlik ${sp} tugun${fast(17)}`; } case 'home': case 'stand': return `Angargacha ${Math.round(this.left())} m, tezlik ${sp} tugun${fast(27)}${this.step.id === 'home' ? this.bend(HOME[this.bay]) : ''}`; case 'offR': return `${Math.round(Math.max(...this.f.engines.map((e) => e.n)) * 100)}%`; }
+    switch (this.step.id) { case 'slow': return `Tezlik ${sp} tugun`; case 'vacate': { const d = Math.round((u + 1185) / 10) * 10; return d > 15 ? `Burilishgacha ${d} m, tezlik ${sp} tugun${fast(d > 300 ? 55 : d > 120 ? 30 : 17)}` : `Tezlik ${sp} tugun${fast(17)}`; } case 'home': case 'stand': return `Angargacha ${Math.round(this.left())} m, tezlik ${sp} tugun${fast(27)}${this.step.id === 'home' ? this.bend(HOME[this.bay]) : ''}`; case 'offR': return `${Math.round(Math.max(...this.f.engines.map((e) => e.n)) * 100)}%`; }
     return '';
   }
   /** Where the needles point now. */
   nav() {
-    const f = this.f, home = this.at('back'), fin = this.at('down'), p = !this.at('out') || !home ? WAYPOINT : fin ? { name: 'RWY 25', ...(() => { const q = world(AIM, 0); return { x: q.x, z: q.z }; })(), h: 0 } : FAR_FIX; const dx = p.x - f.pos.x, dz = p.z - f.pos.z, b = beam(f);
+    const f = this.f, home = this.at('back'), fin = this.at('down'), p = !this.at('out') || !home ? WAYPOINT : fin ? { name: 'RWY 25', ...(() => { const q = world(AIM, 0); return { x: q.x, z: q.z }; })(), h: 0 } : this.missed ? ROUND : FAR_FIX; const dx = p.x - f.pos.x, dz = p.z - f.pos.z, b = beam(f);
     return { brg: (Math.atan2(dx, -dz) / D2R + 360) % 360, nm: Math.hypot(dx, dz) / 1852, name: p.name, course: fin ? 257 : 77, dme: Math.hypot(f.pos.x, f.pos.z) / 1852, loc: b.loc, gs: b.gs, ils: home && b.d > 0 && b.d < 32000 && Math.abs(b.loc) < 12, h: p.h };
   }
   /** What the landing was worth. */
