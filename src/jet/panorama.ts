@@ -1,5 +1,6 @@
 import { FEET, KNOTS, clamp } from '../sim/flight';
 import { readings } from './readings';
+import { touch } from './touch';
 import { BEARING } from '../world/air';
 import type { Flight } from '../sim/flight';
 import type { createTactical } from '../ui/tactical';
@@ -59,7 +60,7 @@ export function panoramaPanel(map: ReturnType<typeof createTactical>): DrawPanel
     g.fillStyle = '#04080b'; g.fillRect(X0, Y0, X1 - X0, Y1 - Y0);
     g.drawImage(map.canvas, X0, BAR, MID - X0, Y1 - BAR);
 
-    if (small) few(g, f, text);
+    if (small) few(g, f, text, flow);
     else {
     // Strip: thrust, where 100 is full dry power and 150 the full burner, then fuel, wheels, warnings and the way home
     const thrust = Math.round(f.afterburner > 0 ? 100 + 50 * f.afterburner : Math.min(f.rpm / 0.92, 1) * 100);
@@ -92,6 +93,9 @@ export function panoramaPanel(map: ReturnType<typeof createTactical>): DrawPanel
     text('R', THIRD + 10, y, 18, DIM, 'left'); text(f.heightAboveGround < 1500 ? String(Math.round(Math.max(0, f.heightAboveGround) * FEET / 10) * 10) : '----', THIRD + 92, y, 22, GREEN, 'right');
     text(`${String(h).padStart(3, '0')}°`, X1 - 12, y, 24, CYAN, 'right');
 
+    const w = (X1 - MID) / 4;
+    if (touch.page !== 'flight') page(g, f, text, flow);
+    else {
     // Flight portal: horizon, heading on top, speed and height below
     const cx = (MID + THIRD) / 2, cy = (BAR + SUB) / 2 - 2;
     horizon(g, MID, BAR, THIRD - MID, SUB - BAR, cx, cy, pitch, bank, 3.1);
@@ -120,7 +124,7 @@ export function panoramaPanel(map: ReturnType<typeof createTactical>): DrawPanel
     text('kg/min', THIRD + 12, SUB - 17, 19, DIM, 'left'); text(String(Math.round(flow)), X1 - 12, SUB - 17, 21, VIOLET, 'right');
 
     // Four small portals
-    const w = (X1 - MID) / 4, at = (i: number) => MID + w * (i + 0.5);
+    const at = (i: number) => MID + w * (i + 0.5);
     text('GEAR', at(0), SUB + 13, 16, DIM); text(moving ? '...' : f.gear > 0.5 ? 'DOWN' : 'UP', at(0), SUB + 32, 21, moving ? AMBER : f.gear > 0.5 ? GREEN : WHITE);
     text('FLAPS', at(0), SUB + 51, 15, DIM); text(`${Math.round(f.flaps * 100)}%`, at(0), SUB + 69, 21, f.flaps > 0.01 ? GREEN : WHITE);
     text('G', MID + w + 10, SUB + 25, 20, DIM, 'left'); text(readings.load.toFixed(1), MID + w * 2 - 9, SUB + 25, 27, Math.abs(readings.load) > 7.5 ? AMBER : WHITE, 'right');
@@ -132,19 +136,23 @@ export function panoramaPanel(map: ReturnType<typeof createTactical>): DrawPanel
     g.fillStyle = low ? RED : VIOLET; g.fillRect(MID + w * 2 + 10, SUB + 69 - full, 14, full);
     text(left > 0 && left < 100 ? String(Math.round(left)) : '--', MID + w * 2 + 56, SUB + 32, 29, low ? RED : WHITE); text('min', MID + w * 2 + 56, SUB + 60, 17, DIM);
     surfaces(g, at(3), SUB + 41, f);
+    }
 
     g.strokeStyle = LINE; g.lineWidth = 2.5;
     g.beginPath();
-    for (const [a, b, c, d] of [[X0, BAR, X1, BAR], [X0 + 205, Y0, X0 + 205, BAR], [X0 + 305, Y0, X0 + 305, BAR], [THIRD, Y0, THIRD, Y1], [THIRD + 100, Y0, THIRD + 100, BAR], [MID, SUB, X1, SUB], [MID + w, SUB, MID + w, Y1], [MID + w * 3, SUB, MID + w * 3, Y1]]) { g.moveTo(a, b); g.lineTo(c, d); }
+    for (const [a, b, c, d] of [[X0, BAR, X1, BAR], [X0 + 205, Y0, X0 + 205, BAR], [X0 + 305, Y0, X0 + 305, BAR], [THIRD, Y0, THIRD, touch.page === 'flight' ? Y1 : BAR], [THIRD + 100, Y0, THIRD + 100, BAR], ...(touch.page === 'flight' ? [[MID, SUB, X1, SUB], [MID + w, SUB, MID + w, Y1], [MID + w * 3, SUB, MID + w * 3, Y1]] : [])]) { g.moveTo(a, b); g.lineTo(c, d); }
     g.stroke();
     // Hash marks: blue on a portal that can grow, yellow on the one in use
     g.lineWidth = 3;
-    for (const [a, b, c, d, color] of [[X0, BAR, MID, Y1, '#ffd23c'], [MID, BAR, THIRD, SUB, BLUE], [THIRD, BAR, X1, SUB, BLUE]] as [number, number, number, number, string][]) {
+    for (const [a, b, c, d, color] of [[X0, BAR, MID, Y1, '#ffd23c'], ...(touch.page === 'flight' ? [[MID, BAR, THIRD, SUB, BLUE], [THIRD, BAR, X1, SUB, BLUE]] : [[MID, BAR, X1, Y1, BLUE]])] as [number, number, number, number, string][]) {
       g.strokeStyle = color; g.beginPath();
       for (const [x, y, sx, sy] of [[a, b, 1, 1], [c, b, -1, 1], [a, d, 1, -1], [c, d, -1, -1]]) { g.moveTo(x + sx * 4, y + sy * 15); g.lineTo(x + sx * 4, y + sy * 4); g.lineTo(x + sx * 15, y + sy * 4); }
       g.stroke();
     }
     }
+    // Where a finger touched the glass, a ring spreads for a moment.
+    const since = (performance.now() - touch.at) / 320;
+    if (since < 1) { g.strokeStyle = `rgba(238,244,246,${(0.9 * (1 - since)).toFixed(2)})`; g.lineWidth = 4; g.beginPath(); g.arc(touch.x, touch.y, 14 + 34 * since, 0, 7); g.stroke(); }
     // The seam between the two units
     g.fillStyle = '#000'; g.fillRect(MID - 2, Y0, 4, Y1 - Y0);
     if (f.power < 1) { g.fillStyle = `rgba(3,6,8,${1 - f.power})`; g.fillRect(X0, Y0, X1 - X0, Y1 - Y0); }
@@ -168,7 +176,7 @@ export function panoramaPanel(map: ReturnType<typeof createTactical>): DrawPanel
  * The same screen on a phone, where all of it is as wide as two thumbs: the same places, but only what is read in flight,
  * in figures about 11 pixels high.
  */
-function few(g: CanvasRenderingContext2D, f: Flight, text: Write) {
+function few(g: CanvasRenderingContext2D, f: Flight, text: Write, flow: number) {
   const { pitch, bank, heading } = f.attitude(), y = (Y0 + BAR) / 2 + 1, low = f.lowFuel, moving = f.gear > 0.01 && f.gear < 0.99;
   const thrust = Math.round(f.afterburner > 0 ? 100 + 50 * f.afterburner : Math.min(f.rpm / 0.92, 1) * 100);
   g.fillStyle = '#0d151b'; g.fillRect(X0, Y0, X1 - X0, BAR - Y0);
@@ -188,6 +196,12 @@ function few(g: CanvasRenderingContext2D, f: Flight, text: Write) {
     const h = Math.round(((heading + BEARING) * 180 / Math.PI + 360) % 360) || 360;
     text('HDG', MID + 14, y, 28, DIM, 'left'); text(`${String(h).padStart(3, '0')}°`, X1 - 12, y, 35, CYAN, 'right');
   }
+  if (touch.page !== 'flight') {
+    page(g, f, text, flow);
+    g.strokeStyle = LINE; g.lineWidth = 3; g.beginPath();
+    for (const [a, b, c, d] of [[X0, BAR, X1, BAR], [X0 + 205, Y0, X0 + 205, BAR], [X0 + 305, Y0, X0 + 305, BAR]]) { g.moveTo(a, b); g.lineTo(c, d); }
+    g.stroke(); return;
+  }
   horizon(g, MID, BAR, THIRD - MID, SUB - BAR, (MID + THIRD) / 2, (BAR + SUB) / 2 - 16, pitch, bank, 3.1);
   g.fillStyle = 'rgba(4,8,11,.8)'; g.fillRect(MID, SUB - 42, THIRD - MID, 42);
   text(String(Math.round(f.indicated * KNOTS)), MID + 9, SUB - 20, 35, WHITE, 'left'); text(String(Math.round(f.altitude * FEET / 10) * 10), THIRD - 9, SUB - 20, 35, WHITE, 'right');
@@ -201,6 +215,36 @@ function few(g: CanvasRenderingContext2D, f: Flight, text: Write) {
   text('G', at(2), SUB + 20, 26, DIM); text(readings.load.toFixed(1), at(2), SUB + 54, 38, Math.abs(readings.load) > 7.5 ? AMBER : WHITE);
   g.strokeStyle = LINE; g.lineWidth = 3; g.beginPath();
   for (const [a, b, c, d] of [[X0, BAR, X1, BAR], [X0 + 205, Y0, X0 + 205, BAR], [X0 + 305, Y0, X0 + 305, BAR], [THIRD, BAR, THIRD, SUB], [MID, SUB, X1, SUB], [MID + w, SUB, MID + w, Y1], [MID + w * 2, SUB, MID + w * 2, Y1]]) { g.moveTo(a, b); g.lineTo(c, d); }
+  g.stroke();
+}
+
+/** The right half when a touch has turned it: engine and fuel, or the weapons in the bays. Large enough for a phone. */
+function page(g: CanvasRenderingContext2D, f: Flight, text: Write, flow: number) {
+  const wide = X1 - MID, low = f.lowFuel;
+  if (touch.page === 'stores') {
+    const row = (Y1 - BAR) / Math.max(touch.stores.length, 3);
+    touch.stores.forEach((s, i) => {
+      const y = BAR + row * (i + 0.5), color = !s.left ? RED : s.left <= s.of / 4 ? AMBER : WHITE;
+      text(s.name, MID + 14, y + 2, 30, DIM, 'left'); text(String(s.left), X1 - 14, y + 2, 44, color, 'right');
+      // One mark for each, or a bar where there are too many to count
+      const x = MID + 134, room = 128;
+      if (s.of > 12) { g.fillStyle = '#1d2a33'; g.fillRect(x, y - 8, room, 16); g.fillStyle = color === WHITE ? GREEN : color; g.fillRect(x, y - 8, room * s.left / s.of, 16); }
+      else for (let n = 0; n < s.of; n++) { g.fillStyle = n < s.left ? color === WHITE ? GREEN : color : '#1d2a33'; g.fillRect(x + n * room / s.of, y - 14, Math.min(room / s.of - 5, 14), 28); }
+      if (i) { g.strokeStyle = LINE; g.lineWidth = 2; g.beginPath(); g.moveTo(MID, y - row / 2); g.lineTo(X1, y - row / 2); g.stroke(); }
+    });
+    return;
+  }
+  const thrust = Math.round(f.afterburner > 0 ? 100 + 50 * f.afterburner : Math.min(f.rpm / 0.92, 1) * 100), left = flow > 1 ? f.fuel / flow : 0, far = left * 60 * Math.hypot(f.vel.x, f.vel.z) / 1000;
+  const cells: [string, string, string][] = [
+    ['ETR %', String(thrust), thrust > 100 ? AMBER : GREEN], ['RPM %', String(Math.round(f.turns())), WHITE],
+    ['FUEL kg', String(Math.round(f.fuel / 10) * 10), low ? RED : WHITE], ['FLOW kg/min', String(Math.round(flow)), VIOLET],
+    // How long and how far the fuel lasts if nothing changes
+    ['TIME min', left > 0 && left < 600 ? String(Math.round(left)) : '--', low ? RED : WHITE], ['RANGE km', left > 0 && f.speed > 40 && far < 5000 ? String(Math.round(far / 10) * 10) : '--', CYAN],
+  ];
+  const w = wide / 2, h = (Y1 - BAR) / 3;
+  cells.forEach(([name, value, color], i) => { const x = MID + w * (i % 2 + 0.5), y = BAR + h * Math.floor(i / 2); text(name, x, y + 23, 25, DIM); text(value, x, y + 61, 46, color); });
+  g.strokeStyle = LINE; g.lineWidth = 2.5; g.beginPath();
+  for (const [a, b, c, d] of [[MID + w, BAR, MID + w, Y1], [MID, BAR + h, X1, BAR + h], [MID, BAR + 2 * h, X1, BAR + 2 * h]]) { g.moveTo(a, b); g.lineTo(c, d); }
   g.stroke();
 }
 

@@ -26,12 +26,12 @@ export function createCanopy(before: HTMLElement) {
     get white() { return thick; },
     clear() { thick = 0; white.hidden = true; drops.length = 0; },
     /**
-     * `mist`: how deep in a cloud. `rain`: 0 to 1. `speed` in m/s: standing still the drops sit and slowly run down; in flight the air
+     * `mist`: how deep in a cloud. From `inside` nothing at all is seen through it; from outside the jet itself must not vanish. `rain`: 0 to 1. `speed` in m/s: standing still the drops sit and slowly run down; in flight the air
      * drives them back, away from the point (x, y) that the jet flies towards.
      */
-    draw(dt: number, mist: number, rain: number, speed: number, x: number, y: number, width: number, height: number) {
+    draw(dt: number, mist: number, rain: number, speed: number, x: number, y: number, width: number, height: number, inside: boolean) {
       thick += (mist - thick) * Math.min(1, dt * (mist > thick ? 5 : 8));
-      white.hidden = thick < 0.02; if (!white.hidden) { white.style.opacity = (thick * 0.93).toFixed(3); white.style.height = `${height}px`; }
+      white.hidden = thick < 0.02; if (!white.hidden) { white.style.opacity = (inside ? Math.min(1, thick * 1.06) : thick * 0.93).toFixed(3); white.style.height = `${height}px`; }
       if (!rain && clean) return;
       if (!rain) { clean = page.hidden = true; drops.length = 0; return; }
       // Half the points of the screen and thirty pictures a second are enough for something this near and blurred.

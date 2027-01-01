@@ -316,14 +316,14 @@ function groundMaterial(a: Assets) {
         vec2 q = max(abs(p) - vec2(330.0, 1750.0), 0.0);
         // Its border is ragged; inside it nothing of the satellite's villages may show through.
         float beyond = length(q), lawn = 1.0 - smoothstep(0.0, 140.0, beyond + (190.0 * a3.g + 90.0 * a2.g) * smoothstep(0.0, 70.0, beyond));
-        vec3 grass = mix(vec3(0.105,0.125,0.036), vec3(0.19,0.165,0.075), clamp(0.45 + 1.1 * a3.g + 0.5 * a2.b + 0.9 * a4.r, 0.0, 1.0));
+        vec3 grass = mix(vec3(0.120,0.126,0.043), vec3(0.19,0.165,0.075), clamp(0.45 + 1.1 * a3.g + 0.5 * a2.b + 0.9 * a4.r, 0.0, 1.0));
         // From close by, real blades of dry steppe grass. Far away the picture would be a flat grey anyway, so it is not read.
         vec2 dx = dFdx(p), dy = dFdy(p); float pixel = max(length(dx), length(dy)), blade = 1.0;
         if (d < 1800.0) {
           vec3 blades = mix(texture(sheet, vec3(p / 4.2, 10.0)).rgb, texture(sheet, vec3(p.yx / 11.7 + 0.3, 10.0)).rgb, 0.45);
           if (d < 80.0) blades = mix(blades, texture(sheet, vec3(p.yx / 1.9 + 0.1, 10.0)).rgb, 0.6 * smoothstep(80.0, 20.0, d));
           blade = mix(1.0, dot(blades, vec3(0.333)) / 0.135, smoothstep(1800.0, 900.0, d));
-          grass = mix(grass, blades * mix(vec3(0.62, 0.80, 0.50), vec3(1.0, 0.90, 0.74), clamp(0.45 + 1.5 * a3.g, 0.0, 1.0)), 0.75 * exp(-d / 500.0) * smoothstep(1800.0, 900.0, d));
+          grass = mix(grass, blades * mix(vec3(0.70, 0.78, 0.51), vec3(1.0, 0.90, 0.74), clamp(0.45 + 1.5 * a3.g, 0.0, 1.0)), 0.75 * exp(-d / 500.0) * smoothstep(1800.0, 900.0, d));
         }
         // Bands left by the mower, along the runway
         grass *= 1.0 + 0.09 * smoothstep(-0.25, 0.25, sin(p.x / 6.2 + 0.7 * a3.r)) * exp(-d / 2500.0);
@@ -343,7 +343,9 @@ function groundMaterial(a: Assets) {
         float light = dot(c, vec3(0.3, 0.6, 0.1));
         vec3 street = texture2D(town, q2 / ${BLOCK.toFixed(1)}).rgb * clamp(0.55 + light * 2.2, 0.6, 1.25);
         // The painted noon shadows go, those of the present sun come; under a closed sky there are none.
-        vec2 cast2 = texture2D(thrown, q2 / ${BLOCK.toFixed(1)}).rg;
+        vec3 cast2 = texture2D(thrown, q2 / ${BLOCK.toFixed(1)}).rgb;
+        // Close by, real trees stand there or nothing: a painted crown gives way to the ground of its yard.
+        float blot = cast2.b * smoothstep(900.0, 450.0, d); if (blot > 0.0) street = mix(street, textureLod(town, q2 / ${BLOCK.toFixed(1)}, 4.0).rgb * clamp(0.55 + light * 2.2, 0.6, 1.25) * (1.0 + 0.7 * a1.r + 0.5 * a2.g), blot);
         street *= mix(1.0, 4.2, cast2.r) * mix(vec3(1.0), mix(vec3(0.24, 0.27, 0.32), vec3(0.50, 0.55, 0.64), uDawn), cast2.g * (1.0 - 0.9 * max(uRain, uFog)));
         // Fields of 200 by 320 m, some sown across the others, with a dirt track between them
         vec2 cell = floor(q2 / vec2(200.0, 320.0)), in2 = q2 - cell * vec2(200.0, 320.0);

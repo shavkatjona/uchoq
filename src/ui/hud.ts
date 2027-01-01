@@ -140,9 +140,10 @@ export function createHud(canvas: HTMLCanvasElement) {
   };
 
   /** Out of sight: a line from the cross towards it, and by how many degrees to turn */
-  const pointer = (at: Vector3, f: Flight, c: { x: number; y: number }) => {
+  /** `floor`: below it nothing is drawn. The arrow moves up until it and its figure are whole. */
+  const pointer = (at: Vector3, f: Flight, from: { x: number; y: number }, floor = h) => {
     const q = v.copy(at).sub(f.pos).applyQuaternion(back.copy(f.quat).invert()), off = Math.acos(clamp(-q.z / q.length(), -1, 1)) / DEG;
-    const way = Math.atan2(-q.y, q.x), sx = Math.cos(way), sy = Math.sin(way), tip = 92;
+    const way = Math.atan2(-q.y, q.x), sx = Math.cos(way), sy = Math.sin(way), tip = 92, c = { x: from.x, y: Math.min(from.y, floor - 12 - Math.max(0, sy) * (tip + 28)) };
     g.lineWidth = 2.2; g.beginPath(); g.moveTo(c.x + sx * 34, c.y + sy * 34); g.lineTo(c.x + sx * tip, c.y + sy * tip); g.stroke();
     g.save(); g.translate(c.x + sx * tip, c.y + sy * tip); g.rotate(way);
     g.beginPath(); g.moveTo(12, 0); g.lineTo(-5, -7); g.lineTo(-5, 7); g.closePath(); g.fill(); g.restore();
@@ -329,7 +330,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       g.strokeStyle = g.fillStyle = '#ffa03a'; g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 5; g.lineJoin = 'round';
       const p = place(r.ring.at), far = r.ring.at.distanceTo(f.pos), m = 30, low = Math.min(high, h) - 40;
       if (r.phase !== 'done') {
-        if (p.behind || p.x < m || p.x > w - m || p.y < top + 20 || p.y > low) { const c = place(dir.copy(f.vel).multiplyScalar(20).add(f.pos)); pointer(r.ring.at, f, { x: clamp(c.x, 130, w - 130), y: clamp(c.y, top + 170, low - 120) }); }
+        if (p.behind || p.x < m || p.x > w - m || p.y < top + 20 || p.y > low) { const c = place(dir.copy(f.vel).multiplyScalar(20).add(f.pos)); pointer(r.ring.at, f, { x: clamp(c.x, 130, w - 130), y: clamp(c.y, top + (w > h ? 60 : 170), low - 120) }, view ? view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale - 42 : high); }
         else if (far > 260) {
           g.globalAlpha = Math.min(1, (far - 260) / 200); g.lineWidth = 2;
           const s = Math.max(13, RACE.radius / far * high / 2 * eye.projectionMatrix.elements[5] + 9);
@@ -380,7 +381,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       const zoom = high / 2 * eye.projectionMatrix.elements[5], near = m.phase === 'hold' || m.phase === 'rock';
       const big = place(m.big.pos);
       if (m.phase !== 'follow' || escort) {
-        if (!seen(big)) { if (m.far > 90) { const c = place(dir.copy(f.vel).multiplyScalar(20).add(f.pos)); pointer(m.big.pos, f, { x: clamp(c.x, 130, w - 130), y: clamp(c.y, top + 170, Math.max(top + 171, low - 120)) }); } }
+        if (!seen(big)) { if (m.far > 90) { const c = place(dir.copy(f.vel).multiplyScalar(20).add(f.pos)); pointer(m.big.pos, f, { x: clamp(c.x, 130, w - 130), y: clamp(c.y, top + (w > h ? 60 : 170), Math.max(top + 171, low - 120)) }, bottom); } }
         else if (m.far > 250) {
           const s = Math.max(14, 21 / m.far * zoom); g.lineWidth = 2;
           g.beginPath(); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { g.moveTo(big.x + a * s, big.y + b * s * 0.5); g.lineTo(big.x + a * s, big.y + b * s); g.lineTo(big.x + a * s * 0.5, big.y + b * s); } g.stroke();
@@ -511,7 +512,7 @@ export function createHud(canvas: HTMLCanvasElement) {
           const fired = d.missiles.some((x) => x.own && x.foe === e && !x.after), say = good ? 'SHOOT' : d.waiting ? '' : ready && !fired ? 'FIRE' : '';
           // Steady: it reaches. Flashing: now.
           if (say && (blink || (say === 'FIRE' && far > z.sure))) { g.font = `700 ${far > z.sure && !good ? 16 : 21}px Arial, sans-serif`; text(say, p.x, p.y - s * 2.1 - 12); }
-        } else pointer(e.pos, f, c);
+        } else pointer(e.pos, f, c, view ? end - 42 : high);
       }
       // On a narrow phone the button for looking at the jet stands at the left edge, beside the figures.
       const across = 222, [mid, y] = corner(across, top, view), x = view && w < 460 && h > w ? Math.max(mid, w - 12 - across) : mid, hurt = Math.round(d.health * 100), plane = Math.round(d.plane.health * 100);
@@ -712,7 +713,12 @@ export function createHud(canvas: HTMLCanvasElement) {
       last();
       // Below the heading tape, even when the nose points at it
       const [alarm, size] = warning(f);
-      if (alarm) { font(size, 700); text(alarm, cx, Math.max(nose.y - 34 * u, tl.y + 48 * u)); }
+      if (alarm) {
+        font(size, 700);
+        // Little fuel is no matter of seconds: it stands lower, clear of what flies ahead.
+        const y = alarm === 'FUEL LOW' ? Math.max(nose.y, tl.y + 82 * u) + (tight ? 62 : 84) * u : Math.max(nose.y - 34 * u, tl.y + 48 * u), half = g.measureText(alarm).width / 2 + 4 * u;
+        g.clearRect(cx - half, y - size * u, half * 2, (size + 5) * u); text(alarm, cx, y);
+      }
       // Behind everything written so far, so that a cleared spot is shaded as well
       g.globalCompositeOperation = 'destination-over'; g.shadowBlur = 0;
       // The plate takes a little of the daylight, and the signs stand out by it.
