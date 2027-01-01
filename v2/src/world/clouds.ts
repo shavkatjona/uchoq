@@ -52,9 +52,9 @@ export class Clouds {
         a *= smoothstep(-.03, .13, h + (t.b - .5) * .10) * smoothstep(.15, 1.1, by) * (1. - smoothstep(${(far * .72).toFixed(0)}., ${far}., l)); if (a < .006) discard;
         // the picture knows from which side light gets in: right and top, left and bottom, and how much in all
         vec2 e = (t.rg - .5) / .6; vec3 s = vec3(dot(uSun, X), dot(uSun, Y), dot(uSun, Z)), d = normalize(w - cameraPosition); float mu = dot(d, uSun), sun = mix(k.y, .30 + .2 * k.y, under), heap = smoothstep(-.7, .8, dot(normalize(out_ + Z * .35), uSun));
-        float lit = clamp(t.b * (.80 + .42 * s.z) + .46 * (e.x * s.x + e.y * s.y), .02, 1.15) * mix(.45, 1., heap) * mix(.58, 1., smoothstep(-.02, .42, h)) * sun; vec3 c = vec3(1., .96, .90) * ${(S * .40).toFixed(2)} * lit;
-        c += vec3(.56, .65, .80) * ${(S * .125).toFixed(2)} * (.35 + .75 * t.b) * (.72 + .28 * e.y) * (.55 + .45 * smoothstep(0., .5, h)) + vec3(.42, .38, .30) * ${(S * .035).toFixed(2)} * (1. - .5 * e.y) * (1. - smoothstep(0., .5, h));
-        c += vec3(1., .95, .86) * ${(S * .20).toFixed(2)} * pow(max(mu, 0.), 7.) * (.35 + .65 * sun) * (1. - .75 * a); // sun through the thin rim
+        float lit = clamp(t.b * (.80 + .42 * s.z) + .46 * (e.x * s.x + e.y * s.y), .02, 1.15) * mix(.45, 1., heap) * mix(.58, 1., smoothstep(-.02, .42, h)) * sun; vec3 c = vec3(1., .96, .90) * ${(S * .40).toFixed(2)} * lit * uBeam;
+        c += uVault * (vec3(.56, .65, .80) * ${(S * .125).toFixed(2)} * (.35 + .75 * t.b) * (.72 + .28 * e.y) * (.55 + .45 * smoothstep(0., .5, h)) + vec3(.42, .38, .30) * ${(S * .035).toFixed(2)} * (1. - .5 * e.y) * (1. - smoothstep(0., .5, h)));
+        c += uBeam * vec3(1., .95, .86) * ${(S * .20).toFixed(2)} * pow(max(mu, 0.), 7.) * (.35 + .65 * sun) * (1. - .75 * a); // sun through the thin rim
         gl_FragColor = vec4(hazed(c, cameraPosition, w), a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -76,8 +76,8 @@ export class Clouds {
       vec3 heaps(vec2 p) { vec2 i = floor(p), f = fract(p), g = vec2(0.); float s = 0.; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 c = vec2(float(x), float(y)); c += h22(i + c) * .9 - f; float w = exp(-7. * dot(c, c)); s += w; g += w * c; } return vec3(2. * g / max(s, 1e-5), 1. + log(max(s, 1e-5)) / 7.); }
       void main() { float fa = length(dFdx(w.xz)), fb = length(dFdy(w.xz)), fp = sqrt(max(fa, fb) * max(min(fa, fb), max(fa, fb) * .04)); vec3 c; ${top ? `
         vec2 q = w.xz + 260. * (vec2(n2(w.xz / 900.), n2(w.xz / 900. + 40.)) - .5); vec3 sum = vec3(0.); float l = 1500., a = 1.; for (int i = 0; i < 4; i++) { float k = 1. - smoothstep(l * .12, l * .45, fp); if (k > 0.) sum += heaps(q / l + float(i) * 17.3) * vec3(vec2(a * k), a * l / 1500. * k); q = mat2(.8, .6, -.6, .8) * q; l *= .42; a *= .8; }
-        float big = hill(w.xz * .35, fp * .35), h = clamp(.25 + .55 * sum.z * .6 + .5 * (big - .5), 0., 1.); vec3 n = normalize(vec3(-sum.xy * .42, 1.)); float lit = smoothstep(-.15, 1., dot(n, uSun)); c = vec3(1., .955, .89) * ${(SUNLIGHT * .27).toFixed(2)} * lit * (.55 + .5 * h) + vec3(.50, .60, .78) * ${(SUNLIGHT * .10).toFixed(2)} * (.35 + 1.1 * h);` : `
-        float h = hill(w.xz * vec2(1., .8), fp); c = vec3(1.50, 1.60, 1.74) * grey * (.30 + 1.55 * h);`}
+        float big = hill(w.xz * .35, fp * .35), h = clamp(.25 + .55 * sum.z * .6 + .5 * (big - .5), 0., 1.); vec3 n = normalize(vec3(-sum.xy * .42, 1.)); float lit = smoothstep(-.15, 1., dot(n, uSun)); c = vec3(1., .955, .89) * ${(SUNLIGHT * .27).toFixed(2)} * uBeam * lit * (.55 + .5 * h) + uVault * vec3(.50, .60, .78) * ${(SUNLIGHT * .10).toFixed(2)} * (.35 + 1.1 * h);` : `
+        float h = hill(w.xz * vec2(1., .8), fp); c = uVault * vec3(1.50, 1.60, 1.74) * grey * (.30 + 1.55 * h);`}
         gl_FragColor = vec4(hazed(c, cameraPosition, w), 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

@@ -11,7 +11,7 @@ export function card(cell = -1) { const g = new THREE.BufferGeometry(); g.setAtt
 export const tall = (x: number) => Math.floor((((x * .137) % 1) + 1) % 1 * 8) < 2;
 export const POPLAR = .27;
 /** Light that comes through leaves when the sun is behind them; `q` is the colour. */
-const THROUGH = 'outgoingLight += diffuseColor.rgb * uDay.x * (vec3(.05, .06, .02) + vec3(.40, .44, .14) * pow(clamp(dot(normalize(vAir - cameraPosition), uSun), 0., 1.), 3.));';
+const THROUGH = 'outgoingLight += diffuseColor.rgb * uBeam * uDay.x * (vec3(.05, .06, .02) + vec3(.40, .44, .14) * pow(clamp(dot(normalize(vAir - cameraPosition), uSun), 0., 1.), 3.));';
 /** From an offset w in the world back to where the instance's own matrix brings it there. */
 const BACK = 'vec3(dot(instanceMatrix[0].xyz, w) / dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, w) / dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, w) / dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz))';
 /** The tree's own outline laid on the ground away from the sun, holes between the leaves and all. For flat ground; see shade() in kit.ts for where it gives way to the real shadow. */
