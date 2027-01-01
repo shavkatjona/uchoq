@@ -476,8 +476,10 @@ function groundMaterial(a: Assets) {
         // Drawn out four times along the furrows, as the plough and the drill leave it: round spots crossed with the rows would look like a net.
         vec3 crop = texture2D(field, (pick < 0.5 ? q2 : q2.yx) * vec2(1.0, 0.23) / 128.0).rgb;
         // Cotton and ploughed land lie in rows. Corn stands close like a fur, and only the tractor's two wheels leave lines in it, every 16 m.
+        // A field is sown in a day and grows evenly: from higher up it is one tone with a clean border, and the broad soft spots would only smear it.
+        float high = smoothstep(350.0, 1100.0, d);
         bool corn = sown < 0.5 || (sown > 0.72 && sown < 0.88);
-        float rows = (crop.r - 0.45) * (0.25 + 0.5 * fract(pick * 7.0)) * (corn ? 0.13 : 0.36) * exp(-d / 420.0) + ((crop.g - 0.5) * 1.3 + 1.1 * a3.b * smoothstep(150.0, 900.0, d)) * smoothstep(-200.0, 900.0, d);
+        float rows = (crop.r - 0.45) * (0.25 + 0.5 * fract(pick * 7.0)) * (corn ? 0.13 : 0.36) * exp(-d / 420.0) + ((crop.g - 0.5) * mix(1.3, 0.45, high) + mix(1.1, 0.30, high) * a3.b * smoothstep(150.0, 900.0, d)) * smoothstep(-200.0, 900.0, d);
         if (corn && d < 3000.0) { float u = pick < 0.5 ? q2.x : q2.y; rows -= 0.42 * line(abs(abs(mod(u + 0.5 * a2.g, 16.0) - 8.0) - 0.9), 0.28, fwidth(u)) * smoothstep(3000.0, 1200.0, d); }
         float dug = 0.0; sunk = (0.45 - crop.r) * (corn ? 0.10 : 0.26) * exp(-d / 420.0);
         if (d < 1100.0) {
@@ -526,7 +528,10 @@ function groundMaterial(a: Assets) {
           float dense = mix(0.75 + 1.2 * a3.r, 0.45, built), far_ = smoothstep(500.0, 1100.0, d);
           vec2 tree = max(scrub(p + a2.rg * 4.0, 9.0, dense, pixel), scrub(p.yx + a2.gr * 6.0, 15.0, dense * 0.7, pixel));
           float tone = mix(tree.x, clamp(dense * 0.8 + 0.5 * a2.g + 0.9 * a3.b, 0.1, 0.8), smoothstep(0.8, 2.2, pixel)) * garden * far_;
-          c = mix(c, vec3(0.045, 0.078, 0.024) * (0.9 + 0.7 * a2.b + 0.4 * a3.g), min(tone, 0.85));
+          // Each family has its own plot: an orchard ends at a straight line, and the next one is a bed of vegetables or bare. From higher up their edges show.
+          float share_ = smoothstep(350.0, 1100.0, d) * smoothstep(60.0, 25.0, pixel) * (1.0 - built); vec2 plot = floor(q2 / vec2(50.0, 80.0)); float whose = fract(sin(dot(plot, vec2(41.3, 17.9))) * 733.1);
+          tone = mix(tone, (0.35 * tone + 0.42 * garden * far_) * (whose < 0.25 + 0.45 * garden ? 1.35 : 0.22), share_);
+          c = mix(c, vec3(0.045, 0.078, 0.024) * (0.9 + mix(0.7 * a2.b + 0.4 * a3.g, 0.25 * a2.b + 0.6 * (fract(whose * 17.0) - 0.4), share_)), min(tone, 0.85));
           c *= 1.0 - 0.45 * tree.y * garden * far_ * smoothstep(2.2, 0.8, pixel);
         }
         // Unfarmed slopes: tufts of dry grass, thorn bushes and lone trees, sharp enough to judge height and speed by
@@ -591,8 +596,8 @@ function groundMaterial(a: Assets) {
           float back = 0.45 * s1 + 0.4 * s2 + 0.15 * s3, tone = dot(c, vec3(0.3, 0.6, 0.1));
           // Stretched over a slope, the picture's dark spots are blots far larger than any bush: they are drawn together towards the middle tone.
           float calm = 0.75 * hilly * smoothstep(26000.0, 11000.0, d); tone = mix(tone, 0.125 * pow(max(tone, 0.004) / 0.125, mix(0.5, 0.06, by)), mix(calm, hilly, by));
-          c = mix(c, mix(vec3(0.80, 0.98, 0.50), vec3(1.22, 0.98, 0.62), smoothstep(0.45, 0.85, back)) * tone, mix(0.55 * hilly, 0.85, calm));
-          carve = (cut * mix(1.0, 0.7, by) + rill) * hilly; c *= clamp(1.0 + mix(2.0, 1.65, by) * carve, 0.45, 1.6);
+          c = mix(c, mix(vec3(0.80, 0.98, 0.50), vec3(1.22, 0.98, 0.62), mix(0.62, smoothstep(0.45, 0.85, back), mix(1.0, smoothstep(0.006, 0.075, slope), by))) * tone, mix(0.55 * hilly, 0.85, calm));
+          carve = (cut * mix(1.0, 0.7, by) * mix(1.0, smoothstep(0.006, 0.075, slope), by) + rill) * hilly; c *= clamp(1.0 + mix(2.0, 1.65, by) * carve, 0.45, 1.6);
         }
         // Out here one satellite pixel covers 50 m, and its colours turn into gaudy blots close by.
         c = mix(c, dot(c, vec3(0.3, 0.6, 0.1)) * vec3(1.12, 1.0, 0.74), 0.55 * smoothstep(24000.0, 27000.0, m) * smoothstep(12000.0, 3000.0, d) * (1.0 - 0.7 * max(flat_, built)));
@@ -624,6 +629,7 @@ function groundMaterial(a: Assets) {
         }
         f2 *= 1.0 - 0.6 * wild;
         float grain = (a1.r * 1.3 * f1 + (a1.g * 0.5) * f1 + (a2.g + a2.r) * mix(0.95, 0.22, exp(-d / 500.0)) * f2) * (1.0 - 0.45 * lawn) + a3.b * 0.55 * f3 * (1.0 - 0.4 * lawn);
+        grain *= 1.0 - 0.70 * flat_ * smoothstep(350.0, 1100.0, d);
         grain += a4.b * 0.35 * smoothstep(0.02, 0.2, slope);
         // Seen from low down on a slope the broad soft noises are blots as well: there scrub with real edges takes their place.
         float low_ = smoothstep(3200.0, 900.0, d) * smoothstep(0.012, 0.05, slope) * wild;
@@ -638,7 +644,7 @@ function groundMaterial(a: Assets) {
         }
         c *= mix(vec3(1.0), mix(vec3(0.97, 0.93, 0.82), vec3(0.62, 0.73, 0.50), thicket), scrubby);
         c *= clamp(1.0 + grain * (1.0 - 0.75 * built * smoothstep(0.12, 0.5, close)), 0.3, 2.0);
-        c = mix(c, c * vec3(0.93, 1.05, 0.86), clamp(a2.b * 2.0 * f2, -0.5, 0.5));
+        c = mix(c, c * vec3(0.93, 1.05, 0.86), clamp(a2.b * 2.0 * f2, -0.5, 0.5) * (1.0 - 0.7 * flat_ * smoothstep(350.0, 1100.0, d)));
 
         // No leaf or grass is as green as a billiard table: some red and blue is always in it. Nor is the soil here pink. The light stays as it was.
         vec3 leafy = vec3(max(c.r, 0.82 * c.g), max(c.g, 0.79 * c.r), max(c.b, 0.42 * c.g)); c = mix(c, leafy * dot(c, vec3(0.3, 0.6, 0.1)) / max(dot(leafy, vec3(0.3, 0.6, 0.1)), 0.001), smoothstep(6500.0, 2000.0, d));
