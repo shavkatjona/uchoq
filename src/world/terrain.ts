@@ -673,6 +673,16 @@ function groundMaterial(a: Assets) {
             vec3 look = normalize(ray); look.y = abs(look.y); float flat3 = pow(1.0 - look.y, 4.0);
             c = mix(c, mix(vec3(0.082, 0.070, 0.054), skyColor(look) / max(uLit, 0.004), 0.06 + 0.66 * flat3), stand * (0.55 + 0.35 * smoothstep(0.2, 0.9, stand)));
           }
+          float village = built * smoothstep(0.12, 0.5, close) * uRain * smoothstep(4500.0, 2200.0, d);
+          if (village > 0.0) {
+            // Trodden yards turn to dark mud with puddles. The streets shine: a film of water on the asphalt, more of it along the kerbs and in the worn places.
+            vec2 in2 = mod(q2 + vec2(${(BLOCK / 2).toFixed(1)}, 0.0), ${BLOCK.toFixed(1)}) - vec2(${(BLOCK / 2).toFixed(1)}, 0.0); vec4 off = abs(in2.y - vec4(${LANES.map((l) => l.toFixed(1)).join(', ')}));
+            float lane = min(min(off.x, off.y), min(off.z, min(off.w, ${BLOCK.toFixed(1)} - in2.y))), paved = max(smoothstep(5.4, 4.2, abs(in2.x)), smoothstep(3.8, 2.8, lane));
+            float mud = smoothstep(0.88, 1.18, c.r / max(c.g, 0.002)) * (1.0 - paved), hollow = 0.80 * a2.b + 0.30 * a2.r + 0.10 * a1.b * f1 + 0.30 * a3.g, pale = smoothstep(0.07, 0.20, dot(c, vec3(0.3, 0.6, 0.1))) * (1.0 - paved);
+            c *= mix(vec3(1.0), vec3(0.54, 0.50, 0.49), mud * village) * (1.0 - 0.45 * pale * village); c *= 1.0 - 0.30 * paved * village;
+            vec3 look = normalize(ray); look.y = abs(look.y); float flat3 = pow(1.0 - look.y, 3.0), lies = max(mud * smoothstep(0.115, 0.150, hollow) * 0.9, paved * (0.45 + 0.55 * smoothstep(0.03, 0.10, hollow + 0.03 * lane)));
+            c = mix(c, mix(vec3(0.10, 0.09, 0.075) * (1.0 - 0.55 * paved), skyColor(look) / max(uLit, 0.004), 0.10 - 0.05 * paved + 0.66 * flat3), lies * village * 0.85);
+          }
         }
         vec3 pool = vec3(0.0);
         if (uNight > 0.0 && built > 0.0 && d < 6000.0) {

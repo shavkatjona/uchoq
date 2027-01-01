@@ -48,7 +48,10 @@ export const WALLS = `
   vec3 lit(vec3 c, vec3 n, float open){
     float sun = max(dot(n, SUN), 0.0) * open * (1.0 - 0.85 * smoothstep(0.25, 0.6, dull)) * (1.0 - uRain) * mix(1.0, 0.8, uDawn);
     return c * (vec3(1.0, 0.92, 0.79) * sun * 1.75 + mix(vec3(0.42, 0.50, 0.60), vec3(0.70, 0.715, 0.73), uRain) * (0.62 + 0.38 * n.y) * (0.75 + 0.25 * open) + vec3(0.10, 0.085, 0.06) * max(0.3 - n.y, 0.0));
-  }`;
+  }
+  /** Rain: clay, plaster and slate drink it and turn dark; on a roof a film of water shows the sky, the more the flatter it is seen. */
+  vec3 soaked(vec3 c, float much){ return c * mix(1.0, much, uRain); }
+  vec3 film(vec3 ray, vec3 n, float much){ if (uRain <= 0.0) return vec3(0.0); vec3 v = normalize(ray), r = reflect(v, n); return skyColor(vec3(r.x, abs(r.y), r.z)) * uRain * much * (0.05 + 0.75 * pow(1.0 - max(dot(-v, n), 0.0), 3.0)); }`;
 
 /** A house of one unit: four walls, two slopes of roof and the triangles at its ends, which a hipped roof bends inwards. */
 function shape() {
@@ -85,7 +88,7 @@ function houseMaterial() {
       ${AIR}${WALLS}
       void main(){
         vec3 ray = w - cameraPosition, n = normalize(cross(dFdx(ray), dFdy(ray))); if (dot(n, ray) > 0.0) n = -n;
-        vec3 c, glow = vec3(0.0); float open = 1.0;
+        vec3 c, glow = vec3(0.0); float open = 1.0, shine = 0.0, wall = 0.0;
         if (top.x < 0.0) {
           // No shed but a vine on a frame of pipes, as it shades nearly every yard here: leaves above, posts and deep shade below
           bool above = part > 1.5 && part < 2.5; vec2 s = above ? q.xz : vec2(q.x + q.z, q.y * 1.3); float px = max(length(dFdx(s)), length(dFdy(s)));
@@ -107,8 +110,10 @@ function houseMaterial() {
           c *= 1.0 + 0.16 * sin(along * 41.9) * smoothstep(0.10, 0.02, length(vec2(dFdx(along), dFdy(along))));
           c = mix(c, vec3(0.16, 0.10, 0.065), 0.4 * near * step(0.93, hash(cell + own * 17.0)));
           c *= mix(0.86, 1.0, smoothstep(0.0, 0.8, q.y - half_.y));
+          c = soaked(c, 0.62); shine = gl_FrontFacing ? 0.55 + 0.45 * tone * near : 0.0;
           if (!gl_FrontFacing) c *= 0.35;
         } else {
+          wall = 1.0;
           bool end = part > 0.5; float a = end ? q.z + half_.z : q.x + half_.x, wide = 2.0 * (end ? half_.z : half_.x), y = q.y, px = 0.5 * max(length(vec2(dFdx(a), dFdy(a))), length(vec2(dFdx(y), dFdy(y))));
           bool home = half_.z > 2.6, yard = !end && q.z * street < 0.0;
           vec3 wash = plaster(home ? own : 0.34 + 0.6 * own); c = wash * (0.97 + 0.06 * hash(floor(vec2(a, y) * 1.3) + own));
@@ -130,7 +135,8 @@ function houseMaterial() {
             glow = vec3(1.0, 0.62, 0.27) * 0.32 * pane * (1.0 - door) * step(0.62, hash(vec2(i, own * 77.0))) * uNight;
           } else if (part < 2.5) c = mix(c, vec3(0.085, 0.07, 0.055), within(a, wide * 0.5 - 0.55, wide * 0.5 + 0.55, px) * within(y, -1.0, 1.85, px) * (yard ? 1.0 : 0.0));
         }
-        gl_FragColor = vec4(air(lit(c, n, open), ray, cameraPosition.y) + veil(glow, ray, cameraPosition.y) * uNight, 1.0);
+        if (wall > 0.0) c = soaked(c, 0.80 - 0.18 * puffs(vec2((q.x + q.z) * 1.1, q.y * 0.35) + own * 30.0));
+        gl_FragColor = vec4(air(lit(c, n, open) + (shine > 0.0 ? film(ray, n, shine) : vec3(0.0)), ray, cameraPosition.y) + veil(glow, ray, cameraPosition.y) * uNight, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -180,6 +186,7 @@ function fenceMaterial() {
           vec3 paint = hue < 0.35 ? vec3(0.085, 0.14, 0.19) : hue < 0.6 ? vec3(0.07, 0.17, 0.12) : hue < 0.85 ? vec3(0.17, 0.085, 0.05) : vec3(0.30, 0.30, 0.30);
           c = mix(c, paint * (1.0 - 0.5 * within(abs(x), -1.0, 0.03, px)), gate);
         }
+        c = soaked(c, 0.72 - 0.26 * run * smoothstep(0.3, 2.0, q.y));
         gl_FragColor = vec4(air(lit(c, n, 1.0 - 0.75 * uDawn * smoothstep(1.7, 1.1, q.y)), ray, cameraPosition.y), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
