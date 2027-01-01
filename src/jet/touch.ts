@@ -10,13 +10,15 @@ export const touch = {
   range: RANGES[0] as number, page: 'flight' as Page,
   /** The F-16's left screen: radar or list; null: as the flight asks */
   radar: null as boolean | null,
+  /** The F/A-18E's left screen: flight control page, or stores, wheels and flaps; null: as the flight asks */
+  controls: null as boolean | null,
   /** The F-16's two screens have changed places, as its SWAP key does it: in target practice the buttons lie over the left one */
   swapped: false,
   /** What hangs in the bays, how much of it is left and how much there was */
   stores: [] as { name: string; left: number; of: number }[],
   /** The last touch on the picture's grid, and when */
   x: 0, y: 0, at: -1e4,
-  reset() { this.range = RANGES[0]; this.page = 'flight'; this.radar = null; this.stores = []; this.at = -1e4; },
+  reset() { this.range = RANGES[0]; this.page = 'flight'; this.radar = this.controls = null; this.stores = []; this.at = -1e4; },
   /** A finger at this place of the panel's picture. `map`: the place of the map in a jet that has only that. False: there is no screen. */
   press(x: number, y: number, now: number, map?: [number, number, number, number]) {
     const [l, t, w, h] = map ?? [202, 990, 713, 319];
