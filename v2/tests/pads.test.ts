@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { asks, type Now } from '../src/pads';
+import { asks, shape, type Now } from '../src/pads';
 import { Flight } from '../src/sim/flight'; import { Systems } from '../src/sim/systems'; import { Flow, ROUTES } from '../src/flow'; import { Robot } from '../src/sim/robot'; import { SPECS } from '../src/jets/specs'; import { field, world } from '../src/world/field';
 const now = (o: Partial<Now>): Now => ({ step: 'taxi', gs: 0, kt: 0, lever: 0, ground: true, agl: 0, app: 130, cruise: 400, held: false, braking: false, airbrake: false, line: 500, ...o });
 test('the control that the step needs stands out', () => {
@@ -8,6 +8,9 @@ test('the control that the step needs stands out', () => {
   expect(asks(now({ step: 'hold', line: 30, gs: 12 })).brake).toBe(true); expect(asks(now({ step: 'roll', lever: .5 })).gas).toBe(1); expect(asks(now({ step: 'rotate' })).stick).toBe(2);
   expect(asks(now({ step: 'slow', gs: 110, lever: .3 }))).toMatchObject({ gas: -1, brake: true }); expect(asks(now({ step: 'slow', gs: 110, braking: true })).brake).toBe(false);
   const air = { ground: false, agl: 600 }; expect(asks(now({ ...air, step: 'back', kt: 400, lever: .5 })).gas).toBe(-1); expect(asks(now({ ...air, step: 'back', kt: 400 })).brake).toBe(true); expect(asks(now({ ...air, step: 'back', kt: 400, airbrake: true })).brake).toBe(false); expect(asks(now({ ...air, step: 'final', kt: 118, lever: .3 })).gas).toBe(1); expect(asks(now({ ...air, step: 'final', kt: 118, lever: .3, held: true })).gas).toBe(0);
+});
+test('each choice of the stick gives all of it at full travel', () => {
+  for (const s of [0, 1, 2] as const) { expect(shape(1, s)).toBe(1); expect(shape(-1, s)).toBe(-1); expect(shape(0, s)).toBeCloseTo(0); } expect(shape(.4, 0)).toBeLessThan(.4); expect(shape(.4, 1)).toBeCloseTo(.4); expect(shape(-.4, 2)).toBeLessThan(-.4);
 });
 // on a flight flown well the yellow edge comes and goes, it does not flicker
 test('few calls on a good flight', () => {

@@ -35,3 +35,20 @@ export function where(ui: HTMLElement, spots: Spot[], pc: boolean, done: () => v
   ui.append(s); const put = () => seen.forEach((p, i) => { const r = p.e!.getBoundingClientRect(); marks[i].style.left = `${clamp(r.left + 2, 14, innerWidth - 14)}px`; marks[i].style.top = `${clamp(r.top + 2, 14, innerHeight - 14)}px`; }); put(); addEventListener('resize', put);
   const shut = () => { removeEventListener('resize', put); s.remove(); done(); }; ok.addEventListener('click', shut); return shut;
 }
+
+/** How the player likes the controls, kept on the device. */
+export interface Prefs { /** 0 soft, 1 even, 2 sharp */ sens: 0 | 1 | 2; /** stick under the left thumb, throttle under the right */ left: boolean; /** push the stick up to raise the nose */ flip: boolean; }
+export const prefs: Prefs = { sens: 1, left: false, flip: false };
+try { const q = JSON.parse(localStorage.getItem('v2-pads') ?? '{}'); if ([0, 1, 2].includes(q.sens)) prefs.sens = q.sens; prefs.left = q.left === true; prefs.flip = q.flip === true; } catch { /* nothing kept, or a private window */ }
+export const keep = () => { try { localStorage.setItem('v2-pads', JSON.stringify(prefs)); } catch { /* private window */ } };
+/** The stick's answer: all of it at full travel in each choice, the difference lies near the middle. */
+export const shape = (x: number, sens = prefs.sens) => Math.sign(x) * Math.abs(x) ** [1.7, 1, .7][sens];
+
+/** A game pad: left stick flies, right stick moves the throttle, A brake, B camera, X wheels, Y flaps, the two upper keys the rudder. Only pads that the browser knows by their layout. */
+export interface Pad { x: number; y: number; gas: number; yaw: number; brake: boolean; hit: number[]; }
+let down: boolean[] = []; const NONE: Pad = { x: 0, y: 0, gas: 0, yaw: 0, brake: false, hit: [] };
+export function gamepad(): Pad {
+  let g: Gamepad | null | undefined; try { g = [...navigator.getGamepads?.() ?? []].find((q) => q?.connected && q.mapping === 'standard'); } catch { /* not allowed here */ } if (!g) { down = []; return NONE; }
+  const dead = (v = 0) => Math.abs(v) < .12 ? 0 : (v - Math.sign(v) * .12) / .88, now = g.buttons.map((b) => b.pressed), hit = now.flatMap((b, i) => b && !down[i] ? [i] : []); down = now;
+  return { x: dead(g.axes[0]), y: dead(g.axes[1]), gas: -dead(g.axes[3]), yaw: +!!now[5] - +!!now[4], brake: !!now[0], hit };
+}
