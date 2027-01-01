@@ -1,4 +1,4 @@
-import {
+import { DoubleSide,
   BackSide, BufferAttribute, CanvasTexture, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial,
   SphereGeometry, Vector3, type Texture,
 } from 'three';
@@ -130,14 +130,14 @@ export function createClouds(sheet: Texture) {
   const at = new InstancedBufferAttribute(new Float32Array(count * 4), 4), kind = new InstancedBufferAttribute(new Float32Array(count), 1);
   const g = new InstancedBufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1]), 3));
-  // The picture that turns to the viewer, and the flat underside, seen from below only
+  // The picture that turns to the viewer, and a flat one: the underside from below, the heaps from above
   g.setIndex([0, 1, 2, 2, 1, 3, 4, 5, 6, 6, 5, 7]);
   g.setAttribute('at', at);
   g.setAttribute('kind', kind);
   g.instanceCount = count;
 
   const material = new ShaderMaterial({
-    transparent: true, depthWrite: false,
+    transparent: true, depthWrite: false, side: DoubleSide,
     uniforms: { ...WEATHER, sheet: { value: sheet } },
     vertexShader: `attribute vec4 at; attribute float kind; varying vec2 u; varying vec3 w; varying float fade, low; varying vec4 under;
       void main(){
@@ -147,14 +147,16 @@ export function createClouds(sheet: Texture) {
         float k = mod(kind, 10.0), x = kind >= 10.0 ? -position.x : position.x;
         low = position.y; u = vec2((mod(k, 4.0) + x * 0.496 + 0.5) * 0.25, (floor(k / 4.0) + 1.0 - (0.006 + position.y * 0.988)) * 0.5);
         w = at.xyz + (r * position.x + up * position.y) * at.w * 0.5;
-        fade = smoothstep(0.25, 0.9, distance(cameraPosition, at.xyz + vec3(0.0, at.w * 0.15, 0.0)) / at.w);
+        // It stays whole until the white of its inside takes over, see inCloud.
+        fade = smoothstep(0.34, 0.55, distance(cameraPosition, at.xyz + vec3(0.0, at.w * 0.15, 0.0)) / at.w);
         under = vec4(0.0);
         if (position.z > 0.5) {
           vec3 near = normalize(vec3(to.x, 0.0, to.z) + vec3(1e-4, 0.0, 0.0));
           w = at.xyz + (r * position.x * 0.47 + near * position.y * 0.36) * at.w; w.y += at.w * 0.012;
           under = vec4(position.xy, smoothstep(0.03, 0.16, -to.y), 1.0); u = w.xz / at.w * 5.0 + kind * 7.3; low = 0.0;
-          if (to.y > -0.03) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-        }
+          if (to.y > 0.30) { w.y += at.w * 0.10; w.xz += near.xz * at.w * 0.04; under.zw = vec2(smoothstep(0.30, 0.62, to.y), 2.0); low = 1.0; }
+          else if (to.y > -0.03) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+        } else fade *= 1.0 - 0.85 * smoothstep(0.55, 0.85, to.y); // from steeply above its side would stand up like a board
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
       }`,
     fragmentShader: `varying vec2 u; varying vec3 w; varying float fade, low; varying vec4 under; uniform sampler2D sheet;
@@ -162,7 +164,16 @@ export function createClouds(sheet: Texture) {
       float lump(vec2 p){ vec2 i = floor(p), f = p - i; f *= f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(12.7, 78.2)), dot(i + vec2(1.0, 0.0), vec2(12.7, 78.2)), dot(i + vec2(0.0, 1.0), vec2(12.7, 78.2)), dot(i + 1.0, vec2(12.7, 78.2)))) * 437.58); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
       void main(){
         vec4 t;
-        if (under.w > 0.5) {
+        if (under.w > 1.5) {
+          // From above: round heaps, higher towards the middle, each bright on the side of the sun and blue in the hollows
+          float h[2]; float thick = 0.0; vec2 bend = 210.0 * vec2(heap(w.xz / 330.0), heap(w.zx / 330.0 + 9.0)) + 50.0 * vec2(heap(w.zx / 90.0 + 4.0), heap(w.xz / 90.0));
+          for (int i = 0; i < 2; i++) {
+            vec2 p = w.xz + float(i) * normalize(SUN.xz) * 70.0; p += bend;
+            float heaps_ = 0.50 * puff(p / 760.0) + 0.30 * puff(mat2(0.80, -0.60, 0.60, 0.80) * p / 310.0 + 7.0) + 0.14 * puff(mat2(0.47, 0.88, -0.88, 0.47) * p / 120.0 + 3.0) + 0.06 * heap(p / 42.0);
+            h[i] = heaps_; if (i == 0) thick = 1.0 - length(under.xy) + (heaps_ - 0.55) * 1.25;
+          }
+          t = vec4(clamp(0.34 + 0.34 * h[0] + 2.1 * (h[0] - h[1]) + 0.22 * smoothstep(0.1, 0.8, thick), 0.12, 1.0), 0.62 + 0.3 * h[0], 0.0, smoothstep(0.02, 0.32, thick) * under.z);
+        } else if (under.w > 0.5) {
           // Lumps and ragged edges; thin at the rim, where the light of the sides comes through
           float rough = 0.45 * lump(u) + 0.3 * lump(u * 2.3 + 5.0) + 0.16 * lump(u * 5.1) + 0.09 * lump(u * 11.7), thick = 1.0 - length(under.xy) + (rough - 0.5) * 1.3, deep = smoothstep(0.0, 0.7, thick);
           t = vec4(mix(0.75, 0.10, deep) + 0.5 * (rough - 0.5), 0.85 - 0.42 * deep + 0.5 * (rough - 0.5), 0.0, smoothstep(0.0, 0.5, thick) * under.z);
@@ -171,6 +182,7 @@ export function createClouds(sheet: Texture) {
           // The picture ends in a straight line; the real base is ragged.
           t.a *= smoothstep(0.0, 0.10, low - 0.05 * lump(w.xz / 210.0 + w.y / 70.0) - 0.05 * lump(w.xz / 75.0 + w.y / 25.0));
         }
+        if (under.w > 0.5) t.a *= smoothstep(1.0, 0.82, max(abs(under.x), abs(under.y)));
         if (t.a < 0.004) discard;
         vec3 ray = w - cameraPosition;
         float mu = max(dot(normalize(ray), SUN), 0.0);

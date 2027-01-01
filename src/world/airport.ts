@@ -549,6 +549,9 @@ function lights(points: number[], colors: number[], size: number, day = 1) {
         float d = -mv.z; f = exp(-d / mix(16000.0, 26000.0, uNight)) * (1.0 + uNight * 0.5);
         // By day a row of lamps far off is a faint sparkle, not a bright bar: each is much smaller than the pixel it is drawn on.
         f *= mix(1.0, ${day.toFixed(2)} * clamp(1500.0 / d, 0.22, 1.0), clamp(1.0 - uNight - uFog - 0.55 * uRain - 0.5 * uDawn, 0.0, 1.0));
+        ${day < 1 ? `// Far off a lamp is smaller than the dot it is drawn as, so the dot is dimmed. Runway lamps throw their light along the runway, little to the side; the blue ones are weak.
+        float along = abs(cameraPosition.z - position.z) / max(distance(cameraPosition, position), 1.0), weak = step(0.9, tint.b) * step(tint.r, 0.5);
+        f *= mix(1.0, mix(0.30, 1.0, along * along) * clamp(mix(3200.0, 7000.0, uNight) / d, 0.25, 1.0), smoothstep(900.0, 2500.0, d) * (1.0 - uFog)) * mix(1.0, pow(clamp(2600.0 / d, 0.0, 1.0), 1.5), weak);` : ''}
         // A lamp is seen through fog about three times as far as a painted line.
         if (uFog > 0.0) f *= 2.2 * exp(-d * clamp((${FOG_TOP.toFixed(1)} - position.y) / max(cameraPosition.y - position.y, 1.0), 0.0, 1.0) / ${(FOG_THICK * 0.95).toFixed(1)});
         if (uDeck > 0.0) f *= exp(-d * clamp((cameraPosition.y - ${LID.toFixed(1)}) / max(cameraPosition.y - position.y, 1.0), 0.0, 1.0) / 200.0); // nothing shines through the rain cloud
