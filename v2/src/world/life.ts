@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { LAID } from './order';
-import { Laid, POPLAR, tall } from './trees';
+import { Laid, POPLAR, card, tall } from './trees';
 import { clamp, PHONE, rng } from '../util';
 import { AIR, air, inAir } from './sky';
 import { now } from './weather';
@@ -22,7 +22,7 @@ export const ground = (s: number, t: number): [number, number] => [s * C - t * S
 const f32 = Math.fround, fract = (v: number) => f32(v - Math.floor(v));
 /** The land shader's own random number, in the same short numbers, so that walls stand on the yards it paints. */
 const h21 = (x: number, y: number) => { let a = fract(f32(f32(x) * f32(123.34))), b = fract(f32(f32(y) * f32(456.21))); const d = f32(a * f32(a + f32(45.32)) + b * f32(b + f32(45.32))); a = f32(a + d); b = f32(b + d); return fract(f32(a * b)); };
-const TILE = 1000, NEAR = PHONE ? 2300 : 3300, HIGH = 2200, STEP = 25;
+const TILE = 1000, NEAR = PHONE ? 2300 : 3300, HIGH = 2200, STEP = 25, ROW = 2000, CARDS: THREE.BufferGeometry[] = [];
 
 interface Road { k: number; p: Float32Array; n: number; len: number }
 /** Even steps along a road read off the picture; x, height, z at each. */
@@ -41,6 +41,28 @@ export class Life {
   onRoad(x: number, z: number, d: number) { for (let a = -d; a <= d; a += 7) for (let b = -d; b <= d; b += 7) if (this.by.has(this.key(x + a, z + b))) return true; return false; }
   /** A house that is already there: no other is put on its plot. */
   taken(x: number, z: number) { for (const a of [-11, 11]) for (const b of [-11, 11]) this.old.add(this.key(x + a, z + b)); }
+  /** Borders between fields, both ends of each in steps of two metres along the way and to its left. */
+  rows = new Int16Array(0); private lines: Map<string, number[]> | null = null; private hedges = new Map<string, { g: THREE.Group; x: number; z: number }>();
+  /** Rows of mulberry and poplar along the ditches between fields: one square of two kilometres, made when the eye comes near. Where a border runs is read off the picture, that trees stand on it is made up. */
+  private hedge(key: string) {
+    const L = this.land, g = new THREE.Group(), leaf = new Laid(), T: { m: THREE.Matrix4; c: number[] }[][] = [[], []], q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), [kx, kz] = key.split(',').map(Number);
+    for (const i of this.lines!.get(key) ?? []) { const r = rng(i * 7 + 3), [a, b] = ground(this.rows[i * 4] * 2, this.rows[i * 4 + 1] * 2), [c, d] = ground(this.rows[i * 4 + 2] * 2, this.rows[i * 4 + 3] * 2), l = Math.hypot(c - a, d - b), dice = r(), old = r(), kind = r() < .3 ? 0 : 1, step = kind ? 5.5 + r() * 3 : 3.2 + r() * 1.5, size = .8 + r() * .4; if (dice > .66) continue;
+      const nx = -(d - b) / l, nz = (c - a) / l, from = r() < .5 ? 0 : r() * .3, to = r() < .5 ? 1 : .7 + r() * .3; for (let s = from * l; s < to * l; s += step * (.8 + r() * .4)) { if (n1(s * .021 + i * 9.7) < .12 + old * .35) continue; const o = (r() - .5) * 1.4, x = a + (c - a) * s / l + nx * o, z = b + (d - b) * s / l + nz * o; if (this.onRoad(x, z, 7)) continue; const h = (kind ? 4.6 + r() * 2.2 : 10 + r() * 4.5) * size, w = kind ? h * (.85 + r() * .25) : h * POPLAR, k = .4 + .6 * L.sunAt(x, z), y = L.height(x, z); leaf.add(x, z, w, h, L.height);
+        T[kind].push({ m: new THREE.Matrix4().compose(new THREE.Vector3(x, y - .2, z), q.setFromAxisAngle(Y, r() * 3), new THREE.Vector3(w, h, w)), c: [(.68 + r() * .36) * k, (.76 + r() * .3) * k, (.66 + r() * .26) * k] }); } }
+    T.forEach((t, k) => { if (t.length) g.add(crowd(CARDS[k] ??= card(k ? 4 : 0), L.treeM, t)); }); const m = leaf.mesh(L.leafy); if (m) { m.name = 'leaf'; g.add(m); } return { g, x: (kx + .5) * ROW, z: (kz + .5) * ROW };
+  }
+  private borders: Map<string, number[]> | null = null;
+  /** The nearest spot on a border between fields, 300 m away at most: nobody leaves a tree standing in the middle of a ploughed field. */
+  edge(x: number, z: number): [number, number] | null {
+    const B = this.rows, [s, t] = strip(x, z), S = 400; if (!this.borders) { this.borders = new Map(); for (let i = 0; i < B.length; i += 4) { const k = Math.floor((B[i] + B[i + 2]) / S) + ',' + Math.floor((B[i + 1] + B[i + 3]) / S); (this.borders.get(k) ?? this.borders.set(k, []).get(k)!).push(i); } }
+    let best = 300, o: [number, number] | null = null; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const i of this.borders.get((Math.floor(s / S) + a) + ',' + (Math.floor(t / S) + b)) ?? []) { const p = B[i] * 2, q = B[i + 1] * 2, u = B[i + 2] * 2 - p, v = B[i + 3] * 2 - q, k = clamp(((s - p) * u + (t - q) * v) / (u * u + v * v)), m = p + u * k, n = q + v * k, d = Math.hypot(m - s, n - t); if (d < best) { best = d; o = [m, n]; } } return o && ground(...o);
+  }
+  private hedgerows(eye: THREE.Vector3, over: number) {
+    if (!this.lines) { this.lines = new Map(); for (let i = 0; i < this.rows.length / 4; i++) { const [x, z] = ground(this.rows[i * 4] + this.rows[i * 4 + 2], this.rows[i * 4 + 1] + this.rows[i * 4 + 3]), k = Math.floor(x / ROW) + ',' + Math.floor(z / ROW); (this.lines.get(k) ?? this.lines.set(k, []).get(k)!).push(i); } }
+    const reach = PHONE ? 3600 : 5600, n = Math.ceil(reach / ROW), ex = Math.floor(eye.x / ROW), ez = Math.floor(eye.z / ROW); let best = reach, at = ''; if (over < HIGH) for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) { const k = (ex + a) + ',' + (ez + b); if (this.hedges.has(k) || !this.lines.has(k)) continue; const d = Math.hypot((ex + a + .5) * ROW - eye.x, (ez + b + .5) * ROW - eye.z); if (d < best) { best = d; at = k; } }
+    if (at) { const o = this.hedge(at); this.hedges.set(at, o); this.group.add(o.g); }
+    for (const [k, o] of this.hedges) { const d = Math.hypot(o.x - eye.x, o.z - eye.z); o.g.visible = over < HIGH * 1.3; for (const m of o.g.children) if (m.name === 'leaf') m.visible = d < reach * .7; if (d > reach + 1500) { this.group.remove(o.g); for (const m of o.g.children) if ((m as THREE.InstancedMesh).isInstancedMesh) (m as THREE.InstancedMesh).dispose(); else (m as THREE.Mesh).geometry.dispose(); this.hedges.delete(k); } }
+  }
   private given = new Map<string, { x: number; z: number; yaw: number; yard: { x: number; z: number; face: number; row: number } | null; narrow: boolean; px: number; pz: number }[]>(); private held = new Set<number>();
   /** The free plot nearest to a house on the satellite picture, two doors away at most: villages are streets of walled yards, side by side and back to back, and the picture only tells a house to some ten metres. */
   plot(x: number, z: number) {
@@ -121,6 +143,7 @@ export class Life {
   update(t: number, eye: THREE.Vector3) {
     this.t.value = t; const over = eye.y - this.height(eye.x, eye.z), low = over < HIGH && this.land.homes.ready, [s] = strip(eye.x, eye.z); this.group.visible = s < 56000; if (!this.group.visible) return;
     for (const o of this.strips) o.m.visible = o.at.distanceTo(eye) < o.far + 1200;
+    this.hedgerows(eye, over);
     // villages: one new square a frame at most, the nearest first
     let best = 1e9; if (low) { let bx = 0, bz = 0; const n = Math.ceil(NEAR / TILE), ex = Math.floor(eye.x / TILE), ez = Math.floor(eye.z / TILE); for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) { const x = ex + a, z = ez + b, d = Math.hypot((x + .5) * TILE - eye.x, (z + .5) * TILE - eye.z); if (d < NEAR && d < best && !this.tiles.has(x + ',' + z)) { best = d; bx = x; bz = z; } } if (best < 1e9) { const o = this.settle(bx, bz); this.tiles.set(bx + ',' + bz, o); this.group.add(o.g); this.next = 0; } }
     const reach = this.land.near.set(eye.x, eye.z, low ? Math.min(NEAR, best) : 0).z; // further out, or while a square is still missing, the plain far houses stand

@@ -22,7 +22,7 @@ export class Land {
   height(x: number, z: number) { const d = Math.max(Math.abs(x), Math.abs(z)), k = clamp((d - 23500) / 1900); return k >= 1 ? this.grid(this.hf, RF, x, z) : k <= 0 ? this.grid(this.hm, RM, x, z) : this.grid(this.hm, RM, x, z) * (1 - k) + this.grid(this.hf, RF, x, z) * k; }
   async load() {
     const un = (b: Uint8Array) => { const n = NM * NM, a = new Float32Array(n); for (let j = 0; j < NM; j++) { let v = 0; for (let i = 0; i < NM; i++) { const k = j * NM + i; v += ((b[k] | (b[k + n] << 8)) << 16) >> 16; a[k] = (v - 8000) / 4; } } return a; };
-    const [hm, hf, near, mid, far, grass, grassN, soil, way, kinds, things, more, roads] = await Promise.all([bin('land/hm.bin', true), bin('land/hf.bin', true), tex('land/near.webp', { srgb: true }), tex('land/mid.webp', { srgb: true }), tex('land/far.webp', { srgb: true }), tex('tex/grass.webp', { srgb: true, repeat: true }), tex('tex/grass-n.webp', { repeat: true }), tex('tex/soil.webp', { srgb: true, repeat: true }), tex('land/way.webp', { srgb: true }), tex('land/kinds.webp'), bin('land/things.bin', false), bin('land/things-way.bin', false), bin('land/roads.json', false)]);
+    const [hm, hf, near, mid, far, grass, grassN, soil, way, kinds, things, more, roads, rows] = await Promise.all([bin('land/hm.bin', true), bin('land/hf.bin', true), tex('land/near.webp', { srgb: true }), tex('land/mid.webp', { srgb: true }), tex('land/far.webp', { srgb: true }), tex('tex/grass.webp', { srgb: true, repeat: true }), tex('tex/grass-n.webp', { repeat: true }), tex('tex/soil.webp', { srgb: true, repeat: true }), tex('land/way.webp', { srgb: true }), tex('land/kinds.webp'), bin('land/things.bin', false), bin('land/things-way.bin', false), bin('land/roads.json', false), bin('land/rows.bin', false)]);
     this.hm = un(hm); this.hf = un(hf);
     const ht = (a: Float32Array) => { const t = new THREE.DataTexture(a, NM, NM, THREE.RedFormat, THREE.FloatType); t.needsUpdate = true; return t; };
     const normals = (a: Float32Array, R: number) => { // and in its fourth number the shadows of the clouds
@@ -118,7 +118,7 @@ export class Land {
     const geo = (hole: boolean, part: number) => { const n = this.cells, h = n / 2, P: number[] = [], I: number[] = []; for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) P.push(i - h, 0, j - h); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = h / 2; if (hole && i >= h - q + 1 && i < h + q - 1 && j >= h - q + 1 && j < h + q - 1) continue; if ((i < h ? 0 : 1) + (j < h ? 0 : 2) !== part) continue; const a = j * (n + 1) + i, b = a + n + 1; if ((i + j) & 1) I.push(a, b, a + 1, a + 1, b, b + 1); else I.push(a, b, b + 1, a, b + 1, a + 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); return g; };
     const full = [0, 1, 2, 3].map((p) => geo(false, p)), ring = [0, 1, 2, 3].map((p) => geo(true, p)); // in quarters, so that what is behind the eye is not drawn
     for (let k = 0; k < (PHONE ? 9 : 8); k++) for (let p = 0; p < 4; p++) { const m = new THREE.Mesh((k ? ring : full)[p], mat); m.frustumCulled = false; this.boxes.push(new THREE.Box3()); m.receiveShadow = k < 3; m.matrixAutoUpdate = false; m.renderOrder = -2; this.rings.push(m); this.group.add(m); }
-    await this.stand([things, more], roads);
+    await this.stand([things, more], roads, rows);
     return this;
   }
   private boxes: THREE.Box3[] = []; private was: number[] = []; private seen = new THREE.Frustum(); private vp = new THREE.Matrix4();
@@ -146,7 +146,7 @@ export class Land {
   /** 1 in the sun, less under a cloud. */
   private sunAt(x: number, z: number) { const k = (NM - 1) / (2 * RF); return this.dull[Math.round(clamp((z + RF) * k, 0, NM - 1)) * NM + Math.round(clamp((x + RF) * k, 0, NM - 1))] / 255; }
   /** Houses and trees, found on the satellite picture. */
-  private async stand(all: Uint8Array[], roads: Uint8Array) {
+  private async stand(all: Uint8Array[], roads: Uint8Array, rows: Uint8Array) {
     await this.homes.load();
     const r = rng(5), M = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), C = new THREE.Color(), SIDE = 2500;
     // everything is kept in squares of 2.5 km, so that what lies behind the eye or far away is not drawn
@@ -172,14 +172,14 @@ export class Land {
         else { float e = (vL.x + .56) * vS.x, rib = 1. - smoothstep(.05, .3, fwidth(e)); c *= 1. + .16 * sin(e * 31.4 / 1.6) * rib; c *= .84 + .3 * h21(vec2(floor(e / 1.1), vI * 37.)) * 1. ; c = mix(c, vec3(.20, .10, .06), smoothstep(.72, 1., h21(vec2(floor(e / 2.2), floor(vI * 53.)))) * step(.55, vI) * .55); }
         c *= 1. - .6 * vS.z; c *= 1. - .35 * uDay.y; diffuseColor.rgb = c; }`);
     }, 'house'));
-    this.life = new Life((x, z) => this.height(x, z), JSON.parse(new TextDecoder().decode(roads)));
+    this.life = new Life((x, z) => this.height(x, z), JSON.parse(new TextDecoder().decode(roads))); this.life.rows = new Int16Array(rows.slice().buffer);
     for (const b of all) { const v = new DataView(b.buffer, b.byteOffset), nh = v.getInt16(0, true), nt = v.getInt16(2, true), at = (i: number) => [v.getInt16(4 + i * 4, true), -v.getInt16(6 + i * 4, true)];
       const seen = new Map<string, [number, number][]>(), cell = (v: number) => Math.floor(v / 60); for (let i = 0; i < nh; i++) { const e = at(i) as [number, number], k = cell(e[0]) + ',' + cell(e[1]); (seen.get(k) ?? seen.set(k, []).get(k)!).push(e); } const room = (x: number, z: number) => { let m = 60; for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) for (const [p, q] of seen.get((cell(x) + a) + ',' + (cell(z) + b)) ?? []) { const d = Math.hypot(p - x, q - z); if (d > .5) m = Math.min(m, d); } return m; };
       for (let i = 0; i < nh; i++) { const [X, Z] = at(i), near = room(X, Z), lot = this.life.plot(X, Z), a1 = r(), a2 = r(), a3 = r(), turned = lot ? a2 < .2 : near < 17, { h: kind, s: size, c } = this.homes.pick(X, Z, turned), l = kind.dim[0] * size, w = kind.dim[1] * size, h = kind.dim[2] * size; if (!lot && near < 30) continue; // its plot is taken by the neighbour
         let x = X, z = Z, yaw = .23 + (a2 < .5 ? Math.PI / 2 : 0) + (a1 - .5) * .16; if (lot) { const back = 2.4 + a3 * 3 + (turned ? l : w) / 2, out = lot.row ? 17 - back : back - 17, su = (r() - .5) * Math.max(0, 17 - (turned ? w : l)); x = lot.x + .9732 * su + .23 * out; z = lot.z - .23 * su + .9732 * out; yaw = lot.face + (turned ? Math.PI / 2 * (a1 < .5 ? 1 : -1) : 0) + (a1 - .5) * .07; } // the house stands at its street, the beds behind it
         const p = plot(x, z), y = this.height(x, z); q.setFromAxisAngle(Y, yaw); M.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(l, h, w)); p.h.push({ m: M.clone(), c }); this.life.taken(lot?.x ?? x, lot?.z ?? z); this.life.give(x, z, yaw, lot, turned, X, Z);
         throws(p, x, z, yaw, l, h, w); this.lit.push(x, y, z); }
-      for (let i = 0; i < nt; i++) { const [x, z] = at(nh + i); if (this.life.onRoad(x, z, 7)) continue; const t = tall(x), h = (t ? 12 : 6) + r() * 5, w = t ? h * POPLAR : h * .95, p = plot(x, z); q.setFromAxisAngle(Y, r() * 3); M.compose(new THREE.Vector3(x, this.height(x, z) - .2, z), q, new THREE.Vector3(w, h, w)); p.t.push({ m: M.clone(), c: [.75 + r() * .4, .8 + r() * .35, .7 + r() * .3] });
+      for (let i = 0; i < nt; i++) { let [x, z] = at(nh + i); if (room(x, z) >= 60) { const e = this.life.edge(x, z); if (e) { x = e[0] + (r() - .5) * 5; z = e[1] + (r() - .5) * 5; } else if (r() < .7) continue; } if (this.life.onRoad(x, z, 7)) continue; const t = tall(x), h = (t ? 12 : 6) + r() * 5, w = t ? h * POPLAR : h * .95, p = plot(x, z); q.setFromAxisAngle(Y, r() * 3); M.compose(new THREE.Vector3(x, this.height(x, z) - .2, z), q, new THREE.Vector3(w, h, w)); p.t.push({ m: M.clone(), c: [.75 + r() * .4, .8 + r() * .35, .7 + r() * .3] });
         p.leaf.add(x, z, w, h, (a, b) => this.height(a, b)); } }
     const tg = card(), tmat = await treeMat(), leafy = await treeShade(true);
     const dim = shade(.58); for (const p of plots.values()) {
