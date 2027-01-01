@@ -115,7 +115,7 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
   const g = canvas.getContext('2d')!;
   let k = 1, rest = 0, small = false;
   const inv = new Quaternion(), sun = new Vector3();
-  let lastShade = -1, url = '', shown = false, spilt = 0;
+  let mood = 'x', lastShade = -1, url = '', shown = false, spilt = 0;
   void panel.then((u) => { url = u; if (shown) wear(); });
   function wear() {
     if (image.src === url) return;
@@ -197,9 +197,15 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
       sun.copy(SUN_DIR).applyQuaternion(inv.copy(quat).invert());
       const lit = clamp(sun.y * 0.9 + 0.15, 0, 1) * clamp(0.75 + sun.z * 0.45, 0.25, 1);
       // At night the light comes from the screens, see createSpill. Lightning shows it for a moment.
-      const night = WEATHER.uNight.value, dull = Math.max(WEATHER.uRain.value, WEATHER.uFog.value), dark = Math.round((night ? 0 : (0.34 - 0.34 * lit) * (1 - 0.8 * Math.min(1, WEATHER.uFlash.value * 2))) * 100) / 100;
+      const night = WEATHER.uNight.value, rain = WEATHER.uRain.value, fog = WEATHER.uFog.value, dawn = WEATHER.uDawn.value, dull = Math.max(rain, fog);
+      // At dawn the sun stands low: ahead it leaves the panel in a dim, brownish shade, from behind it lies on it like gold. Under the rain cloud the light is flat, grey and weak,
+      // in fog pale and without any sun. The world outside has these lights already; how strong they are in here is by judgement.
+      const behind = dawn * clamp(0.5 + 0.8 * sun.z + 0.25 * Math.abs(sun.x), 0, 1), day = 0.34 - 0.34 * lit;
+      const level = night ? 0 : dawn ? 0.5 - 0.38 * behind : day + (0.46 - day) * rain + (0.16 - day) * fog * (1 - rain), dark = Math.round(level * (1 - 0.8 * Math.min(1, WEATHER.uFlash.value * 2)) * 100) / 100;
       if (dark !== lastShade) { shade.style.opacity = String(dark); lastShade = dark; }
-      glow.style.opacity = (0.95 * lit * (1 - night)).toFixed(2);
+      const kind = dawn ? 'dawn' : fog ? 'fog' : rain > 0.5 ? 'rain' : '';
+      if (kind !== mood) { mood = kind; root.dataset.light = kind; }
+      glow.style.opacity = (0.95 * (dawn ? behind : lit * (1 - dull)) * (1 - night)).toFixed(2);
       // The canopy's frame keeps the sun off a band of the panel. The band has a sharp edge, and it wanders as the jet turns.
       const seen = dull || night ? 0 : clamp(sun.y * 2.2, 0, 1) * clamp(1.15 + sun.z * 0.5, 0, 1);
       frame.style.opacity = (0.72 * seen).toFixed(2);
