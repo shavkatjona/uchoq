@@ -19,7 +19,7 @@ export function asks(n: Now): Ask {
   else if (!n.ground && !n.held) {
     if (s === 'out') { if (n.kt < n.cruise - 90 && n.lever < .6) a.gas = 1; }
     else if (s === 'back' || s === 'down') { if (n.kt > (s === 'down' ? 250 : 320)) slower(!n.airbrake); else if (n.kt < n.app + 15 && n.lever < .5) a.gas = 1; }
-    else if (s === 'final') { if (n.agl < 5) { if (open) a.gas = -1; } else if (n.kt > n.app + 14) slower(!n.airbrake); else if (n.kt < n.app - 7) a.gas = 1; }
+    else if (s === 'final') { if (n.agl < 6) { if (open) a.gas = -1; } else if (n.kt > n.app + 14 && n.agl > 22) slower(!n.airbrake); else if (n.kt < n.app - 7) a.gas = 1; }
   }
   return a;
 }
@@ -32,7 +32,7 @@ export function where(ui: HTMLElement, spots: Spot[], pc: boolean, done: () => v
   list.innerHTML = `<h2>Tugmalar qayerda</h2><ol>${seen.map((p, i) => `<li><i>${i + 1}</i><span><b>${p.name}</b>${pc && p.key ? ` <kbd>${p.key}</kbd>` : ''} ${p.text}</span></li>`).join('')}</ol>`;
   const ok = document.createElement('button'); ok.className = 'go'; ok.textContent = 'Tushunarli'; list.append(ok); s.append(list);
   const marks: HTMLElement[] = seen.map((_, i) => { const m = document.createElement('i'); m.className = 'no'; m.textContent = String(i + 1); s.append(m); return m; });
-  ui.append(s); const put = () => seen.forEach((p, i) => { const r = p.e!.getBoundingClientRect(); marks[i].style.left = `${clamp(r.left + 2, 14, innerWidth - 14)}px`; marks[i].style.top = `${clamp(r.top + 2, 14, innerHeight - 14)}px`; }); put(); addEventListener('resize', put);
+  ui.append(s); const more = () => s.classList.toggle('more', list.scrollHeight - list.scrollTop - list.clientHeight > 4); more(); list.addEventListener('scroll', more); const put = () => seen.forEach((p, i) => { const r = p.e!.getBoundingClientRect(); marks[i].style.left = `${clamp(r.left + 2, 14, innerWidth - 14)}px`; marks[i].style.top = `${clamp(r.top + 2, 14, innerHeight - 14)}px`; }); put(); addEventListener('resize', put);
   const shut = () => { removeEventListener('resize', put); s.remove(); done(); }; ok.addEventListener('click', shut); return shut;
 }
 
