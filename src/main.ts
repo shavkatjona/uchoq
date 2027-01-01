@@ -938,7 +938,7 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
 let hintHigh = 0, radioAt = NaN, said = '', heardLast = '';
 function placeRadio(inside: boolean) {
   let y: number;
-  if (inside) y = wide ? hood() : Math.max(hood(), hud.foot() + 4);
+  if (inside) y = wide ? hood() : Math.max(hood(), hud.foot() + 1);
   else y = -(wide ? height - 14 : controlsTop() - ($('fire').hidden ? 10 : 104));
   y = Math.round(y);
   if (y === radioAt) return;
