@@ -491,7 +491,9 @@ export class Duel extends Gun {
     // Bank first, then pull
     const lift = this.lift.copy(want).addScaledVector(dir, -want.dot(dir)), off = Math.acos(clamp(want.dot(dir), -1, 1));
     if (lift.lengthSq() < 1e-6) lift.copy(e.up); lift.normalize().multiplyScalar(Math.min(off * v * 1.5, pull * G));
-    return this.bend(e, dt, lift, pull, (fast - v) * 0.16, on);
+    // No more than its engine gives: about what the game's own jets gain low down, less in thin air. So it cannot climb steeply and gain speed as well.
+    const most = 8.5 * Math.exp(-Math.max(0, e.pos.y) / 9500);
+    return this.bend(e, dt, lift, pull, clamp((fast - v) * 0.16, -6, most), on);
   }
 
   /**

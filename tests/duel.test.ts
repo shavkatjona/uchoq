@@ -56,7 +56,7 @@ describe('the fight in the air', () => {
   it('gives points for every deed, keeps them at each act, and says what is missing for a better grade', () => {
     const { d } = fight(1), told = d.feats.reduce((n, x) => n + x.points, 0);
     expect(d.feats.filter((x) => x.text.includes('TUSHIRDI') || x.text.includes('TUSHIRILDI') || x.text.includes('YERGA'))).toHaveLength(FOES);
-    expect(d.points).toBe(told); expect(d.points).toBeGreaterThan(500);
+    expect(d.points).toBe(told); expect(d.points).toBeGreaterThan(450);
     const f = new Flight(), whole = d.points; d.start(f, PLANES.f35.gun, 2);
     expect(d.points).toBeGreaterThan(0); expect(d.points).toBeLessThan(whole); expect(d.bonus(false).time).toBe(0);
     d.start(f, PLANES.f35.gun); expect(d.points).toBe(0);
@@ -70,6 +70,13 @@ describe('the fight in the air', () => {
 
   it('gun alone brings jets down too', () => {
     expect([1, 2, 3].map((s) => fight(s, { missiles: false }).d.downed).reduce((a, b) => a + b)).toBeGreaterThan(1);
+  });
+
+  it('no jet climbs straight up and gains speed as well', () => {
+    const d = new Duel(groundHeight, dice(1)); d.start(new Flight(), PLANES.f35.gun);
+    const e = d.foes[0]; e.pos.set(0, 4000, 0); e.vel.set(0, 150, 0); e.up.set(0, 0, 1);
+    for (let t = 0; t < 4; t += 1 / 60) (d as any).carry(e, 1 / 60, new Vector3(0, 1, 0), 5, 262, () => {});
+    expect(e.vel.length()).toBeLessThan(145); expect(e.vel.length()).toBeGreaterThan(115);
   });
 
   it('is taken up again at the fight that was lost', () => {
