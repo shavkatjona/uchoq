@@ -10,10 +10,16 @@ export class Shop {
     m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <metalnessmap_fragment>', 'float metalnessFactor = 1. - vColor.a; roughnessFactor = mix(.58, .30, metalnessFactor) - .1 * step(.3, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)));'); };
     const list: THREE.Mesh[] = []; g.traverse((o) => { if ((o as THREE.Mesh).isMesh) list.push(o as THREE.Mesh); });
     for (const o of list) {
-      if (/^bay/.test(o.name) || /^bay/.test(o.parent?.name ?? '')) { const q = new THREE.InstancedMesh(o.geometry, m, 3), t = new THREE.Matrix4(); HANGAR.bays.forEach((b, i) => q.setMatrixAt(i, t.makeTranslation(b, 0, 0).multiply(o.matrixWorld))); this.add(q); q.castShadow = false; } else { const q = new THREE.Mesh(o.geometry, m); q.applyMatrix4(o.matrixWorld); this.add(q); }
+      if (/^bay/.test(o.name) || /^bay/.test(o.parent?.name ?? '')) { const q = new THREE.InstancedMesh(o.geometry, m, 3), t = new THREE.Matrix4(); HANGAR.bays.forEach((b, i) => { q.setMatrixAt(i, t.makeTranslation(b, 0, 0).multiply(o.matrixWorld)); this.stand(o.geometry, t); }); this.add(q); q.castShadow = false; } else { const q = new THREE.Mesh(o.geometry, m); q.applyMatrix4(o.matrixWorld); this.add(q); this.stand(o.geometry, o.matrixWorld); }
     }
     this.signs(); return this;
   }
+  /** Squares of a quarter metre that are taken by something lower than a head. */
+  private taken = new Set<number>();
+  /** `a`: to the east of the hangar's middle, `along`: to its back. */
+  blocked = (a: number, along: number) => { for (const [i, k] of [[0, 0], [.3, 0], [-.3, 0], [0, .3], [0, -.3]]) if (this.taken.has(this.cell(-a + i, along + k))) return true; return false; };
+  private cell(x: number, z: number) { return Math.floor(x * 4) * 1000 + Math.floor(z * 4); }
+  private stand(g: THREE.BufferGeometry, m: THREE.Matrix4) { const p = g.attributes.position, x = g.index, v = new THREE.Vector3(), b = new THREE.Box3(), n = x ? x.count : p.count; for (let i = 0; i < n; i += 3) { b.makeEmpty(); for (let k = 0; k < 3; k++) b.expandByPoint(v.fromBufferAttribute(p, x ? x.getX(i + k) : i + k).applyMatrix4(m)); if (b.min.y > 1.7 || b.max.y < .06) continue; for (let u = b.min.x; u <= b.max.x + .24; u += .25) for (let w = b.min.z; w <= b.max.z + .24; w += .25) this.taken.add(this.cell(Math.min(u, b.max.x), Math.min(w, b.max.z))); } }
   private add(q: THREE.Mesh) { q.castShadow = q.receiveShadow = true; this.group.add(q); }
   private signs() {
     const sign = (w: number, h: number, x: number, y: number, z: number, turn: number, draw: (d: CanvasRenderingContext2D, W: number, H: number) => void) => { const W = 512, H = Math.round(512 * h / w), [c, d] = canvas(W, H); draw(d, W, H); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const q = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, roughness: .55, transparent: true, alphaTest: .02 })); q.position.set(x, y, z); q.rotation.y = turn; q.receiveShadow = true; this.group.add(q); };
