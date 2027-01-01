@@ -3,24 +3,31 @@ import { inAir, near, SUN } from './sky';
 import { A } from './field';
 
 /** What a face is made of; the shader paints each in metres, so nothing repeats and no picture is loaded. */
-export const K = { plain: 0, wall: 1, sheet: 2, concrete: 3, glass: 4, steel: 5, brick: 6, felt: 7, door: 8, fence: 9, cloth: 10, earth: 11, mesh: 12 } as const;
+export const K = { plain: 0, wall: 1, sheet: 2, concrete: 3, glass: 4, steel: 5, brick: 6, felt: 7, door: 8, fence: 9, cloth: 10, earth: 11, paint: 12, tyre: 13 } as const;
 export type Kind = keyof typeof K;
 /** colour, kind, and for walls: metres from window to window and from floor to floor. */
 export interface Skin { c: number; k?: Kind; a?: number; b?: number }
 type V3 = [number, number, number];
-const sunL = SUN.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -A), SX = -sunL.x / sunL.y, SZ = -sunL.z / sunL.y;
+/** Where a thing's top throws its shadow, per metre of height, in the world's own axes. */
+export const SX = -SUN.x / SUN.y, SZ = -SUN.z / SUN.y;
+const sunL = SUN.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -A), LX = -sunL.x / sunL.y, LZ = -sunL.z / sunL.y;
+/** Outline of a cloud of points. */
+export function hull(l: [number, number][]) {
+  const q = l.sort((a, b) => a[0] - b[0] || a[1] - b[1]), cr = (o: number[], a: number[], b: number[]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), half = (l: [number, number][]) => { const h: [number, number][] = []; for (const p of l) { while (h.length > 1 && cr(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop(); h.push(p); } h.pop(); return h; };
+  return [...half(q), ...half(q.slice().reverse())];
+}
 
 /** Collects faces of things that never move into one mesh, and the outlines of their shadows into another. Local frame: x = u, z = -v. */
 export class Kit {
   private P: number[] = []; private N: number[] = []; private C: number[] = []; private S: number[] = []; private D: number[] = []; private I: number[] = []; private sp: number[] = []; private si: number[] = []; private hull: [number, number][] = [];
   private m = new THREE.Matrix4(); private stack: THREE.Matrix4[] = []; private v = new THREE.Vector3(); private col = new THREE.Color(); private seed = 1;
   /** Everything inside f stands at u, v, turned by yaw (from u towards v), and throws one shadow. */
-  at(u: number, v: number, yaw: number, f: () => void, y = 0) { this.stack.push(this.m.clone()); this.m.multiply(new THREE.Matrix4().makeRotationY(yaw).setPosition(u, y, -v)); const top = this.stack.length === 1; if (top) this.hull = []; this.seed = (this.seed * 16807) % 2147483647; f(); if (top) this.cast(); this.m.copy(this.stack.pop()!); return this; }
+  at(u: number, v: number, yaw: number, f: () => void, y = 0) { this.stack.push(this.m.clone()); this.m.multiply(new THREE.Matrix4().makeRotationY(yaw).setPosition(u, y, -v)); const top = this.stack.length === 1, from = this.P.length; if (top) this.hull = []; this.seed = (this.seed * 16807) % 2147483647; f(); if (top) { this.cast(); this.spot(from); } this.m.copy(this.stack.pop()!); return this; }
   private p(a: V3) { return this.v.set(a[0], a[1], a[2]).applyMatrix4(this.m); }
   /** Four corners, anticlockwise from outside; the first two along the bottom. */
   quad(a: V3, b: V3, c: V3, d: V3, s: Skin, off: [number, number] = [0, 0]) {
     const q = [a, b, c, d].map((x) => this.p(x).clone()), e = q[1].clone().sub(q[0]), f = q[3].clone().sub(q[0]), g = q[2].clone().sub(q[1]), W = e.length() || q[2].distanceTo(q[3]), H = Math.max(f.length(), g.length()), n = e.lengthSq() > 1e-8 ? e.clone().cross(q[2].clone().sub(q[0])) : q[2].clone().sub(q[0]).cross(f); n.normalize(); this.col.set(s.c); const i = this.P.length / 3, ud: [number, number][] = [[0, 0], [W, 0], [W, H], [0, H]];
-    q.forEach((x, k) => { this.P.push(x.x, x.y, x.z); this.N.push(n.x, n.y, n.z); this.C.push(this.col.r, this.col.g, this.col.b); this.S.push(ud[k][0] + off[0], ud[k][1] + off[1], W, H); this.D.push(K[s.k ?? 'plain'], s.a ?? 0, s.b ?? 0, (this.seed % 997) / 997); this.hull.push([x.x + SX * x.y, x.z + SZ * x.y]); });
+    q.forEach((x, k) => { this.P.push(x.x, x.y, x.z); this.N.push(n.x, n.y, n.z); this.C.push(this.col.r, this.col.g, this.col.b); this.S.push(ud[k][0] + off[0], ud[k][1] + off[1], W, H); this.D.push(K[s.k ?? 'plain'], s.a ?? 0, s.b ?? 0, (this.seed % 997) / 997); this.hull.push([x.x + LX * x.y, x.z + LZ * x.y]); });
     this.I.push(i, i + 1, i + 2, i, i + 2, i + 3); return this;
   }
   /** A box standing on y; x and z are its middle. Without `all`, its lower side is left out. */
@@ -44,22 +51,41 @@ export class Kit {
       const g = (x: number, m: Skin) => this.quad([s * x, y, s * b], [s * x, y, -s * b], [s * x, y + rise, 0], [s * x, y + rise, 0], m); g(a, end); for (const q of [1, -1]) this.quad([s * A_, e, s * q * (b + o) * 1], [s * A_, y + rise, 0], [s * A_, y + rise + t, 0], [s * A_, e + t, s * q * (b + o)], { c: 0xb9b6ae }); }
     return this;
   }
+  /** Outline in x and y (anticlockwise seen from +z), pushed from z0 to z1; `edge` paints the rim. */
+  prism(pts: [number, number][], z0: number, z1: number, face: Skin, edge: Skin = face) {
+    const n = pts.length, c: [number, number] = [pts.reduce((a, p) => a + p[0], 0) / n, pts.reduce((a, p) => a + p[1], 0) / n]; for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n]; this.quad([a[0], a[1], z1], [b[0], b[1], z1], [c[0], c[1], z1], [c[0], c[1], z1], face); this.quad([b[0], b[1], z0], [a[0], a[1], z0], [c[0], c[1], z0], [c[0], c[1], z0], face); this.quad([b[0], b[1], z1], [a[0], a[1], z1], [a[0], a[1], z0], [b[0], b[1], z0], edge); } return this;
+  }
+  /** Smooth body through ovals along x: [x, middle height, half height, half width, middle z]. */
+  loft(r: [number, number, number, number, number?][], s: Skin, n = 12) {
+    const at = (k: number, i: number): V3 => { const [x, y, h, w, z = 0] = r[k], a = i / n * 2 * Math.PI; return [x, y + Math.sin(a) * h, z + Math.cos(a) * w]; }, first = this.P.length / 3;
+    for (let k = 0; k + 1 < r.length; k++) for (let i = 0; i < n; i++) this.quad(at(k + 1, i), at(k, i), at(k, i + 1), at(k + 1, i + 1), s);
+    // smooth: every corner takes the mean of the faces that meet there
+    const m = new Map<string, THREE.Vector3>(), key = (i: number) => `${this.P[i * 3].toFixed(2)},${this.P[i * 3 + 1].toFixed(2)},${this.P[i * 3 + 2].toFixed(2)}`; for (let i = first; i < this.P.length / 3; i++) { const q = key(i), v = m.get(q) ?? m.set(q, new THREE.Vector3()).get(q)!; v.x += this.N[i * 3]; v.y += this.N[i * 3 + 1]; v.z += this.N[i * 3 + 2]; } for (let i = first; i < this.P.length / 3; i++) { const v = m.get(key(i))!.clone().normalize(); this.N[i * 3] = v.x; this.N[i * 3 + 1] = v.y; this.N[i * 3 + 2] = v.z; } return this;
+  }
   /** Shadow on the ground: the outline of everything put down since `at` began, seen from the sun. */
   private cast() {
-    const q = this.hull.sort((a, b) => a[0] - b[0] || a[1] - b[1]), cr = (o: number[], a: number[], b: number[]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), half = (l: [number, number][]) => { const h: [number, number][] = []; for (const p of l) { while (h.length > 1 && cr(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop(); h.push(p); } h.pop(); return h; }; if (q.length < 3) return;
-    const h = [...half(q), ...half(q.slice().reverse())], i = this.sp.length / 3; for (const p of h) this.sp.push(p[0], 0, p[1]); for (let k = 1; k + 1 < h.length; k++) this.si.push(i, i + k + 1, i + k); this.hull = [];
+    if (this.hull.length < 3) return;
+    const h = hull(this.hull), i = this.sp.length / 3; for (const p of h) this.sp.push(p[0], 0, p[1]); for (let k = 1; k + 1 < h.length; k++) this.si.push(i, i + k + 1, i + k); this.hull = [];
   }
+  /** Middle and reach on the ground of each thing, see casts(). */
+  private spots: [number, number, number][] = [];
+  private spot(from: number) { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (let i = from; i < this.P.length; i += 3) { a = Math.min(a, this.P[i]); b = Math.max(b, this.P[i]); c = Math.min(c, this.P[i + 2]); d = Math.max(d, this.P[i + 2]); } if (b >= a) this.spots.push([(a + b) / 2, (c + d) / 2, Math.hypot(b - a, d - c) / 2]); }
   /** What stands here so far throws no shadow. */
   still() { this.hull = []; }
   /** Only the shadow of a box w by h by d. */
-  only(w: number, h: number, d: number) { this.hull = []; for (const x of [-w / 2, w / 2]) for (const z of [-d / 2, d / 2]) for (const y of [0, h]) { const q = this.p([x, y, z]); this.hull.push([q.x + SX * q.y, q.z + SZ * q.y]); } }
+  only(w: number, h: number, d: number) { this.hull = []; for (const x of [-w / 2, w / 2]) for (const z of [-d / 2, d / 2]) for (const y of [0, h]) { const q = this.p([x, y, z]); this.hull.push([q.x + LX * q.y, q.z + LZ * q.y]); } }
+  /** Only the shadow of these points: x, height, z. */
+  hullOf(l: [number, number, number?][]) { this.hull = l.map(([x, y, z = 0]) => { const q = this.p([x, y, z]); return [q.x + LX * q.y, q.z + LZ * q.y]; }); }
   get faces() { return this.I.length / 3; }
   build(skin: THREE.Material, shade: THREE.Material) {
-    const o = new THREE.Group(), g = new THREE.BufferGeometry(), f = (n: string, a: number[], k: number) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, k)); f('position', this.P, 3); f('normal', this.N, 3); f('color', this.C, 3); f('face', this.S, 4); f('stuff', this.D, 4); g.setIndex(this.I); const m = new THREE.Mesh(g, skin); m.castShadow = m.receiveShadow = true; o.add(m);
+    const o = new THREE.Group(), g = new THREE.BufferGeometry(), f = (n: string, a: number[], k: number) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, k)); f('position', this.P, 3); f('normal', this.N, 3); f('color', this.C, 3); f('face', this.S, 4); f('stuff', this.D, 4); g.setIndex(this.I); const m = new THREE.Mesh(g, skin); m.receiveShadow = true; m.userData.spots = this.spots; o.add(m);
     if (this.si.length) { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(this.sp, 3)); q.setIndex(this.si); const s = new THREE.Mesh(q, shade); s.renderOrder = -.5; o.add(s); }
     return o;
   }
 }
+/** The real shadow map reaches 40 m at most: whatever has nothing within REACH of the eye is left out of it. */
+const REACH = 110;
+export const casts = (o: THREE.Object3D, eye: THREE.Vector3) => { const m = o.children[0]; m.castShadow = (m.userData.spots as [number, number, number][]).some(([x, z, r]) => Math.hypot(x - eye.x, z - eye.z) < r + REACH); };
 /** One material for everything built. */
 export function skin() {
   return inAir(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85 }), (s) => {
@@ -93,6 +119,8 @@ export function skin() {
           float a = 1. - smoothstep(.03, .16, f); vec2 g = vec2(p.x / .52, (p.y - .35) / .32); float u = abs(fract(g.x) - .5), v = abs(fract(g.y) - .5); float on = step(.35, p.y) * step(p.y, H - .12), d = u + v; kBump = (step(d, .46) * vec2(sign(fract(g.x) - .5), sign(fract(g.y) - .5)) * .55) * a * on; c *= (.72 + .4 * dirt) * (1. - .3 * bnd(mod(p.x, 2.5), 0., .06, fw.x)) * (1. - .25 * smoothstep(.44, .5, d) * a * on); c *= mix(.6, 1., smoothstep(0., .7, p.y)); }
         else if (k == 10) { float a = 1. - smoothstep(.05, .4, fw.x); c *= .9 + .12 * dirt; c *= 1. - .12 * bnd(mod(p.x, 6.), 0., .12, fw.x); c *= 1. - .2 * smoothstep(.6, .95, run); kRough = .7; kBump.x = sin(p.x * 1.0471) * .05 * a; }
         else if (k == 11) { c *= .55 + .9 * (dirt * .6 + .4 * n31(q * 4.)); c *= 1. + .5 * (n31(q * 21.) - .5) * fine; kRough = 1.; }
+        else if (k == 12) { c *= .92 + .1 * dirt; c = mix(c, vec3(.33, .28, .20), .10 + .25 * smoothstep(.5, .9, dirt)); kRough = .42; }
+        else if (k == 13) { c *= .8 + .4 * dirt; c = mix(c, vec3(.20, .17, .13), .25); kRough = .95; }
         else { c *= .88 + .22 * dirt; }
         diffuseColor.rgb = c; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = kRough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = kMetal;')

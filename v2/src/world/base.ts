@@ -40,13 +40,14 @@ export class Base {
     const digits = new THREE.CanvasTexture(c); digits.anisotropy = 8;
     const slab = (runway: boolean, tone: number) => inAir(new THREE.MeshStandardMaterial({ map: con, normalMap: conN, roughness: .9, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -8 }), (s) => {
       s.uniforms.digits = { value: digits };
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vP;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvP = vec2(position.x, -position.z); { float far_ = distance(cameraPosition, (modelMatrix * vec4(position, 1.)).xyz); transformed.y += far_ * .0011; }`);
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vP;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvP = vec2(position.x, -position.z); vNormalMapUv = ${runway ? 'vP.yx' : 'vP'} / 4.1; { float far_ = distance(cameraPosition, (modelMatrix * vec4(position, 1.)).xyz); transformed.y += far_ * .0011; }`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${MARKS}`).replace('#include <map_fragment>', `
         vec2 cell = floor(vP / 6.), f6 = abs(fract(vP / 6.) - .5) * 6.; float fw = max(fwidth(vP.x), fwidth(vP.y)), tone = h31(cell), joint; vec2 fj = max(fwidth(vP), vec2(.012)), jo = clamp((f6 - 2.985) / fj + .5, 0., 1.) * min(vec2(1.), .075 / fj); joint = max(jo.x, jo.y);
-        vec3 t1 = texture2D(map, vP / 4.1 + h31(cell + 7.) * 9.).rgb; vec3 c = t1 * ${tone.toFixed(2)} * (.84 + .2 * tone) * (.82 + .36 * n31(vP * .045) * n31(vP * .21 + 5.) * 1.6); float rep = step(.955, h31(cell + 3.3)); c = mix(c, c * vec3(.62, .62, .64), rep * .8);
+        vec2 tu = ${runway ? 'vP.yx' : 'vP'} / 4.1 + h31(cell + 7.) * 9.; vec3 t1 = mix(vec3(0.606,0.585,0.536), texture2D(map, tu).rgb, ${runway ? '.75' : '1.'}); vec3 c = t1 * ${tone.toFixed(2)} * (.90 + .11 * tone) * (.82 + .36 * n31(vP * .045) * n31(vP * .21 + 5.) * 1.6); float rep = step(.955, h31(cell + 3.3)); c = mix(c, c * vec3(.70, .70, .72), rep * .6);
         c = mix(c, vec3(.028), joint * .75); float oil = smoothstep(.72, .95, n31(vP * .33)) * smoothstep(.5, .9, n31(vP * 1.7)); c *= 1. - .35 * oil; float wet = 0.;
         ${runway ? `float U = abs(vP.x), V = abs(vP.y), e = 1240. - U, w = max(fw * 1.2, .06); // e: metres from the near end
-          float rub = exp(-pow((e - 330.) / 260., 2.)) * (exp(-pow((V - 3.) / 2.6, 2.)) + .5 * exp(-pow(V / 6., 2.))) * (.55 + .7 * n31(vec2(vP.x * .03, vP.y * 2.4))); c *= 1. - .68 * clamp(rub, 0., 1.);
+          float v1 = exp(-pow((V - 3.4) / 1.7, 2.)), touch = smoothstep(90., 260., e) * (1. - smoothstep(430., 900., e)), mark = smoothstep(.52, .9, n31(vec2(vP.x * .011 + 3., vP.y * 4.1)) * .62 + n31(vec2(vP.x * .05, vP.y * 9.)) * .38); // tyres leave black on both sides of the line where jets touch down; further on only a faint track
+          float rub = touch * (v1 * (.5 + .9 * mark) + .55 * exp(-pow(V / 7.5, 2.)) * mark) + .16 * v1 * (.5 + mark); c *= 1. - .66 * clamp(rub, 0., 1.);
           float p = band(mod(vP.x + 15., 50.), 0., 30., w) * band(V, -1., .45, w) * step(95., e); // middle line
           p = max(p, band(V, 18.6, 19.5, w)); p = max(p, band(e, 6., 36., w) * band(mod(V - 1.8, 3.6), .0, 1.8, w) * band(V, 1.8, 17.9, w));
           p = max(p, band(e, 300., 345., w) * band(V, 5., 11., w)); p = max(p, band(mod(e, 150.), 0., 22.5, w) * step(140., e) * step(e, 480.) * (1. - step(290., e) * step(e, 340.)) * band(mod(V - 5., 3.), 0., 1.8, w) * band(V, 5., e < 200. ? 13.8 : 10.8, w));
@@ -60,6 +61,7 @@ export class Base {
     for (const [w, p] of WAYS) { const q = new THREE.Mesh(this.ribbon(p.map(([x, y]) => px(x, y)), w), w > 30 ? fresh : old); q.receiveShadow = true; q.renderOrder = -1; g.add(q); }
     // the hangar's own forecourt and the yellow line to the runway
     lay([[-945, 300], [-855, 300], [-855, 430], [-945, 430]], old, [[HANGAR.u - 39, HANGAR.v - 16], [HANGAR.u - 39, HANGAR.v + 16], [HANGAR.u + 39, HANGAR.v + 16], [HANGAR.u + 39, HANGAR.v - 16]]); // the hangar has its own floor
+    { const a = Math.atan2(113, 302), c = Math.cos(a), q = Math.sin(a); lay([[-166, -25], [166, -25], [166, 22], [-166, 22]].map(([x, y]) => [-61 + x * c - y * q, 611 + x * q + y * c] as const), old); } // under the white roof
     lay([[-857, 326], [-812, 326], [-812, 413], [-857, 413]], old);
     const yellow = inAir(new THREE.MeshStandardMaterial({ color: 0xf2b210, roughness: .7, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16 }), (s) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += distance(cameraPosition, (modelMatrix * vec4(position, 1.)).xyz) * .0015;'); }, 'line');
     for (const r of ROUTES) { const q = new THREE.CatmullRomCurve3(r.map(([u, v]) => new THREE.Vector3(u, v, 0)), false, 'centripetal').getSpacedPoints(190), l = new THREE.Mesh(this.ribbon(q.map((p) => [p.x, p.y] as const), .42), yellow); l.receiveShadow = true; l.renderOrder = -.8; g.add(l); }
@@ -118,5 +120,6 @@ export class Base {
     for (const p of this.papi) { const d = eye.clone().sub(p.at), on = d.x * p.dir.x + d.z * p.dir.z, e = Math.atan2(d.y - 3.2, Math.hypot(d.x, d.z)) * 57.3; p.m.forEach((m, k) => { m.visible = on > 0; const w = clamp((e - (3.5 - k * .33)) / .06 + .5); m.color.setRGB(1.4, .12 + w * 1.25, .06 + w * 1.15); }); }
     // it hangs in still air and stands straight out from about 8 m/s
     if (this.sock) { const { x, z } = this.wind, k = clamp(Math.hypot(x, z) / 8); this.sock.rotation.set(0, Math.atan2(-z, x) - A + Math.sin(t * .9) * .09, -Math.PI + k * Math.PI / 2 + (Math.sin(t * 2.1) * .07 + Math.sin(t * 3.7) * .04) * (.4 + k)); }
+    this.site.update(t, eye);
   }
 }
