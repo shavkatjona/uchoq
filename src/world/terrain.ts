@@ -14,6 +14,7 @@ import { villageShade } from './shadows';
 import town from './town.json';
 import { STEPS, corners, reaches } from './coarser';
 import { createTraffic } from './traffic';
+import { onLake } from '../sim/lakes';
 import { BLOCK, COS, SIN, LANES, TURN, houses, local, world } from './village';
 
 /** Pixels across detail.webp */
@@ -313,6 +314,10 @@ function groundMaterial(a: Assets) {
         vec3 a2 = texture2D(detail, p.yx / 53.0 + 0.3).rgb - 0.5;
         vec3 a3 = texture2D(detail, p / 390.0).rgb - 0.5;
         vec3 a4 = texture2D(detail, p.yx / 3100.0).rgb - 0.5;
+        // The four lakes of the picture, known by their colour: green and blue, hardly any red. There are none close to the airfield.
+        // Some crops come near to it, so the shores are followed more closely only round the two large ones.
+        vec3 lake = c; float known = max(step(length((p - vec2(-9700.0, -22200.0)) / vec2(1400.0, 2900.0)), 1.0), step(length(p - vec2(30200.0, 34700.0)), 4200.0));
+        float wet = m > 9300.0 ? smoothstep(1.8, 2.6, c.g / max(c.r, 0.002)) * smoothstep(0.34 - 0.11 * known, 0.44 - 0.11 * known, c.b / max(c.g, 0.002)) * smoothstep(0.014, 0.028, c.g) : 0.0;
         // From one to three kilometres up its pixels are stretched into a blur: what differs from the ground around is drawn more strongly.
         if (d < 14000.0 && m < 23000.0) {
           vec3 around = m < 9300.0 ? textureLod(near, p / ${NEAR.toFixed(1)} + 0.5, 3.0).rgb : textureLod(mid, p / ${MID.toFixed(1)} + 0.5, 2.5).rgb;
@@ -445,7 +450,7 @@ function groundMaterial(a: Assets) {
           c *= mix(1.0, clamp(ribs, 0.5, 1.6), 0.6 * seen * exp(-d / 9000.0));
         }
         // Hills: the satellite blurs away what makes them hills. Gullies and spurs of two sizes are cut into every slope and lit by the sun.
-        float hilly = smoothstep(0.004, 0.035, slope) * (1.0 - lawn) * (1.0 - built) * smoothstep(34000.0, 16000.0, d), carve = 0.0;
+        float hilly = smoothstep(0.004, 0.035, slope) * (1.0 - lawn) * (1.0 - built) * smoothstep(34000.0, 16000.0, d), carve = 0.0, edge = 0.0;
         if (hilly > 0.01) {
           vec2 q3 = p + (textureLod(detail, p / 390.0, 4.0).rg - 0.5) * 34.0 + a3.rg * 48.0 + (textureLod(detail, p.yx / 3100.0, 5.0).gb - 0.5) * 300.0, to = normalize(SUN.xz); float cut = 0.0;
           #define SPUR(t, uv, lod) (1.0 - abs(2.6 * (textureLod(detail, uv, lod).t - 0.5)))
@@ -457,6 +462,9 @@ function groundMaterial(a: Assets) {
           // Small ribs, where neither the picture nor the grass close by has anything to show
           float ribbed = smoothstep(700.0, 1800.0, d) * smoothstep(13000.0, 8000.0, d) * smoothstep(0.02, 0.09, slope), s3 = 0.6;
           if (ribbed > 0.01) { vec2 u3 = q3 / 640.0 + 0.7; float l3 = max(2.4, fine - 9.32); s3 = SPUR(g, u3, l3); cut += (s3 - SPUR(g, u3 + to / 640.0 * 16.0, l3)) * 0.55 * ribbed; }
+          // From close by the soft light and dark would be blots: their edges are broken up by scrub and stones, and they are paler.
+          float by = smoothstep(5000.0, 1200.0, d); edge = cut + by * (0.30 * a2.g + 0.16 * a2.r + 0.14 * a1.g * f1);
+          cut = mix(cut, 0.15 * sin(clamp(edge / 0.13, -1.57, 1.57)), by); edge *= by;
           // Grass grows in the hollows, the backs are bleached; both paler than the satellite's stretched green
           float back = 0.45 * s1 + 0.4 * s2 + 0.15 * s3, tone = dot(c, vec3(0.3, 0.6, 0.1));
           // Stretched over a slope, the picture's dark spots are blots far larger than any bush: they are drawn together towards the middle tone.
@@ -468,6 +476,8 @@ function groundMaterial(a: Assets) {
         c = mix(c, dot(c, vec3(0.3, 0.6, 0.1)) * vec3(1.12, 1.0, 0.74), 0.55 * smoothstep(24000.0, 27000.0, m) * smoothstep(12000.0, 3000.0, d) * (1.0 - 0.7 * flat_));
         // Too steep for soil: bare rock in tilted layers, projected from the side so that it does not smear
         float rock = smoothstep(0.24, 0.44, slope + 0.25 * a3.g);
+        // Ledges and boulders come through the grass of steeper hills too
+        rock = max(rock, 0.85 * smoothstep(0.045, 0.14, slope) * smoothstep(0.20, 0.30, edge + 0.35 * a3.b) * wild);
         if (rock > 0.01 && d < 14000.0) {
           vec3 up = abs(normalize(nrm)); float side = up.x / (up.x + up.z);
           vec3 s1 = mix(texture(sheet, vec3(w.xy / 23.0, 11.0)).rgb, texture(sheet, vec3(w.zy / 23.0, 11.0)).rgb, side), s2 = mix(texture(sheet, vec3(w.xy / 130.0, 11.0)).rgb, texture(sheet, vec3(w.zy / 130.0, 11.0)).rgb, side);
@@ -506,6 +516,13 @@ function groundMaterial(a: Assets) {
           pool = c * vec3(1.0, 0.60, 0.25) * 34.0 / (r2 + 60.0) * exp(-r2 / 420.0) * built;
         }
         if (uNight > 0.0 && abs(p.x) < 200.0 && abs(p.y) < 2400.0) pool += c * spill(p);
+        if (wet > 0.0) {
+          // Ripples turn the mirror a little; seen flat it shows the sky, from above the colour of the water, and towards the sun it glitters.
+          vec3 wave = normalize(vec3((a2.r + 0.7 * a1.g * f1 + 0.5 * a3.g) * 0.10, 1.0, (a2.b + 0.7 * a1.r * f1 + 0.5 * a3.b) * 0.10)), look = normalize(ray), up = reflect(look, wave); up.y = abs(up.y);
+          float flat2 = 0.02 + 0.98 * pow(1.0 - clamp(-dot(look, wave), 0.0, 1.0), 5.0);
+          vec3 water = mix(lake * vec3(1.0, 0.72, 0.85) * mix(0.9, 0.55, max(uRain, uDawn)), skyColor(up), min(flat2, 0.75)) + vec3(1.0, 0.86, 0.66) * 1.6 * pow(max(dot(up, SUN), 0.0), 260.0) * (1.0 - uRain) * (1.0 - uNight);
+          c = mix(c, water, wet);
+        }
         gl_FragColor = vec4(air(c, ray, cameraPosition.y) + veil(pool, ray, cameraPosition.y) * uNight, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -527,7 +544,7 @@ function bushes(a: Assets, townAt: (x: number, z: number) => number) {
     return row % 2 ? [(row * 5 % 23) * 200 + 5, (row * 3 % 14) * 320 + 20 + step * 7.4, 1] : [(row * 7 % 23) * 200 + 8 + step * 4.9, (row * 5 % 14) * 320 + 5, 1];
   });
   return scattered(a, home, wide, long, reach, reach, (i) => (home[i][2] ? (i % 4 ? 3 : 5) : [0, 1, 4, 6, 2][i % 5]), (x, z, i) => {
-    const poplar = home[i][2], bare = (Math.abs(x) < 640 && Math.abs(z) < 2600) || townAt(x, z) > 0.35 || (poplar && inGorge(x, z)) || (poplar && Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) > 2.5);
+    const poplar = home[i][2], bare = (Math.abs(x) < 640 && Math.abs(z) < 2600) || onLake(x, z, 15) || townAt(x, z) > 0.35 || (poplar && inGorge(x, z)) || (poplar && Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) > 2.5);
     return bare ? 0 : (poplar ? 11 : 4) + (i * 7919 % 100) / 100 * (poplar ? 8 : 6);
   });
 }
@@ -556,7 +573,7 @@ function gardens(a: Assets, townAt: (x: number, z: number) => number) {
 function scrub(a: Assets, townAt: (x: number, z: number) => number) {
   const rnd = random(29), spread = (n: number, size: number) => Array.from({ length: n }, () => [rnd() * size, rnd() * size]);
   const slopes = scattered(a, spread(4200, 1800), 1800, 1800, 900, 900, (i) => (i % 4 ? 6 : 1), (x, z, i) =>
-    (Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) + Math.abs(groundHeight(x, z + 40) - groundHeight(x, z)) < 1.6 || townAt(x, z) > 0.2 ? 0 : 1.6 + (i * 7919 % 100) / 100 * 2.6));
+    (Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) + Math.abs(groundHeight(x, z + 40) - groundHeight(x, z)) < 1.6 || onLake(x, z, 10) || townAt(x, z) > 0.2 ? 0 : 1.6 + (i * 7919 % 100) / 100 * 2.6));
   const tufts = scattered(a, spread(9000, 110), 110, 110, 55, 40, () => 7, (x, z, i) =>
     (Math.abs(x) > 700 || Math.abs(z) > 2200 || paved(x, z, 3) ? 0 : 0.10 + (i * 7919 % 100) / 100 * 0.20), false, 1.3);
   return [slopes, tufts];
@@ -623,7 +640,7 @@ function powerLines(townAt: (x: number, z: number) => number) {
   const spot = (i: number, j: number) => {
     const [x, z] = world(i * STEP + 40, j * ROW + 1290);
     // None near the airfield, and none under the way in to the runway
-    return Math.abs(x) < 1100 && Math.abs(z) < 9000 || inGorge(x, z) || townAt(x, z) > 0.5 ? null : [x, groundHeight(x, z), z];
+    return Math.abs(x) < 1100 && Math.abs(z) < 9000 || inGorge(x, z) || onLake(x, z, 30) || townAt(x, z) > 0.5 ? null : [x, groundHeight(x, z), z];
   };
   return {
     group,
@@ -784,7 +801,7 @@ type Trees = ReturnType<typeof setRelief>;
 export function createTerrain(a: Assets, lone: Trees) {
   const group = new Group();
   const material = groundMaterial(a), cast = villageShade(); material.uniforms.thrown.value = cast.texture;
-  const townAt = townMap(a), close = bushes(a, townAt), homes = houses(townAt), low = [...scrub(a, townAt), gardens(a, townAt)], masts = powerLines(townAt), cars = createTraffic(townAt);
+  const mapped = townMap(a), townAt = (x: number, z: number) => (onLake(x, z, 70) ? 0 : mapped(x, z)), close = bushes(a, townAt), homes = houses(townAt), low = [...scrub(a, townAt), gardens(a, townAt)], masts = powerLines(townAt), cars = createTraffic(townAt);
   const land = [ground(FAR, 512, 16, NEAR / 2, material), ground(NEAR, 256, 8, 0, material)];
   group.add(cars.mesh, ...land, trees(a, lone), ...homes.meshes, close.mesh, ...low.map((l) => l.mesh), masts.group);
   let lamps: Points | null = null;
