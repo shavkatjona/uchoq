@@ -50,6 +50,8 @@ export class Errand {
   private i = 0; private plan: { go?: THREE.Vector3; act?: () => void; when?: () => boolean }[] = []; private told = false;
   constructor(private c: () => Chief) {}
   clear() { this.plan = []; this.i = 0; this.told = false; } get busy() { return this.i < this.plan.length; }
+  /** One more way to go when all is done. */
+  last(go: THREE.Vector3) { this.plan[this.plan.length - 1] = { go }; if (this.i === this.plan.length - 1) this.told = false; }
   begin(plan: Errand['plan']) { this.clear(); this.plan = plan; }
   update(l: Ladder, near: number) {
     const s = this.plan[this.i]; if (!s) return; if (!this.told) { if (s.go) this.c().goal.copy(s.go); if (s.act) { s.act(); } this.told = true; return; }
