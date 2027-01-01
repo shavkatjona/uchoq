@@ -16,11 +16,13 @@ export class Others {
   loud = 0; pitch = 1; far = Infinity;
   /** 1 when it tears past, 0.2 when it flies along: a steady sound drowns in the cockpit's own noise, a sudden one does not */
   rush = 1;
+  /** Where it is heard: -1 on the left, 1 on the right, 0 ahead, behind or nobody */
+  side = 0;
 
   clear() { this.ways.clear(); this.loud = 0; this.far = Infinity; }
 
-  listen(t: number, ear: Vector3, moving: Vector3, jets: Iterable<{ pos: Vector3; vel: Vector3 }>) {
-    this.loud = 0; this.far = Infinity;
+  listen(t: number, ear: Vector3, moving: Vector3, jets: Iterable<{ pos: Vector3; vel: Vector3 }>, right?: Vector3) {
+    this.loud = 0; this.side = 0; this.far = Infinity;
     for (const j of jets) {
       let h = this.ways.get(j);
       if (!h) this.ways.set(j, h = new Heard());
@@ -30,6 +32,7 @@ export class Others {
       const speed = Math.max(j.vel.length(), 30), loud = Math.min(1, CLOSE / Math.max(h.far, 1)) * (0.75 - 0.25 * h.coming / speed);
       if (loud <= this.loud) continue;
       const toward = this.v.copy(h.at).sub(ear).dot(moving) / Math.max(h.far, 1);
+      if (right) this.side = this.v.dot(right) / Math.max(h.far, 1);
       this.loud = loud; this.far = h.far; this.rush = Math.min(1, 0.2 + j.vel.distanceTo(moving) / 150); this.pitch = Math.min(3, Math.max(0.3, (SOUND + toward) / (SOUND - Math.min(h.coming, 220))));
     }
     return this;

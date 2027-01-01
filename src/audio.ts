@@ -71,6 +71,9 @@ export function angleTone(f: Flight, horn: Plane['sound']['horn']) {
   return k < 0 ? 0 : k >= 1 ? Infinity : 1 + 7 * k;
 }
 
+/** How far to one side a sound may go: both ears hear even a jet that is straight to the left */
+const WIDE = 0.75;
+
 export class Sound {
   muted = false;
   private ctx?: AudioContext;
@@ -91,7 +94,7 @@ export class Sound {
   private windTone!: BiquadFilterNode;
   /** What the frame and the helmet let through of the air, and the uneven part of it */
   private hood!: BiquadFilterNode;
-  private others!: GainNode; private othersTone!: BiquadFilterNode;
+  private others!: GainNode; private beside?: StereoPannerNode; private othersTone!: BiquadFilterNode;
   private torn!: GainNode;
   private tornTone!: BiquadFilterNode;
   /** Rain on the canopy; `rain`: how hard it falls, 0 to 1 */
@@ -239,7 +242,7 @@ export class Sound {
     [this.torn, this.tornTone] = this.hiss('bandpass', 520, 0.7, gusts);
     const taps = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate); patter(taps.getChannelData(0), ctx.sampleRate);
     [this.drops, this.dropsTone] = this.hiss('bandpass', 1300, 0.5, this.flight, taps); [this.sheet] = this.hiss('bandpass', 2100, 0.6);
-    [this.others, this.othersTone] = this.hiss('lowpass', 600, 0.6);
+    this.beside = this.side(0, this.flight); [this.others, this.othersTone] = this.hiss('lowpass', 600, 0.6, this.beside ?? this.flight);
     [this.motor] = this.hiss('bandpass', 900, 9);
     [this.suit, this.suitTone] = this.hiss('bandpass', 3600, 0.8);
     [this.breath, this.valve] = this.hiss('bandpass', 1500, 1.1);
@@ -414,7 +417,13 @@ export class Sound {
     this.burst('lowpass', 620, 2.4 * force * k, 0.12, 1.1); this.burst('bandpass', 1050, 0.9 * force * k, 0.05, 1);
   }
 
-  private burst(type: BiquadFilterType, freq: number, volume: number, length: number, q = 0.7, late = 0) {
+  /** A place between the left ear and the right one; very old phones have none, there the sound comes from the middle */
+  private side(at: number, to: AudioNode) {
+    const p = this.ctx!.createStereoPanner?.(); if (!p) return undefined;
+    p.pan.value = at * WIDE; p.connect(to); return p;
+  }
+
+  private burst(type: BiquadFilterType, freq: number, volume: number, length: number, q = 0.7, late = 0, side = 0) {
     const ctx = this.ctx!, t = ctx.currentTime + late;
     const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
     src.buffer = this.noise; src.loop = true;
@@ -423,7 +432,7 @@ export class Sound {
     f.frequency.exponentialRampToValueAtTime(freq * 0.45, t + length);
     g.gain.setValueAtTime(volume, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + length);
-    src.connect(f).connect(g).connect(this.out);
+    src.connect(f).connect(g).connect((side && this.side(side, this.out)) || this.out);
     src.start(t, Math.random());
     src.stop(t + length);
   }
@@ -449,9 +458,10 @@ export class Sound {
    * The nearest of the other jets (`Others`). Outside it roars past; through the canopy, over the pilot's own noise, only one that comes
    * really close is heard, as a dull rush. How much the canopy and the helmet take away is a guess.
    */
-  neighbour(loud: number, pitch: number, outside: boolean) {
+  neighbour(loud: number, pitch: number, outside: boolean, side = 0) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
+    this.beside?.pan.setTargetAtTime(side * WIDE, t, 0.05);
     this.others.gain.setTargetAtTime(loud * (outside ? 3.6 : 2.6), t, 0.03);
     this.othersTone.frequency.setTargetAtTime(Math.min((outside ? 1500 : 480) * pitch * (0.35 + 0.65 * loud), 9000), t, 0.05);
   }
@@ -511,10 +521,10 @@ export class Sound {
   }
 
   /** Target practice: a party rocket leaves */
-  whoosh(far = 0) {
+  whoosh(far = 0, side = 0) {
     if (!this.ctx) return;
     const k = loud(far);
-    this.burst('bandpass', 750, 1.5 * k, 0.9, 0.6); this.burst('highpass', 3200, 0.35 * k * k, 0.6);
+    this.burst('bandpass', 750, 1.5 * k, 0.9, 0.6, 0, side); this.burst('highpass', 3200, 0.35 * k * k, 0.6, 0.7, 0, side);
   }
 
   /** A pair of flares leaves its boxes: a dry thump in the floor, then the hiss as they catch fire */
@@ -524,10 +534,10 @@ export class Sound {
   }
 
   /** Something blows up so many metres away. Call it when the sound arrives (`reach`): the further, the quieter and the duller */
-  blast(big: boolean, far = 0) {
+  blast(big: boolean, far = 0, side = 0) {
     if (!this.ctx) return;
     const k = loud(far);
-    this.burst('lowpass', 200 + 220 * k, (big ? 2.6 : 1.2) * k, 3.2, 0.7); if (k > 0.2) this.burst('lowpass', 1500, (big ? 1.1 : 0.4) * k * k, 0.8);
+    this.burst('lowpass', 200 + 220 * k, (big ? 2.6 : 1.2) * k, 3.2, 0.7, 0, side); if (k > 0.2) this.burst('lowpass', 1500, (big ? 1.1 : 0.4) * k * k, 0.8, 0.7, 0, side);
   }
 
   /** Thunder from so many metres away: it comes later, and the further the duller */

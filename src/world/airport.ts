@@ -536,15 +536,17 @@ function boards() {
 
 // ---------------------------------------------------------------- lamps
 
-/** `day`: how much of its strength is left to the eye in full daylight */
-function lights(points: number[], colors: number[], size: number, day = 1) {
+/** `day`: how much of its strength is left to the eye in full daylight. `rows`: for each lamp how far it is to the next along the runway and across it, and how many stand side by side */
+function lights(points: number[], colors: number[], size: number, day = 1, rows?: number[]) {
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(points), 3));
   g.setAttribute('tint', new BufferAttribute(new Float32Array(colors), 3));
+  if (rows) g.setAttribute('row', new BufferAttribute(new Float32Array(rows), 3));
+  const high = { value: 800 }, buffer = new Vector2();
   const m = new ShaderMaterial({
     transparent: true, depthWrite: false, blending: AdditiveBlending,
-    uniforms: { size: { value: size }, scale: { value: 1 }, uNight: WEATHER.uNight, uFog: WEATHER.uFog, uRain: WEATHER.uRain, uDawn: WEATHER.uDawn, uDeck: WEATHER.uDeck },
-    vertexShader: `attribute vec3 tint; varying vec3 c; uniform float size, scale, uNight, uFog, uRain, uDawn, uDeck; varying float f, glow;
+    uniforms: { high, size: { value: size }, scale: { value: 1 }, uNight: WEATHER.uNight, uFog: WEATHER.uFog, uRain: WEATHER.uRain, uDawn: WEATHER.uDawn, uDeck: WEATHER.uDeck },
+    vertexShader: `attribute vec3 tint; ${rows ? 'attribute vec3 row;' : ''} varying vec3 c; uniform float high, size, scale, uNight, uFog, uRain, uDawn, uDeck; varying float f, glow;
       void main(){ c = tint; vec4 mv = modelViewMatrix * vec4(position, 1.0);
         float d = -mv.z; f = exp(-d / mix(16000.0, 26000.0, uNight)) * (1.0 + uNight * 0.5);
         // By day a row of lamps far off is a faint sparkle, not a bright bar: each is much smaller than the pixel it is drawn on.
@@ -556,6 +558,11 @@ function lights(points: number[], colors: number[], size: number, day = 1) {
         if (uFog > 0.0) f *= 2.2 * exp(-d * clamp((${FOG_TOP.toFixed(1)} - position.y) / max(cameraPosition.y - position.y, 1.0), 0.0, 1.0) / ${(FOG_THICK * 0.95).toFixed(1)});
         if (uDeck > 0.0) f *= exp(-d * clamp((cameraPosition.y - ${LID.toFixed(1)}) / max(cameraPosition.y - position.y, 1.0), 0.0, 1.0) / 200.0); // nothing shines through the rain cloud
         gl_PointSize = clamp(size * scale * 900.0 / d * (1.0 + 1.3 * uNight + uFog), 1.9 * scale * (1.0 + 0.35 * uNight), (9.0 + 9.0 * uNight + 9.0 * uFog) * scale);
+        ${rows ? `// Lamps nearer together than the dots they are drawn as share their light: a row far off is a thin line, and seen from the side its lamps stand apart.
+        vec2 to = abs(position.xz - cameraPosition.xz) / max(d, 1.0); float low = abs(cameraPosition.y - position.y) / max(d, 1.0), px = 0.5 * high * projectionMatrix[1][1] / max(d, 1.0);
+        float next = px * row.x * length(vec2(to.x, to.y * low)), beside = px * row.y * length(vec2(to.y, to.x * low)), far = smoothstep(900.0, 2500.0, d) * (1.0 - uFog);
+        gl_PointSize = mix(gl_PointSize, max(min(gl_PointSize, 1.5 * scale), 1.8), far * smoothstep(1.2, 0.5, next / gl_PointSize));
+        f *= mix(1.0, pow(max(gl_PointSize / max(next, 0.01), 1.0) * min(row.z, 1.0 + gl_PointSize / max(beside, 0.01)), mix(-0.7, -0.5, along * along)), far);` : ''}
         // Only a lamp near enough to be more than a dot has a glow round it; that glow stands before the ground, not half sunk in it.
         glow = max(uFog, 0.85 * uNight) * smoothstep(3.0, 9.0, gl_PointSize / scale); gl_PointSize *= 1.0 + 1.6 * glow; mv.xyz *= 1.0 - 4.0 * max(uFog, uNight) / max(d, 12.0);
         gl_Position = projectionMatrix * mv; gl_Position.z -= 0.0002 * gl_Position.w; }`,
@@ -565,6 +572,7 @@ function lights(points: number[], colors: number[], size: number, day = 1) {
         gl_FragColor = vec4(c * mix(smoothstep(1., .1, r) * 1.3, smoothstep(0.26, 0.06, r) * 0.9 + (0.30 - 0.18 * uNight) * wide * wide * wide, glow) * f, 1.0); ${SIGHT} }`,
   });
   const p = new Points(g, m);
+  p.onBeforeRender = (r) => { high.value = r.getDrawingBufferSize(buffer).y; };
   p.frustumCulled = false;
   p.renderOrder = 8;
   return p;
@@ -608,17 +616,17 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
   group.add(paved, markings(a), halls, shade.quad, boards(), life.group, ...wind.meshes);
 
   // Edge, threshold and approach lights
-  const p: number[] = [], c: number[] = [];
-  const add = (x: number, z: number, r: number, g: number, b: number, y = 0.5) => { p.push(x, y, z); c.push(r, g, b); };
-  for (let z = -L; z <= L; z += 60) for (const s of [1, -1]) add(s * (W + 2), z, 1, 0.85, 0.55);
-  for (let x = -W; x <= W; x += 4) { add(x, L + 3, 0.1, 1, 0.35); add(x, -L - 3, 1, 0.12, 0.08); }
-  for (let i = 1; i <= 30; i++) for (let k = -2; k <= 2; k++) add(k * 1.4, L + 30 * i, 1, 0.95, 0.85, 1.2);
-  for (let x = -15; x <= 15; x += 2.5) add(x, L + 300, 1, 0.95, 0.85, 1.2);
+  const p: number[] = [], c: number[] = [], rows: number[] = [], ALONE = 1e4;
+  const add = (x: number, z: number, r: number, g: number, b: number, y = 0.5, next = ALONE, beside = ALONE, many = 1) => { p.push(x, y, z); c.push(r, g, b); rows.push(next, beside, many); };
+  for (let z = -L; z <= L; z += 60) for (const s of [1, -1]) add(s * (W + 2), z, 1, 0.85, 0.55, 0.5, 60);
+  for (let x = -W; x <= W; x += 4) { add(x, L + 3, 0.1, 1, 0.35, 0.5, ALONE, 4, 16); add(x, -L - 3, 1, 0.12, 0.08, 0.5, ALONE, 4, 16); }
+  for (let i = 1; i <= 30; i++) for (let k = -2; k <= 2; k++) add(k * 1.4, L + 30 * i, 1, 0.95, 0.85, 1.2, 30, 1.4, 5);
+  for (let x = -15; x <= 15; x += 2.5) add(x, L + 300, 1, 0.95, 0.85, 1.2, ALONE, 2.5, 13);
   // Blue lamps along the taxiways and round the apron
-  for (let z = -L + 60; z <= L - 60; z += 40) { add(139, z, 0.1, 0.25, 1); if (Math.abs(z) > 360) add(161, z, 0.1, 0.25, 1); }
+  for (let z = -L + 60; z <= L - 60; z += 40) { add(139, z, 0.1, 0.25, 1, 0.5, 40); if (Math.abs(z) > 360) add(161, z, 0.1, 0.25, 1, 0.5, 40); }
   // Red ones on everything tall
   for (const [x, y, z] of [[405.5, 42.9, -65], [455, 27.6, -40], [485, 26.2, 215], [447, 16.6, 14], [-116, 14.2, RUNWAY.aimZ]]) add(x, z, 1, 0.05, 0.03, y);
-  const lamps = lights(p, c, 0.6, 0.6);
+  const lamps = lights(p, c, 0.6, 0.6, rows);
   const wet = streaks(lamps.geometry);
   group.add(lamps, wet);
 
