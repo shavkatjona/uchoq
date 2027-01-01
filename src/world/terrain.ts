@@ -360,17 +360,29 @@ function groundMaterial(a: Assets) {
         vec2 q = max(abs(p) - vec2(330.0, 1750.0), 0.0);
         // Its border is ragged; inside it nothing of the satellite's villages may show through.
         float beyond = length(q), lawn = 1.0 - smoothstep(0.0, 140.0, beyond + (190.0 * a3.g + 90.0 * a2.g) * smoothstep(0.0, 70.0, beyond));
-        vec3 grass = mix(vec3(0.120,0.126,0.043), vec3(0.19,0.165,0.075), clamp(0.45 + 1.1 * a3.g + 0.5 * a2.b + 0.9 * a4.r, 0.0, 1.0));
+        // Spring: green where the ground keeps its water, last year's straw on the rises between
+        float straw = clamp(0.40 + 1.9 * a3.g + 0.5 * a2.b + 1.5 * a4.r + 0.8 * (lawn > 0.0 ? textureLod(detail, p / 1150.0 + 0.2, 2.0).b - 0.5 : 0.0), 0.0, 1.0);
+        vec3 grass = mix(vec3(0.078,0.110,0.030), vec3(0.205,0.178,0.084), straw);
         // From close by, real blades of dry steppe grass. Far away the picture would be a flat grey anyway, so it is not read.
         vec2 dx = dFdx(p), dy = dFdy(p); float pixel = max(length(dx), length(dy)), blade = 1.0;
         if (d < 1800.0) {
           vec3 blades = mix(texture(sheet, vec3(p / 4.2, 10.0)).rgb, texture(sheet, vec3(p.yx / 11.7 + 0.3, 10.0)).rgb, 0.45);
           if (d < 80.0) blades = mix(blades, texture(sheet, vec3(p.yx / 1.9 + 0.1, 10.0)).rgb, 0.6 * smoothstep(80.0, 20.0, d));
           blade = mix(1.0, dot(blades, vec3(0.333)) / 0.135, smoothstep(1800.0, 900.0, d));
-          grass = mix(grass, blades * mix(vec3(0.70, 0.78, 0.51), vec3(1.0, 0.90, 0.74), clamp(0.45 + 1.5 * a3.g, 0.0, 1.0)), 0.75 * exp(-d / 500.0) * smoothstep(1800.0, 900.0, d));
+          grass = mix(grass, blades * mix(vec3(0.50, 0.70, 0.33), vec3(1.05, 0.95, 0.76), straw), 0.75 * exp(-d / 500.0) * smoothstep(1800.0, 900.0, d));
         }
-        // Bands left by the mower, along the runway
-        grass *= 1.0 + 0.09 * smoothstep(-0.25, 0.25, sin(p.x / 6.2 + 0.7 * a3.r)) * exp(-d / 2500.0);
+        if (lawn > 0.0) {
+          // Higher, darker tufts where the mower does not go; near the runway it is cut short and pale, in bands along it
+          float mown = (1.0 - smoothstep(52.0, 60.0, abs(p.x) + 2.0 * a2.r)) * step(abs(p.y), 1720.0), seen = exp(-d / 2500.0);
+          grass *= 1.0 - 0.27 * smoothstep(-0.04, 0.20, a2.r + 0.4 * a3.b) * (1.0 - mown) * seen;
+          grass = mix(grass, grass * vec3(1.14, 1.12, 1.08) * (1.0 + 0.13 * smoothstep(-0.25, 0.25, sin(p.x / 3.1 + 0.4 * a3.r))), mown * seen);
+          // Worn spots of bare earth, and the two ruts of the patrol's road round the field
+          float bare = 0.5 * smoothstep(0.15, 0.32, a3.b + 0.45 * a2.g + 0.2 * a1.b * f1) * (1.0 - mown);
+          vec2 ring_ = abs(abs(p) - vec2(238.0, 1830.0) - 7.0 * vec2(sin(p.y / 190.0), sin(p.x / 130.0))); float way = p.x < 0.0 && abs(p.y) < 1830.0 ? ring_.x : 1000.0;
+          if (abs(p.x) < 238.0) way = min(way, ring_.y);
+          bare = max(bare, 0.75 * (1.0 - smoothstep(0.35, 0.60 + pixel, abs(way - 0.95) + 0.5 * a1.g * f1)) * min(1.0, 1.4 / pixel));
+          grass = mix(grass, vec3(0.235, 0.190, 0.125) * (0.8 + 0.25 * blade), bare);
+        }
         c = mix(c, grass, lawn);
 
         float slope = 1.0 - normalize(nrm).y;

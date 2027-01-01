@@ -424,7 +424,17 @@ function lay(a: Assets) {
   // Ground crew's trolleys, ladders and chocks beside every parked jet
   for (const z of STANDS) {
     b.at(331, z);
-    b.box(-3, 0, 5.5, 1.9, 0.3, 1.1, dark); b.box(3.5, 0, -5, 1.4, 0.3, 0.9, dark); b.box(-3, 0.3, 5.5, 2.2, 1.1, 1.3, plain(0.55, 0.36, 0.03)); b.box(3.5, 0.3, -5, 1.6, 0.8, 1.1, olive); b.bar([-4.6, 0, 1.6], [-4.0, 2.9, 1.0], 0.12, plain(0.55, 0.36, 0.03)); b.bar([-4.6, 0, 2.1], [-4.0, 2.9, 1.5], 0.12, plain(0.55, 0.36, 0.03));
+const faded = plain(0.40, 0.285, 0.055), black = plain(0.022, 0.022, 0.024);
+    // The ground power unit: a hood with louvres on a frame with four wheels, its drawbar, its panel, the cable to the jet
+    b.box(-3, 0.34, 5.5, 2.3, 0.12, 1.2, dark); b.box(-3, 0.46, 5.5, 2.15, 0.62, 1.2, faded); b.box(-2.85, 1.08, 5.5, 1.75, 0.3, 1.02, faded);
+    for (const x of [-3.75, -2.25]) for (const s of [-1, 1]) b.box(x, 0, 5.5 + s * 0.56, 0.46, 0.46, 0.14, black);
+    for (const s of [-1, 1]) b.box(-2.7, 0.58, 5.5 + s * 0.6, 1.2, 0.36, 0.03, dark);
+    b.box(-3.78, 0.62, 5.5 - 0.6, 0.4, 0.34, 0.04, plain(0.5, 0.5, 0.47)); b.box(-2.3, 1.38, 5.75, 0.12, 0.28, 0.12, black); b.bar([-4.1, 0.4, 5.5], [-5.3, 0.12, 5.5], 0.07, dark);
+    b.bar([-3.4, 0.5, 4.9], [-2.4, 0.03, 3.6], 0.06, black); b.bar([-2.4, 0.03, 3.6], [-0.6, 0.03, 1.1], 0.06, black); b.bar([-0.6, 0.03, 1.1], [-0.3, 1.3, 0.7], 0.06, black);
+    // A tool trolley, and the ladder to the cockpit
+    b.box(3.5, 0.2, -5, 1.5, 0.75, 1.0, olive); b.box(3.5, 0.95, -5, 1.6, 0.05, 1.1, dark); for (const x of [3, 4]) b.box(x, 0, -5, 0.24, 0.24, 0.95, black);
+    for (const k of [1.6, 2.1]) b.bar([-4.6, 0, k], [-4.0, 2.9, k - 0.6], 0.07, faded);
+    for (let k = 1; k < 8; k++) { const t = k / 8; b.bar([-4.6 + 0.6 * t, 2.9 * t, 1.6 - 0.6 * t], [-4.6 + 0.6 * t, 2.9 * t, 2.1 - 0.6 * t], 0.05, faded); }
     for (const s of [-1.2, 1.2]) for (const k of [1.1, 2.1]) b.box(k, 0, s, 0.18, 0.18, 0.5, plain(0.6, 0.4, 0.04));
   }
   parkedJets(b, a.parked);
