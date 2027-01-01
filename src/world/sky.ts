@@ -1,8 +1,8 @@
 import { DoubleSide,
-  BackSide, BufferAttribute, CanvasTexture, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial,
+  BackSide, BufferAttribute, DataTexture, LinearFilter, LinearMipmapLinearFilter, RedFormat, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial,
   SphereGeometry, Vector3, type Texture,
 } from 'three';
-import { AIR, ALOFT, FOG_THICK, FOG_TOP, LID, ROOF, SUN_DIR, WEATHER } from './air';
+import { AIR, ALOFT, FOG_THICK, FOG_TOP, LID, ROOF, WEATHER } from './air';
 
 /** How wide the map of the ground is, in metres */
 export const WIDE = 102_400;
@@ -123,29 +123,39 @@ export function inCloud(p: Vector3) {
   return most;
 }
 
-/** The clouds' shadows, slid down the sun's rays to the ground: red is how much of the sun is hidden. */
-export function cloudShade() {
-  const n = 1024, c = document.createElement('canvas'), g = c.getContext('2d')!, m = n / SPREAD;
+/** The heaps of every cloud from above, one byte a dot: what hides the sun from the land */
+function cloudPlan() {
+  const n = 2048, c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })!, m = n / SPREAD;
   c.width = c.height = n;
   g.fillStyle = '#000'; g.fillRect(0, 0, n, n);
   for (const { p, size, kind } of CLOUDS) {
-    const x = p.x - SUN_DIR.x / SUN_DIR.y * p.y, z = p.z - SUN_DIR.z / SUN_DIR.y * p.y;
-    // Several heaps make one cloud, so its shadow is lumpy as well.
-    for (let i = 0; i < 7; i++) {
-      const a = i * 2.4 + kind + p.x + Math.sin(p.z + i * 5), far = size * (0.17 + 0.07 * Math.sin(p.x + i * 3)) * Math.sqrt(i / 6), r = size * (0.24 - 0.018 * i) * m, u = (x + Math.cos(a) * far * 1.3) * m + n / 2, v = (z + Math.sin(a) * far) * m + n / 2;
-      const soft = g.createRadialGradient(u, v, r * 0.35, u, v, r);
-      soft.addColorStop(0, 'rgba(255,0,0,.5)'); soft.addColorStop(1, 'rgba(255,0,0,0)');
-      g.fillStyle = soft; g.fillRect(u - r, v - r, 2 * r, 2 * r);
+    // Several heaps in a drawn-out row make one cloud, with smaller ones round its rim.
+    const lean = kind * 0.7 + p.x, c0 = Math.cos(lean), s0 = Math.sin(lean);
+    for (let i = 0; i < 13; i++) {
+      const a = i * 2.4 + kind + p.z, out = i < 5 ? 0.16 : 0.33 + 0.07 * Math.sin(i * 5 + p.x), x = Math.cos(a) * out * 1.15, z = Math.sin(a) * out * 0.72;
+      const r = size * (i < 5 ? 0.20 : 0.085 + 0.05 * Math.abs(Math.sin(i * 3 + p.z))) * m, u = (p.x + (x * c0 - z * s0) * size) * m + n / 2, v = (p.z + (x * s0 + z * c0) * size) * m + n / 2;
+      const soft = g.createRadialGradient(u, v, r * 0.3, u, v, r * 1.25);
+      soft.addColorStop(0, 'rgba(255,0,0,.8)'); soft.addColorStop(1, 'rgba(255,0,0,0)');
+      g.fillStyle = soft; g.fillRect(u - r * 1.25, v - r * 1.25, 2.5 * r, 2.5 * r);
     }
   }
-  // The airfield, whose buildings and jets know nothing of clouds, stays in the sun.
-  g.translate(n / 2, n / 2); g.scale(1600 * m, 4200 * m);
-  const open = g.createRadialGradient(0, 0, 0.6, 0, 0, 1); open.addColorStop(0, '#000'); open.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = open; g.fillRect(-1, -1, 2, 2);
-  const t = new CanvasTexture(c);
-  t.flipY = false; t.anisotropy = 4;
+  const all = g.getImageData(0, 0, n, n).data, dots = new Uint8Array(n * n);
+  for (let k = 0; k < dots.length; k++) dots[k] = all[k * 4];
+  c.width = c.height = 0;
+  const t = new DataTexture(dots, n, n, RedFormat);
+  t.unpackAlignment = 1; t.minFilter = LinearMipmapLinearFilter; t.magFilter = LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
   return t;
 }
+
+let plan: DataTexture | undefined;
+/** Whatever stands on the land lies in the same shadows: put these uniforms and OVERCAST into its shader. */
+export const overcast = () => ({ shade: { value: plan ??= cloudPlan() } });
+/** How much cloud stands between the sun and this place, 0 to 1. The airfield, whose buildings and jets know nothing of clouds, stays in the sun. Needs uSun. */
+export const OVERCAST = `uniform sampler2D shade;
+  float overcast(vec3 w){
+    float below = ${(BASE + 130).toFixed(1)} - w.y;
+    return texture2D(shade, (w.xz + uSun.xz / max(uSun.y, 0.12) * max(below, 0.0)) / ${SPREAD.toFixed(1)} + 0.5).r * smoothstep(0.0, 300.0, below) * smoothstep(0.7, 1.0, length(w.xz / vec2(1600.0, 4200.0)));
+  }`;
 
 /** Fair-weather cumulus: pictures of ray-marched volumes that turn to the viewer. */
 export function createClouds(sheet: Texture) {
