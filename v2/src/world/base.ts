@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GROUND, LAID } from './order';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { canvas, clamp, glb, rng, tex } from '../util';
-import { inAir } from './sky';
+import { AIR, air, inAir } from './sky';
 import { A, field, HANGAR, OX, OZ, world } from './field';
 import { ROUTES } from '../flow';
 import { edges, inside } from './edge';
@@ -97,8 +97,10 @@ export class Base {
     { const [hu, hv] = [-1230, 52]; for (const o of [0, .6, 1.5, 2.1]) { const dash = o > 1; const l: THREE.BufferGeometry[] = []; for (let i = -8; i < 8; i++) { const q = new THREE.PlaneGeometry(dash ? .55 : 1.02, .22).rotateX(-Math.PI / 2); q.translate(hu + i + .5, 0, -(hv - o)); l.push(q); } for (const q of l) { const m = new THREE.Mesh(q, yellow); m.renderOrder = -.8; g.add(m); } } }
     { // the paving's place in depth, a little above the land and below all that lies on it: the land is not painted where the paving will cover it
       const all = g.children.filter((o) => { const m = (o as THREE.Mesh).material; return m === old || m === fresh || o === rm; }) as THREE.Mesh[], k = mergeGeometries(all.map((m) => { const q = new THREE.BufferGeometry(), s = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry; m.updateMatrix(); q.setAttribute('position', s.getAttribute('position').clone()); return q.applyMatrix4(m.matrix); }))!;
-      const b = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 12, ...GROUND }); b.customProgramCacheKey = () => 'bed'; // far off it lifts as the paving does, or a thin gap shows along the near edge
-      b.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += max(0., distance(cameraPosition, (modelMatrix * vec4(position, 1.)).xyz) * .0011 - .015);'); };
+      // It has the plain colour of concrete in this light: along the far edges a dot of the picture may belong to the bed and not to the paving, and would stay black.
+      const b = new THREE.ShaderMaterial({ uniforms: air, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 12, ...GROUND, // far off it lifts as the paving does, or a thin gap shows along the near edge; its colour is worked out at the corners, which is enough
+        vertexShader: `varying vec3 c; ${AIR}\nvoid main() { vec3 p = (modelMatrix * vec4(position, 1.)).xyz; p.y += max(0., distance(cameraPosition, p) * .0011 - .015); c = hazed(vec3(.275, .254, .209) * (uBeam * uDay.x * 1.5 + uVault * .8) * (1. - .45 * uDay.y), cameraPosition, p); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
+        fragmentShader: 'varying vec3 c; void main() { gl_FragColor = vec4(c, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' });
       const q = this.bed = new THREE.Mesh(k, b); q.renderOrder = -3; g.add(q); }
     this.lights(g); this.sockAt(g); g.add(edges([...flats, { p: [[-1240, 0], [1240, 0]], w: 40 }])); this.site = new Site(this.glow()); g.add(this.site.group); await this.site.grow(flats);
     // ---- hangar
