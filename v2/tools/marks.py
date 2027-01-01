@@ -59,6 +59,31 @@ if name == 'f22':
     walk([(1.15, 7.9), (2.0, 8.6), (2.0, 12.8), (1.25, 12.8), (1.15, 7.9)], 'T', DK); walk([(-1.15, 7.9), (-2.0, 8.6), (-2.0, 12.8), (-1.25, 12.8), (-1.15, 7.9)], 'T', DK)
     words('WEAPON BAY', .03, (-.45, 7.1, -.67), 'B', DK); words('WEAPON BAY', .03, (.45, 7.1, -.67), 'B', DK); shape(ringd, .07, .07, (0, 5.75, -.64), 'B', DK); words('JACK', .02, (0, 5.66, -.64), 'B', DK)
     h_ = K('hot', 'ti'); q_ = h_ & (y > 16.2); mark(((ax / .158) % 1 - .5) * .158, px * .8, .7, q_); mark((((y + (np.floor(ax / .158) % 2) * .07) / .14) % 1 - .5) * .14, px * .8, .7, q_)
+if name == 'f35':
+    DK, RD, YE, LT = '363b40', '5e2a24', '8a7630', '83898d'
+    def sides(s_, k):
+        shape(arrow, .34, .10, (k * .74, 3.05, .22), s_, YE, 0 if s_ == 'L' else 180); words('RESCUE', .05, (k * .74, 3.32, .22), s_, LT); shape(tri, .13, .12, (k * .72, 4.1, .30), s_, RD); words('DANGER', .022, (k * .72, 4.1, .385), s_, RD); words('EJECTION SEAT', .018, (k * .72, 4.1, .21), s_, RD)
+        words('DANGER\nJET INTAKE', .05, (k * 1.5, 5.3, -.15), s_, RD); words('CANOPY JETTISON', .016, (k * .74, 3.6, .17), s_, LT); words('PITOT\nDO NOT COVER', .016, (k * .3, .95, -.18), s_, LT); words('NO STEP', .035, (k * 1.35, 5.5, .4), 'T', LT)
+        strip(.46, .045, (k * .55, 2.2, .08), s_, 5 * k); strip(.36, .045, (k * 1.9, 11.0, 1.5), s_, 65 * k); strip(.45, .045, (k * 1.5, 12.6, .05), s_)
+        for a_, b_ in ((2.3, 7.55), (3.3, 8.2), (4.3, 8.9)): words('NO STEP', .035, (k * a_, b_, .2), 'T', LT)
+        words('NO STEP', .04, (k * 3.0, 9.95, .2), 'T', LT); words('NO PUSH', .03, (k * 2.5, 13.9, 0), 'T', LT); words('TIRE PRESSURE 320 PSI', .018, (k * 1.5, 7.6, -.5), s_, LT); words('JACK POINT', .022, (k * .9, 6.2, -.8), 'B', LT, deep=.7); shape(ringd, .06, .06, (k * .9, 6.1, -.8), 'B', LT, deep=.7)
+        shape(full, .12, .10, (k * .62, 1.75, .12), s_, '241a20', ro=.1); shape(frame(.1), .16, .14, (k * .62, 1.75, .12), s_, LT); words('GROUND HERE', .018, (k * .8, 6.3, -.5), s_, LT); words('HOIST', .02, (k * .9, 8.3, .7), 'T', LT); shape(ringd, .07, .07, (k * .9, 8.2, .7), 'T', LT)
+    each(sides)
+    shape(frame(.03), .30, .52, (0, 7.9, .87), 'T', LT); words('AIR REFUELING', .03, (0, 8.25, .87), 'T', LT); shape(lambda d, w, h: [d.line((w / 2, 0, w / 2, h), fill=255, width=6), d.line((0, h * .25, w / 2, 0), fill=255, width=6), d.line((w, h * .25, w / 2, 0), fill=255, width=6)], .26, .45, (0, 7.35, .87), 'T', LT); shape(full, .13, .13, (0, 5.5, -.7), 'B', '241a20', ro=.1, deep=.8); shape(frame(.1), .18, .18, (0, 5.5, -.7), 'B', LT, deep=.8)
+    words('WEAPON BAY', .03, (-.5, 5.8, -.8), 'B', LT, deep=.6); words('WEAPON BAY', .03, (.5, 5.8, -.8), 'B', LT, deep=.6); words('ARRESTING HOOK', .025, (0, 11.3, -.75), 'B', LT); shape(frame(.04), .24, 1.5, (0, 12.2, -.65), 'B', LT, a=.6)
+if name == 'f14':
+    BK, RD = '202224', 'a81a14'
+    def sides(s_, k):
+        shape(arrow, .42, .13, (k * .7, 4.25, .22), s_, 'e0b020', 0 if s_ == 'L' else 180); words('RESCUE', .065, (k * .7, 4.62, .22), s_, BK); shape(tri, .17, .16, (k * .7, 5.35, .30), s_, RD); words('DANGER', .03, (k * .7, 5.35, .41), s_, RD); words('EJECTION SEAT', .024, (k * .7, 5.35, .195), s_, RD); shape(tri, .17, .16, (k * .7, 7.0, .32), s_, RD); words('EJECTION SEAT', .024, (k * .7, 7.0, .215), s_, RD)
+        shape(tri, .34, .30, (k * 1.95, 7.3, -.12), s_, RD); words('DANGER', .06, (k * 1.95, 7.3, .09), s_, RD); words('JET INTAKE', .06, (k * 1.95, 7.3, -.36), s_, RD); words('BEWARE OF BLAST', .05, (k * 2.0, 15.6, .05), s_, RD)
+        words('NO STEP', .045, (k * 1.5, 7.2, .55), 'T', BK); words('NO STEP', .045, (k * 3.7, 12.9, .5), 'T', BK); words('NO STEP', .045, (k * 6.0, 14.2, .5), 'T', BK); words('NO STEP', .045, (k * 8.2, 14.9, .5), 'T', BK); words('NO PUSH', .04, (k * 3.3, 16.9, 0), 'T', BK)
+        words('PITOT STATIC\nDO NOT COVER', .02, (k * .5, 1.75, -.02), s_, BK); words('GROUND HERE', .024, (k * .7, 6.35, -.3), s_, BK); shape(dot, .035, .035, (k * .7, 6.26, -.3), s_, BK); words('TIRE PRESSURE 245 PSI', .024, (k * 2, 9.0, -.55), s_, BK); words('JACK POINT', .03, (k * 1.6, 8.9, -.78), 'B', BK); shape(ringd, .07, .07, (k * 1.6, 8.78, -.78), 'B', BK); words('HYD FLUID\nMIL-H-83282', .02, (k * 2.05, 11.5, -.25), s_, BK); words('OIL', .03, (k * 2.02, 12.6, -.2), s_, BK)
+        strip(.55, .06, (k * .6, 3.05, .02), s_, 6 * k); strip(.45, .06, (k * 1.75, 15.0, 1.9), s_); strip(.6, .06, (k * 2.02, 14.2, .12), s_)
+        words('CANOPY\nEXTERNAL RELEASE', .022, (k * .7, 4.95, -.02), s_, BK); shape(frame(.05), .22, .14, (k * .7, 4.95, -.14), s_, BK); shape(frame(.04), .32, .46, (k * .7, 5.85, -.28), s_, BK, a=.5); words('BOARDING LADDER', .02, (k * .7, 5.85, -.02), s_, BK, a=.8 if s_ == 'L' else 0)
+        walk([(.72, 8.3), (2.3, 8.3), (2.3, 12.9), (1.0, 12.9), (.72, 8.3)] if k > 0 else [(-.72, 8.3), (-2.3, 8.3), (-2.3, 12.9), (-1.0, 12.9), (-.72, 8.3)], 'T', BK, .025)
+    each(sides)
+    shape(frame(.04), .9, .30, (.66, 3.0, .28), 'R', BK, a=.6); words('REFUELING PROBE', .025, (.66, 3.0, .28), 'R', BK); words('GUN PORT\nKEEP CLEAR', .03, (-.55, 2.75, .0), 'L', RD); shape(dot, .16, .13, (-.5, 2.15, -.12), 'L', '0c0c0d', a=1)
+    gs = np.clip((fbm(.35, 91) * 1.5 - .45) * np.exp(-np.maximum(0, y - 2.15) / .7) * (y > 2.1) * (x < 0) * (np.abs(z + .12) < .25), 0, 1) * skin * .7; base = base * (1 - gs[..., None]) + srgb('2b2826') * gs[..., None]
 # grime where hands, oil and brakes leave it
 w_ = K('white'); gr = np.clip((mid * .7 + fine * .5 - .62) * 2.2, 0, 1) * np.where(y > 2, 1, 0); base[w_] *= (1 - .38 * gr[w_])[:, None]; rough[w_] += .15 * gr[w_]
 b_ = K('bay'); base[b_] *= (1 - .30 * gr[b_])[:, None]

@@ -1,0 +1,30 @@
+import * as THREE from 'three';
+import { canvas, glb } from '../util';
+import { HANGAR } from './field';
+
+/** What stands in the hangar: cabinets, benches, carts, extinguishers, a tug, and the signs on the walls. Shapes come from tools/shop.py; its frame is the hangar's own (+z = back). */
+export class Shop {
+  group = new THREE.Group(); private mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: 1 });
+  async load() {
+    const g = await glb('land/shop.glb'); g.updateMatrixWorld(true); const m = this.mat;
+    m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <metalnessmap_fragment>', 'float metalnessFactor = 1. - vColor.a; roughnessFactor = mix(.58, .30, metalnessFactor) - .1 * step(.3, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)));'); };
+    const list: THREE.Mesh[] = []; g.traverse((o) => { if ((o as THREE.Mesh).isMesh) list.push(o as THREE.Mesh); });
+    for (const o of list) {
+      if (/^bay/.test(o.name) || /^bay/.test(o.parent?.name ?? '')) { const q = new THREE.InstancedMesh(o.geometry, m, 3), t = new THREE.Matrix4(); HANGAR.bays.forEach((b, i) => q.setMatrixAt(i, t.makeTranslation(b, 0, 0).multiply(o.matrixWorld))); this.add(q); q.castShadow = false; } else { const q = new THREE.Mesh(o.geometry, m); q.applyMatrix4(o.matrixWorld); this.add(q); }
+    }
+    this.signs(); return this;
+  }
+  private add(q: THREE.Mesh) { q.castShadow = q.receiveShadow = true; this.group.add(q); }
+  private signs() {
+    const sign = (w: number, h: number, x: number, y: number, z: number, turn: number, draw: (d: CanvasRenderingContext2D, W: number, H: number) => void) => { const W = 512, H = Math.round(512 * h / w), [c, d] = canvas(W, H); draw(d, W, H); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const q = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, roughness: .55, transparent: true, alphaTest: .02 })); q.position.set(x, y, z); q.rotation.y = turn; q.receiveShadow = true; this.group.add(q); };
+    const words = (d: CanvasRenderingContext2D, W: number, y: number, t: string, px: number, c: string, f = '"Saira Condensed"') => { d.fillStyle = c; d.textAlign = 'center'; d.textBaseline = 'middle'; d.font = `700 ${px}px ${f}, Arial`; const k = Math.min(1, W * .88 / d.measureText(t).width); d.font = `700 ${px * k}px ${f}, Arial`; d.fillText(t, W / 2, y); };
+    const ban = (d: CanvasRenderingContext2D, W: number, H: number) => { d.fillStyle = '#f2f1ec'; d.fillRect(0, 0, W, H); d.strokeStyle = '#b51a12'; d.lineWidth = 14; d.strokeRect(7, 7, W - 14, H - 14); d.lineWidth = 22; d.beginPath(); d.arc(W / 2, H * .38, H * .24, 0, 7); d.moveTo(W / 2 - H * .17, H * .38 - H * .17); d.lineTo(W / 2 + H * .17, H * .38 + H * .17); d.stroke(); d.fillStyle = '#1b1b1b'; d.fillRect(W / 2 - H * .14, H * .36, H * .22, H * .045); d.fillStyle = '#c8641a'; d.fillRect(W / 2 + H * .08, H * .36, H * .04, H * .045); words(d, W, H * .78, 'CHEKILMASIN', 74, '#1b1b1b'); };
+    HANGAR.bays.forEach((b, i) => {
+      for (const s of [-1, 1]) { const wall = b + s * (Math.abs(b + s * 13) > 30 ? 12.97 : 12.78), turn = -s * Math.PI / 2;
+        if (s < 0) { sign(.62, .62, wall, 2.05, 7.2, turn, ban); sign(1.1, .3, wall, 2.34, 1.2, turn, (d, W, H) => { d.fillStyle = '#1d4f9c'; d.fillRect(0, 0, W, H); words(d, W, H * .5, 'ASBOBNI SANA', 84, '#fff'); }); }
+        else { sign(.46, .57, wall, 2.05, 4.55, turn, (d, W, H) => { d.fillStyle = '#b51a12'; d.fillRect(0, 0, W, H); words(d, W, H * .28, 'O‘T', 190, '#fff'); words(d, W, H * .68, 'O‘CHIRGICH', 110, '#fff'); }); sign(1.7, .5, wall, 2.25, -3.4, turn, (d, W, H) => { d.fillStyle = '#e2b013'; d.fillRect(0, 0, W, H); d.fillStyle = '#161616'; for (let k = -1; k < 14; k++) { d.beginPath(); d.moveTo(k * 46, H); d.lineTo(k * 46 + 23, H); d.lineTo(k * 46 + 43, H - 22); d.lineTo(k * 46 + 20, H - 22); d.fill(); d.beginPath(); d.moveTo(k * 46, 22); d.lineTo(k * 46 + 23, 22); d.lineTo(k * 46 + 43, 0); d.lineTo(k * 46 + 20, 0); d.fill(); } words(d, W, H * .5, 'PARRAKDAN UZOQ TUR', 84, '#161616'); }); } }
+      for (const e of [-1, 1]) sign(1.5, 1.5, b, 7.75, e * 16.32, e > 0 ? 0 : Math.PI, (d, W, H) => { words(d, W, H * .54, String(e > 0 ? 3 - i : 3 - i), 470, '#26343b', '"Saira Stencil One"'); });
+    });
+  }
+  look(env: THREE.Texture, k: number) { this.group.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.isMeshStandardMaterial) { m.envMap = env; m.envMapIntensity = k; m.needsUpdate = true; } }); }
+}

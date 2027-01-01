@@ -194,3 +194,28 @@ def ducting(x, z, R, y0, y1, w, h, n=28, k=8):
     o = obj('du', V, F, mat='hot', sharp=40); me = o.data; me.update(); f = me.polygons[0]
     if (f.center - Vector((x, f.center.y, z))).dot(f.normal) > 0: flip(o)
     return o
+
+def noseleg(y, zt, G, R, w, r=.064, fwd=.8, zf=-.5, twin=0, lamps=(.20, .17)):
+    """Nose leg with fork or twin wheels; zt: its top, zf: where the stay meets the jet, fwd metres ahead."""
+    ax = G + R; L = zt - ax; z = lambda q: zt - L * q; lo = ax + (.17 if not twin else .02); m = z(.52)
+    o = [*oleo((0, y, zt), (0, y, lo), r, r * .68, .60), pin((0, y, zt - .03), .21, .036, mat='white'), *brace((0, y + .02, z(.46)), (0, y + fwd, zf), .027), *brace((.075, y + .03, z(.20)), (.075, y + fwd * .88, zf + .05), .022, act=True), *scissors((0, y - .055, m), (0, y - .22, (m + lo) / 2 + .03), (0, y - .045, lo + .07), .052),
+        collar((0, y, z(.40)), (0, 0, 1), r, .09, .016), *lampbox((0, y + lamps[0], z(.36)), .060), *lampbox((0, y + lamps[1], z(.55)), .050), *[collar((0, y, z(q)), (0, 0, 1), r, .016, .02, 'stl') for q in (.12, .28)], *[rod((d * (r + .025), y - .01, z(.44)), (d * (r + .025), y - .01, z(.6)), [(0, 0), (0, .022), (.16, .022), (.16, 0)], 'metal', 10) for d in (-1, 1)],
+        hose([(.05, y - .07, zt), (.07, y - .085, z(.2)), (.07, y - .075, z(.44)), (.05, y - .14, z(.56)), (.05, y - .19, z(.66)), (.09, y - .07, lo + .10)], .008), hose([(-.05, y - .07, zt), (-.07, y - .085, z(.2)), (-.066, y - .075, z(.46))], .008, 'cad'), hose([(.02, y + .075, zt), (.02, y + .08, z(.22)), (.01, y + .12, z(.34))], .006)]
+    if twin: o += [pin((0, y, ax), twin + w * .7, .028), box('kn', (0, y, ax), (.13, .13, .15), 'white', .03)]
+    else: o += [*[bar((d * (w * .5 + .035), y, lo + .11), (d * (w * .5 + .035), y, ax - .03), .07, .05, .03, (0, 1, 0)) for d in (-1, 1)], box('yk', (0, y, lo + .12), (w + .10, .09, .07), 'white', .018), pin((0, y, ax), w * .5 + .055, .024), rod((0, y + .05, lo + .12), (0, y + 1, lo + .12), [(0, .02), (.09, .02), (.1, .03), (.12, .03), (.12, 0)], 'stl', 10)]
+    return o
+
+def mainleg(top, low, wc, R, w, r, drag, side):
+    """Main leg from `top` down to `low` beside the wheel at wc; stays to the points drag and side."""
+    t, l = A(*top), A(*low); L = np.linalg.norm(l - t); d = (l - t) / L; p = lambda q, a=0., b=0.: t + d * L * q + A(a, b, 0); x, y, z = wc; l0 = l + d * (-.06)
+    o = [*oleo(t, l, r, r * .66, .60), rod(t + A(0, .36, -.03), t - A(0, .36, .03), [(0, 0), (0, .05), (.06, .062), (.30, r * .8), (.36, r * 1.04), (.42, r * .8), (.66, .062), (.72, .05), (.72, 0)]), rod((l[0] - .07, y, z), (x + .05, y, z), [(0, 0), (0, .078), (.15, .078), (.16, .047), (x - l[0] + .1, .047), (x - l[0] + .1, 0)], 'white'), rod(p(.97), p(1.06), [(0, 0), (0, r), (.09, r), (.09, 0)]),
+        *brace(p(.52, 0, .04), drag, .040, (0, 1, 0)), *brace(p(.40, -.03, -.03), side, .035, (0, 1, 0), True), *scissors(p(.57, 0, -r), p(.74, 0, -.33), p(.92, 0, -r * .8), .066), *brakes(wc, 1, R, w), collar(p(.36), d, r, .07, .018), *[collar(p(q), d, r, .016, .022, 'stl') for q in (.18, .46)],
+        hose([p(.02, -.03, -r - .01), p(.3, -.04, -r - .03), p(.5, -.05, -r - .02), p(.62, -.06, -.2), p(.74, -.06, -.33), p(.9, -.05, -.16), (l[0], y - .12, z + .06)], .010), hose([p(.02, .03, -r - .01), p(.3, .05, -r - .03), p(.5, .05, -r - .02), p(.62, .06, -.21), p(.74, .05, -.34), p(.9, .03, -.18), (l[0] + .02, y - .14, z + .05)], .010),
+        hose([p(.02, r, .05), p(.25, r + .012, .05), p(.5, r + .012, .04)], .007, 'cad'), box('pl', tuple(p(.42, r + .004, .01)), (.008, .07, .10), 'metal'), rod(l0 + A(-.02, .05, .02), l0 + A(-.02, 1, .02), [(0, .02), (.05, .02), (.06, .034), (.075, .034), (.075, 0)], 'stl', 10)]
+    return o
+
+def nosedoors(P, d1, d2, x, y0, y1, yh, zh, zc, k=.12):
+    """Left and right nose doors with white ribbed inner sides; x: half width, zc: inner face at the middle."""
+    zf = lambda q: zc + k * abs(q); o = []
+    for d, a in ((d1, 1), (d2, -1)):
+        inside(d, (-a * .3, 0, 1)); j = join('dn', [d, *doorribs((.03 * a, (x - .04) * a), y0 - .05, y1 + .05, zf, 5), *[bar(((x - .01) * a, y, zc + k * x + .0), ((x - .07) * a, y, zc + .12), .03, .03, .02, (0, 1, 0)) for y in (y0 - .2, y1 + .2)]]); P['doorN' + 'LR'[a > 0]] = pivot(j, (x * a, yh, zh), (0, 1, 0))

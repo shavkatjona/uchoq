@@ -24,7 +24,7 @@ export class Land {
     };
     this.u.tM.value = ht(this.hm); this.u.tF.value = ht(this.hf);
     const own = { ...this.u, nM: { value: normals(this.hm, RM) }, nF: { value: normals(this.hf, RF) }, near: { value: near }, mid: { value: mid }, far: { value: far }, grass: { value: grass }, grassN: { value: grassN }, soil: { value: soil }, soilN: { value: soilN } };
-    const mat = inAir(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), (s) => {
+    const mat = inAir(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 16 }), (s) => {
       Object.assign(s.uniforms, own);
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
         uniform highp sampler2D tM, tF; varying vec3 vW;
