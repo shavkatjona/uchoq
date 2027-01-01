@@ -8,7 +8,14 @@ export type Kind = keyof typeof K;
 /** colour, kind, and for walls: metres from window to window and from floor to floor. */
 export interface Skin { c: number; k?: Kind; a?: number; b?: number }
 type V3 = [number, number, number];
-const sunL = SUN.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -A), SX = -sunL.x / sunL.y, SZ = -sunL.z / sunL.y;
+/** Where a thing's top throws its shadow, per metre of height, in the world's own axes. */
+export const SX = -SUN.x / SUN.y, SZ = -SUN.z / SUN.y;
+const sunL = SUN.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -A), LX = -sunL.x / sunL.y, LZ = -sunL.z / sunL.y;
+/** Outline of a cloud of points. */
+export function hull(l: [number, number][]) {
+  const q = l.sort((a, b) => a[0] - b[0] || a[1] - b[1]), cr = (o: number[], a: number[], b: number[]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), half = (l: [number, number][]) => { const h: [number, number][] = []; for (const p of l) { while (h.length > 1 && cr(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop(); h.push(p); } h.pop(); return h; };
+  return [...half(q), ...half(q.slice().reverse())];
+}
 
 /** Collects faces of things that never move into one mesh, and the outlines of their shadows into another. Local frame: x = u, z = -v. */
 export class Kit {
@@ -20,7 +27,7 @@ export class Kit {
   /** Four corners, anticlockwise from outside; the first two along the bottom. */
   quad(a: V3, b: V3, c: V3, d: V3, s: Skin, off: [number, number] = [0, 0]) {
     const q = [a, b, c, d].map((x) => this.p(x).clone()), e = q[1].clone().sub(q[0]), f = q[3].clone().sub(q[0]), g = q[2].clone().sub(q[1]), W = e.length() || q[2].distanceTo(q[3]), H = Math.max(f.length(), g.length()), n = e.lengthSq() > 1e-8 ? e.clone().cross(q[2].clone().sub(q[0])) : q[2].clone().sub(q[0]).cross(f); n.normalize(); this.col.set(s.c); const i = this.P.length / 3, ud: [number, number][] = [[0, 0], [W, 0], [W, H], [0, H]];
-    q.forEach((x, k) => { this.P.push(x.x, x.y, x.z); this.N.push(n.x, n.y, n.z); this.C.push(this.col.r, this.col.g, this.col.b); this.S.push(ud[k][0] + off[0], ud[k][1] + off[1], W, H); this.D.push(K[s.k ?? 'plain'], s.a ?? 0, s.b ?? 0, (this.seed % 997) / 997); this.hull.push([x.x + SX * x.y, x.z + SZ * x.y]); });
+    q.forEach((x, k) => { this.P.push(x.x, x.y, x.z); this.N.push(n.x, n.y, n.z); this.C.push(this.col.r, this.col.g, this.col.b); this.S.push(ud[k][0] + off[0], ud[k][1] + off[1], W, H); this.D.push(K[s.k ?? 'plain'], s.a ?? 0, s.b ?? 0, (this.seed % 997) / 997); this.hull.push([x.x + LX * x.y, x.z + LZ * x.y]); });
     this.I.push(i, i + 1, i + 2, i, i + 2, i + 3); return this;
   }
   /** A box standing on y; x and z are its middle. Without `all`, its lower side is left out. */
@@ -46,13 +53,13 @@ export class Kit {
   }
   /** Shadow on the ground: the outline of everything put down since `at` began, seen from the sun. */
   private cast() {
-    const q = this.hull.sort((a, b) => a[0] - b[0] || a[1] - b[1]), cr = (o: number[], a: number[], b: number[]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), half = (l: [number, number][]) => { const h: [number, number][] = []; for (const p of l) { while (h.length > 1 && cr(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop(); h.push(p); } h.pop(); return h; }; if (q.length < 3) return;
-    const h = [...half(q), ...half(q.slice().reverse())], i = this.sp.length / 3; for (const p of h) this.sp.push(p[0], 0, p[1]); for (let k = 1; k + 1 < h.length; k++) this.si.push(i, i + k + 1, i + k); this.hull = [];
+    if (this.hull.length < 3) return;
+    const h = hull(this.hull), i = this.sp.length / 3; for (const p of h) this.sp.push(p[0], 0, p[1]); for (let k = 1; k + 1 < h.length; k++) this.si.push(i, i + k + 1, i + k); this.hull = [];
   }
   /** What stands here so far throws no shadow. */
   still() { this.hull = []; }
   /** Only the shadow of a box w by h by d. */
-  only(w: number, h: number, d: number) { this.hull = []; for (const x of [-w / 2, w / 2]) for (const z of [-d / 2, d / 2]) for (const y of [0, h]) { const q = this.p([x, y, z]); this.hull.push([q.x + SX * q.y, q.z + SZ * q.y]); } }
+  only(w: number, h: number, d: number) { this.hull = []; for (const x of [-w / 2, w / 2]) for (const z of [-d / 2, d / 2]) for (const y of [0, h]) { const q = this.p([x, y, z]); this.hull.push([q.x + LX * q.y, q.z + LZ * q.y]); } }
   get faces() { return this.I.length / 3; }
   build(skin: THREE.Material, shade: THREE.Material) {
     const o = new THREE.Group(), g = new THREE.BufferGeometry(), f = (n: string, a: number[], k: number) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, k)); f('position', this.P, 3); f('normal', this.N, 3); f('color', this.C, 3); f('face', this.S, 4); f('stuff', this.D, 4); g.setIndex(this.I); const m = new THREE.Mesh(g, skin); m.castShadow = m.receiveShadow = true; o.add(m);
