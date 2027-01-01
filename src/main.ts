@@ -18,7 +18,7 @@ import { PANORAMA, panoramaPanel } from './jet/panorama';
 import { touch } from './jet/touch';
 import { createVapour } from './jet/vapour';
 import { PLANES, type PlaneId } from './planes';
-import { FEET, Flight, KNOTS, clamp, scoreLanding, type CrashReason, type LandingScore, type Touchdown } from './sim/flight';
+import { FEED, FEET, Flight, KNOTS, clamp, scoreLanding, type CrashReason, type LandingScore, type Touchdown } from './sim/flight';
 import { RUNWAY, groundHeight, setRelief } from './sim/terrain-height';
 import { Tape, createCameras, cut, find, hold, lengthOf, type Pose, type Shot } from './film';
 import { hand, makeMovie } from './movie';
@@ -1811,7 +1811,7 @@ function frame(now: number) {
       ($('rocket') as HTMLButtonElement).disabled = !duel.missilesLeft; ($('decoy') as HTMLButtonElement).disabled = !duel.decoys.left;
     }
     if (clock < slipped) hud.glitch((slipped - clock) / 0.42);
-    const text = worded(taught ? 'The instructor has the controls. Just watch [Ustoz uchyapti, siz qarab turing]' : pilot.out > 0 ? "You're blacking out: let go, it will pass [Ko'z oldingiz qorong'ilashdi: qo'yib yuboring, o'tib ketadi]" : pilot.tired > 0.6 && flight.load > 6 ? "You're graying out: ease off the turn [Ko'zingiz qorong'ilashyapti: burilishni bo'shating]" : (mission === 'strike' && !flight.stalling && !(flight.pullUp && strike.phase === 'run') && strike.hint(flight, desk, elapsed)) || (mission === 'race' && !flight.stalling && race.hint(desk)) || (trial === 'glide' && !flight.onGround && !flight.pullUp && (flight.stalling ? 'Low speed! Lower the nose [Tezlik kam! Burunni pastga tushiring]' : gliding(flight, (touch, keys) => (desk ? keys : touch), elapsed))) || (mission === 'low' && !flight.stalling && !flight.pullUp && low.hint(flight, desk)) || (beside(mission) && !flight.stalling && !flight.pullUp && meet.hint(desk)) || (mission === 'duel' && !flight.stalling && !flight.pullUp && duel.hint(flight, desk)) || hint(flight, craft.plane, mission, elapsed, desk, way), hands());
+    const text = worded(taught ? 'The instructor has the controls. Just watch [Ustoz uchyapti, siz qarab turing]' : pilot.out > 0 ? "You're blacking out: let go, it will pass [Ko'z oldingiz qorong'ilashdi: qo'yib yuboring, o'tib ketadi]" : pilot.tired > 0.6 && flight.load > 6 ? "You're graying out: ease off the turn [Ko'zingiz qorong'ilashyapti: burilishni bo'shating]" : flight.drained > FEED - 3.5 && flight.load < 0.1 && !flight.pullUp ? 'Roll upright! No fuel reaches the engine [Samolyotni to\'g\'rilang! Dvigatelga yoqilg\'i yetmayapti]' : (mission === 'strike' && !flight.stalling && !(flight.pullUp && strike.phase === 'run') && strike.hint(flight, desk, elapsed)) || (mission === 'race' && !flight.stalling && race.hint(desk)) || (trial === 'glide' && !flight.onGround && !flight.pullUp && (flight.stalling ? 'Low speed! Lower the nose [Tezlik kam! Burunni pastga tushiring]' : gliding(flight, (touch, keys) => (desk ? keys : touch), elapsed))) || (mission === 'low' && !flight.stalling && !flight.pullUp && low.hint(flight, desk)) || (beside(mission) && !flight.stalling && !flight.pullUp && meet.hint(desk)) || (mission === 'duel' && !flight.stalling && !flight.pullUp && duel.hint(flight, desk)) || hint(flight, craft.plane, mission, elapsed, desk, way), hands());
     if (said !== text) { said = text; put($('hint'), text); hintHigh = $('hint').offsetHeight; }
     placeRadio(inside);
     if (mission === 'learn') lesson.update(dt, flight, controls.look(), true);
