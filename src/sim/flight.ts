@@ -492,8 +492,10 @@ export class Flight {
     // All of it stays within what forecasters call light, 1.5 to 6 m/s (Bureau of Meteorology); how much for each weather is a guess.
     const t = this.through, k = t * 0.06, p = 0.5 + 0.28 * Math.sin(k + 1) + 0.22 * Math.sin(k * 2.7 + 3);
     this.patch = 1 + (1.5 * p * p - 0.6) * clamp((clearance - 30) / 90, 0, 1); // the last metres before the runway stay as they were
-    this.patch *= 1 + (this.unrest - 1) * clamp((clearance - 30) / 90, 0, 1);
-    const strength = 0.9 * this.patch * clamp(clearance / 120, 0, 1) * clamp(1.25 - clearance / (2600 * Math.max(1, this.unrest)), 0.12, 1) + 0.9 * this.cloud;
+    // Over the roof of the rain, 3,300 m up, the air lies still in the sun.
+    const unrest = this.wet ? this.unrest + (0.5 - this.unrest) * clamp((this.pos.y - 3300) / 200, 0, 1) : this.unrest;
+    this.patch *= 1 + (unrest - 1) * clamp((clearance - 30) / 90, 0, 1);
+    const strength = 0.9 * this.patch * clamp(clearance / 120, 0, 1) * clamp(1.25 - clearance / (2600 * Math.max(1, unrest)), 0.12, 1) + 0.9 * this.cloud;
     this.gust.set(
       Math.sin(t * 0.83 + 1) + 0.5 * Math.sin(t * 2.17),
       Math.sin(t * 1.31) + 0.55 * Math.sin(t * 3.7 + 2) + 0.3 * Math.sin(t * 7.9),
