@@ -216,9 +216,11 @@ function homeward(f: Flight) {
   const { heading } = f.attitude(), { x, z } = f.pos, far = Math.hypot(x, z - GATE), nm = Math.max(1, Math.round(Math.hypot(x, z) / 1852)), a = asks(f);
   // Aimed straight at that place, a jet that cannot turn tightly enough circles round it for ever. So it goes past the field beside the runway first,
   // and turns in from there; one that comes from that side anyway turns in at once. (Six kilometres aside: a gentle turn at 250 kt is that wide.)
-  if (a.inbound ? z < 4500 : z > GATE + 2500 || (z > 7000 + Math.abs(x) * 0.36 && Math.cos(heading) > 0.3)) a.inbound = !a.inbound;
+  // Turned in from far aside it would meet the line close to the field and be sent round again: it turns in only where it meets the line eleven kilometres out.
+  if (a.inbound ? z < 4500 : (z > GATE + 2500 && z - Math.abs(x) / 1.96 > 11_000) || (z > 8500 + Math.abs(x) * 0.5 && Math.cos(heading) > 0.3) || (z > 8000 && Math.abs(x) > 7500 && Math.abs(x) < 16_000)) a.inbound = !a.inbound;
   // Onto the line of the runway, the more steeply the farther off it is
-  const to = a.inbound ? -Math.max(-1.1, Math.min(1.1, x / 3000)) : Math.atan2((x < 0 ? -6000 : 6000) - x, z - GATE - 5000);
+  // From aside and not far enough out it goes round a place beside the line, so that the line is not met too close to the field.
+  const aside = Math.abs(x), to = a.inbound ? -Math.sign(x) * (aside > 3500 ? Math.max(1.1, Math.atan2(aside - 2500, z - 15_000)) : Math.min(1.1, aside / 3000)) : Math.atan2((x < 0 ? -6000 : 6000) - x, z - GATE - 5000);
   const turn = Math.atan2(Math.sin(to - heading), Math.cos(to - heading)), near = far < 15_000;
   a.turn = held(a.turn, Math.abs(turn), 0.2, 0.07); a.much = held(a.much, Math.abs(turn), 0.6, 0.4);
   // With the wheels out 200 kt suit all four jets, without them 250.
@@ -231,11 +233,12 @@ function homeward(f: Flight) {
   a.high = high;
   a.low = f.heightAboveGround * 3.281 < (a.low ? 1400 : 900);
   const way = a.turn ? [`turn ${turn < 0 ? 'left' : 'right'}${a.much ? '' : ' a little'}`, `${a.much ? '' : 'biroz '}${turn < 0 ? 'chapga' : "o'ngga"} buriling`] : ["keep flying straight", "to'g'ri uching"];
+  // Once the throttle is back, height and speed go down together: one after the other, a fast jet comes to the line too high and has to go round.
   const also = a.slow || (a.low && f.controls.throttle < 0.45 && kt < 220) ? (a.low ? ['add throttle and climb', "tortqini oshirib, ko'tariling"] : ['add throttle to 200 kt', 'tortqini oshiring, 200 kt yetadi'])
     // With the wheels out the speed comes first: their doors tear off long before the height is reached.
     : out && a.fast && f.controls.throttle > 0.3 ? [`throttle back to ${V} kt`, `tezlikni ${V} kt gacha tushiring`]
     : a.low ? ['climb to 1500 ft', "1500 ft gacha ko'tariling"]
-    : a.fast ? (f.controls.throttle > 0.15 ? [`throttle back to ${V} kt`, `tezlikni ${V} kt gacha tushiring`] : [`let it slow to ${V} kt`, `tezlik ${V} kt ga tushsin`]) : a.high ? [`come down to ${a.to} ft`, `${a.to} ft gacha pasaying`] : null;
+    : a.fast && !(a.high && f.controls.throttle <= 0.15) ? (f.controls.throttle > 0.15 ? [`throttle back to ${V} kt`, `tezlikni ${V} kt gacha tushiring`] : [`let it slow to ${V} kt`, `tezlik ${V} kt ga tushsin`]) : a.high ? [`come down to ${a.to} ft`, `${a.to} ft gacha pasaying`] : null;
   if (also && !a.turn) way.splice(0, 2);
   const say = [way[0], also?.[0]].filter(Boolean).join(', '), uz = [way[1], also?.[1]].filter(Boolean).join(', ');
   return `Runway ${nm} NM: ${say} [Yo'lakkacha ${nm} NM: ${uz}]`;

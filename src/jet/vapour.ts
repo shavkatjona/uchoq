@@ -74,8 +74,8 @@ export function createVapour(detail: Texture, clouds: Texture) {
   const spray = [new Ribbon(0.9, 2.5, 0.2, 2.4), new Ribbon(0.9, 2.5, 0.2, 2.4)];
   const uniforms = { ...WEATHER, grain: { value: detail }, power: { value: 0 }, time: { value: 0 } };
   const sheet = (kind: number) => new ShaderMaterial({
-    transparent: true, depthWrite: false, side: DoubleSide, uniforms: { ...uniforms, power: { value: 0 }, kind: { value: kind } },
-    vertexShader: 'varying vec2 u, q; varying vec3 n, v; void main(){ u = uv; q = position.xz + position.y * vec2(1.7, 2.3); vec4 p = modelViewMatrix * vec4(position, 1.0); v = -p.xyz; n = normalMatrix * normal; gl_Position = projectionMatrix * p; }',
+    transparent: true, depthWrite: false, side: DoubleSide, uniforms: { ...uniforms, power: { value: 0 }, kind: { value: kind }, flex: { value: 0 } },
+    vertexShader: 'uniform float kind, flex; varying vec2 u, q; varying vec3 n, v; void main(){ u = uv; q = position.xz + position.y * vec2(1.7, 2.3); vec4 p = modelViewMatrix * vec4(position + vec3(0.0, kind < 0.5 ? flex * uv.x * uv.x * (1.5 - 0.5 * uv.x) : 0.0, 0.0), 1.0); v = -p.xyz; n = normalMatrix * normal; gl_Position = projectionMatrix * p; }',
     fragmentShader: `varying vec2 u, q; varying vec3 n, v; uniform sampler2D grain; uniform float power, time, kind; uniform vec3 uLit;
       void main(){
         float m, shade = 1.0, slant = abs(dot(normalize(n), normalize(v)));
@@ -175,13 +175,15 @@ export function createVapour(detail: Texture, clouds: Texture) {
         q.age = -i * 0.03; q.drift.copy(f.vel).multiplyScalar(0.10 * s).setY(0.9 + hard * 0.2);
       }
     },
-    update(dt: number, f: Flight, eye: Vector3, time: number) {
+    /** `flex`: how far the wing tips have risen */
+    update(dt: number, f: Flight, eye: Vector3, time: number, flex = 0) {
       uniforms.time.value = time;
       // Low down the air is damp enough for mist; cold trails begin near 8 km.
       const damp = clamp(1.2 - f.altitude / 4500, 0, 1), 
         // Under rain and in fog the air holds almost all the water it can: a gentle turn is enough. How gentle is a guess.
         full = Math.max(WEATHER.uRain.value * clamp((3000 - f.altitude) / 500, 0, 1), WEATHER.uFog.value * clamp((FOG_TOP + 150 - f.altitude) / 150, 0, 1)),
         pull = clamp((f.load - 4.2 + 1.9 * full) / 3.2, 0, 1) * damp;
+      wing.uniforms.flex.value = flex;
       wing.uniforms.power.value = pull * 0.85;
       wings.visible = pull > 0.02;
       // The whirls need a steep angle more than a heavy load.
@@ -194,7 +196,7 @@ export function createVapour(detail: Texture, clouds: Texture) {
       cone.position.set(0, 0.1, behind + 3.4 * clamp((M - 0.935) / 0.08, 0, 1));
       const [x, y, z] = look.lamps.red;
       const thread = (f.onGround ? 0 : clamp(Math.max((f.load - 3 + 1.8 * full) / (2.5 - 0.9 * full), full * (f.alpha - 0.10) / 0.08), 0, 1)) * clamp(damp + 0.25, 0, 1) * 0.8;
-      tips.forEach((r, i) => r.update(dt, p.set(i ? x : -x, y, z - look.cg + 0.9).applyQuaternion(f.quat).add(f.pos), thread, eye));
+      tips.forEach((r, i) => r.update(dt, p.set(i ? x : -x, y + flex, z - look.cg + 0.9).applyQuaternion(f.quat).add(f.pos), thread, eye));
       if (f.wet) {
         const s = f.onGround ? clamp((f.speed - 20) / 45, 0, 1) * 0.42 : 0;
         spray.forEach((r, i) => r.update(dt, p.set(i ? 1.7 : -1.7, -1.35, 2.6).applyQuaternion(f.quat).add(f.pos), s, eye));
