@@ -1869,7 +1869,7 @@ function frame(now: number) {
   const metal = sliding > 3 && SHARP.includes(flight.crash!) && flight.onPavement();
   if (metal) {
     lit = clock; v.copy(flight.pos).addScaledVector(push.copy(flight.vel).normalize(), -4).setY(drawnHeight(flight.pos.x, flight.pos.z) + 0.12);
-    decoys.sparks(v, flight.vel, Math.min(14, Math.ceil(sliding * dt * 5)));
+    decoys.sparks(v, flight.vel, Math.min(30, Math.ceil(sliding * dt * 11)));
     if ((grind -= dt) <= 0) { grind = 0.13; sound.scrape(true); }
   }
   // In the hangar nothing else is drawn; the airfield is drawn once behind it whenever something of it is new, so that the flight begins without a stop.
