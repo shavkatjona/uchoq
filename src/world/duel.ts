@@ -4,6 +4,7 @@ import {
 import type { JetFiles } from '../assets';
 import { createArm, createArms } from '../jet/arms';
 import { createJet } from '../jet/model';
+import { createVapour } from '../jet/vapour';
 import { PLANES } from '../planes';
 import type { Duel, Event, Foe } from '../sim/duel';
 import { Flight, clamp } from '../sim/flight';
@@ -17,7 +18,7 @@ import { haloPicture, missileShape, paint } from './strike';
 const JETS = 3, MISSILES = 8, CHUTES = 3;
 
 /** The other jets, the missiles and what is left of those that were hit. They are F-16s in dark paint, as the squadrons fly them that play the enemy in training. */
-export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>) {
+export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>, detail: Texture) {
   const group = new Group(), blast = createBlast(); group.add(blast.group); group.visible = false;
   const halo = haloPicture(), white = paint('#e9e5da'), dark = paint('#3b3f42'), missiles = Array.from({ length: MISSILES }, () => missileShape(white, dark, halo));
   // Those of jets are slimmer than those from the ground.
@@ -32,6 +33,8 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>) {
   const coatOf = new WeakMap<Foe, string>();
   const skins: MeshStandardMaterial[][] = [], coats: string[] = [];
   const poses = Array.from({ length: JETS }, () => { const p = new Flight(); p.startInAir(3000, 240, 1); p.gear = 0; p.rpm = 0.95; return p; });
+  // White mist over the wings in a hard turn. The threads from the tips are drawn below, so only the part on the jet is used.
+  const mists = poses.map(() => createVapour(detail)), haze = createVapour(detail);
   const forward = new Vector3(0, 0, 1);
   // Fire where the rounds struck: a small one beside the wing's root, which every hit makes larger, and a flash with each hit
   const fires = Array.from({ length: JETS }, () => ({ parts: Array.from({ length: 3 }, (_, i) => { const s = new Sprite(new SpriteMaterial({ map: halo, color: i ? '#ff8a35' : '#ffd08a', blending: AdditiveBlending, depthWrite: false, transparent: true })); s.visible = false; group.add(s); return s; }), life: 1, flash: 0, side: 1, tips: [{}, {}], foe: null as Foe | null }));
@@ -42,8 +45,9 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>) {
     /** `files`: the other side's jet, `ours`: the player's kind, which the partner flies too */
     prepare(files: JetFiles, ours: JetFiles, sky: Texture) {
       if (jets.length) return;
-      mate = createJet(ours, PLANES.f35.look); liner = createLiner(sky); group.add(mate.group, liner);
+      mate = createJet(ours, PLANES.f35.look); liner = createLiner(sky); group.add(mate.group, liner); haze.fit(PLANES.f35.look);
       mate.group.traverse((o) => { const m = (o as Mesh).material as MeshStandardMaterial | undefined; if (m?.isMeshStandardMaterial) { m.envMap = sky; m.envMapIntensity = 0.8; } });
+      mate.group.add(haze.onJet);
       jets = Array.from({ length: JETS }, () => createJet(files, PLANES.f16.look));
       for (const [i, j] of jets.entries()) {
         skins[i] = [];
@@ -53,6 +57,7 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>) {
           m.envMap = sky; m.envMapIntensity = 0.7; if (m.map && !skins[i].includes(m)) skins[i].push(m);
         });
         j.group.visible = false; group.add(j.group);
+        mists[i].fit(PLANES.f16.look); j.group.add(mists[i].onJet);
       }
     },
     clear() { blast.clear(); scraps.clear(); for (const k of fires) k.foe = null; },
@@ -78,7 +83,7 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>) {
         if (coats[i] !== coat) { coats[i] = coat; for (const m of skins[i]) (m.color as Color).set(coat); }
         // The burner while it pulls hard; tail, ailerons and wings work as its turn asks
         const pose = poses[i]; pose.rpm = e.life > 0 && e.load > 2.5 ? 1 : 0.7; pose.mime(e.quat, e.load, e.tilt, e.vel.length(), dt);
-        j.update(pose, clock);
+        j.update(pose, clock); pose.pos.copy(e.pos); mists[i].update(dt, pose, eye.position, clock, j.flex());
         const k = fires[i], hurt = 1 - e.life;
         if (k.foe !== e) { Object.assign(k, { foe: e, life: e.life, flash: 0, side: Math.random() < 0.5 ? -1 : 1 }); for (const t of k.tips) ribbons.cut(t); }
         if (e.life < k.life) { k.flash = 1; if (e.life <= 0) scraps.scatter(e.pos, e.vel, 16); else scraps.scatter(e.pos, e.vel, 2); }
@@ -104,7 +109,7 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>) {
       if (mate) {
         const m = d.mate; mate.group.visible = !m.gone;
         if (!m.gone) {
-          mate.group.position.copy(m.pos); mate.group.quaternion.copy(m.quat); mate.group.scale.setScalar(size_(m.pos)); friend.rpm = m.load > 3 ? 1 : 0.8; friend.mime(m.quat, m.load, m.tilt, m.vel.length(), dt); mate.update(friend, clock);
+          mate.group.position.copy(m.pos); mate.group.quaternion.copy(m.quat); mate.group.scale.setScalar(size_(m.pos)); friend.rpm = m.load > 3 ? 1 : 0.8; friend.mime(m.quat, m.load, m.tilt, m.vel.length(), dt); mate.update(friend, clock); friend.pos.copy(m.pos); haze.update(dt, friend, eye.position, clock, mate.flex());
           if (m.life <= 0) ribbons.ribbon(m.quat, m.pos, dt, 1.8, 7, true); else if (d.peril > 0.55) ribbons.ribbon(m, m.pos, dt, 3, 1.8);
         }
       }

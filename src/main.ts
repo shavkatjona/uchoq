@@ -163,7 +163,7 @@ world.add(sky, land.group, airport.group, clouds.mesh, rush.group, vapour.group)
 const found = () => mission === 'range' ? range.balloons.map((b) => b.at) : contacts.map((c) => c.at);
 const range = new Range(groundHeight), smoke = createSmoke(), gunfire = createGunfire(smoke), balloons = createBalloons(smoke);
 world.add(smoke.points, gunfire.group);
-const strike = new Strike(), ground = createStrikeScene(smoke), decoys = createFlareScene(), duel = new Duel(groundHeight), rivals = createDuelScene(decoys);
+const strike = new Strike(), ground = createStrikeScene(smoke), decoys = createFlareScene(), duel = new Duel(groundHeight), rivals = createDuelScene(decoys, assets.detail);
 const low = new Low(), assist = new Assist(), steady = new Steady(), guard = new Guard(), apart_ = { right: 0, up: 0 };
 const race = new Race(), course3 = createRaceScene(), meet = new Meet(), big = createMeetScene();
 /** Modes in the winter gorge, and modes beside a big aircraft */
@@ -217,14 +217,15 @@ function assemble(id: PlaneId, files: JetFiles) {
 }
 /** The jet that leads the way in the gorge mission: the same shape, moved along its path instead of flown */
 let leader: ReturnType<typeof createJet> | null = null;
+const mist = createVapour(assets.detail); // what the leader's wings draw into the damp air of the gorge
 const leading = new Flight(); leading.startInAir(1000, 230, 0.8); leading.gear = 0; leading.rpm = 0.85;
 function bringLeader() {
   if (!leader) {
     leader = createJet(craft.files, craft.plane.look); leading.spec = craft.plane.flight;
     leader.group.traverse((o) => { const m = (o as Mesh).material as MeshStandardMaterial | undefined; if (m?.isMeshStandardMaterial) { m.envMap = reflections; m.envMapIntensity = 0.8; } });
-    world.add(leader.group);
+    mist.fit(craft.plane.look); leader.group.add(mist.onJet); world.add(leader.group, mist.group);
   }
-  leader.group.visible = true;
+  leader.group.visible = mist.group.visible = true; mist.clear();
 }
 
 /** Weather is chosen for the flights over the valley; the fights and the lesson keep the clear noon they were drawn for. */
@@ -841,7 +842,7 @@ function start(m: Mission, from = 0, show = false) {
   land.gorge(canyon(m)); hud.snow(canyon(m) || picked(m) === 'fog' || picked(m) === 'dawn' || (picked(m) === 'night' && amplified)); sky.material.uniforms.winter.value = canyon(m) ? 1 : 0; ground.group.visible = canyon(m);
   // The race runs through the same gorge, with the same bridges in it.
   if (canyon(m)) { strike.start(flight, m === 'strike' ? from : 0); ground.clear(strike); }
-  if (m === 'strike') bringLeader(); else if (leader) leader.group.visible = false;
+  if (m === 'strike') bringLeader(); else if (leader) leader.group.visible = mist.group.visible = false;
   course3.group.visible = m === 'race'; big.group.visible = beside(m);
   if (m === 'race') { race.start(flight, bestRace()); if (race.best) course3.fit(craft.files, craft.plane, reflections); }
   if (beside(m)) { meet.start(flight, m); big.show(m, reflections); }
@@ -863,7 +864,7 @@ function menu() {
   leaveAce(); lesson.stop(); way.active = false;
   mode = 'menu'; chapter = -1; stumbled = 0; snap = true; outside = false; radio.silence(); daily.draw();
   balloons.group.visible = ground.group.visible = rivals.group.visible = course3.group.visible = big.group.visible = false; rivals.strip(); contacts.length = 0; land.gorge(false); sky.material.uniforms.winter.value = 0; smoke.clear();
-  if (leader) leader.group.visible = false;
+  if (leader) leader.group.visible = mist.group.visible = false;
   flight.startOnRunway();
   $('dialog').hidden = true; $('flight').hidden = true; target.group.visible = false;
   steps.open();
@@ -1907,7 +1908,8 @@ function frame(now: number) {
     if (leader) {
       if (replay > 0) leader.group.visible = false;
       leader.group.position.copy(strike.lead.pos); leader.group.scale.setScalar(larger(strike.lead.pos.distanceTo(eye.position), eye.projectionMatrix.elements[5] * renderer.domElement.height / 2)); leader.group.quaternion.copy(strike.lead.quat);
-      leading.mime(strike.lead.quat, null, 0, strike.lead.speed, dt); leader.update(leading, clock); leader.bombs(strike.lead.dropped ? 1 : 2);
+      leading.pos.copy(strike.lead.pos); leading.mime(strike.lead.quat, null, 0, strike.lead.speed, dt); leader.update(leading, clock);
+      mist.group.visible = leader.group.visible; mist.update(dt, leading, eye.position, clock, leader.flex(), leader.group.scale.x); leader.bombs(strike.lead.dropped ? 1 : 2);
     }
   }
   if (course3.group.visible && mode !== 'paused') course3.update(dt, race, eye.position, clock);
