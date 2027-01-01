@@ -370,8 +370,9 @@ function groundMaterial(a: Assets) {
         // The painted noon shadows go, those of the present sun come; under a closed sky there are none.
         vec3 cast2 = texture2D(thrown, q2 / ${BLOCK.toFixed(1)}).rgb;
         // Close by, real trees stand there or nothing: a painted crown gives way to the ground of its yard.
-        float blot = cast2.b * smoothstep(900.0, 450.0, d); if (blot > 0.0) street = mix(street, textureLod(town, q2 / ${BLOCK.toFixed(1)}, 4.0).rgb * clamp(0.55 + light * 2.2, 0.6, 1.25) * (1.0 + 0.7 * a1.r + 0.5 * a2.g), blot);
-        street *= mix(1.0, 4.2, cast2.r) * mix(vec3(1.0), mix(vec3(0.24, 0.27, 0.32), vec3(0.50, 0.55, 0.64), uDawn), cast2.g * (1.0 - 0.9 * max(uRain, uFog)));
+        float bare2 = smoothstep(900.0, 450.0, d), blot = smoothstep(0.42, 0.85, cast2.b) * bare2; if (blot > 0.0) street = mix(street, textureLod(town, q2 / ${BLOCK.toFixed(1)}, 4.0).rgb * clamp(0.55 + light * 2.2, 0.6, 1.25) * (1.0 + 0.7 * a1.r + 0.5 * a2.g), blot);
+        cast2.g = max(cast2.g, smoothstep(0.1, 0.32, cast2.b) * (1.0 - bare2));
+        street *= mix(1.0, 4.2, cast2.r * (1.0 - blot)) * mix(vec3(1.0), mix(vec3(0.24, 0.27, 0.32), vec3(0.50, 0.55, 0.64), uDawn), cast2.g * (1.0 - 0.9 * max(uRain, uFog)));
         // Fields of 200 by 320 m, some sown across the others, with a dirt track between them
         vec2 cell = floor(q2 / vec2(200.0, 320.0)), in2 = q2 - cell * vec2(200.0, 320.0);
         float pick = fract(sin(dot(cell, vec2(12.7, 78.2))) * 437.5);
@@ -386,7 +387,10 @@ function groundMaterial(a: Assets) {
         vec3 kind = sown < 0.3 ? vec3(0.085, 0.135, 0.035) : sown < 0.5 ? vec3(0.14, 0.17, 0.05) : sown < 0.72 ? vec3(0.20, 0.135, 0.08) : sown < 0.88 ? vec3(0.30, 0.24, 0.13) : vec3(0.045, 0.075, 0.025);
         soft = mix(soft * (0.8 + 0.4 * fract(sown * 9.0)), kind, 0.6);
         vec3 crop = texture2D(field, (pick < 0.5 ? q2 : q2.yx) / 128.0).rgb;
-        float rows = (crop.r - 0.45) * (0.25 + 0.5 * fract(pick * 7.0)) * exp(-d / 420.0) + ((crop.g - 0.5) * 1.3 + (crop.b - 0.5) * 0.9) * smoothstep(-200.0, 900.0, d);
+        // Cotton and ploughed land lie in rows. Corn stands close like a fur, and only the tractor's two wheels leave lines in it, every 16 m.
+        bool corn = sown < 0.5 || (sown > 0.72 && sown < 0.88);
+        float rows = (crop.r - 0.45) * (0.25 + 0.5 * fract(pick * 7.0)) * (corn ? 0.16 : 0.85) * exp(-d / 420.0) + ((crop.g - 0.5) * 1.3 + (crop.b - 0.5) * 0.9 * smoothstep(150.0, 900.0, d)) * smoothstep(-200.0, 900.0, d);
+        if (corn && d < 3000.0) { float u = pick < 0.5 ? q2.x : q2.y; rows -= 0.42 * line(abs(abs(mod(u + 0.5 * a2.g, 16.0) - 8.0) - 0.9), 0.28, fwidth(u)) * smoothstep(3000.0, 1200.0, d); }
         vec2 rim = min(in2, vec2(200.0, 320.0) - in2);
         float edge = min(rim.x, rim.y) + a2.r * 1.5;
         float track = (1.0 - smoothstep(1.8, 2.6, edge)) * (1.0 - 0.6 * smoothstep(0.45, 0.3, edge)), verge = smoothstep(2.4, 3.2, edge) * (1.0 - smoothstep(4.5, 7.0, edge));
