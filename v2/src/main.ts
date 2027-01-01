@@ -162,9 +162,11 @@ interface Play { j: Own; f: Flight; s: Systems; w: Flow; cock: Cockpit; ap: Auto
 let play: Play | null = null, chase = false, far = 1, paused = false, ends = 0, over = 0; const box: Record<string, HTMLElement> = {}; const ring = new THREE.Sprite(new THREE.SpriteMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const d = c.getContext('2d')!; d.strokeStyle = '#000'; d.lineWidth = 15; d.beginPath(); d.arc(64, 64, 52, 0, 7); d.stroke(); d.strokeStyle = '#f5c518'; d.lineWidth = 9; d.beginPath(); d.arc(64, 64, 52, 0, 7); d.stroke(); return new THREE.CanvasTexture(c); })(), depthTest: false, depthWrite: false, toneMapped: false })); ring.renderOrder = 30;
 function cockpit(j: Own) { /* the chief walks round to where the pilot sees him */ if (mode === 'climb') { people.chief.face.copy(spot(j, 0, 4)); } if (!j.cock) { j.cock = new Cockpit(j.id); const e = SPECS[j.id].eye; j.cock.root.position.set(e[0], e[1], e[2]); j.m.root.add(j.cock.root); j.cock.attach(j.m); first(j.cock.root, -6); } for (const k of HERE) if (jets[k].cock) jets[k].cock!.show(k === j.id); j.m.crew(false); j.cock.pilot.root.visible = false; ring.visible = false; return j.cock; }
 /** The chief takes the ladder off before the canopy closes and lays it outside the wing's way. */
+/** An upright screen sees only some 23 degrees to each side, so there the chief stands further ahead, clear of its edge. */
+const tall = () => innerHeight > innerWidth * 1.1, front = (j: Own) => tall() ? spot(j, -3.9, -11.5) : spot(j, -4.6, -6.5);
 const errand = new Errand(() => people.chief), ahead = (j: Own) => spot(j, 0, -9).sub(spot(j, 0, 0));
 const stow = (j: Own) => j.parked.ladder.drop(spot(j, -11, 1.5), ahead(j), scene);
-function takeAway(j: Own) { const l = j.parked.ladder, z = SPECS[j.id].eye[2]; errand.begin([{ go: spot(j, -2.75, z + .1) }, { act: () => l.lift(scene) }, { go: spot(j, -7, z - 1) }, { go: spot(j, -10.4, 1.5) }, { act: () => l.put(spot(j, -11, 1.5), ahead(j)) }, { go: spot(j, -4.6, -6.5) }]); }
+function takeAway(j: Own) { const l = j.parked.ladder, z = SPECS[j.id].eye[2]; errand.begin([{ go: spot(j, -2.75, z + .1) }, { act: () => l.lift(scene) }, { go: spot(j, -7, z - 1) }, { go: spot(j, -10.4, 1.5) }, { act: () => l.put(spot(j, -11, 1.5), ahead(j)) }, { go: front(j) }]); }
 /** The place before the hangar doors where the jet will stand, `l` metres to its left. */
 const standAt = (j: Own, l: number, on = 0) => { const r = HOME[j.bay], a = r[r.length - 2], b = r[r.length - 1], p = world(a[0], a[1]), q = world(b[0], b[1]), n = Math.hypot(q.x - p.x, q.z - p.z), x = (q.x - p.x) / n, z = (q.z - p.z) / n; return new THREE.Vector3(q.x + z * l + x * on, 0, q.z - x * l + z * on); };
 /** While the jet is far away the ladder is laid ready beside the place where he will stop it. He brings it when the engines are still. */
@@ -174,7 +176,7 @@ function bring(j: Own) { const l = j.parked.ladder, c = people.chief, z = SPECS[
 function chiefStep(s: string) {
   const c = people.chief, { j, w } = play!;
   if (s === 'taxi' && errand.busy) { errand.clear(); stow(j); }
-  if (s === 'canopy' || s === 'check' || s === 'taxi') { const p = spot(j, -11.2, -25); if (errand.busy) errand.last(p); else c.goal.copy(p); c.face.copy(spot(j, 0, 3)); }
+  if (s === 'canopy' || s === 'check' || s === 'taxi') { const p = spot(j, -11.2, tall() ? -38 : -25); if (errand.busy) errand.last(p); else c.goal.copy(p); c.face.copy(spot(j, 0, 3)); }
   if (s === 'vacate') ready_(j);
   if (s === 'home') { const r = HOME[w.bay], [a, b] = [r[r.length - 2], r[r.length - 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), at = (d: number) => world(b[0] + (b[0] - a[0]) / l * d, b[1] + (b[1] - a[1]) / l * d); c.put(at(24).setY(0), at(-30).setY(0)); }
   if (s === 'open') { c.sign = ''; bring(j); }
