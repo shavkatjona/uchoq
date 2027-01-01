@@ -9,6 +9,8 @@ export const PHONE = matchMedia('(pointer: coarse)').matches;
 export const TOUCH = PHONE || navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches;
 
 /** What is being loaded, for the line on the first screen. */
+/** Resolves once the garage is on the screen: what is not seen there waits for it. */
+export let reveal = () => {}; export const shown = new Promise<void>((f) => { reveal = f; });
 export const load = { all: 0, done: 0, tell: () => {} };
 const track = <T>(p: Promise<T>) => { load.all++; load.tell(); return p.finally(() => { load.done++; load.tell(); }); };
 async function get(url: string) {

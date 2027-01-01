@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { glb, PHONE, tex } from '../util';
+import { glb, PHONE, tex, shown } from '../util';
 import { inAir } from './sky';
 
 /** The vehicles made by tools/cars.py and the aircraft by tools/planes.py: four sheets of pictures, every shape in three grades by distance, all of one kind drawn in one go. Paint is grey on the sheet, its colour comes with each vehicle. */
@@ -22,7 +22,7 @@ export class Fleet {
   constructor() { this.ready = this.load(); }
   add(k: Kind, c: readonly number[], m = new THREE.Matrix4()): Ride { const r = { k, m: m.clone(), c, on: true }; this.all.push(r); return r; }
   private async load() {
-    const t = PHONE ? '-s' : ''; await Promise.all(['small', 'big', 'air1', 'air2'].map(async (s) => {
+    const t = PHONE ? '-s' : ''; await shown; await Promise.all(['small', 'big', 'air1', 'air2'].map(async (s) => {
       const [g, map, normalMap, orm] = await Promise.all([glb(`land/cars-${s}.glb`), tex(`land/cars-${s}-color${t}.webp`, { srgb: true }), tex(`land/cars-${s}-normal${t}.webp`), tex(`land/cars-${s}-orm${t}.webp`)]);
       const mat = inAir(new THREE.MeshStandardMaterial({ map, normalMap, aoMap: orm, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1 }), (q) => { q.fragmentShader = q.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 2. * vColor.rgb, diffuseColor.a); diffuseColor.a = 1.; roughnessFactorWet = uDay.y;').replace('#include <common>', '#include <common>\nfloat roughnessFactorWet = 0.;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, min(roughnessFactor, .22), roughnessFactorWet * .8);'); }, 'fleet');
       g.updateMatrixWorld(true); const by = new Map<string, THREE.BufferGeometry>(); g.traverse((o) => { if ((o as THREE.Mesh).isMesh) { const n = SHEET[o.name.replace(/_\d$/, '')] ? o.name : o.parent!.name; by.set(n, plain(o as THREE.Mesh)); } });
