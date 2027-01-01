@@ -56,6 +56,8 @@
 #keys button{position:relative;min-height:38px;padding:0 6px 0 20px;border-radius:8px;text-align:left;background:var(--metal);box-shadow:var(--edge);font-weight:600;line-height:1.15}
 #keys button::before{content:"";position:absolute;left:8px;top:10px;bottom:10px;width:5px;border-radius:3px;background:#0a0d0f;box-shadow:inset 0 0 0 1px #4d575e}
 #keys small{display:block;font-size:14px;font-weight:600;color:var(--dim)}
+/* Upright the state stands beside the name: three lines do not fit on an iPhone with the browser's bars. */
+@container(min-width:376px){#stage:not(.wide) #keys small{position:absolute;right:6px;top:0;bottom:0;display:flex;align-items:center;font-size:13px;letter-spacing:-.01em}}
 #keys .on::before{background:var(--lamp);box-shadow:0 0 9px var(--lamp)}
 #keys .on small{color:var(--lamp)}
 #gear,#flaps{--lamp:var(--green)}#brake{--lamp:var(--amber)}

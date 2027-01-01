@@ -1,27 +1,41 @@
-import { pounds, pph } from '../ui/units';
-import { FEET, KNOTS, clamp } from '../sim/flight';
+import { kilopounds, pounds, pph } from '../ui/units';
+import { clamp, type Flight } from '../sim/flight';
 import { readings } from './readings';
 import type { DrawPanel, PanelSpec } from './cockpit';
 import { fuelFlow, horizon } from './panorama';
 
 /** The F-22: head-up display on one curved glass, keypad below it, two small screens, one large with a smaller one on each side and below. No canopy bow. */
 export const RAPTOR: PanelSpec = {
-  boresight: { x: 557, y: 625 }, windowBottom: 1150, screensBottom: 1700, focal: 1.2375, wide: { top: 425, bottom: 1425 }, dials: { top: 960, bottom: 1680 }, rails: 0, lit: 'f22-lit.webp', screens: [[556, 966, 100, 97], [304, 1064, 112, 88], [700, 1064, 112, 88], [447, 1184, 222, 223], [226, 1215, 173, 173], [717, 1215, 174, 173], [471, 1499, 174, 175]], sides: '44%',
+  boresight: { x: 557, y: 625 }, windowBottom: 1150, screensBottom: 1700, focal: 1.2375, wide: { top: 425, bottom: 1425 }, dials: { top: 960, bottom: 1680 }, rails: 0, lit: 'f22-lit.webp', screens: [[556, 966, 100, 97], [304, 1064, 112, 88], [700, 1064, 112, 88], [447, 1184, 222, 223], [226, 1215, 173, 173], [717, 1215, 174, 173], [471, 1499, 174, 175]], sides: '44%', glass: '19.5%',
   parts: { map: [447, 1185, 221, 221], fuel: [471, 1500, 173, 173], state: [718, 1215, 172, 172] },
   symbols: {
-    outline: [[430, 490], [492, 466], [624, 466], [686, 490], [712, 535], [704, 900], [412, 900], [404, 535]],
-    left: 414, right: 702, top: 474, helmet: false,
+    // As wide as tools/glass22.py makes the glass
+    outline: [[258, 515], [310, 489], [400, 470], [500, 462], [614, 462], [714, 470], [804, 489], [856, 515], [862, 540], [853, 905], [261, 905], [252, 540]],
+    left: 296, right: 818, top: 474, helmet: false,
   },
 };
 
 const WHITE = '#eef2ee', DIM = '#8fa3a0', LINE = '#33464a', GREEN = '#4dff88', AMBER = '#ffc145', RED = '#ff5340', BLUE = '#62b8ff';
 type G = CanvasRenderingContext2D;
 
+/** Everything the jet has to say, the worst first: warnings, cautions, advisories */
+export function messages(f: Flight): [string, 'warning' | 'caution' | 'advisory'][] {
+  const list: [string, 'warning' | 'caution' | 'advisory'][] = [];
+  if (f.pullUp) list.push(['PULL UP', 'warning']);
+  if (f.flameout || f.starved) list.push(['ENG FAIL', 'warning']);
+  if (f.stalling) list.push(['STALL', 'warning']);
+  if (f.wheelsForgotten) list.push(['GEAR UP', 'warning']);
+  if (f.tooFast) list.push(['OVRSPD', 'warning']);
+  if (f.gearJammed) list.push(['GEAR', 'caution']); else if (f.gearTooFast) list.push(['GEAR SPD', 'caution']);
+  if (f.lowFuel) list.push(['FUEL LO', 'caution']);
+  if (f.controls.brake && !f.onGround) list.push(['SPD BRK', 'advisory']);
+  return list;
+}
+
 export function raptorPanel(map: HTMLCanvasElement): DrawPanel {
   const burn = fuelFlow();
-  return (g, f) => {
+  return (g, f, few) => {
     const { pitch, bank, heading } = f.attitude();
-    const kt = f.indicated * KNOTS, ft = f.altitude * FEET;
     const flow = burn(f), low = f.lowFuel, moving = f.gear > 0.01 && f.gear < 0.99;
     const text = (s: string, x: number, y: number, size: number, color = WHITE, align: CanvasTextAlign = 'center') => {
       g.font = `700 ${size}px Arial, sans-serif`; g.fillStyle = color; g.textAlign = align; g.fillText(s, x, y);
@@ -46,17 +60,26 @@ export function raptorPanel(map: HTMLCanvasElement): DrawPanel {
       text('M', 564, 1039, 19, DIM, 'left'); text(readings.mach.toFixed(2), 648, 1039, 33, GREEN, 'right');
     });
 
-    // Two small screens beside it: speed and height, or what is wrong
-    const danger = f.pullUp || f.stalling || f.wheelsForgotten || f.gearTooFast || f.tooFast, flash = performance.now() % 500 < 320;
+    // Two small screens beside it. Left: the standby flight group, a small horizon of its own with speed and height. Right: what is wrong, all of it at once; else the fuel.
+    // That these screens show just this, twelve messages at most, is known (oocities.org/southbeach/bay/8200/Cockpit.htm); which side shows what, and the names, are by judgement.
     screen(304, 1064, 112, 88, () => {
-      text('AIRSPEED', 312, 1080, 18, DIM, 'left'); text(String(Math.round(kt)), 360, 1116, 44, f.tooFast || f.stalling ? RED : WHITE); text('kt', 408, 1141, 15, DIM, 'right');
+      horizon(g, 304, 1064, 112, 88, 360, 1097, pitch, bank, 1.1);
+      g.fillStyle = 'rgba(3,7,9,.86)'; g.fillRect(304, 1123, 112, 29);
+      const size = few ? 25 : 22; text(String(Math.round(readings.kt)), 308, 1139, size, f.tooFast || f.stalling ? RED : WHITE, 'left'); text(String(Math.round(readings.ft / 10) * 10), 412, 1139, size, WHITE, 'right');
     });
     screen(700, 1064, 112, 88, () => {
-      const trouble = f.stalling ? 'STALL' : f.tooFast ? 'OVERSPEED' : f.pullUp ? 'PULL UP' : f.wheelsForgotten || f.gearTooFast || f.gearJammed ? 'GEAR' : low ? 'FUEL' : '';
-      if (trouble) {
-        if (!danger || flash) { g.fillStyle = danger ? '#7d1409' : '#5a3d00'; g.fillRect(700, 1064, 112, 88); }
-        text(trouble, 756, 1108, 18, danger ? '#fff' : AMBER);
-      } else { text('ALTITUDE', 708, 1080, 17, DIM, 'left'); text(String(Math.round(ft / 10) * 10), 756, 1116, 37, WHITE); text('ft', 804, 1141, 15, DIM, 'right'); }
+      const list = messages(f);
+      if (!list.length) {
+        text('FUEL', 708, 1081, 19, DIM, 'left'); text(kilopounds(f.fuel), 756, 1111, 38, WHITE);
+        g.fillStyle = LINE; g.fillRect(708, 1136, 96, 8); g.fillStyle = GREEN; g.fillRect(708, 1136, 96 * clamp(f.fuel / f.spec.fuel, 0, 1), 8);
+        return;
+      }
+      const shown = list.slice(0, few ? 3 : 4), tall = few ? 29 : 22, flash = performance.now() % 500 < 320;
+      shown.forEach(([name, kind], i) => {
+        const y = 1064 + tall * i;
+        if (kind === 'warning') { g.fillStyle = flash ? '#a31c0e' : '#4a0d06'; g.fillRect(700, y, 112, tall - 1); }
+        text(name, 705, y + tall / 2 + 1, few ? 23 : 18, kind === 'warning' ? '#fff' : kind === 'caution' ? AMBER : GREEN, 'left');
+      });
     });
 
     // Large screen: the land below, the jet in the middle, the way to the runway and how far it is
@@ -75,6 +98,15 @@ export function raptorPanel(map: HTMLCanvasElement): DrawPanel {
 
     // Right: the jet from above with its wheels, flaps, brake and burner
     screen(717, 1215, 174, 173, () => {
+      if (few) {
+        // On an upright phone the lower screen lies behind the buttons and this one is a thumb wide: what it has to say in four large lines
+        const row = (i: number, name: string, value: string, color: string) => { const y = 1237 + 43.2 * i; text(name, 724, y + 1, 21, DIM, 'left'); text(value, 885, y, 32, color, 'right'); if (i) { g.fillStyle = LINE; g.fillRect(722, y - 22, 164, 2); } };
+        row(0, 'FUEL', kilopounds(f.fuel), low ? RED : WHITE);
+        row(1, f.afterburner > 0.05 ? 'AB' : 'RPM', String(Math.round(60 + 40 * f.rpm)), f.afterburner > 0.05 ? AMBER : WHITE);
+        row(2, 'GEAR', moving ? '...' : f.gear > 0.5 ? 'DN' : 'UP', moving ? AMBER : f.gear > 0.5 ? GREEN : WHITE);
+        if (f.controls.brake) row(3, 'BRK', 'ON', AMBER); else row(3, 'FLAP', `${Math.round(f.flaps * 100)}%`, f.flaps > 0.01 ? GREEN : WHITE);
+        return;
+      }
       g.save(); g.translate(804, 1272); g.scale(0.62, 0.62); shape(g); g.fillStyle = '#12262e'; g.fill(); g.strokeStyle = BLUE; g.lineWidth = 3; g.stroke();
       if (f.afterburner > 0.05) { g.fillStyle = AMBER; for (const x of [-8, 8]) { g.beginPath(); g.moveTo(x - 5, 66); g.lineTo(x + 5, 66); g.lineTo(x, 72 + 14 * f.afterburner); g.fill(); } }
       g.restore();

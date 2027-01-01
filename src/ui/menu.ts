@@ -81,7 +81,7 @@ export const MISSIONS: Card[] = [
   {
     id: 'low', name: 'Low flying [Past parvoz]', about: "Skim the hills just above the ground. The lower and faster you fly, the faster you score. [Tepaliklar ustida yerga tegay deb uchasiz. Qancha past va tez bo'lsangiz, ball shuncha tez yig'iladi.]", level: 2, time: '90 seconds [90 soniya]',
     goal: "Fly as low and as fast as you can to score. [Iloji boricha past va tez uchib, ball yig'ing.]",
-    tasks: ['Get below 120 m and you start to score [120 metrdan pastga tushing: ball yozila boshlaydi]', "Stay low and the score counts double, then triple [Pastda qolsangiz, ball ikki va uch barobar o'sadi]", "Raise the nose early before a hill [Tepalik oldida burunni erta ko'taring]"],
+    tasks: ['Get below 400 ft and you start to score [400 ft (120 metr)dan pastga tushing: ball yozila boshlaydi]', "Stay low and the score counts double, then triple [Pastda qolsangiz, ball ikki va uch barobar o'sadi]", "Raise the nose early before a hill [Tepalik oldida burunni erta ko'taring]"],
     keys: [NOSE, TURN, POWER], touch: [STICK_T, POWER_T],
   },
   {

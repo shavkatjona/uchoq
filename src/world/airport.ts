@@ -424,7 +424,17 @@ function lay(a: Assets) {
   // Ground crew's trolleys, ladders and chocks beside every parked jet
   for (const z of STANDS) {
     b.at(331, z);
-    b.box(-3, 0, 5.5, 1.9, 0.3, 1.1, dark); b.box(3.5, 0, -5, 1.4, 0.3, 0.9, dark); b.box(-3, 0.3, 5.5, 2.2, 1.1, 1.3, plain(0.55, 0.36, 0.03)); b.box(3.5, 0.3, -5, 1.6, 0.8, 1.1, olive); b.bar([-4.6, 0, 1.6], [-4.0, 2.9, 1.0], 0.12, plain(0.55, 0.36, 0.03)); b.bar([-4.6, 0, 2.1], [-4.0, 2.9, 1.5], 0.12, plain(0.55, 0.36, 0.03));
+const faded = plain(0.40, 0.285, 0.055), black = plain(0.022, 0.022, 0.024);
+    // The ground power unit: a hood with louvres on a frame with four wheels, its drawbar, its panel, the cable to the jet
+    b.box(-3, 0.34, 5.5, 2.3, 0.12, 1.2, dark); b.box(-3, 0.46, 5.5, 2.15, 0.62, 1.2, faded); b.box(-2.85, 1.08, 5.5, 1.75, 0.3, 1.02, faded);
+    for (const x of [-3.75, -2.25]) for (const s of [-1, 1]) b.box(x, 0, 5.5 + s * 0.56, 0.46, 0.46, 0.14, black);
+    for (const s of [-1, 1]) b.box(-2.7, 0.58, 5.5 + s * 0.6, 1.2, 0.36, 0.03, dark);
+    b.box(-3.78, 0.62, 5.5 - 0.6, 0.4, 0.34, 0.04, plain(0.5, 0.5, 0.47)); b.box(-2.3, 1.38, 5.75, 0.12, 0.28, 0.12, black); b.bar([-4.1, 0.4, 5.5], [-5.3, 0.12, 5.5], 0.07, dark);
+    b.bar([-3.4, 0.5, 4.9], [-2.4, 0.03, 3.6], 0.06, black); b.bar([-2.4, 0.03, 3.6], [-0.6, 0.03, 1.1], 0.06, black); b.bar([-0.6, 0.03, 1.1], [-0.3, 1.3, 0.7], 0.06, black);
+    // A tool trolley, and the ladder to the cockpit
+    b.box(3.5, 0.2, -5, 1.5, 0.75, 1.0, olive); b.box(3.5, 0.95, -5, 1.6, 0.05, 1.1, dark); for (const x of [3, 4]) b.box(x, 0, -5, 0.24, 0.24, 0.95, black);
+    for (const k of [1.6, 2.1]) b.bar([-4.6, 0, k], [-4.0, 2.9, k - 0.6], 0.07, faded);
+    for (let k = 1; k < 8; k++) { const t = k / 8; b.bar([-4.6 + 0.6 * t, 2.9 * t, 1.6 - 0.6 * t], [-4.6 + 0.6 * t, 2.9 * t, 2.1 - 0.6 * t], 0.05, faded); }
     for (const s of [-1.2, 1.2]) for (const k of [1.1, 2.1]) b.box(k, 0, s, 0.18, 0.18, 0.5, plain(0.6, 0.4, 0.04));
   }
   parkedJets(b, a.parked);
@@ -560,10 +570,10 @@ function lights(points: number[], colors: number[], size: number, day = 1, rows?
         gl_PointSize = clamp(size * scale * 900.0 / d * (1.0 + 1.3 * uNight + uFog), 1.9 * scale * (1.0 + 0.35 * uNight), (9.0 + 9.0 * uNight + 9.0 * uFog) * scale);
         ${rows ? `// Lamps nearer together than the dots they are drawn as share their light: a row far off is a thin line, and seen from the side its lamps stand apart.
         vec2 to = abs(position.xz - cameraPosition.xz) / max(d, 1.0); float low = abs(cameraPosition.y - position.y) / max(d, 1.0), px = 0.5 * high * projectionMatrix[1][1] / max(d, 1.0);
-        float next = px * row.x * length(vec2(to.x, to.y * low)), beside = px * row.y * length(vec2(to.y, to.x * low)), far = smoothstep(900.0, 2500.0, d) * (1.0 - uFog);
+        float next = px * row.x * length(vec2(to.x, to.y * low)), beside = px * row.y * length(vec2(to.y, to.x * low)), far = smoothstep(1600.0, 4200.0, d) * (1.0 - uFog);
         gl_PointSize = mix(gl_PointSize, max(min(gl_PointSize, 1.5 * scale), 1.8), far * smoothstep(1.2, 0.5, next / gl_PointSize));
         f *= 1.0 + 2.2 * uDawn * pow(along, 24.0) * far; // straight on, the beams still stand out of the bright dawn haze
-        f *= mix(1.0, pow(max(gl_PointSize / max(next, 0.01), 1.0) * min(row.z, 1.0 + gl_PointSize / max(beside, 0.01)), mix(-0.7, -0.5, along * along)), far);` : ''}
+        f *= mix(1.0, max(pow(max(gl_PointSize / max(next, 0.01), 1.0) * min(row.z, 1.0 + gl_PointSize / max(beside, 0.01)), mix(-0.7, -0.5, along * along)), mix(0.08, 0.40 + 0.30 * uNight, pow(along, 24.0))), far); // a row is not endless` : ''}
         // Only a lamp near enough to be more than a dot has a glow round it; that glow stands before the ground, not half sunk in it.
         glow = max(uFog, 0.85 * uNight) * smoothstep(3.0, 9.0, gl_PointSize / scale); gl_PointSize *= 1.0 + 1.6 * glow; mv.xyz *= 1.0 - 4.0 * max(uFog, uNight) / max(d, 12.0);
         gl_Position = projectionMatrix * mv; gl_Position.z -= 0.0002 * gl_Position.w; }`,

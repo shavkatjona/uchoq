@@ -106,6 +106,8 @@ export class Duel extends Gun {
   private rest = 0; private news = 0;
   /** Seconds of flying too fast to turn, with a jet far off the nose */
   private wide = 0;
+  /** Seconds it has hung on its nose, too slow for the stick to turn it any better; past 3 it is said, until the speed is back */
+  private hung = 0;
   /** Points of this fight, and what was there when each act began: whoever takes an act up again goes on from there */
   points = 0; private readonly bank = [0, 0, 0];
   /** Fresh deeds, which whoever shows them takes out */
@@ -123,7 +125,7 @@ export class Duel extends Gun {
     f.startInAir(2600, 245, 0.9);
     this.arm(gun);
     this.phase = 'fight'; this.mine = this.gunned = 0; this.mark = from; this.points = from ? this.bank[from] : 0; this.feats.length = 0; this.downed = FIGHTS.slice(0, from).reduce((n, l) => n + l.length, 0);
-    this.wide = 0; this.time = this.lock = this.rest = this.news = this.thrown = 0; this.health = 1; this.torn.fill(0); this.sore.left = 0; this.sore.seen.fill(false); if (!from) this.hits = 0; this.target = null;
+    this.wide = this.hung = 0; this.time = this.lock = this.rest = this.news = this.thrown = 0; this.health = 1; this.torn.fill(0); this.sore.left = 0; this.sore.seen.fill(false); if (!from) this.hits = 0; this.target = null;
     this.left.radar = DUEL.radar; this.left.heat = DUEL.heat; this.bays.fill(0); this.chosen = 'radar'; this.decoys.reset(DUEL.flares);
     this.missiles.length = this.shells.length = this.chutes.length = this.foes.length = this.wrecks.length = 0;
     // The partner stays lost if he was lost before this act.
@@ -270,6 +272,7 @@ export class Duel extends Gun {
     this.time += dt; this.news = Math.max(0, this.news - dt); this.sore.left = Math.max(0, this.sore.left - dt);
     // Above about 450 knots the circle only grows. Said after three seconds, and until the jet is slower than 390 or points at the other one.
     const e = this.target, off = e ? this.to.copy(e.pos).sub(f.pos).angleTo(f.vel) : 0;
+    this.hung = f.indicated < 130 && f.alpha > 0.35 || this.hung >= 3 && f.indicated < 155 ? Math.min(this.hung + dt, 6) : Math.max(0, this.hung >= 3 ? 0 : this.hung - dt);
     this.wide = !e || this.waiting || off < 0.35 || f.indicated < 200 ? 0 : f.indicated > 231 && off > 0.5 || this.wide >= 3 ? this.wide + dt : Math.max(0, this.wide - dt);
     this.shoot(dt, f, fire, onShot);
     this.thrown = this.decoys.update(dt, f);
@@ -607,7 +610,7 @@ export class Duel extends Gun {
     if (threat) return threat.far > LURE ? 'Missile launch! Let it come closer, get ready [Raketa uchdi! Yaqinlashsin, tayyor turing]' : this.decoys.left ? (desk ? 'Now! Press T: flares [Hozir! T ni bosing: tuzoq]' : 'Now! Tap Flares [Hozir! Tuzoqni bosing]') : 'Missile close! Break hard [Raketa yaqin! Keskin buriling]';
     const slow = this.wide >= 3;
     if (this.sore.left) return SORE[this.sore.part];
-    if (this.behind(f)) return slow ? 'Behind you! Reduce power and pull [Orqangizda! Tortqini kamaytirib, keskin buriling]' : 'Behind you! Break hard [Orqangizda! Keskin buriling]';
+    if (this.behind(f)) return this.hung >= 3 ? 'Behind you! Too slow: nose down for speed [Orqangizda! Juda sekin: tezlik uchun burunni pastga tushiring]' : slow ? 'Behind you! Reduce power and pull [Orqangizda! Tortqini kamaytirib, keskin buriling]' : 'Behind you! Break hard [Orqangizda! Keskin buriling]';
     if (this.news) return 'Checkpoint: if you go down, you continue from here [Nuqta saqlandi: xato qilsangiz, shu yerdan davom etasiz]';
     if (!e) return this.lastAct ? "Victory! Humo is on its way to a safe landing [G'alaba! Humo xavfsiz qo'nishga ketyapti]" : 'Splash! Stay sharp, there may be more [Urildi! Hushyor turing, yana kelishi mumkin]';
     const z = this.zone(f, e), far = z.far, [who, whom] = this.role === 'chased' && e.after === 'mate' ? ["the one on Burgut's tail", 'Burgutning orqasidagini'] : e.after === 'plane' ? (e.ace ? ["Quzg'un", "Quzg'unni"] : ['the bogey', 'Begona samolyotni']) : ['the bandit', 'Raqibni'];
@@ -615,6 +618,7 @@ export class Duel extends Gun {
     if (this.missiles.some((m) => m.own && m.foe === e && !m.after)) return 'Missile away! Wait for the hit [Uchdi! Tegishini kuting]';
     if (this.ready(f)) return z.far < z.sure ? (desk ? 'Now! Press R: missile [Hozir! R ni bosing: raketa]' : 'Now! Tap Missile [Hozir! Raketani bosing]') : 'In range, but closer is surer [Yetadi, lekin yaqinroqdan aniqroq tegadi]';
     if (this.onTarget(f)) return desk ? 'Hold Space: fire [Probelni bosib turing: oting]' : 'Hold Fire [Otishni bosib turing]';
+    if (this.hung >= 3) return 'Too slow to turn: ease the stick, let the speed build [Burilish uchun juda sekin: dastakni bo\'shating, tezlik yig\'ilsin]';
     if (far < REACH && (!this.missilesLeft || far < z.least)) return 'Put the circle on the jet [Doirachani samolyot ustiga keltiring]';
     if (this.lock >= 1) return far > z.most ? 'Locked. Get closer [Ushlandi. Yaqinroq boring]' : 'Locked [Ushlandi]';
     if (this.lock > 0) return 'Keep your nose on him: the missile is locking on [Burunni unga qaratib turing: raketa nishonni ushlayapti]';

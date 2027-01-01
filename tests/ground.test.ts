@@ -103,6 +103,19 @@ it('the coach counts the runway that is left', () => {
   f.pos.z = -300; expect(hint(f, PLANES.f35, 'landing', 30)).toMatch(/Settle down/); f.wet = true; expect(hint(f, PLANES.f35, 'landing', 30)).toMatch(/Not enough runway/);
 });
 
+it('a skip after touchdown does not change the words', () => {
+  const f = new Flight(); f.spec = PLANES.f35.flight; f.startOnFinal(300); f.controls.throttle = 0; f.controls.flaps = 1; f.controls.gearDown = true; f.update(1 / 60);
+  f.vel.set(0, 0.2, -60); f.pos.set(0, 3, 700); f.onGround = false; f.airTime = 0.4; f.touchdown = { sinkRate: 1 } as NonNullable<typeof f.touchdown>;
+  expect(hint(f, PLANES.f35, 'landing', 30)).toMatch(/Tap Brake/);
+  f.airTime = 1.5; const late = hint(f, PLANES.f35, 'landing', 30); expect(late).toMatch(/Settle down/); expect(late).not.toMatch(/throttle/);
+});
+
+it('without an engine the coach asks for no power', () => {
+  const f = new Flight(); f.spec = PLANES.f16.flight; f.startGliding(); f.controls.gearDown = true; f.controls.throttle = 0.4;
+  f.vel.set(0, -0.5, -70); f.pos.set(0, 6, 700); const early = hint(f, PLANES.f16, 'landing', 30); expect(early).toMatch(/Settle down gently: hold/);
+  f.pos.z = -700; expect(hint(f, PLANES.f16, 'landing', 30)).toMatch(/Put it down now/);
+});
+
 it('the F-16 is slowed by its wing first', () => {
   const f = new Flight(); f.spec = PLANES.f16.flight; f.startOnFinal(300); const c = f.controls; c.throttle = 0.3; const heard = new Set<string>();
   for (let t = 0; t < 60 && !f.crash && !(f.touchdown && f.speed < 30); t += 1 / 60) {
