@@ -49,7 +49,7 @@ import { CHAPTERS, LINKS, PATIENCE, SEASONS, boast, endOf } from './story';
 import { createMap, createScreens } from './ui/mfd';
 import { plan } from './ui/plan';
 import { createTrackPage, wayOf } from './ui/track';
-import { Assist } from './sim/assist';
+import { Assist, Steady } from './sim/assist';
 import { Low } from './sim/low';
 import { EARNED, TRIED } from './sim/rank';
 import { CROSS, gliding, isTrial, type Trial } from './sim/trial';
@@ -158,7 +158,7 @@ world.add(sky, land.group, airport.group, clouds.mesh, rush.group, vapour.group)
 const range = new Range(groundHeight), smoke = createSmoke(), gunfire = createGunfire(smoke), balloons = createBalloons(smoke);
 world.add(smoke.points, gunfire.group);
 const strike = new Strike(), ground = createStrikeScene(smoke), decoys = createFlareScene(), duel = new Duel(groundHeight), rivals = createDuelScene(decoys);
-const low = new Low(), assist = new Assist();
+const low = new Low(), assist = new Assist(), steady = new Steady(), apart_ = { right: 0, up: 0 };
 const race = new Race(), course3 = createRaceScene(), meet = new Meet(), big = createMeetScene();
 /** Modes in the winter gorge, and modes beside a big aircraft */
 const canyon = (m: Mission) => m === 'strike' || m === 'race', beside = (m: Mission): m is 'escort' | 'refuel' => m === 'escort' || m === 'refuel';
@@ -779,7 +779,7 @@ function start(m: Mission, from = 0, show = false) {
   if (craft.jet.group.parent !== world) roll();
   steps.close(); leaveAce(); entry.seen = from === 2; entry.over = false; slipped = 0; duel.feats.length = praised = 0;
   mission = m; midway = from; taught = show;
-  controls.untrack(); trial = m === 'landing' && !show ? tried() : ''; gain = 0; result = null; outcome.title = outcome.score = ''; assist.reset(); low.feats.length = range.feats.length = 0;
+  controls.untrack(); trial = m === 'landing' && !show ? tried() : ''; gain = 0; result = null; outcome.title = outcome.score = ''; assist.reset(); steady.reset(); low.feats.length = range.feats.length = 0;
   change(picked(m)); canopy.clear();
   changeWind(); flight.phase = Math.random() * 900;
   const parked = m === 'takeoff' && !from && cold();
@@ -1707,6 +1707,7 @@ function frame(now: number) {
     elapsed += dt;
     if (!taught) controls.update(dt);
     if (!taught && easy() && !flight.onGround && pilot.out <= 0) { const { x, y } = controls.hand(); assist.fly(flight, x, y, dt, mission !== 'strike' && mission !== 'race' && mission !== 'low', mission === 'race' || (mission === 'strike' && strike.phase === 'run') ? GORGE : null); } else assist.reset();
+    const wide = mission === 'duel' && !taught && pilot.out <= 0 ? duel.miss(flight, apart_) : null; if (wide) steady.aim(flight, wide.right, wide.up, dt); else steady.reset();
     if (pilot.out > 0) Object.assign(flight.controls, { pitch: 0, roll: 0, yaw: 0 });
     stir(dt); flight.recoil = gunner()?.firing ? craft.plane.gun.recoil : 0;
     if (taught) for (let left = dt; left > 1e-4; left -= 1 / 30) { const step = Math.min(left, 1 / 30); teacher.fly(step, flight); flight.update(step); } else flight.update(dt);

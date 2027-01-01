@@ -88,6 +88,18 @@ describe('the fight in the air', () => {
     expect(fast).toBeLessThan(290); expect(slow).toBeGreaterThan(130);
   });
 
+  it('a round fired with the ring on a jet that pulls 6 g meets it', () => {
+    const f = new Flight(), d = new Duel(() => -1e5, dice(3)); f.spec = PLANES.f35.flight; d.start(f, PLANES.f35.gun);
+    const e = d.foes[0], up = new Vector3(0.6, 0.8, 0), nose = new Vector3(0, 0, -1).applyQuaternion(f.quat);
+    for (const far of [250, 600]) {
+      e.pos.copy(f.pos).addScaledVector(nose, far); e.vel.copy(f.vel).setLength(220); e.up.copy(up); e.load = 6;
+      e.pos.add(d.lead(f, e, new Vector3()).sub(e.pos)); // now the ring lies on it
+      const gun = PLANES.f35.gun.speed, ball = new Vector3().copy(f.pos), move = nose.clone().multiplyScalar(gun).add(f.vel), pos = e.pos.clone(), vel = e.vel.clone(); let near = Infinity;
+      for (let t = 0, h = 1 / 2000; t < 1.2; t += h) { move.multiplyScalar(1 - 0.0006 * move.length() * h); move.y -= 9.81 * h; ball.addScaledVector(move, h); vel.addScaledVector(up, 6 * 9.81 * h); vel.y -= 9.81 * h; pos.addScaledVector(vel, h); near = Math.min(near, ball.distanceTo(pos)); }
+      expect(near).toBeLessThan(3);
+    }
+  });
+
   it('a hit is counted for the whole fight and its part named once', () => {
     const f = new Flight(), d = new Duel(() => 0, dice(3)); d.start(f, PLANES.f35.gun);
     const wing = new Vector3(4, 0, 0).applyQuaternion(f.quat).add(f.pos); (d as any).tear(wing, f);
