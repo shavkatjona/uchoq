@@ -120,7 +120,8 @@ def build():
     return P
 
 def bay_top(body, poly, z, name):
-    cut(body, prism('c', poly, z, 3)); w = prism(name, poly, z, .47, 'dark'); flip(w); bm = bmesh.new(); bm.from_mesh(w.data); bm.normal_update()
+    cut(body, prism('c', poly, z, 3)); w = prism(name, [(x * .99, y + (.006 if y < sum(q[1] for q in poly) / len(poly) else -.006)) for x, y in poly], z + .006, .47, 'dark'); flip(w)  # a hair inside the hole, or the two walls fight for the same points
+    bm = bmesh.new(); bm.from_mesh(w.data); bm.normal_update()
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.normal.z < -.5], context='FACES'); bm.to_mesh(w.data); bm.free(); return w
 
 if __name__ == '__main__':

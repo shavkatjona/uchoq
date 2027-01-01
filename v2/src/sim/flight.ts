@@ -5,7 +5,7 @@ import { clamp, lerp, smooth, toward, D2R } from '../maths';
 /** What a tyre finds at most on a wet runway at v metres a second: the rule for airliners, 14 CFR 25.109(c), for 300 psi, near what fighters have. The brakes get eight tenths of it, as a good anti-skid does. */
 export const wetGrip = (v: number) => { const k = Math.min(1.9, v / 51.44); return -.0401 * k ** 3 + .263 * k * k - .611 * k + .614; };
 /** The jet as a rigid body: air, engines, wheels, and the computer between stick and rudders. World: x east, y up, z south. Body: x right, y up, z aft. */
-export interface Controls { pitch: number; roll: number; yaw: number; throttle: number; brake: number; speedbrake: number; gear: boolean; flap: boolean; park: boolean }
+export interface Controls { pitch: number; roll: number; yaw: number; throttle: number; brake: number; speedbrake: number; gear: boolean; flap: boolean; park: boolean; /** F-14: the pilot holds the wings back, whatever the speed */ aft: boolean }
 export interface Engine { n: number; on: boolean; crank: boolean; egt: number; burn: number; thrust: number; flow: number; light: number }
 const G = 9.80665, MSL = 397;
 export const atmosphere = (h: number) => { const a = h + MSL, t = a < 11000 ? 290.5 - .0065 * a : 219; const p = a < 11000 ? 101325 * (t / 290.5) ** 5.2559 : 101325 * (219 / 290.5) ** 5.2559 * Math.exp(-G * (a - 11000) / (287.05 * 219)); return { rho: p / (287.05 * t), a: Math.sqrt(1.4 * 287.05 * t), t, p }; };
@@ -14,7 +14,7 @@ const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), q1 = new Quate
 
 export class Flight {
   pos = new Vector3(); vel = new Vector3(); q = new Quaternion(); w = new Vector3(); // w in body axes
-  c: Controls = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0, speedbrake: 0, gear: true, flap: false, park: true };
+  c: Controls = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0, speedbrake: 0, gear: true, flap: false, park: true, aft: false };
   engines: Engine[]; fuel: number; gear = 1; flap = 0; slat = 0; sweep = 20; sb = 0; hyd = false; wind = new Vector3(.5, 0, 1.6); private gust = new Vector3(); private patch = 0; /** How much rougher the air is than on a clear day */ rough = 1; private tip = 0; private seed = 7;
   // read by the instruments
   tas = 0; cas = 0; mach = 0; alpha = 0; beta = 0; nz = 1; nx = 0; ny = 0; wow = [true, true, true]; comp = [0, 0, 0]; agl = 0; heading = 0; pitch = 0; bank = 0; gamma = 0; track = 0; vs = 0; buffet = 0; elev = 0; ail = 0; rud = 0; steer = 0; spin = 0; qbar = 0; slip = 0;
@@ -61,11 +61,11 @@ export class Flight {
     const al = V > 3 ? Math.atan2(-vb.y, -vb.z) : 0, be = V > 3 ? Math.asin(clamp(vb.x / V, -1, 1)) : 0; this.alpha = al; this.beta = be; const aDeg = al / D2R;
     // moving parts
     if (powered) { this.gear = toward(this.gear, c.gear ? 1 : 0, dt / 6); const f = s.law === 'aoa' ? (c.flap ? 1 : 0) : (c.gear ? 1 : 0); this.flap = toward(this.flap, f * (this.cas > 130 ? 0 : 1), dt / 5); this.slat = toward(this.slat, Math.max(this.flap * .6, smooth(4, 16, aDeg) * (this.mach < .95 ? 1 : 0)), dt); this.sb = toward(this.sb, c.speedbrake, dt * 1.2); }
-    if (s.id === 'f14' && powered) this.sweep = toward(this.sweep, c.gear ? 20 : table(this.mach, [.5, .7, .8, .9, 1], [20, 24, 42, 60, 68]), dt * 7.5);
+    if (s.id === 'f14' && powered) this.sweep = toward(this.sweep, c.gear || c.flap ? 20 : Math.max(c.aft ? 68 : 20, table(this.mach, [.4, .7, .8, .9, 1], [20, 25, 50, 60, 68])), dt * 15 * clamp(1.5 - .13 * Math.abs(this.nz - 1), .35, 1)); /* 15 degrees a second, slower under load; the angles are the wing-sweep page's of f14.manuals.heatblur.se */
     this.rolled = this.wow[1] && this.wow[2] && powered ? this.rolled + dt : 0; this.dump = toward(this.dump, this.rolled > .25 && c.throttle < .12 && this.cas > 18 ? 1 : 0, dt * 2.2);
     // ---- air
     const M = this.mach, qS = this.qbar * s.S, sw = (this.sweep - 20) / 48, pg = M < .9 ? 1 / Math.sqrt(1 - Math.min(.72, M * M * .8)) : 1.55, sup = M < .95 ? pg : M < 1.15 ? lerp(1.5, 1.28, (M - .95) / .2) : 1.28 / Math.sqrt(Math.max(1, (M * M - 1) * 3)), cla = s.cla * Math.min(1.45, sup) * (1 - .38 * (s.id === 'f14' ? sw : 0));
-    const stall = (s.stall + this.slat * 3) * D2R, x = al; this.slope = cla; this.zero = s.flapCL * this.flap; this.peak = (s.clMax + .7 * this.zero) * (1 - .22 * smooth(.6, .95, M)); const lin = clamp(cla * x + this.zero, -4, 4), past = smooth(stall, stall * 1.5, Math.abs(x)), CL = lerp(this.bentLift(lin), 1.5 * Math.sin(2 * clamp(x, -1.57, 1.57)), past) * (1 - (s.id === 'f14' ? .6 : .35) * this.dump);
+    const stall = (s.stall + this.slat * 3) * D2R, x = al; this.slope = cla; this.zero = s.flapCL * this.flap; this.peak = (s.clMax + .7 * this.zero) * (1 - .22 * smooth(.6, .95, M)) * (s.id === 'f14' ? 1 - .24 * sw : 1); const lin = clamp(cla * x + this.zero, -4, 4), past = smooth(stall, stall * 1.5, Math.abs(x)), CL = lerp(this.bentLift(lin), 1.5 * Math.sin(2 * clamp(x, -1.57, 1.57)), past) * (1 - (s.id === 'f14' ? .6 : .35) * this.dump);
     const ge = 1 - .38 * Math.exp(-Math.max(0, this.agl) / (s.span * .22)), k = s.k * (1 + 1.2 * (s.id === 'f14' ? sw : 0)) * (M > 1 ? 1 + 1.1 * (M - 1) : 1) * ge, drag0 = s.cd0 + s.wave * smooth(.88, 1.12, M) * (M > 1.2 ? 1 - .22 * (M - 1.2) : 1) * (s.id === 'f14' ? 1.5 - .6 * sw : 1);
     const CD = drag0 + k * CL * lin * (1 - past) + past * 3 * Math.sin(al) ** 2 * (1 - .35 * Math.sin(al) ** 2) + .030 * this.gear + (s.law === 'aoa' ? .095 : .055) * this.flap + .055 * this.sb + (s.id === 'f14' ? .045 : .06) * this.dump, CY = -.95 * be; this.buffet = past * .7 + smooth(.55, 1, Math.abs(al) / stall) * .5 * clamp(this.qbar / 6000) + .25 * this.sb * clamp(this.qbar / 15000) + .12 * this.gear * clamp(this.qbar / 7000);
     const F = v3.set(0, 0, 0); if (V > .5) { const u = vb.clone().divideScalar(-V); F.addScaledVector(u, qS * CD); const L = new Vector3(0, -u.z, u.y).normalize().multiplyScalar(-1); if (L.y < 0 && Math.abs(al) < 1.57) L.negate(); F.addScaledVector(L, qS * CL); F.x += qS * CY; }
