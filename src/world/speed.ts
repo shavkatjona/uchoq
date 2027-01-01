@@ -50,7 +50,7 @@ export function createSpeed() {
   const mist = new Mesh(sheet(90, [-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 4), new ShaderMaterial({
     transparent: true, depthWrite: false, side: DoubleSide,
     uniforms: { ...WEATHER, uAt: { value: new Vector3() } },
-    vertexShader: `attribute vec4 seed; uniform vec3 uAt; uniform float uFog; varying vec2 u; varying vec3 ray; varying float a, own;
+    vertexShader: `attribute vec4 seed; uniform vec3 uAt; uniform float uFog, uRain; varying vec2 u; varying vec3 ray; varying float a, own;
       const vec3 BOX = vec3(${MIST.x.toFixed(1)}, ${MIST.y.toFixed(1)}, ${MIST.z.toFixed(1)});
       void main(){
         // In fog the shreds are small and close: thicker wisps drift past, the only thing there that shows speed.
@@ -60,9 +60,9 @@ export function createSpeed() {
         up *= sign(up.y);
         ray = p + r * position.x * size * 1.5 + up * position.y * size * 0.55;
         u = position.xy; own = seed.w * 91.0;
-        // Only between the warm air near the ground and the tops of the big clouds
+        // Only between the warm air near the ground and the tops of the big clouds; on a dry day not below the height where clouds form
         float y = cameraPosition.y + p.y;
-        a = (1.0 - smoothstep(900.0, 1500.0, d)) * smoothstep(size * 0.3, size * 1.3, d) * smoothstep(350.0, 750.0, y) * (1.0 - smoothstep(2500.0, 3300.0, y));
+        a = (1.0 - smoothstep(900.0, 1500.0, d)) * smoothstep(size * 0.3, size * 1.3, d) * mix(smoothstep(1100.0, 1700.0, y), smoothstep(350.0, 750.0, y), uRain) * (1.0 - smoothstep(2500.0, 3300.0, y));
         if (uFog > 0.0) a = (1.3 * (1.0 - smoothstep(160.0, 390.0, d)) * smoothstep(size * 0.4, size * 1.2, d) * smoothstep(25.0, 70.0, y) * smoothstep(${(FOG_TOP + 25).toFixed(1)}, ${(FOG_TOP - 25).toFixed(1)}, y));
         gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * ray, 1.0);
       }`,

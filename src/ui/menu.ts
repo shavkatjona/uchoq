@@ -272,7 +272,7 @@ export function createMenu(hooks: Hooks) {
     return box;
   }
   function row(e: Entry, n: number, long = false) {
-    const locked = at(e).locked, b = radio(() => select(e), ...(n ? [el('small', '', String(n))] : []), text('b', '', locked ? 'Locked [Hali yopiq]' : e.name), ...(long ? [text('small', 'of', en(sectionOf(e).name))] : []), mark(e));
+    const locked = at(e).locked, b = radio(() => { select(e); if (view === 'find' && !hooks.desk()) reveal(e); }, ...(n ? [el('small', '', String(n))] : []), text('b', '', locked ? 'Locked [Hali yopiq]' : e.name), ...(long ? [text('small', 'of', en(sectionOf(e).name))] : []), mark(e));
     b.className = `row${long ? ' long' : ''}`; b.disabled = locked; b.setAttribute('aria-checked', String(e === chosen));
     return b;
   }
@@ -310,12 +310,14 @@ export function createMenu(hooks: Hooks) {
     put($('pick-title'), view === 'cats' || hooks.desk() ? 'Missions [Topshiriqlar]' : view === 'find' ? 'Search [Qidirish]' : section.name);
     $('pick-now').querySelector('i')!.style.backgroundImage = `url(${fileUrl(e.picture)})`;
     $('pick-next').hidden = e !== nextOf(hooks.saved, plane);
+    // A chapter is read before it is flown.
+    if (!busy && !wrong) put(flyNow.firstElementChild!, e.chapter === undefined ? 'Fly [Boshlash]' : 'Read [O\'qish]');
     put($('pick-name'), e.name);
     $('pick-facts').replaceChildren(...[e.minutes ? `${e.minutes} min` : '', PLANES[e.plane ?? ONLY[e.mission] ?? plane].name, LEVELS[e.level - 1]].filter(Boolean).map((t) => text('span', '', t)));
     put($('pick-about'), e.chapter === undefined ? e.about ?? c.about : '');
   }
   function show(v: typeof view) {
-    view = v; sections(); if (v === 'find') results(); else chapters();
+    view = v; sought = false; sections(); if (v === 'find') results(); else chapters();
     pages();
     if (v === 'find') $('pick-text').focus({ preventScroll: true });
     else if (v === 'list') { $('pick-list').scrollTop = 0; $('pick-list').querySelector('[aria-checked=true]')?.scrollIntoView({ block: 'nearest' }); }
@@ -335,15 +337,19 @@ export function createMenu(hooks: Hooks) {
     if (draw_) for (const b of pick.querySelectorAll('[role=radio]')) b.setAttribute('aria-checked', 'false');
     if (draw_ && !pick.hidden) { if (view === 'find') results(); else chapters(); pages(); }
   }
+  /** Opens the section and the chapter that a mission stands in */
+  function unfold(e: Entry) { section = sectionOf(e); section.parts.forEach((p, i) => { if (p.entries.includes(e)) unfolded.add(`${section.id}/${i}`); }); }
+  /** On a phone the search has no room for the button that flies: what was found is shown in its own place, and Back leads to the search again. */
+  let sought = false;
+  function reveal(e: Entry) { unfold(e); show('list'); sought = true; pick.querySelector('#pick-list [aria-checked=true]')?.scrollIntoView({ block: 'nearest' }); }
   function openPick() {
-    chosen = entry(); section = sectionOf(chosen); pick.hidden = false;
-    section.parts.forEach((p, i) => { if (p.entries.includes(chosen)) unfolded.add(`${section.id}/${i}`); });
+    chosen = entry(); pick.hidden = false; unfold(chosen);
     show(hooks.desk() ? 'list' : 'cats'); $('pick-cats').scrollTop = 0;
     if (hooks.desk()) flyNow.focus({ preventScroll: true });
   }
   function drop() { if (pick.hidden) return; pick.hidden = true; refresh(); if (hooks.desk()) $('mission').focus({ preventScroll: true }); }
   /** One page back, and from the first one to the hangar */
-  function back() { if (view === 'find') show(hooks.desk() ? 'list' : 'cats'); else if (view === 'list' && !hooks.desk()) show('cats'); else drop(); }
+  function back() { if (view === 'find') show(hooks.desk() ? 'list' : 'cats'); else if (view === 'list' && !hooks.desk()) show(sought ? 'find' : 'cats'); else drop(); }
   $('mission').addEventListener('click', () => { if (wrong) { wrong = ''; draw(); } openPick(); });
   $('pick-close').addEventListener('click', back);
   $('pick-find').addEventListener('click', () => (view === 'find' ? back() : show('find')));
@@ -490,6 +496,8 @@ export function createMenu(hooks: Hooks) {
       setTimeout(() => { hooks.fetchJets(); void menuPictures(); }, 1500);
     },
     refresh: draw,
+    /** A flight begins, from here or from a chapter of the story: no page of the menu may stay over it. */
+    close() { brief.hidden = pick.hidden = yard.hidden = skies.hidden = true; root.classList.remove('yard'); },
     /** The task of the day: its mode and jet are chosen, and the card says how it is flown. */
     take(m: Mission, id: PlaneId) { mission = m; plane = id; wrong = ''; hooks.save('mission', m); hooks.save('plane', id); void fetchPick(); pick.hidden = true; explain(); },
   };

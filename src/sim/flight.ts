@@ -68,6 +68,9 @@ const SLIDES: CrashReason[] = ['grass', 'offRunway', 'gear', 'bank', 'nose', 'ha
 /** The trial with a dead engine: how far out and how high it begins, in metres, and how fast */
 export const GLIDE = { far: 9500, height: 1450, speed: 130 };
 
+/** Seconds of fuel for the engines under negative load */
+export const FEED = 10;
+
 export class Flight {
   spec: FlightSpec = PLANES.f16.flight;
   pos = new Vector3();
@@ -122,6 +125,13 @@ export class Flight {
   phase = 0;
   /** The engine has failed for good: the jet only glides. Its generator is driven by the air, so the screens stay on. */
   flameout = false;
+  /**
+   * Seconds of negative load so far. The feed tank holds fuel for about ten of them, then the engines run dry: the F-15E's manual and a card of a
+   * Marine fighter squadron both allow 10 s, the card with 10 s between two such spells. That the thrust fades to idle and comes back by itself is a choice.
+   */
+  drained = 0;
+  /** No fuel reaches the engines, because the jet has hung upside down for too long */
+  starved = false;
   /** Bombs under the wings: their weight, their drag, and a slower roll */
   stores = 0;
   /** Steady wind 10 m above the runway, m/s: where the air moves to. */
@@ -189,8 +199,9 @@ export class Flight {
   get wheelsForgotten() { return !this.onGround && !this.controls.gearDown && this.heightAboveGround < 250 && this.vel.y < -2 && this.indicated < this.spec.approach.speed * 1.25; }
   /** Too slow to fly on: far below the approach speed, or the wing at its limit and hardly carrying the jet. A hard turn at speed is neither. */
   get stalling() {
-    return !this.onGround && this.speed > 20 && ((this.alpha > this.spec.maxAlpha - 0.06 && this.load < 1.5)
-      || (this.heightAboveGround > 15 && this.indicated > 1 && this.indicated < this.spec.approach.speed * 0.75));
+    // Almost standing still in the air is the deepest stall of all. Only before the first step is there no speed to read.
+    return !this.onGround && ((this.speed > 20 && this.alpha > this.spec.maxAlpha - 0.06 && this.load < 1.5)
+      || (this.heightAboveGround > 15 && this.time > this.phase && this.indicated < this.spec.approach.speed * 0.75));
   }
 
   /** pitch and bank in radians, heading 0..2π */
@@ -223,7 +234,7 @@ export class Flight {
     this.rpm = controls.throttle; this.catching = controls.throttle > AB_GATE ? 1 : 0;
     this.fuel = fuel;
     this.spool = [1, 1]; this.starting = false; this.power = 1;
-    this.gearJammed = this.flameout = false;
+    this.gearJammed = this.flameout = this.starved = false; this.drained = 0;
     this.overspeed = 0;
     this.indicated = 0;
     this.crash = null;
@@ -361,7 +372,9 @@ export class Flight {
     this.power = approach(this.power, this.turning(0) > 0.55 ? 1 : 0, dt / 1.6);
     // Near idle a turbine gathers speed slowly, and faster the faster it turns: about four seconds from idle to full dry power, as in the
     // F-16's model by Stevens and Lewis. The burner's fuel then needs a moment to catch (NASA: 4.5 s from idle to a strong flame, high up).
-    const lever = this.fuel > 0 && this.running && !this.flameout ? c.throttle : 0;
+    this.drained = clamp(this.drained + (!this.onGround && this.load < -0.1 ? dt : -dt), 0, FEED);
+    this.starved = this.drained >= FEED || (this.starved && this.drained > FEED - 1);
+    const lever = this.fuel > 0 && this.running && !this.flameout && !this.starved ? c.throttle : 0;
     this.rpm += (lever - this.rpm) * dt / (lever > this.rpm ? 1.15 + 5 * Math.max(0, 0.3 - this.rpm) : 1.3);
     if (lever > AB_GATE && this.catching < 0.7) this.rpm = Math.min(this.rpm, AB_GATE + 0.001);
     this.catching = lever > AB_GATE && this.rpm > AB_GATE - 0.03 ? this.catching + dt : this.rpm > AB_GATE + 0.004 ? 1 : 0;
@@ -430,7 +443,8 @@ export class Flight {
     const lit = (this.turning(0) + this.turning(1)) / 2;
     this.fuel = Math.max(0, this.fuel - lit * (jet.burn[0] + jet.burn[1] * this.rpm + jet.burn[2] * this.afterburner) * dryLapse * dt);
     const dry = Math.min(this.rpm / AB_GATE, 1);
-    const military = ((this.fuel > 0 ? 2500 * lit : 0) + (jet.dryThrust - 2500) * Math.pow(dry, 1.4)) * dryLapse;
+    // A dead engine gives nothing at all: it only turns in the wind.
+    const military = ((this.fuel > 0 && !this.flameout ? 2500 * lit : 0) + (jet.dryThrust - 2500) * Math.pow(dry, 1.4)) * dryLapse;
     this.force.addScaledVector(this.fwd, military + (jet.burnerThrust * wetLapse - military) * this.afterburner);
 
     if (this.recoil) this.force.addScaledVector(this.fwd, -this.recoil);
