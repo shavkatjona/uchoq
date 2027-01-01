@@ -195,7 +195,12 @@
 #entry[hidden]{display:none}
 #entry span{position:absolute;left:calc(var(--l) + 20px);bottom:calc(11% + 20px);font-size:20px;font-weight:600;text-shadow:0 1px 8px #000b;animation:entry .5s .35s both}
 #entry b{display:block;font-size:clamp(56px,17cqw,104px);line-height:1.06;font-weight:700}
-#entry small{position:absolute;right:calc(var(--r) + 20px);bottom:calc(max(5.5%,var(--b) + 8px));translate:0 50%;font-size:15px;color:#c3ccd2}
+/* The way on from every scene looks the same: also in the flight video and while the instructor flies. */
+.skip{display:grid;place-content:center;min-width:112px;min-height:52px;padding:6px 16px;background:#0c1013d9;box-shadow:inset 0 0 0 1.5px #ffffff73;color:#fff;font-size:20px;font-weight:600;line-height:1.1;text-align:center}
+.skip .uz{display:block!important;margin:2px 0 0!important;font-size:14px!important;font-weight:500;color:#c3ccd2}
+#entry .skip{position:absolute;right:calc(var(--r) + 16px);bottom:calc(var(--b) + 16px)}
+#seen{position:absolute;z-index:3;left:calc(var(--l) + 10px);top:calc(var(--t) + 82px)}#seen[hidden]{display:none}
+#entry.after{background:none}#entry.after span{display:none}
 /* What is said meanwhile stands in the upper black band. */
 #stage:has(#entry:not([hidden])) #radio{z-index:6;translate:none!important;top:calc(var(--t) + 12px)!important;left:10px;right:10px;margin:0 auto;background:none;text-align:center}
 @keyframes entry{from{opacity:0;translate:-24px 0}}

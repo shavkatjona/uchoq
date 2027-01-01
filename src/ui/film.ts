@@ -16,21 +16,29 @@ interface Work {
 }
 
 /** The buttons round the film. What is shown is decided in main.ts. */
-export function createFilmBar(work: Work) {
-  const root = $('film'), at = $<HTMLInputElement>('film-at'), ask = $('film-ask'), say = $('film-say'), share = $('film-share'), ways = $('film-ways'), take = $('film-take');
+export function createFilmBar(work: Work, turned: () => boolean) {
+  const root = $('film'), at = $<HTMLInputElement>('film-at'), line = $('film-line'), ask = $('film-ask'), say = $('film-say'), share = $('film-share'), ways = $('film-ways'), take = $('film-take');
   let playing = true, busy = false, stop = false, ready: Blob | null = null, seen = 0, drag = false;
   const wake = () => { seen = performance.now(); root.classList.remove('calm'); };
-  const play = (on: boolean) => { playing = on; root.classList.toggle('still', !on); $('film-play').setAttribute('aria-label', on ? 'Pause' : 'Play'); wake(); };
+  const play = (on: boolean) => { playing = on; root.classList.toggle('still', !on); $('film-play').setAttribute('aria-label', on ? 'Pause' : 'Play'); put($('film-close'), on ? "Skip [O'tkazib yuborish]" : 'Close [Yopish]'); wake(); };
   root.addEventListener('pointermove', wake);
   root.addEventListener('pointerdown', (e) => {
     const sleeping = root.classList.contains('calm'); wake();
     // A tap on the picture shows the buttons first, and stops the film the second time.
-    if ((e.target as HTMLElement).closest('button,input,#film-ask') || !ask.hidden) return;
+    if ((e.target as HTMLElement).closest('button,#film-line,#film-ask') || !ask.hidden) return;
     if (!sleeping || e.pointerType === 'mouse') play(!playing);
   });
   $('film-play').addEventListener('click', () => play(!playing));
-  at.addEventListener('pointerdown', () => { drag = true; });
-  for (const n of ['pointerup', 'pointercancel', 'change']) at.addEventListener(n, () => { drag = false; });
+  // The finger is followed here, not by the browser: an iPhone's own slider wants its small knob to be hit, and knows nothing of a picture that lies on its side.
+  let finger = -1;
+  const pull = (e: PointerEvent) => {
+    const r = line.getBoundingClientRect(), knob = 10, [way, long] = turned() ? [e.clientY - r.top, r.height] : [e.clientX - r.left, r.width];
+    const k = Math.min(1, Math.max(0, (way - knob) / Math.max(1, long - knob * 2)));
+    wake(); at.value = String(Math.round(k * 1000)); work.seek(k * work.seconds());
+  };
+  line.addEventListener('pointerdown', (e) => { if (drag || e.button) return; e.preventDefault(); drag = true; finger = e.pointerId; line.setPointerCapture(finger); pull(e); });
+  line.addEventListener('pointermove', (e) => { if (drag && e.pointerId === finger) pull(e); });
+  for (const n of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) line.addEventListener(n, (e) => { if (e.pointerId === finger) { drag = false; finger = -1; } });
   at.addEventListener('input', () => { wake(); work.seek(Number(at.value) / 1000 * work.seconds()); });
 
   function offer() {
