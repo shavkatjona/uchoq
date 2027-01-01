@@ -29,7 +29,7 @@ import { Tape, createCameras, cut, find, hold, lengthOf, type Pose, type Shot } 
 import { hand, makeMovie } from './movie';
 import { Radio } from './radio';
 import { Route } from './sim/field';
-import { outdated, fileUrl } from './files';
+import { outdated } from './files';
 import { cloud, guide, inTelegram, onBack, startTelegram, tg, tgPhone, thump, weakPhone } from './telegram';
 import { createKeeper } from './keep';
 import { en, join, put, uz } from './words';
@@ -61,7 +61,6 @@ import { along, grade, type Graded } from './sim/grade';
 import { middle } from './sim/gorge';
 import { Strike, pathHeight, type Lost } from './sim/strike';
 import { MEET, Meet } from './sim/meet';
-import { onward } from './sim/next';
 import { RACE, Race, type Best } from './sim/race';
 import { createBalloons } from './world/balloons';
 import { createBlast } from './world/blast';
@@ -853,8 +852,12 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
     if (task) { body.unshift(task.row); sound.chime(true); }
     if (risen) { body.unshift(el('p', `New rank: ${en(risen)}! [Yangi unvon: ${uz(risen) || risen}!]`, 'risen')); radio.tell('h_rank'); sound.chime(true); }
     if (gain) { body.push(row); fell = 0; }
-    const on = gain && chapter < 0 ? onward(tried_, mission) : null;
-    if (on) body.push(further(on));
+  }
+  // It went well, or was shown: the way on is the first button, and it is the same one as on the first screen.
+  if (mode === 'over' && taught) save('seen-landing-teacher', '1');
+  if (mode === 'over' && !first && chapter < 0 && mission !== 'learn' && (gain || taught)) {
+    const on = steps.ahead();
+    if (on) first = { text: `Next: ${en(on)} [Keyingi: ${uz(on)}]`, go: () => { menu(); steps.proceed(); } };
   }
   $('body').replaceChildren(...body);
   $('resume').hidden = $('tune').hidden = !canResume;
@@ -944,16 +947,6 @@ function goOn() {
   return from ? { text: 'Continue from here [Shu joydan davom etish]', go: () => start(mission, from) } : undefined;
 }
 
-/** Whether a mode has a result, in any jet */
-const tried_ = (m: Graded) => (m === 'landing' ? Object.keys(PLANES).some((id) => Number(saved(`best-landing${id === 'f16' ? '' : `-${id}`}`)) > 0) : !!saved(m === 'duel' ? 'best-duel-points' : `best-${m}`));
-/** After a flight that went well: the next mode that has not been flown, with its picture. It opens the page that explains it. */
-function further(m: Graded) {
-  const card = MISSIONS.find((c) => c.id === m)!, b = el('button', '', 'further') as HTMLButtonElement, words = el('span', '');
-  b.type = 'button'; b.style.backgroundImage = `url(${fileUrl(`mode-${m}.webp`)})`;
-  words.append(el('small', "You haven't flown this one yet [Buni hali uchmagansiz]"), el('b', card.name)); b.append(words);
-  b.addEventListener('click', () => { menu(); steps.take(m, m === 'strike' ? 'f18' : 'f35'); });
-  return b;
-}
 /** The way through the gorge, for the easy controls */
 const GORGE = (z: number): [number, number] => [middle(z), pathHeight(z)];
 /** After a crash: a jet that levels itself, and in the gorge keeps off the walls */
@@ -1358,11 +1351,11 @@ const lesson = createLesson({
   pushing: () => controls.pushing(),
   finish(part) {
     mode = 'over';
-    const next = PARTS[part + 1], fly = { text: "Take off from the runway [Yo'lakdan uchish]", go: () => start('takeoff', 1) };
+    const next = PARTS[part + 1], off = () => { save('seen-takeoff-runway', '1'); start('takeoff', 1); };
     save('lesson-part', String(next ? part + 1 : 0)); save(`seen-learn-${part}`, '1');
     if (part === 0) {
       lessonAgain = 1;
-      dialog("Well done, you're flying! [Barakalla, siz uchyapsiz!]", [el('p', "You've learned to turn and add power. Now take off from the runway yourself. [Burish va tezlatishni o'rgandingiz. Endi yo'lakdan havoga o'zingiz ko'tariling.]")], false, fly, "Learn the symbols [Belgilarni o'rganish]");
+      dialog("Well done, you're flying! [Barakalla, siz uchyapsiz!]", [el('p', "You've learned to turn and add power. Now take off from the runway yourself. [Burish va tezlatishni o'rgandingiz. Endi yo'lakdan havoga o'zingiz ko'tariling.]")], false, { text: "Take off from the runway [Yo'lakdan uchish]", go: off }, "Learn the symbols [Belgilarni o'rganish]");
       return;
     }
     if (next) {
@@ -1370,7 +1363,7 @@ const lesson = createLesson({
       return;
     }
     save('learnt', '1'); lessonAgain = 0;
-    dialog("You're ready to fly [Endi uchishga tayyorsiz]", [el('p', "You've seen the symbols and the buttons. Now take off from the runway yourself. [Belgilar va tugmalarni ko'rib chiqdingiz. Yo'lakdan o'zingiz uchib ko'ring.]")], false, { text: 'Start flying [Uchishni boshlash]', go: () => start('takeoff', 1) }, "Learn from the start [Boshidan o'rganish]");
+    dialog("You're ready to fly [Endi uchishga tayyorsiz]", [el('p', "You've seen the symbols and the buttons. Now take off from the runway yourself. [Belgilar va tugmalarni ko'rib chiqdingiz. Yo'lakdan o'zingiz uchib ko'ring.]")], false, { text: 'Start flying [Uchishni boshlash]', go: off }, "Learn from the start [Boshidan o'rganish]");
   },
 });
 

@@ -67,7 +67,7 @@ export const MISSIONS: Card[] = [
     keys: [NOSE, TURN, POWER], touch: [STICK_T, POWER_T],
   },
   {
-    id: 'escort', name: 'Silent airliner [Sirli samolyot]', about: "An airliner isn't answering the radio. Find it, fly up next to it and lead it to the airfield. No shooting. [Bir yo'lovchi samolyoti radioga javob bermayapti. Uni topib, yoniga borasiz va aerodromga boshlab kelasiz. Otishma yo'q.]", level: 2, time: 'About 3 minutes [3 daqiqa atrofida]',
+    id: 'escort', name: 'Airliner escort [Hamrohlik]', about: "An airliner isn't answering the radio. Find it, fly up next to it and lead it to the airfield. No shooting. [Bir yo'lovchi samolyoti radioga javob bermayapti. Uni topib, yoniga borasiz va aerodromga boshlab kelasiz. Otishma yo'q.]", level: 2, time: 'About 3 minutes [3 daqiqa atrofida]',
     goal: 'Find the silent airliner and get it to follow you. [Jim qolgan samolyotni topib, orqangizdan ergashtiring.]',
     tasks: ["Find it by the marker [Belgi bo'yicha uni toping]", 'Hold off its left wing for 20 seconds [Chap qanoti yonida 20 soniya turing]', 'Rock your wings three times and fly beside it [Qanotingizni uch marta silkiting va yonida uching]'],
     keys: [NOSE, TURN, POWER], touch: [STICK_T, POWER_T],
@@ -247,8 +247,10 @@ export function createMenu(hooks: Hooks) {
   const shutSky = () => { if (skies.hidden) return; skies.hidden = true; if (hooks.desk()) sky.focus({ preventScroll: true }); };
   $('sky-close').addEventListener('click', shutSky);
 
-  /** A chapter is read before it is flown. */
-  const READ = 'Continue [Davom etish]';
+  /** The first time a mode is flown, a card says how. The lesson itself says how: a newcomer is in the air after one press. */
+  const unread = () => mission !== 'learn' && !(mission === 'landing' && shown()) && (!hooks.saved('stick') || !hooks.saved(`seen-${mission}`));
+  /** What the button does: "Fly" only where the flight itself begins; a chapter is read first, and so is a card. */
+  const does = () => (chapter ? (chapter.chapter ? 'Continue [Davom etish]' : 'Open [Ochish]') : unread() ? 'Open [Ochish]' : 'Fly [Boshlash]');
   function draw() {
     const e = entry(), id = jet(), p = PLANES[id];
     for (const { id: k, b } of jetButtons) { const on = k === id; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }
@@ -259,22 +261,24 @@ export function createMenu(hooks: Hooks) {
     const goal = $('goal');
     put(goal.querySelector('small')!, e === nextOf(hooks.saved, plane) ? 'Next [Keyingi]' : sectionOf(e).name);
     goal.querySelector('small')!.hidden = !!wrong || e.mission === 'free';
-    put(goal.querySelector('b')!, wrong || e.name); goal.classList.toggle('wrong', !!wrong);
+    put(goal.querySelector('b')!, wrong || (e.mission === 'free' ? sectionOf(e).name : e.name)); goal.classList.toggle('wrong', !!wrong);
     if (wrong) goal.setAttribute('role', 'alert'); else goal.removeAttribute('role');
     sky.hidden = !!chapter || !SKIES.includes(mission) || (mission === 'landing' && !!e.set?.['landing-by']); sky.firstElementChild!.innerHTML = SKY_ICON[hooks.weather(mission)] ?? SKY_ICON.clear;
-    for (const b of [next, go, flyNow]) { b.setAttribute('aria-busy', String(busy)); put(b.firstElementChild!, busy ? 'Loading [Yuklanmoqda]' : wrong ? 'Try again [Qayta urinish]' : b === next && chapter ? READ : 'Fly [Boshlash]'); }
+    put(sky.lastElementChild!, SKY.find(([, k]) => k === hooks.weather(mission))?.[0] ?? SKY[0][0]);
+    for (const b of [next, go, flyNow]) { b.setAttribute('aria-busy', String(busy)); put(b.firstElementChild!, busy ? 'Loading [Yuklanmoqda]' : wrong ? 'Try again [Qayta urinish]' : b === go ? 'Fly [Boshlash]' : does()); }
     if (!pick.hidden) pages();
   }
 
   // ---- the missions: sections, their chapters, and the search; one page on a phone, side by side on a wide screen
   let view: 'cats' | 'list' | 'find' = 'cats', section: Section = SECTIONS[0], chosen: Entry = ALL[0];
   /** With fewer missions than this four groups are quicker than a search. */
-  const SEARCH = 40;
+  const SEARCH = 60;
   const unfolded = new Set<string>(), filter: Filter = { text: '', plane: '', level: 0, result: '' };
   const STAR = '<path d="M12 2.500l2.900 6.300 6.900.8-5.100 4.700 1.400 6.800L12 17.700l-6.100 3.400 1.400-6.800L2.200 9.600l6.900-.8z"/>';
   const at = (e: Entry) => reached(e, hooks.saved, plane);
   function mark(e: Entry) {
     const r = at(e), box = el('span', 'end');
+    if (e.mission === 'free') return box;
     if (r.locked) box.append(icon('<rect x="5" y="11" width="14" height="10"/><path d="M8 11V7.500a4 4 0 0 1 8 0V11"/>', 'line'));
     else if (r.stars !== null) for (let i = 0; i < 3; i++) box.append(icon(STAR, i < r.stars ? 'star on' : 'star'));
     else if (r.done) box.append(icon('<path d="M4 12.500l5.500 5.500L20 6"/>', 'line'));
@@ -289,7 +293,7 @@ export function createMenu(hooks: Hooks) {
   function sections() {
     $('pick-cats').replaceChildren(...SECTIONS.map((s) => {
       const all = entriesOf(s), i = el('i'); i.style.backgroundImage = `url(${fileUrl(s.picture)})`;
-      const b = button(() => enter(s), 'cat', i, text('b', '', s.name), text('small', '', s.about), el('span', 'end', all.length > 1 ? count(all) : '')); b.setAttribute('aria-current', String(s === section && view !== 'cats')); return b;
+      const b = button(() => enter(s), 'cat', i, text('b', '', s.name), text('small', '', s.about), el('span', 'end', s.id !== 'free' ? count(all) : '')); b.setAttribute('aria-current', String(s === section && view !== 'cats')); return b;
     }));
   }
   /** More than this many, and the chapters fold: only the one that is being flown stands open. */
@@ -323,8 +327,7 @@ export function createMenu(hooks: Hooks) {
     put($('pick-title'), view === 'cats' || hooks.desk() ? 'Missions [Topshiriqlar]' : view === 'find' ? 'Search [Qidirish]' : section.name);
     $('pick-now').querySelector('i')!.style.backgroundImage = `url(${fileUrl(e.picture)})`;
     $('pick-next').hidden = e !== nextOf(hooks.saved, plane);
-    // A chapter is read before it is flown.
-    if (!busy && !wrong) put(flyNow.firstElementChild!, e.chapter === undefined ? 'Fly [Boshlash]' : READ);
+    if (!busy && !wrong) put(flyNow.firstElementChild!, does());
     put($('pick-name'), e.name);
     $('pick-facts').replaceChildren(...[e.minutes ? `${e.minutes} min` : '', PLANES[e.plane ?? ONLY[e.mission] ?? plane].name, LEVELS[e.level - 1]].filter(Boolean).map((t) => text('span', '', t)));
     put($('pick-about'), e.chapter === undefined ? e.about ?? c.about : '');
@@ -337,10 +340,8 @@ export function createMenu(hooks: Hooks) {
   }
   function enter(s: Section) {
     const all = entriesOf(s);
-    // Free flight is one thing only: there is nothing to choose in it.
-    if (all.length === 1 && !hooks.desk()) { select(all[0], false); void fly(); return; }
     section = s;
-    if (!all.includes(chosen)) select(all.find((e) => { const r = at(e); return !r.done && !r.locked; }) ?? all[0], false);
+    if (!all.includes(chosen)) select(s.id === 'free' ? current('free', hooks.saved) : all.find((e) => { const r = at(e); return !r.done && !r.locked; }) ?? all[0], false);
     // The chapter with the chosen mission stands open.
     s.parts.forEach((p, i) => { if (p.entries.includes(chosen)) unfolded.add(`${s.id}/${i}`); });
     show('list');
@@ -372,7 +373,7 @@ export function createMenu(hooks: Hooks) {
   $<HTMLInputElement>('pick-text').addEventListener('input', (e) => { filter.text = (e.target as HTMLInputElement).value; results(); });
   $('pick-now').parentElement!.addEventListener('submit', (e) => e.preventDefault());
   /** The story opens its page; everything else flies. */
-  function lead() { if (chapter && !wrong && !busy) hooks.tale(chapter.chapter!); else if (chapter) void fetchPick(); else void fly(); }
+  function lead() { if (chapter && !wrong) hooks.tale(chapter.chapter!); else if (chapter) void fetchPick(); else void fly(); }
   flyNow.addEventListener('click', () => {
     lead();
   });
@@ -447,8 +448,7 @@ export function createMenu(hooks: Hooks) {
   async function fly() {
     // Pressed while the jet is still on its way: the flight begins as soon as it is here.
     if (busy) { eager = !flying; return; }
-    // The lesson itself says how: a newcomer is in the air after one press.
-    if (brief.hidden && mission !== 'learn' && !(mission === 'landing' && shown()) && (!hooks.saved('stick') || !hooks.saved(`seen-${mission}`))) { explain(); return; }
+    if (brief.hidden && unread()) { explain(); return; }
     const m = mission;
     flying = true;
     const ready = await bring() && await wait(hooks.prepare(m));
@@ -525,6 +525,10 @@ export function createMenu(hooks: Hooks) {
       setTimeout(() => { hooks.fetchJets(); void menuPictures(); }, 1500);
     },
     refresh: draw,
+    /** The name of the next step after a flight that went well; none when everything is behind the player */
+    ahead() { const e = nextOf(hooks.saved, plane); return e.mission === 'free' ? '' : e.name; },
+    /** From the page of a result straight on to the next step; the first screen stands behind it. */
+    proceed() { fresh = true; suggest(); draw(); lead(); },
     /** A flight begins, from here or from a chapter of the story: no page of the menu may stay over it. */
     close() { brief.hidden = pick.hidden = yard.hidden = skies.hidden = true; root.classList.remove('yard'); },
     /** The task of the day: its mode and jet are chosen, and the card says how it is flown. */
