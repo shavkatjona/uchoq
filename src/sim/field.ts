@@ -61,15 +61,22 @@ export const MILES = OUT.miles;
 
 /** The stand on the apron that is kept free for the player, and where a jet stands in it */
 export const STAND = { x: 332, z: STANDS[2] };
+const fromExit = (exit: number): [number, number][] => {
+  const s = -Math.sign(exit);
+  return [...bend(124, exit, 26, s * 26, true), ...bend(150, -s * 20, 20, s * 20, false), ...bend(185, 0, 20, -20, true), ...bend(205, STAND.z + 16, 16, -16, false), [STAND.x, STAND.z]];
+};
 /** From where the jet stands on the runway to that stand: off at the next exit before its nose, along the taxiway and the yellow lines of
  *  the apron. Nothing when it stands across the runway, beside it or past the last exit. */
 export function homeward(x: number, z: number, heading: number): Path | null {
   const ahead = Math.cos(heading) > 0 ? -1 : 1, near = (e: number) => (e - z) * ahead;
   const exit = EXITS.filter((e) => near(e) > 45).sort((a, b) => near(a) - near(b))[0];
   if (exit === undefined || Math.abs(x) > W || Math.abs(Math.sin(heading)) > 0.5) return null;
-  const s = -Math.sign(exit);
-  return measured([[0, z], ...bend(0, exit - ahead * 30, 26, ahead * 30, false), ...bend(124, exit, 26, s * 26, true), ...bend(150, -s * 20, 20, s * 20, false),
-    ...bend(185, 0, 20, -20, true), ...bend(205, STAND.z + 16, 16, -16, false), [STAND.x, STAND.z]]);
+  return measured([[0, z], ...bend(0, exit - ahead * 30, 26, ahead * 30, false), ...fromExit(exit)]);
+}
+/** The same for a jet that has left the runway by an exit without stopping first; nothing anywhere else */
+export function vacated(x: number, z: number, heading: number): Path | null {
+  const exit = EXITS.find((e) => Math.abs(e - z) < 12);
+  return exit !== undefined && x > W + 6 && x < 110 && Math.sin(heading) > 0.5 ? measured([[W, exit], ...fromExit(exit)]) : null;
 }
 
 /** The point so many metres along the way */

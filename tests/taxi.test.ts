@@ -3,7 +3,7 @@ import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { PLANES, type PlaneId } from '../src/planes';
 import { Radio } from '../src/radio';
-import { MILES, Route, STAND, STOP, WAY, along, bendAhead, blocked, homeward, paved } from '../src/sim/field';
+import { MILES, Route, STAND, STOP, WAY, along, bendAhead, blocked, homeward, paved, vacated } from '../src/sim/field';
 import { Flight, clamp } from '../src/sim/flight';
 import { Range } from '../src/sim/range';
 import { Strike } from '../src/sim/strike';
@@ -87,6 +87,14 @@ describe('from the runway back to the stand', () => {
       for (let m = 0; m < end; m += 3) { const [x, y] = along(m, path); expect(paved(x, y, 0), `${z}, ${m}: ${x} ${y}`).toBe(true); expect(blocked(x, y, 6), `${z}, ${m}: ${x} ${y}`).toBe(false); }
       expect(along(end, path)).toEqual([STAND.x, STAND.z]);
     }
+  });
+  it('is found again by one who leaves the runway by an exit without stopping, and by nobody else', () => {
+    for (const exit of [-1330, -420, 420, 1330]) {
+      const path = vacated(32, exit + 3, Math.PI / 2 - 0.3)!, way = new Route(), end = path.miles[path.miles.length - 1]; expect(path, `${exit}`).toBeTruthy();
+      for (let m = 0; m < end; m += 3) { const [x, y] = along(m, path); expect(paved(x, y, 0), `${exit}, ${m}`).toBe(true); expect(blocked(x, y, 6), `${exit}, ${m}`).toBe(false); }
+      way.back(path); way.update({ x: 60, z: exit + 3 }, true); expect(way.at).toBeCloseTo(37, 0); expect(way.left).toBeCloseTo(end - 37, 0);
+    }
+    expect(vacated(10, 420, 1.5)).toBeNull(); expect(vacated(40, 420, -1.5)).toBeNull(); expect(vacated(40, 200, 1.5)).toBeNull(); expect(vacated(150, 420, 1.5)).toBeNull();
   });
   it('is offered only to one who stands along the runway with an exit before the nose', () => {
     expect(homeward(0, -1320, 0)).toBeNull(); expect(homeward(40, 0, 0)).toBeNull(); expect(homeward(0, 0, 1.2)).toBeNull(); expect(homeward(0, 1320, Math.PI)).toBeNull();
