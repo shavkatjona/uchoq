@@ -1,8 +1,9 @@
+import { MILE, miles } from './units';
 import type { Vector3 } from 'three';
 import { KNOTS, type Flight } from '../sim/flight';
 import { RUNWAY } from '../sim/terrain-height';
 import { BEARING } from '../world/air';
-import { relief } from './mfd';
+import { ground } from './chart';
 import { touch } from '../jet/touch';
 
 const W = 712, H = 558;
@@ -18,14 +19,11 @@ export const contacts: { at: Vector3; vel: Vector3; kind: 'jet' | 'chosen' | 'mi
 export function createTactical() {
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
-  const g = canvas.getContext('2d')!, near = relief();
-  // The wide ranges look beyond the near picture's edge. It is made when somebody asks for it.
-  let far: typeof near | undefined;
+  const g = canvas.getContext('2d')!;
   return {
     canvas,
     draw(f: Flight, small = false) {
-      const land = touch.range > 15 ? far ??= relief(240, 210_000) : near;
-      const { heading } = f.attitude(), cx = W / 2, cy = H * 0.555, rose = 238, k = rose / (touch.range * 1000);
+      const { heading } = f.attitude(), cx = W / 2, cy = H * 0.555, rose = 238, k = rose / (touch.range * MILE);
       const text = (s: string, x: number, y: number, size: number, color = WHITE, align: CanvasTextAlign = 'center') => {
         g.font = `600 ${size}px Arial, sans-serif`; g.fillStyle = color; g.textAlign = align; g.fillText(s, x, y);
       };
@@ -33,10 +31,10 @@ export function createTactical() {
       g.fillStyle = '#04080c'; g.fillRect(0, 0, W, H);
       g.save();
       g.translate(cx, cy); g.rotate(-heading); g.scale(k, k); g.translate(-f.pos.x, -f.pos.z);
-      g.globalAlpha = 0.5; g.drawImage(land.canvas, -land.span / 2, -land.span / 2, land.span, land.span); g.globalAlpha = 1;
+      g.globalAlpha = 0.6; ground(g, f, touch.range * MILE * 1.4); g.globalAlpha = 1;
       g.strokeStyle = CYAN; g.lineWidth = Math.max(45, 1.6 / k); g.setLineDash([420, 300]);
       g.beginPath(); g.moveTo(0, RUNWAY.halfLength); g.lineTo(0, 13_000); g.stroke(); g.setLineDash([]);
-      g.strokeStyle = WHITE; g.lineWidth = Math.max(260, 5 / k);
+      g.strokeStyle = WHITE; g.lineWidth = Math.max(260, 9 / k);
       g.beginPath(); g.moveTo(0, RUNWAY.halfLength); g.lineTo(0, -RUNWAY.halfLength); g.stroke();
       g.restore();
 
@@ -67,7 +65,8 @@ export function createTactical() {
       for (const o of contacts) {
         const dx = o.at.x - f.pos.x, dz = o.at.z - f.pos.z, away = Math.hypot(dx, dz), a = Math.atan2(dx, -dz) - heading, out = Math.min(away * k, rose);
         const x = cx + Math.sin(a) * out, y = cy - Math.cos(a) * out, turn = Math.atan2(o.vel.x, -o.vel.z) - heading;
-        g.save(); g.translate(x, y); g.scale(small ? 1.7 : 1, small ? 1.7 : 1); g.strokeStyle = g.fillStyle = RED; g.lineWidth = 4;
+        // A dark edge: high ground on the map is red as well.
+        g.save(); g.shadowColor = '#000'; g.shadowBlur = 7; g.translate(x, y); g.scale(small ? 1.7 : 1, small ? 1.7 : 1); g.strokeStyle = g.fillStyle = RED; g.lineWidth = 4;
         if (o.kind === 'friend') g.strokeStyle = g.fillStyle = CYAN;
         if (o.kind === 'missile') { g.beginPath(); g.arc(0, 0, 7, 0, 7); g.fill(); g.restore(); continue; }
         if (o.kind === 'chosen') { g.beginPath(); g.arc(0, 0, 24, 0, 7); g.stroke(); }
@@ -86,18 +85,18 @@ export function createTactical() {
         g.restore();
         text(`${Math.round(blow * KNOTS)} kt`, W - 18, small ? 46 : 35, small ? 58 : 32, GREEN, 'right');
       }
-      const bearing = ((Math.atan2(-f.pos.x, f.pos.z) + BEARING) * 180 / Math.PI + 720) % 360, course = `${String(Math.round(bearing) || 360).padStart(3, '0')}°`, home = Math.hypot(f.pos.x, f.pos.z) / 1000;
+      const bearing = ((Math.atan2(-f.pos.x, f.pos.z) + BEARING) * 180 / Math.PI + 720) % 360, course = `${String(Math.round(bearing) || 360).padStart(3, '0')}°`, home = miles(Math.hypot(f.pos.x, f.pos.z));
       if (small) {
         // A few large figures in the corners the rose leaves free
-        text(`${touch.range} km`, 18, 46, 52, CYAN, 'left');
-        text(course, 18, H - 40, 62, CYAN, 'left'); text(`${home.toFixed(home < 10 ? 1 : 0)} km`, W - 18, H - 40, 62, WHITE, 'right');
+        text(`${touch.range} NM`, 18, 46, 52, CYAN, 'left');
+        text(course, 18, H - 40, 62, CYAN, 'left'); text(`${home} NM`, W - 14, H - 38, 52, WHITE, 'right');
         return;
       }
-      text('MAP', 24, 32, 32, CYAN, 'left'); text(`${touch.range} km`, 24, 68, 32, WHITE, 'left');
+      text('MAP', 24, 32, 32, CYAN, 'left'); text(`${touch.range} NM`, 24, 68, 32, WHITE, 'left');
 
       // Which way home, and how far
       text('RWY', 24, H - 66, 29, CYAN, 'left');
-      text(`${course}  ${home.toFixed(1)} km`, 24, H - 30, 34, WHITE, 'left');
+      text(`${course}  ${home} NM`, 24, H - 30, 34, WHITE, 'left');
     },
   };
 }

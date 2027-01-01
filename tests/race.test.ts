@@ -45,14 +45,17 @@ describe('the race through the gorge', () => {
   });
   it('sets no ring near a bridge or in the rock', () => {
     const { r } = race(1 / 30, 250);
-    for (const g of r.rings) { expect(Math.min(...CROSSINGS.map((c) => Math.abs(c.z - g.at.z)))).toBeGreaterThan(150); expect(g.at.y - groundHeight(g.at.x, g.at.z)).toBeGreaterThan(RACE.radius + 8);
-      for (const s of [-1, 1]) expect(g.at.y - groundHeight(g.at.x + s * RACE.radius, g.at.z)).toBeGreaterThan(5); }
+    for (const g of r.rings) { expect(Math.min(...CROSSINGS.map((c) => Math.abs(c.z - g.at.z)))).toBeGreaterThan(150); expect(g.at.y - groundHeight(g.at.x, g.at.z)).toBeGreaterThan(g.wide + 8);
+      for (const s of [-1, 1]) expect(g.at.y - groundHeight(g.at.x + s * g.wide, g.at.z)).toBeGreaterThan(5); }
   });
   it('costs three seconds to miss a ring, and shows the best flight with the difference to it', () => {
     const first = race(1 / 30, 250), kept = JSON.parse(JSON.stringify(first.r.kept)) as Best;
     const again = race(1 / 30, 250, kept);
     expect(Math.abs(again.r.gap!)).toBeLessThan(0.05); expect(again.ghosts).toBeGreaterThan(40);
     expect(again.r.ghost.pos.distanceTo(again.f.pos)).toBeLessThan(60);
+    const late = new Race(), jet = new Flight(); late.start(jet, null); expect(late.hint(false)).not.toMatch(/Faster/);
+    late.phase = 'run'; late.next = 2; late.rings[1].state = 2; jet.vel.setLength(230); late.since = 2; late.update(1 / 60, jet, () => {}); expect(late.hint(false)).toMatch(/^Too fast: slow down before the turn/);
+    jet.vel.setLength(160); late.update(1 / 60, jet, () => {}); expect(late.hint(false)).not.toMatch(/Too fast/);
     const miss = race(1 / 30, 250, kept, 4);
     expect(miss.said[4]).toBe('missed'); expect(miss.r.time - first.r.time).toBeGreaterThan(2.5);
   });

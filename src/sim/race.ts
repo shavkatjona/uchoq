@@ -6,11 +6,15 @@ import { setGorge } from './terrain-height';
 
 /** Rings, metres from the first to the last, half the width of a ring, and what a missed one costs in seconds */
 export const RACE = { rings: 15, from: -46_700, to: -31_200, radius: 46, fine: 3 } as const;
+/** About 390 kt: a simulated thumb missed 8 of 14 rings at 430 kt and 4 or 5 of a dozen at 330 */
+const HASTY = 200;
 /** Seconds between two saved places of the ghost, and numbers for each: place in decimetres, turn in thousandths */
 const EVERY = 0.2, PER = 7;
 /** The fastest flight: its time, what the clock said at each ring, and its way */
 export interface Best { time: number; at: number[]; way: number[] }
-export interface Ring { at: Vector3; way: Vector3; /** 0 ahead, 1 flown through, 2 missed */ state: 0 | 1 | 2 }
+export interface Ring { at: Vector3; way: Vector3; /** 0 ahead, 1 flown through, 2 missed */ state: 0 | 1 | 2; /** Half its width, metres */ wide: number }
+/** The first bends are learnt on larger rings: a late thumb passes 50 to 65 m beside their middle */
+const EARLY = 7, LARGE = 64;
 
 /** In the bends the rings lie where a jet at full speed really comes round, metres from the middle of the gorge */
 const BENDS: Partial<Record<number, number>> = { 2: -36, 4: 8, 6: -48, 8: -8 };
@@ -24,11 +28,13 @@ export class Race {
     // To the left and to the right of the middle in turn, but straight on where a bridge is near and at the two ends
     const aside = near < 700 || !i || i === RACE.rings - 1 || Math.abs(z - RUN.target) < 1200 ? 0 : BENDS[i] ?? (i % 2 ? 1 : -1) * 24;
     const way = new Vector3(middle(z + 40) - middle(z - 40), pathHeight(z + 40) - pathHeight(z - 40), 80).normalize();
-    return { at: new Vector3(middle(z) + aside, pathHeight(z), z), way, state: 0 as const };
+    return { at: new Vector3(middle(z) + aside, pathHeight(z), z), way, state: 0 as const, wide: i && i < EARLY ? LARGE : RACE.radius };
   });
   next = 0;
   /** Seconds since the first ring, with the fines */
   time = 0; missed = 0; fast = 0;
+  /** Speed now, m/s. Above `HASTY` the bends between the rings are too tight for most hands */
+  private speed = 0;
   readonly at: number[] = [];
   /** Seconds behind (+) or ahead (-) of the best flight at the last ring, and how long ago that was */
   gap: number | null = null; since = 9;
@@ -43,8 +49,8 @@ export class Race {
     for (const r of this.rings) r.state = 0;
     // The nose already points at the first ring, so that the race begins well even for somebody who is still looking for the stick.
     const z = RUN.start, first = this.rings[0].at, x = middle(z), way = new Vector3(first.x - x, 0, first.z - z).normalize();
-    f.startInAir(0, 235, 0.85);
-    f.pos.set(x, Math.max(floor(z) + 120, first.y + 6), z); f.vel.copy(way).multiplyScalar(235); f.quat.setFromAxisAngle(UP, Math.atan2(-way.x, -way.z));
+    f.startInAir(0, 185, 0.6);
+    f.pos.set(x, Math.max(floor(z) + 120, first.y + 6), z); f.vel.copy(way).multiplyScalar(185); f.quat.setFromAxisAngle(UP, Math.atan2(-way.x, -way.z));
     this.was.copy(f.pos);
   }
 
@@ -54,12 +60,12 @@ export class Race {
   update(dt: number, f: Flight, on: (what: 'through' | 'missed') => void) {
     if (this.phase === 'done') return;
     if (met(this.was, f.pos)) f.crash = 'bridge';
-    this.since += dt; this.fast = Math.max(this.fast, f.speed);
+    this.since += dt; this.speed = f.speed; this.fast = Math.max(this.fast, f.speed);
     let left = dt;
     const r = this.ring, a = this.to.copy(this.was).sub(r.at).dot(r.way), b = this.to.copy(f.pos).sub(r.at).dot(r.way);
     if (a < 0 && b >= 0) {
       // The moment of the crossing lies between two frames.
-      const k = a / (a - b), through = this.to.copy(this.was).lerp(f.pos, k).distanceTo(r.at) < RACE.radius;
+      const k = a / (a - b), through = this.to.copy(this.was).lerp(f.pos, k).distanceTo(r.at) < r.wide;
       if (this.phase === 'run') { this.time += dt * k; this.raw += dt * k; }
       if (this.phase === 'run' || through) {
         r.state = through ? 1 : 2; left = dt * (1 - k);
@@ -99,7 +105,10 @@ export class Race {
 
   hint(desk: boolean) {
     if (this.phase === 'wait') return this.best ? "The ghost jet is your best run. Beat it [Shaffof samolyot sizning eng tez parvozingiz. Undan o'zing]" : 'Fly through the gates. The clock starts at the first one [Halqalar ichidan uching. Vaqt birinchi halqadan boshlanadi]';
-    if (this.since < 1.6 && this.rings[this.next - 1]?.state === 2) return `Gate missed: +${RACE.fine} seconds [Halqa o'tkazib yuborildi: +${RACE.fine} soniya]`;
+    const lost = this.rings[this.next - 1]?.state === 2, hasty = this.speed > HASTY;
+    if (lost && hasty && this.since > 1.2 && this.since < 5) return desk ? 'Too fast: slow down before the turn, hold Q [Juda tez: burilishdan oldin sekinlang, Q ni bosib turing]' : 'Too fast: slow down before the turn [Juda tez: burilishdan oldin tortqini tushiring]';
+    if (this.since < 1.6 && lost) return `Gate missed: +${RACE.fine} seconds [Halqa o'tkazib yuborildi: +${RACE.fine} soniya]`;
+    if (this.next < 3 && hasty) return desk ? 'Slow down in the turns: Q [Burilishda sekinlang: Q]' : 'Ease the throttle back in the turns [Burilishda tortqini biroz tushiring]';
     if (this.next < 3) return desk ? 'Faster: Shift. Slow down in the turns: Q [Tezroq: Shift. Burilishda sekinlang: Q]' : 'Faster: throttle up. Ease it back in the turns [Tezroq: tortqini tepaga. Burilishda biroz tushiring]';
     return '';
   }

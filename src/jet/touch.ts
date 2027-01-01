@@ -4,7 +4,7 @@
  */
 export type Page = 'flight' | 'engine' | 'stores';
 /** Kilometres from the jet to the F-35's outer ring. The other jets' maps have one ring, at a third of it. */
-export const RANGES = [15, 30, 60, 9] as const;
+export const RANGES = [8, 16, 32, 4] as const;
 
 export const touch = {
   range: RANGES[0] as number, page: 'flight' as Page,
@@ -17,7 +17,7 @@ export const touch = {
   press(x: number, y: number, now: number, map?: [number, number, number, number]) {
     const [l, t, w, h] = map ?? [202, 990, 713, 319];
     if (x < l || x > l + w || y < t || y > t + h) return false;
-    if (map || x < 558) this.range = RANGES[(RANGES.indexOf(this.range as 15) + 1) % RANGES.length];
+    if (map || x < 558) this.range = RANGES[(RANGES.indexOf(this.range as 8) + 1) % RANGES.length];
     else {
       const pages: Page[] = this.stores.length ? ['flight', 'engine', 'stores'] : ['flight', 'engine'];
       this.page = pages[(pages.indexOf(this.page) + 1) % pages.length];

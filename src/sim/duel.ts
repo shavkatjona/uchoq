@@ -187,8 +187,17 @@ export class Duel extends Gun {
    */
   lead(f: Flight, e: Foe, out: Vector3) {
     let t = 0, far = 0;
-    for (let i = 0; i < 4; i++) { far = this.to.copy(e.pos).addScaledVector(e.vel, t).distanceTo(f.pos); t = this.takes(f, far); }
-    return this.aim(f, far, out).addScaledVector(e.vel, -t);
+    // A jet that pulls bends away from the straight line while the round is under way: at 6 g that is ten metres in half a second.
+    const bent = (s: number) => this.to.addScaledVector(e.up, e.load * G * s * s / 2).setY(this.to.y - G * s * s / 2);
+    for (let i = 0; i < 4; i++) { this.to.copy(e.pos).addScaledVector(e.vel, t); far = bent(t).distanceTo(f.pos); t = this.takes(f, far); }
+    this.to.set(0, 0, 0); bent(t); return this.aim(f, far, out).addScaledVector(e.vel, -t).sub(this.to);
+  }
+
+  /** With the gun in reach: radians from the ring to the jet, to the right and up as the pilot sees it. Null when there is nothing to aim at */
+  miss(f: Flight, out: { right: number; up: number }) {
+    const e = this.target;
+    if (!e || !this.rounds || e.pos.distanceTo(f.pos) > REACH) return null;
+    const ring = this.lead(f, e, this.step); return this.apart(f, ring, this.to.copy(e.pos), out);
   }
 
   onTarget(f: Flight) {

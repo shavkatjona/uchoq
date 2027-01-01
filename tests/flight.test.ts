@@ -1,3 +1,4 @@
+import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { AB_GATE, Flight, KNOTS, clamp, scoreLanding } from '../src/sim/flight';
 import { readFileSync } from 'node:fs';
@@ -457,6 +458,12 @@ describe('target practice', () => {
     return { f, r, dt };
   };
 
+  it('tells how far the ring is from the balloon', () => {
+    const r = new Range(groundHeight, () => 0.5), near = new Flight(), out = { right: 0, up: 0 };
+    near.startInAir(2000, 200, 0.6); r.start(near, PLANES.f35.gun); const ring = r.aim(near, 500, new Vector3()); for (const b of r.balloons) b.at.copy(ring);
+    expect(Math.hypot(r.miss(near, out)!.right, out.up)).toBeLessThan(0.002);
+    for (const b of r.balloons) b.at.copy(ring).add(new Vector3(20, 10, 0).applyQuaternion(near.quat)); expect(r.miss(near, out)!.right).toBeGreaterThan(0.03); expect(out.up).toBeGreaterThan(0.01);
+  });
   it('bursts a balloon that the ring covers, at any frame rate', () => {
     for (const dt of [1 / 60, 1 / 4]) {
       const { f, r } = fly(dt);

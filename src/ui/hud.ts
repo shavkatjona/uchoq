@@ -1,3 +1,4 @@
+import { miles, range } from './units';
 import { Quaternion, Vector3, type PerspectiveCamera } from 'three';
 import { clamp, FEET, GEAR_LENGTH, KNOTS, type Flight } from '../sim/flight';
 import { PEAK_FROM, readings } from '../jet/readings';
@@ -11,11 +12,11 @@ import type { Strike } from '../sim/strike';
 import type { Meet } from '../sim/meet';
 import { RACE, type Race } from '../sim/race';
 import { HOOD, type View } from '../jet/cockpit';
-import { BEARING } from '../world/air';
+import { BEARING, WEATHER } from '../world/air';
 
 const DEG = Math.PI / 180;
 /** The green of the symbols and its dark edge: deeper over snow, where the pale one would be lost */
-const GREEN = { usual: ['#62ff9c', '#00240e', 4], snow: ['#4dff8e', '#001c0b', 5] } as const;
+const GREEN = { usual: ['#62ff9c', '#00240e', 4], snow: ['#4dff8e', '#001c0b', 5], /** In the dark they only add light: a faint glow, no dark edge that would put out the lamps of the runway behind them. */ night: ['#62ff9c', 'rgba(70,255,140,.3)', 3] } as const;
 /** All symbols turn to this while a missile comes. */
 const DANGER = ['#ff8168', '#3a0600', 5] as const;
 
@@ -23,7 +24,6 @@ const DANGER = ['#ff8168', '#3a0600', 5] as const;
 const WORDS = '"Barlow Semi Condensed","Roboto Condensed","Arial Narrow",Arial,sans-serif';
 const INK = '#f1f4f5', DIM = '#aeb9c0', AMBER = '#ffb53d', RED = '#ff6a4a', OK = '#5be39a';
 type Cell = { name: string; value: string; unit?: string; more?: string; color?: string };
-const metres = (far: number) => (far > 950 ? `${(far / 1000).toFixed(1)} km` : `${Math.round(far / 10) * 10} m`);
 const minutes = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 /** The one warning that matters most now, and its size */
@@ -141,16 +141,16 @@ export function createHud(canvas: HTMLCanvasElement) {
   let boxes: [number, number, number, number][] = [], scale = 0;
   /** Marks of a mission pass behind speed, height and the list under the speed, so that these can always be read. */
   const apart = () => { for (const [x, y, wide, tall] of boxes) g.rect(x, y, wide, tall); g.clip('evenodd'); };
-  /** The narrow glass is a little dark (see `draw`): a cleared spot on it gets that back. */
-  const TINT = 'rgba(6,20,20,.2)';
+  /** At night a glass lets 73% of the light through, as a real one (70 to 80%, dtic.mil ADA047998), so that the runway's lamps stay bright. The F-16's picture has that in it already. By day it is darker than a real one, because a phone cannot make the signs as bright as a real one does: a cleared spot on it gets that back. */
+  let tint = '';
   let tinted: Path2D | null = null;
   const darken = (x: number, y: number, wide: number, tall: number, round = false) => {
     if (!tinted) return;
-    g.save(); g.clip(tinted); if (round) { g.beginPath(); g.rect(0, 0, w, h); apart(); } g.globalCompositeOperation = 'destination-over'; g.shadowBlur = 0; g.fillStyle = TINT;
+    g.save(); g.clip(tinted); if (round) { g.beginPath(); g.rect(0, 0, w, h); apart(); } g.globalCompositeOperation = 'destination-over'; g.shadowBlur = 0; g.fillStyle = tint;
     g.beginPath(); if (round) g.arc(x + wide / 2, y + tall / 2, wide / 2, 0, 7); else g.rect(x, y, wide, tall); g.fill(); g.restore();
   };
   const distance = (far: number, x: number, y: number, name = '') => {
-    const word = name + metres(far), half = g.measureText(word).width / 2 + 4;
+    const word = name + range(far), half = g.measureText(word).width / 2 + 4;
     if (boxes.some(([l, t, wide, tall]) => x + half > l && x - half < l + wide && y + 4 > t && y - 13 < t + tall)) return;
     g.clearRect(x - half, y - 13, half * 2, 17); darken(x - half, y - 13, half * 2, 17); text(word, x, y);
   };
@@ -197,7 +197,7 @@ export function createHud(canvas: HTMLCanvasElement) {
     // A thin line on its inner side keeps the shape clear over bright clouds.
     g.globalAlpha = 1; g.lineWidth = 2; const k = 12 + 9 * near; g.beginPath(); g.ellipse(w / 2, cy, rx - k, ry - k, 0, t - half, t + half); g.stroke();
     // An upright phone has no room for a plate that would not cover the symbols: there the distance stands inside the arc.
-    if (h >= w) { g.fillStyle = '#fff'; g.font = `700 20px ${WORDS}`; text(`${(far / 1000).toFixed(1)} km`, w / 2 + Math.cos(t) * (rx - k - 34), cy + Math.sin(t) * (ry - k - 16) + 6); }
+    if (h >= w) { g.fillStyle = '#fff'; g.font = `700 20px ${WORDS}`; text(range(far), w / 2 + Math.cos(t) * (rx - k - 34), cy + Math.sin(t) * (ry - k - 16) + 6); }
     g.restore();
   };
 
@@ -211,7 +211,7 @@ export function createHud(canvas: HTMLCanvasElement) {
     // Outside there is no panel, so the arc keeps above the buttons.
     danger(at, far, f, eye, top, inside ? low : h * (h >= w ? 0.6 : h < 500 ? 0.5 : 0.8));
     if (h >= w) return 0;
-    if (Math.floor(performance.now() / 160) % 4) cells([{ name: 'MISSILE', value: (far / 1000).toFixed(1), unit: 'km', color: RED }], x, under, across);
+    if (Math.floor(performance.now() / 160) % 4) cells([{ name: 'MISSILE', value: miles(far), unit: 'NM', color: RED }], x, under, across);
     return 46;
   };
 
@@ -244,9 +244,9 @@ export function createHud(canvas: HTMLCanvasElement) {
       g.setTransform(ratio, 0, 0, ratio, 0, 0);
     },
 
-    snow(on: boolean) { snowy = on; [ink, edge, blur] = GREEN[on ? 'snow' : 'usual']; },
+    snow(on: boolean) { snowy = on; [ink, edge, blur] = GREEN[on ? 'snow' : WEATHER.uNight.value > 0 ? 'night' : 'usual']; },
     /** Red symbols while a missile comes */
-    alarm(on: boolean) { [ink, edge, blur] = on ? DANGER : GREEN[snowy ? 'snow' : 'usual']; },
+    alarm(on: boolean) { [ink, edge, blur] = on ? DANGER : GREEN[snowy ? 'snow' : WEATHER.uNight.value > 0 ? 'night' : 'usual']; },
 
     clear() { g.clearRect(0, 0, w, h); },
 
@@ -327,7 +327,7 @@ export function createHud(canvas: HTMLCanvasElement) {
         const m = 30, x = clamp(t.x, m, w - m), y = clamp(t.y, top + 16, low), size = Math.max(13, 34 / far * high / 2 * zoom);
         g.lineWidth = ready ? 3.2 : 2; g.strokeRect(x - size, y - size, size * 2, size * 2);
         g.lineWidth = 1.5; g.setLineDash([7, 5]); g.strokeRect(x - size * 1.6, y - size * 1.6, size * 3.2, size * 3.2); g.setLineDash([]);
-        g.font = '700 14px Arial, sans-serif'; text(`${(far / 1000).toFixed(1)} km`, x, y - size * 1.6 - 7);
+        g.font = '700 14px Arial, sans-serif'; text(range(far), x, y - size * 1.6 - 7);
         if (s.phase === 'attack' && s.carried) {
           s.fall(f, s.spot);
           const c = place(s.spot), to = place(dir.copy(f.vel).multiplyScalar(20).add(f.pos)), cy = Math.min(c.y, low);
@@ -338,12 +338,12 @@ export function createHud(canvas: HTMLCanvasElement) {
           if (ready && Math.floor(performance.now() / 120) % 3) { g.font = '700 22px Arial, sans-serif'; text('DROP', x, y + size * 1.6 + 26); }
         }
       }
-      const togo = Math.max(0, Math.hypot(s.target.x - f.pos.x, s.target.z - f.pos.z)) / 1000, clock = Math.ceil(s.left);
+      const togo = Math.max(0, Math.hypot(s.target.x - f.pos.x, s.target.z - f.pos.z)), clock = Math.ceil(s.left);
       // The counters stand over the glass's lower edge: they are not cut off with the signs of the world.
       g.restore(); g.save();
       const across = 184, [x, y] = corner(across, top, view);
       let under = 6 + (s.phase === 'home' ? cells([{ name: 'TARGET', value: 'Hit', color: OK }], x, y, across)
-        : cells([{ name: 'TARGET', value: togo.toFixed(1), unit: 'km' }, { name: 'TIME', value: minutes(clock), color: clock <= 20 ? AMBER : INK }], x, y, across / 2));
+        : cells([{ name: 'TARGET', value: miles(togo), unit: 'NM' }, { name: 'TIME', value: minutes(clock), color: clock <= 20 ? AMBER : INK }], x, y, across / 2));
       const threat = s.threat(f);
       if (threat) under += incoming(threat.missile.at, threat.far, f, eye, place, top, low, !!view, x, under, across);
       if (s.seen > 0.02 && s.phase !== 'home') {
@@ -366,7 +366,7 @@ export function createHud(canvas: HTMLCanvasElement) {
         if (p.behind || p.x < m || p.x > w - m || p.y < top + 20 || p.y > low) { const c = place(dir.copy(f.vel).multiplyScalar(20).add(f.pos)); pointer(r.ring.at, f, { x: clamp(c.x, 130, w - 130), y: clamp(c.y, top + (w > h ? 60 : 170), low - 120) }, view ? view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale - 42 : high); }
         else if (far > 260) {
           g.globalAlpha = Math.min(1, (far - 260) / 200); g.lineWidth = 2;
-          const s = Math.max(13, RACE.radius / far * high / 2 * eye.projectionMatrix.elements[5] + 9);
+          const s = Math.max(13, r.ring.wide / far * high / 2 * eye.projectionMatrix.elements[5] + 9);
           g.beginPath(); for (const a of [-1, 1]) { g.moveTo(p.x + a * s, p.y - 7); g.lineTo(p.x + a * (s + 9), p.y); g.lineTo(p.x + a * s, p.y + 7); } g.stroke();
           g.font = '700 14px Arial, sans-serif'; distance(far, p.x, p.y - s - 8); g.globalAlpha = 1;
         }
@@ -405,7 +405,7 @@ export function createHud(canvas: HTMLCanvasElement) {
     },
 
     /** Beside a big aircraft: where it is, how far, and near the place to be held three scales with a word for the hand */
-    drawMeet(m: Meet, f: Flight, eye: PerspectiveCamera, high: number, top: number, view: View | null) {
+    drawMeet(m: Meet, f: Flight, eye: PerspectiveCamera, high: number, top: number, view: View | null, aside = false) {
       const place = placing(eye, high), escort = m.kind === 'escort', bottom = view ? view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale - 42 : high;
       g.save();
       g.beginPath(); g.rect(0, 0, w, bottom); apart();
@@ -428,12 +428,16 @@ export function createHud(canvas: HTMLCanvasElement) {
       }
       const across = 186, [x, y] = corner(across, top, view), hold = escort ? 20 : 20;
       const third = escort ? m.phase === 'follow' ? { name: 'FOLLOWING', value: `${Math.round(m.along)}`, unit: 's' } : m.phase === 'rock' ? { name: 'ROCK WINGS', value: `${m.swings}/3` } : { name: 'ON STATION', value: `${Math.floor(m.held)}/${hold}`, unit: 's' } : { name: 'FUEL', value: `${Math.round(Math.min(1, m.held / hold) * 100)}`, unit: '%' };
-      const under = cells([{ name: 'RANGE', value: m.far > 950 ? (m.far / 1000).toFixed(1) : String(Math.round(m.far)), unit: m.far > 950 ? 'km' : 'm' }, { ...third, color: m.good ? OK : INK }], x, y, across / 2);
-      if (near && m.phase === 'hold' && m.missing.length() < (escort ? 300 : 90)) {
+      // Upright in the cockpit the three scales stand in the same place, with both figures beside the word.
+      const scales = near && m.phase === 'hold' && m.missing.length() < (escort ? 300 : 90), together = scales && !!view && w <= h;
+      // With the head turned the plate would hang slanted at the edge: the helmet says it then (`glance` in main.ts).
+      const under = aside && scales ? 0 : together ? 0 : cells([{ name: 'RANGE', value: m.far > 950 ? miles(m.far) : String(Math.round(m.far)), unit: m.far > 950 ? 'NM' : 'm' }, { ...third, color: m.good ? OK : INK }], x, y, across / 2);
+      if (scales && !aside) {
         // Three scales: the dot has to come to the middle. Right and left, up and down, forward and back
-        const word = m.sign(), wide = 210, cx = w / 2, cy = w > h ? Math.max(top + 118, high * 0.26) : view ? bottom - 58 : under + 6;
+        const word = m.sign(), wide = 210, cx = w / 2, cy = w > h ? Math.max(top + 118, high * 0.26, ...boxes.map((b) => b[1] + b[3] + 4)) : view ? bottom - 58 : under + 6;
         plate(cx - wide / 2, cy, wide, 46);
         g.fillStyle = m.good ? OK : AMBER; g.font = `800 17px ${WORDS}`; text(word, cx, cy + 20);
+        if (together) { g.fillStyle = INK; g.font = `700 14px ${WORDS}`; text(`${Math.round(m.far)} m`, cx - wide / 2 + 10, cy + 19, 'left'); text(`${third.value}${third.unit === '%' ? '%' : ` ${third.unit ?? ''}`}`, cx + wide / 2 - 10, cy + 19, 'right'); }
         const reach = escort ? [120, 80, 140] : [24, 20, 45], room = escort ? [44, 30, 46] : [3.6, 3, 5], v3 = [m.missing.x, -m.missing.y, m.missing.z];
         for (let i = 0; i < 3; i++) {
           const mid = cx + (i - 1) * 66, half = 27, y0 = cy + 34;
@@ -584,6 +588,11 @@ export function createHud(canvas: HTMLCanvasElement) {
       glass.outline.forEach(([x, y], i) => {
         if (i) pane.lineTo(view.left + x * view.scale, view.top + y * view.scale); else pane.moveTo(view.left + x * view.scale, view.top + y * view.scale);
       });
+      // By day the plate's cut edge catches the light. At night there is none to catch.
+      if (glass.rim && WEATHER.uNight.value > 0) {
+        const edges = new Path2D(); glass.rim.forEach(([x, y], i) => { if (i) edges.lineTo(view.left + x * view.scale, view.top + y * view.scale); else edges.moveTo(view.left + x * view.scale, view.top + y * view.scale); });
+        g.fillStyle = 'rgba(3,5,8,.6)'; g.fill(edges);
+      }
       g.clip(pane);
 
       const tl = { x: view.left + glass.left * view.scale, y: view.top + glass.top * view.scale };
@@ -591,7 +600,9 @@ export function createHud(canvas: HTMLCanvasElement) {
       const gw = br.x - tl.x, plain = gw / (glass.helmet ? 220 : 182);
       // On an upright phone the F-22's and F/A-18E's glass is a thumb wide: the figures stay large enough to read, and there are fewer of them.
       const tight = !glass.helmet && plain < 0.78, u = tight ? 0.8 : plain;
-      tinted = tight ? pane : null;
+      const night = WEATHER.uNight.value > 0;
+      tint = `rgba(6,14,12,${night ? 0.133 : tight ? 0.2 : 0.17})`;
+      tinted = tight || !glass.helmet && !night ? pane : null;
       const cx = (tl.x + br.x) / 2;
       g.strokeStyle = g.fillStyle = ink;
       g.lineWidth = Math.max(1.4, 1.7 * u);
@@ -774,7 +785,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       // Behind everything written so far, so that a cleared spot is shaded as well
       g.globalCompositeOperation = 'destination-over'; g.shadowBlur = 0;
       // The plate takes a little of the daylight, and the signs stand out by it.
-      if (tight) { g.fillStyle = TINT; g.fillRect(tl.x - gw, tl.y - gw, gw * 3, gw * 5); }
+      if (tinted) { g.fillStyle = tint; g.fillRect(tl.x - gw, tl.y - gw, gw * 3, gw * 5); }
       // Against snow a pilot lowers the dark visor: a shade behind the signs, without an edge, so that green can be read on white.
       if (snowy) {
         const r = gw * 0.72, y = view.boresight.y + 32 * u, shade = g.createRadialGradient(cx, y, r * 0.35, cx, y, r);

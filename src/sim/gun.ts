@@ -42,6 +42,15 @@ export class Gun {
     return out;
   }
 
+  private readonly seat = new Quaternion();
+  /** Radians from the ring to what is aimed at, to the right and up as the pilot sees it. Null when either lies behind. Spoils both places */
+  protected apart(f: Flight, ring: Vector3, at: Vector3, out: { right: number; up: number }) {
+    this.seat.copy(f.quat).invert(); const r = ring.sub(f.pos).applyQuaternion(this.seat), j = at.sub(f.pos).applyQuaternion(this.seat);
+    if (r.z > -1 || j.z > -1) return null;
+    out.right = r.x / r.z - j.x / j.z; out.up = r.y / r.z - j.y / j.z;
+    return out;
+  }
+
   /** Seconds a round needs to get this far */
   protected takes(f: Flight, far: number) {
     const v = this.step.set(0, 0, -this.gun.speed).applyQuaternion(f.quat).add(f.vel).length();
