@@ -61,7 +61,7 @@ function plan(id: Flight['s']['id']): Step[] {
     { id: 'out', part: 'Parvoz', do: `${WAYPOINT.full} tomon uching`, why: 'Balandlik 3000 metr (9 800 fut), tezlik 400 tugun. Avtopilotni yoqsangiz ham bo‘ladi.', done: (w) => w.out < WAYPOINT.r },
     { id: 'back', part: 'Qaytish', do: 'Ortga buriling va pasaying', why: 'Aerodrom tomon, 800 metr (2 600 fut) balandlikka. Tezlikni 300 tugunga tushiring.', done: (w) => w.toField < 17500 && w.f.pos.y < 1500 },
     { id: 'down', part: 'Qo‘nish', do: 'Shassini chiqaring', why: 'LDG GEAR. Tezlik 250 tugundan past bo‘lsin. Uchta yashil chiroq yonsin.', sw: 'gear', done: (w) => w.s.on.gear && w.f.gear > .98 },
-    ...(f14 ? [{ id: 'flapdn', part: 'Qo‘nish', do: 'Zakrilkalarni tushiring', why: 'FLAP. Sekin uchganda ham qanot yaxshi ko‘tarsin.', sw: 'flap' as Switch, done: (w: Flow) => w.s.on.flap && w.f.flap > .9 }] : []),
+    ...(f14 ? [{ id: 'flapdn', part: 'Qo‘nish', do: 'Zakrilkalarni tushiring', why: 'FLAP. Sekin uchganda ham qanot yaxshi ko‘tarsin.', sw: 'flap' as Switch, done: (w: Flow) => (w.s.on.flap && w.f.flap > .9) || (w.f.onGround && w.f.touch.n > 0) }] : []),
     { id: 'final', part: 'Qo‘nish', do: 'Qiyalik bo‘ylab yo‘lakka tushing', why: `Tezlik ${app} tugun. Yo‘lak yonidagi to‘rt chiroq: ikki oq, ikki qizil bo‘lsa, balandlik to‘g‘ri. Oq ko‘p bo‘lsa, balandsiz.`, done: (w) => w.f.onGround && w.f.touch.n > 0 && field(w.f.pos)[0] < 2500 },
     { id: 'slow', part: 'Qo‘nish', do: 'Gazni yoping, tormozni bosing', why: 'Burun g‘ildiragi yerga tushsin, keyin tekis tormozlang. Tezlik 20 tugunga tushsin.', key: 'brake', done: (w) => w.f.onGround && w.f.vel.length() < 11 },
     { id: 'vacate', part: 'Yerda yurish', do: 'Yo‘lak oxirigacha yurib, o‘ngga chiqing', why: 'Yo‘lakni bo‘shatish kerak. Sariq chiziq o‘ngga buriladi, burilishda tezlik 10 tugun.', done: (w) => { const [u, v] = field(w.f.pos); return v > HOLD_V + 16 && u < -1100; } },
@@ -89,10 +89,16 @@ export class Flow {
   }
   /** Metres to the place before the hangar, along the yellow line. */
   left() { const r = HOME[this.bay], [u, v] = field(this.f.pos); let best = 1e9, left = 0, sum = 0; for (let i = r.length - 1; i > 0; i--) { const [a, b] = [r[i - 1], r[i]], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy), t = clamp(((u - a[0]) * dx + (v - a[1]) * dy) / (l * l)), d = Math.hypot(u - a[0] - dx * t, v - a[1] - dy * t); if (d < best) { best = d; left = sum + l * (1 - t); } sum += l; } return left; }
+  /** What the yellow line does next: words for the next bend within 130 m, or nothing. */
+  bend(r: [number, number][]) {
+    const [u, v] = field(this.f.pos); let best = 1e9, k = 1, q = 0; for (let i = 1; i < r.length; i++) { const [a, b] = [r[i - 1], r[i]], dx = b[0] - a[0], dy = b[1] - a[1], t = clamp(((u - a[0]) * dx + (v - a[1]) * dy) / (dx * dx + dy * dy)), d = Math.hypot(u - a[0] - dx * t, v - a[1] - dy * t); if (d < best - .01) { best = d; k = i; q = (1 - t) * Math.hypot(dx, dy); } }
+    const dir = (i: number) => Math.atan2(r[i][0] - r[i - 1][0], r[i][1] - r[i - 1][1]) / D2R; for (let i = k, d = q; i < r.length - 1 && d < 130; i++) { const e = turn(dir(i), dir(Math.min(r.length - 1, i + 2))) ; if (Math.abs(e) > 30) return d < 15 ? `, hozir ${e > 0 ? 'o‘ngga' : 'chapga'}` : `, ${Math.round(d / 10) * 10} m dan keyin ${e > 0 ? 'o‘ngga' : 'chapga'}`; d += Math.hypot(r[i + 1][0] - r[i][0], r[i + 1][1] - r[i][1]); }
+    return '';
+  }
   /** The line under the task while the jet rolls in. */
   words() {
     const sp = Math.round(this.f.vel.length() * KT), fast = (n: number) => (sp > n ? ', sekinlang' : ''), [u] = field(this.f.pos);
-    switch (this.step.id) { case 'slow': return `Tezlik ${sp} tugun`; case 'vacate': { const d = Math.round((u + 1185) / 10) * 10; return d > 15 ? `Burilishgacha ${d} m, tezlik ${sp} tugun${fast(d > 150 ? 42 : 17)}` : `Tezlik ${sp} tugun${fast(17)}`; } case 'home': case 'stand': return `Angargacha ${Math.round(this.left())} m, tezlik ${sp} tugun${fast(27)}`; case 'offR': return `${Math.round(Math.max(...this.f.engines.map((e) => e.n)) * 100)}%`; }
+    switch (this.step.id) { case 'slow': return `Tezlik ${sp} tugun`; case 'vacate': { const d = Math.round((u + 1185) / 10) * 10; return d > 15 ? `Burilishgacha ${d} m, tezlik ${sp} tugun${fast(d > 150 ? 42 : 17)}` : `Tezlik ${sp} tugun${fast(17)}`; } case 'home': case 'stand': return `Angargacha ${Math.round(this.left())} m, tezlik ${sp} tugun${fast(27)}${this.step.id === 'home' ? this.bend(HOME[this.bay]) : ''}`; case 'offR': return `${Math.round(Math.max(...this.f.engines.map((e) => e.n)) * 100)}%`; }
     return '';
   }
   /** Where the needles point now. */
