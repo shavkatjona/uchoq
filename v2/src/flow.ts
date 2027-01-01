@@ -106,10 +106,14 @@ export class Flow {
     const dir = (i: number) => Math.atan2(r[i][0] - r[i - 1][0], r[i][1] - r[i - 1][1]) / D2R; for (let i = k, d = q; i < r.length - 1 && d < 130; i++) { const e = turn(dir(i), dir(Math.min(r.length - 1, i + 2))) ; if (Math.abs(e) > 30) return d < 15 ? `, hozir ${e > 0 ? 'o‘ngga' : 'chapga'}` : `, ${Math.round(d / 10) * 10} m dan keyin ${e > 0 ? 'o‘ngga' : 'chapga'}`; d += Math.hypot(r[i + 1][0] - r[i][0], r[i + 1][1] - r[i][1]); }
     return '';
   }
+  /** On the runway: a word when the jet strays from the middle line, and what to do once it has left the paving. */
+  aside() { const f = this.f; if (!f.onGround) return ''; const v = field(f.pos)[1], out = v * (Math.abs(turn(f.heading, 76.6)) < 90 ? 1 : -1), to = out > 0 ? 'o‘ngga' : 'chapga', d = Math.abs(v); return d > RUNWAY.width / 2 + 1 ? (this.step.id === 'roll' ? `, yo‘lakdan chiqdingiz: gazni yoping, ${to} qayting` : `, yo‘lakdan chiqdingiz: ${to} qayting`) : d > 7 ? `, ${to} oling` : ''; }
+  /** In the air: which way to turn for the place the needles point at. */
+  way() { const e = turn(this.f.track, this.nav().brg), d = Math.round(Math.abs(e) / 5) * 5; return Math.abs(e) < 7 ? ', yo‘nalish to‘g‘ri' : d > 150 ? ', orqaga buriling' : `, ${d}° ${e > 0 ? 'o‘ngga' : 'chapga'}`; }
   /** The line under the task while the jet rolls in. */
   words() {
     const sp = Math.round(this.f.vel.length() * KT), fast = (n: number) => (sp > n ? ', sekinlang' : ''), [u] = field(this.f.pos);
-    switch (this.step.id) { case 'slow': return `Tezlik ${sp} tugun`; case 'vacate': { const d = Math.round((u + 1185) / 10) * 10; return d > 15 ? `Burilishgacha ${d} m, tezlik ${sp} tugun${fast(d > 300 ? 55 : d > 120 ? 30 : 17)}` : `Tezlik ${sp} tugun${fast(17)}`; } case 'home': case 'stand': return `Angargacha ${Math.round(this.left())} m, tezlik ${sp} tugun${fast(27)}${this.step.id === 'home' ? this.bend(HOME[this.bay]) : ''}`; case 'run': return `Aylanish ${this.f.engines.map((e) => `${Math.round(e.n * 100)}%`).join(' va ')}${sp > 2 ? ', tormozni bosing' : ''}`; case 'offR': return `${Math.round(Math.max(...this.f.engines.map((e) => e.n)) * 100)}%`; }
+    switch (this.step.id) { case 'rotate': return this.f.onGround ? `Burun ${Math.round(this.f.pitch / D2R)}°, tezlik ${sp} tugun${this.kt > this.f.s.rot + 14 ? ', kuchliroq torting' : ''}${this.aside()}` : `Balandlik ${Math.round(this.f.agl)} m`; case 'slow': return `Tezlik ${sp} tugun${this.aside()}`; case 'vacate': { const d = Math.round((u + 1185) / 10) * 10; return d > 15 ? `Burilishgacha ${d} m, tezlik ${sp} tugun${fast(d > 300 ? 55 : d > 120 ? 30 : 17)}` : `Tezlik ${sp} tugun${fast(17)}`; } case 'home': case 'stand': return `Angargacha ${Math.round(this.left())} m, tezlik ${sp} tugun${fast(27)}${this.step.id === 'home' ? this.bend(HOME[this.bay]) : ''}`; case 'run': return `Aylanish ${this.f.engines.map((e) => `${Math.round(e.n * 100)}%`).join(' va ')}${sp > 2 ? ', tormozni bosing' : ''}`; case 'offR': return `${Math.round(Math.max(...this.f.engines.map((e) => e.n)) * 100)}%`; }
     return '';
   }
   /** Where the needles point now. */
