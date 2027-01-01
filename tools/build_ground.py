@@ -1,7 +1,7 @@
 """Paints what a satellite cannot see: streets, yards, roofs and crop rows, for flying low.
 
 Usage: python build_ground.py <cache dir of build_terrain.py> <output dir>
-Writes land.webp (where the towns are), town.webp (256 m of a town, tiling),
+Writes land.webp (where the towns are; run find_villages.py on it after this, which widens it), town.webp (256 m of a town, tiling),
 field.webp (128 m of farmland, tiling: rows, clumps, soil) and town.json (the houses, yards and trees painted in town.webp).
 """
 import json, sys

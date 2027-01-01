@@ -300,7 +300,7 @@ export function createHud(canvas: HTMLCanvasElement) {
         { name: up < 0 ? 'DESCENT' : 'CLIMB', value: String(Math.abs(up)), unit: 'ft/min', more: `${Math.abs(f.vel.y).toFixed(0)} m/s` },
       ], (from + to) / 2 - each * 1.5, wide ? top : top + 24, each);
       const [alarm] = warning(f);
-      if (alarm) { g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 6; g.fillStyle = RED; g.font = `700 24px ${WORDS}`; text(alarm, w / 2, h * (wide ? 0.3 : 0.36)); g.shadowBlur = 0; }
+      if (alarm) { g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 6; g.fillStyle = RED; g.font = `700 24px ${WORDS}`; text(alarm, w / 2, h * (wide ? 0.26 : 0.24)); g.shadowBlur = 0; }
     },
 
     /**

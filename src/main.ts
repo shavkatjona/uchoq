@@ -156,14 +156,14 @@ const dome = new HemisphereLight(0xa9c6ee, 0x68655c, 1.0);
 world.add(sun, sun.target, dome);
 photos.mid = assets.mid; photos.far = assets.far;
 const sky = createSky(assets.detail, assets.far), clouds = createClouds(assets.clouds), rush = createSpeed(), land = createTerrain(assets, lone), airport = createAirport(assets, renderer);
-const vapour = createVapour(assets.detail, assets.clouds), target = createTarget();
+const vapour = createVapour(assets.detail), target = createTarget();
 world.add(target.group);
 world.add(sky, land.group, airport.group, clouds.mesh, rush.group, vapour.group);
 /** What the F-16's radar may find */
 const found = () => mission === 'range' ? range.balloons.map((b) => b.at) : contacts.map((c) => c.at);
 const range = new Range(groundHeight), smoke = createSmoke(), gunfire = createGunfire(smoke), balloons = createBalloons(smoke);
 world.add(smoke.points, gunfire.group);
-const strike = new Strike(), ground = createStrikeScene(smoke), decoys = createFlareScene(), duel = new Duel(groundHeight), rivals = createDuelScene(decoys);
+const strike = new Strike(), ground = createStrikeScene(smoke), decoys = createFlareScene(), duel = new Duel(groundHeight), rivals = createDuelScene(decoys, assets.detail);
 const low = new Low(), assist = new Assist(), steady = new Steady(), guard = new Guard(), apart_ = { right: 0, up: 0 };
 const race = new Race(), course3 = createRaceScene(), meet = new Meet(), big = createMeetScene();
 /** Modes in the winter gorge, and modes beside a big aircraft */
@@ -187,7 +187,7 @@ const sound = new Sound();
 /** What the jet did in this flight, for the film */
 const record = new Tape();
 const radio = new Radio((from, length, clear) => { sound.speak(from, length, clear); if (mode === 'flying') record.notes.push({ t: elapsed, kind: 'speak', from, length, clear }); }, () => sound.hush());
-const glass = createGlass($('cockpit')), canopy = createCanopy($('tubes')), mist = createMist();
+const glass = createGlass($('cockpit')), canopy = createCanopy($('tubes')), haze = createMist();
 /** Where the jet stands while the menu is open */
 const hall = createHangar(renderer);
 const flight = new Flight(), pilot = new Pilot(), sight = createSight($('hud'));
@@ -217,14 +217,15 @@ function assemble(id: PlaneId, files: JetFiles) {
 }
 /** The jet that leads the way in the gorge mission: the same shape, moved along its path instead of flown */
 let leader: ReturnType<typeof createJet> | null = null;
+const mist = createVapour(assets.detail); // what the leader's wings draw into the damp air of the gorge
 const leading = new Flight(); leading.startInAir(1000, 230, 0.8); leading.gear = 0; leading.rpm = 0.85;
 function bringLeader() {
   if (!leader) {
-    leader = createJet(craft.files, craft.plane.look);
+    leader = createJet(craft.files, craft.plane.look); leading.spec = craft.plane.flight;
     leader.group.traverse((o) => { const m = (o as Mesh).material as MeshStandardMaterial | undefined; if (m?.isMeshStandardMaterial) { m.envMap = reflections; m.envMapIntensity = 0.8; } });
-    world.add(leader.group);
+    mist.fit(craft.plane.look); leader.group.add(mist.onJet); world.add(leader.group, mist.group);
   }
-  leader.group.visible = true;
+  leader.group.visible = mist.group.visible = true; mist.clear();
 }
 
 /** Weather is chosen for the flights over the valley; the fights and the lesson keep the clear noon they were drawn for. */
@@ -846,7 +847,7 @@ function start(m: Mission, from = 0, show = false) {
   land.gorge(canyon(m)); hud.snow(canyon(m) || picked(m) === 'fog' || picked(m) === 'dawn' || (picked(m) === 'night' && amplified)); sky.material.uniforms.winter.value = canyon(m) ? 1 : 0; ground.group.visible = canyon(m);
   // The race runs through the same gorge, with the same bridges in it.
   if (canyon(m)) { strike.start(flight, m === 'strike' ? from : 0); ground.clear(strike); }
-  if (m === 'strike') bringLeader(); else if (leader) leader.group.visible = false;
+  if (m === 'strike') bringLeader(); else if (leader) leader.group.visible = mist.group.visible = false;
   course3.group.visible = m === 'race'; big.group.visible = beside(m);
   if (m === 'race') { race.start(flight, bestRace()); if (race.best) course3.fit(craft.files, craft.plane, reflections); }
   if (beside(m)) { meet.start(flight, m); big.show(m, reflections); }
@@ -868,7 +869,7 @@ function menu() {
   leaveAce(); lesson.stop(); way.active = false;
   mode = 'menu'; chapter = -1; stumbled = 0; snap = true; outside = false; radio.silence(); daily.draw();
   balloons.group.visible = ground.group.visible = rivals.group.visible = course3.group.visible = big.group.visible = false; rivals.strip(); contacts.length = 0; land.gorge(false); sky.material.uniforms.winter.value = 0; smoke.clear();
-  if (leader) leader.group.visible = false;
+  if (leader) leader.group.visible = mist.group.visible = false;
   flight.startOnRunway();
   $('dialog').hidden = true; $('flight').hidden = true; target.group.visible = false;
   steps.open();
@@ -967,6 +968,8 @@ const CRASH: Record<CrashReason, [string, string]> = {
   offRunway: ["You ran off the runway [Yo'lakdan chiqib ketdingiz]", "Steer gently on the ground and stay on the centerline. [Yerda ohista buriling va yo'lakning o'rtasidan chiqmang.]"],
 };
 
+const BELLY = ['Belly landing: you walk away [Qorinda qo\'ndingiz: sog\'-omonsiz]', "The jet slides to a stop on its belly in one piece, but it won't fly again soon. Next time put the gear down and wait for three green lights. [Samolyot qornida sirpanib butun to'xtaydi, lekin endi uzoq ta'mirlanadi. Keyingi safar shassini oching va uchta yashil chiroqni kuting.]"];
+
 /** The letter for a flight, and how much is missing for the next one */
 function graded(mode: Graded, points: number, most: number, unit: string) {
   const { letter, next, missing } = grade(mode, points); gain = EARNED[letter]; result = { mode, points }; outcome.score = `${points} ${en(unit)}`;
@@ -985,7 +988,9 @@ function watch(seconds: number, show: () => void) {
 }
 
 /** How fast the jet still slides after a landing that went wrong, and when it last threw up dust */
-let sliding = 0, dusty = 0;
+let sliding = 0, dusty = 0, lit = -9;
+/** What leaves the jet on its metal instead of on its tyres */
+const SHARP: CrashReason[] = ['gear', 'hard', 'bank', 'nose'];
 
 /** The button that takes a failed flight up again near the place where it failed */
 function goOn() {
@@ -1009,16 +1014,18 @@ function crashed(reason: CrashReason) {
   mode = 'over';
   // Against a cliff the pilot's eye would end up inside the rock.
   if (canyon(mission)) { outside = snap = true; aim(); }
-  sound.crash(); radio.over('h_lost');
+  // On its belly, gently and on the concrete, a jet slides to a stop in one piece, as a Korean F-35 did in January 2022.
+  const belly = reason === 'gear' && flight.onPavement() && flight.vel.y > -3, told = belly ? BELLY : CRASH[reason];
+  if (!belly) { sound.crash(); radio.over('h_lost'); }
   thump('heavy');
   fell++;
-  const words = () => dialog(CRASH[reason][0], [el('p', CRASH[reason][1]), ...offer()], false, goOn());
+  const words = () => dialog(told[0], [el('p', told[1]), ...offer()], false, goOn());
   if (canyon(mission)) { words(); return; }
   if (reason === 'terrain') {
     if (!wreck) { wreck = createBlast(); world.add(wreck.group); }
     wreck.group.visible = true; wreck.clear(); wreck.burst(v.copy(flight.pos).setY(drawnHeight(flight.pos.x, flight.pos.z) + 1), 'wreck');
   }
-  watch(2.6, words);
+  watch(belly ? 6 : 2.6, words);
 }
 
 function landed() {
@@ -1515,7 +1522,7 @@ function paintFilm(f: Film, at: number, dt: number, aspect: number, points: numb
   eye.position.copy(pose.pos); eye.up.copy(pose.up); eye.fov = pose.fov; eye.aspect = aspect; eye.lookAt(pose.look); eye.updateProjectionMatrix(); eye.updateMatrixWorld();
   jet.group.position.copy(flight.pos); jet.group.quaternion.copy(flight.quat); jet.group.visible = true;
   jet.update(flight, 1e4 + f.clock); jet.bombs(flight.stores); jet.gun(0, false);
-  jet.shadow.render(renderer, jet.group, world, Math.max(0, flight.heightAboveGround), groundHeight);
+  jet.shadow.render(renderer, jet.group, world, Math.max(0, flight.heightAboveGround), drawnHeight);
   vapour.update(step, flight, eye.position, 1e4 + f.clock, craft.jet.flex());
   land.update(eye.position, renderer.domElement.height / points, 1e4 + f.clock); shine(); rush.group.visible = true; rush.update(eye.position, STILL, points * aspect, points);
   sun.position.copy(SUN_DIR).multiplyScalar(40).add(flight.pos); sun.target.position.copy(flight.pos);
@@ -1863,6 +1870,13 @@ function frame(now: number) {
   // A jet that came down wrong ploughs on for a moment before it stands.
   sliding = mode === 'over' && watching && flight.crash ? flight.skate(dt) : 0;
   if (sliding > 4 && (dusty += dt) > 0.05) { dusty = 0; const r = flight.onPavement() ? 0.35 : 1; smoke.puff(v.copy(flight.pos).setY(drawnHeight(flight.pos.x, flight.pos.z) + 0.3), push.copy(flight.vel).multiplyScalar(0.25).setY(1.5), 1.6 + r, 2.2, 4 * r + 1.5, 0.42 * r); }
+  // Metal on concrete: it grinds and throws sparks for as long as it slides.
+  const metal = sliding > 3 && SHARP.includes(flight.crash!) && flight.onPavement();
+  if (metal) {
+    lit = clock; v.copy(flight.pos).addScaledVector(push.copy(flight.vel).normalize(), -4).setY(drawnHeight(flight.pos.x, flight.pos.z) + 0.12);
+    decoys.sparks(v, flight.vel, Math.min(30, Math.ceil(sliding * dt * 11)));
+    if ((grind -= dt) <= 0) { grind = 0.13; sound.scrape(true); }
+  }
   // In the hangar nothing else is drawn; the airfield is drawn once behind it whenever something of it is new, so that the flight begins without a stop.
   if (mode === 'menu' && !(unseen && behind())) { indoors(dt); return; }
   if (craft.jet.group.parent !== world) roll();
@@ -1881,7 +1895,7 @@ function frame(now: number) {
     wreck.update(dt, renderer.domElement.height / 2);
   }
   // From the cockpit the shadow is only in sight close to the ground.
-  if (!inside || flight.heightAboveGround < 150) jet.shadow.render(renderer, jet.group, world, Math.max(0, flight.heightAboveGround), groundHeight);
+  if (!inside || flight.heightAboveGround < 150) jet.shadow.render(renderer, jet.group, world, Math.max(0, flight.heightAboveGround), drawnHeight);
   else jet.shadow.quad.visible = false;
   widen(dt);
   placeCamera(dt);
@@ -1899,12 +1913,13 @@ function frame(now: number) {
     if (leader) {
       if (replay > 0) leader.group.visible = false;
       leader.group.position.copy(strike.lead.pos); leader.group.scale.setScalar(larger(strike.lead.pos.distanceTo(eye.position), eye.projectionMatrix.elements[5] * renderer.domElement.height / 2)); leader.group.quaternion.copy(strike.lead.quat);
-      leader.update(leading, clock); leader.bombs(strike.lead.dropped ? 1 : 2);
+      leading.pos.copy(strike.lead.pos); leading.mime(strike.lead.quat, null, 0, strike.lead.speed, dt); leader.update(leading, clock);
+      mist.group.visible = leader.group.visible; mist.update(dt, leading, eye.position, clock, leader.flex(), leader.group.scale.x); leader.bombs(strike.lead.dropped ? 1 : 2);
     }
   }
   if (course3.group.visible && mode !== 'paused') course3.update(dt, race, eye.position, clock);
   if (big.group.visible && mode !== 'paused') big.update(dt, meet, flight, renderer.domElement.height / 2, eye);
-  decoys.group.visible = ground.group.visible || rivals.group.visible;
+  decoys.group.visible = ground.group.visible || rivals.group.visible || clock - lit < 1;
   if (decoys.group.visible && mode !== 'paused') decoys.update(flow, mission === 'duel' ? duel.flares : [strike.flares], renderer.domElement.height / 2);
   smoke.points.visible = (watching && !!flight.crash) || balloons.group.visible || ground.group.visible || rivals.group.visible;
   if (smoke.points.visible && mode !== 'paused') smoke.update(dt, renderer.domElement.height / 2);
@@ -1925,7 +1940,7 @@ function frame(now: number) {
   quarry(inside && tall); glance(inside && tall);
   const own = { side: gaze.side, wide: 2 * Math.atan(Math.tan(eye.fov * Math.PI / 360) * eye.aspect), beam: WEATHER.uBeam.value.w / 0.85, flame: flight.afterburner };
   if (inside && tall) {
-    mist.draw(renderer, eye, flight.quat, canopy.white, flight.speed, mode === 'paused' ? 0 : dt, amplified && !$('nvc').hidden, own);
+    haze.draw(renderer, eye, flight.quat, canopy.white, flight.speed, mode === 'paused' ? 0 : dt, amplified && !$('nvc').hidden, own);
     // The cameras sit outside on the jet: through them the pilot looks down through the floor.
     // Goggles sit on the head: the own jet stays in their way.
     if (!sighted) drawOwn(); else if (craft.plane.id !== 'f35') { renderer.toneMappingExposure = DAYLIGHT; drawOwn(); }

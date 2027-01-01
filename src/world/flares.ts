@@ -19,7 +19,7 @@ export function createFlareScene() {
   g.setAttribute('position', new BufferAttribute(at, 3)); g.setAttribute('born', new BufferAttribute(born, 4)); g.setAttribute('drift', new BufferAttribute(drift, 3));
   const smoke = new Points(g, new ShaderMaterial({
     transparent: true, depthWrite: false, uniforms,
-    // born: moment, lifetime, a number of its own, and 1 for a spark, -1 for the black smoke of a burning jet, 0.3 for the thread of damp air behind a wing's tip
+    // born: moment, lifetime, a number of its own, and 1 for a spark, 0.7 for a small one off dragged metal, -1 for the black smoke of a burning jet, 0.3 for the thread of damp air behind a wing's tip
     vertexShader: `attribute vec4 born; attribute vec3 drift; uniform float high, now; varying vec4 l; varying vec3 ray, sun; varying float hot;
       ${AIR}
       void main(){ float t = now - born.x, k = t / born.y; vec3 p = position;
@@ -27,7 +27,7 @@ export function createFlareScene() {
         p += drift * slow / 2.2; float spark = step(0.5, born.w), thin = step(0.2, born.w) - spark, soot = max(-born.w, 0.0); p.y -= spark * 4.9 * t * t;
         p += vec3(sin(position.y * 0.31 + t * 0.7), sin(position.x * 0.23 + t * 0.6), cos(position.z * 0.27 + t * 0.8)) * t * (0.22 + 0.5 * soot) * (1.0 - spark);
         ray = p - cameraPosition; vec4 q = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * q; sun = (viewMatrix * vec4(SUN, 0.0)).xyz;
-        float size = born.w > 0.5 ? 0.22 : (1.2 + 2.3 * sqrt(max(t, 0.0)) * (0.75 + 0.5 * born.z) * (1.0 + 3.4 * soot)) * (1.0 - 0.55 * thin);
+        float size = born.w > 0.9 ? 0.22 : born.w > 0.5 ? 0.07 : (1.2 + 2.3 * sqrt(max(t, 0.0)) * (0.75 + 0.5 * born.z) * (1.0 + 3.4 * soot)) * (1.0 - 0.55 * thin);
         float px = size * projectionMatrix[1][1] * high / max(-q.z, 0.1);
         gl_PointSize = clamp(px, 1.5, 300.0);
         float away = smoothstep(1.5, 7.0, -q.z) * min(1.0, px / 1.5);
@@ -36,7 +36,7 @@ export function createFlareScene() {
     fragmentShader: `varying vec4 l; varying vec3 ray, sun; varying float hot;
       ${AIR}
       void main(){ vec2 c = vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y) * 2.0 - 1.0; float r = length(c); if (r > 1.0) discard;
-        if (l.z > 0.5) { gl_FragColor = vec4(mix(vec3(1.0, 0.85, 0.55), vec3(1.0, 0.35, 0.08), l.x), (1.0 - r * r) * l.w);
+        if (l.z > 0.5) { gl_FragColor = vec4(mix(vec3(1.0, 0.85, 0.55), vec3(1.0, 0.35, 0.08), l.z > 0.9 ? l.x : 0.3 + 0.7 * l.x), (1.0 - r * r) * l.w);
         } else {
           float a = atan(c.y, c.x); r *= 1.0 + 0.13 * sin(a * 3.0 + l.y * 40.0) + 0.08 * sin(a * 7.0 - l.y * 90.0);
           float m = smoothstep(1.0, 0.25, r), lit = 0.62 + 0.38 * clamp(dot(vec3(c, sqrt(max(0.0, 1.0 - dot(c, c)))), sun), -0.4, 1.0);
@@ -94,6 +94,11 @@ export function createFlareScene() {
         wisp(p.lerpVectors(start, now, k), way.set(R() - 0.5, R() - 0.4, R() - 0.5).multiplyScalar(black ? 7 : thin ? 0.7 : 2.4), (1 - k) * dt, life * (0.65 + 0.5 * R()), black ? -1 : thin ? 0.3 : 0);
       }
       if (count) { start.lerp(now, count * step / gap); fresh = true; }
+    },
+    /** Metal that drags along the concrete at `speed`: a fan of sparks behind it, low over the ground */
+    sparks(place: Vector3, speed: Vector3, count: number) {
+      for (let i = 0; i < count; i++) wisp(p.set(R() - 0.5, 0, R() - 0.5).multiplyScalar(1.6).add(place), way.copy(speed).multiplyScalar(0.25 + 0.6 * R()).add(p.clone().sub(place).multiplyScalar(4)).setY(0.6 + 3.6 * R() * R()), 0, 0.25 + R() * 0.5, 0.7);
+      fresh = true;
     },
     /** Whatever is drawn next behind `what` begins anew, not where its last ribbon ended */
     cut(what: object) { tails.delete(what); },

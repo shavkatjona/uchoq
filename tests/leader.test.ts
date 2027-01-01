@@ -11,21 +11,23 @@ afterEach(() => setGorge(null));
 
 it('the leader flies as a jet can: never above 7.5 g, clear of rock and bridges', () => {
   const f = new Flight(), s = new Strike(), dt = 1 / 60; s.start(f);
+  const seen = new Flight(); let off = 0, many = 0; seen.startInAir(1000, 230, 1); seen.gear = 0;
   const p: Vector3[] = []; let worst = 0, low = Infinity, wrong = 0; const log: string[] = [];
   for (let t = 0; t < 90 && s.lead.pos.z < RUN.wall + 2500; t += dt) {
     // The player keeps 230 m/s right behind; only the leader is looked at.
     f.pos.z += 230 * dt; f.pos.x = middle(f.pos.z); f.pos.y = floor(f.pos.z) + 170; f.vel.set(0, 0, 230);
     const l = s.lead; s.phase = 'run'; s.seen = 0; s.left = 100; s.update(dt, f, () => {});
-    p.push(l.pos.clone());
+    p.push(l.pos.clone()); seen.mime(l.quat, null, 0, l.speed, dt); // what its wings and its mist go by
     low = Math.min(low, l.pos.y - groundHeight(l.pos.x, l.pos.z));
     for (const c of CROSSINGS) if (Math.abs(c.z - l.pos.z) < 4) expect(blocked(c.kind, l.pos.x - middle(c.z), l.pos.y - floor(c.z), 9)).toBe(false);
     const n = p.length, k = 15; if (n <= 2 * k + 1) continue;
     const a = p[n - 1].clone().add(p[n - 1 - 2 * k]).addScaledVector(p[n - 1 - k], -2).divideScalar((k * dt) ** 2); a.y += 9.81;
     const g = a.length() / 9.81, up = new Vector3(0, 1, 0).applyQuaternion(l.quat).dot(a) / 9.81;
-    worst = Math.max(worst, g); if (up < -1.2) wrong++;
+    worst = Math.max(worst, g); if (up < -1.2) wrong++; off += Math.abs(seen.load - up); many++;
     if (n % 30 === 0) log.push(`${l.pos.z.toFixed(0)} g ${g.toFixed(1)} up ${up.toFixed(1)} h ${(l.pos.y - floor(l.pos.z)).toFixed(0)}`);
   }
   if (process.env.TALK) writeFileSync(`${process.env.TALK}/leader.txt`, `${worst} ${low} ${wrong}\n${log.join('\n')}\n`);
+  expect(off / many).toBeLessThan(0.4);
   expect(BRIDGES.high).toBeGreaterThan(0);
   expect(worst).toBeLessThan(7.5); expect(low).toBeGreaterThan(60); expect(wrong).toBeLessThan(20);
 });

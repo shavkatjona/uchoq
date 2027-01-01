@@ -86,6 +86,8 @@ export interface LookSpec {
   cg: number;
   /** Ailerons that hang as low as the flaps, and rudders turned inwards on the wheels, radians */
   toe?: number;
+  /** With the wheels out only the rudders brake, the wing stays as it is */
+  finsBrake?: boolean;
   /** How far the wing tips rise for each g, m */
   flex: number;
   /** x: with two engines, how far each stands from the middle */
@@ -201,7 +203,8 @@ export const PLANES: Record<PlaneId, Plane> = {
   },
   // Published: empty 43,340 lb, internal fuel 18,000 lb, wing 840 sq ft, two engines of 26,000 / 35,000 lb, +9 / -3 g, Mach 1.76
   // without the burner, about 2 with it, 800 kt low down, trimmed beyond 60 degrees to the air, 480 rounds (Wikipedia; US Air Force).
-  // Lift slope from the Virginia Tech study (2005); 12 degrees to the air on approach (F-22 test programme paper, FAS).
+  // Lift slope from the Virginia Tech study (2005); 12 degrees to the air and flaps at 35 on approach; as a brake the
+  // ailerons rise, the flaps drop and the rudders turn outwards, with the wheels out the rudders alone (F-22 test programme paper, FAS).
   // Not published, so chosen: fuel burn, roll rate, speed on approach, limits of wheels and flaps.
   f22: {
     // 6,000 a minute and 480 rounds
@@ -209,13 +212,13 @@ export const PLANES: Record<PlaneId, Plane> = {
     id: 'f22', name: 'F-22A', approach: [126, 146], rotate: 128, sound: { whine: 0.78, tone: 0.72, roar: 1.6, idle: 0.14, fan: 0.65 },
     flight: {
       engines: 2, dryMass: 19_660, fuel: 8165, startFuel: 5400, wingArea: 78, wingSpan: 13.56, dryThrust: 231_000, burnerThrust: 311_000, burn: [0.22, 4.6, 11.5],
-      liftSlope: 3.27, vortexLift: 0.4, lead: 0.52, trail: 0.12, flapLift: 0.03, drag: 0.0165, liftDrag: 0.16, waveDrag: 0.043, waveFall: 1.2, cruise: 0.9, dragRise: 0.88, dump: 0.07, brakeDrag: 0.055, gearSpeed: 154, flapSpeed: [123, 190],
+      liftSlope: 3.27, vortexLift: 0.4, lead: 0.52, trail: 0.12, droop: 0.61, flapLift: 0.03, drag: 0.0165, liftDrag: 0.16, waveDrag: 0.043, waveFall: 1.2, cruise: 0.9, dragRise: 0.88, dump: 0.07, brakeDrag: 0.055, gearSpeed: 154, flapSpeed: [123, 190],
       topSpeed: 411, soft: 0.8, hard: 6, tail: 0.29,
       feet: { main: 0.95, side: 1.62, nose: -5.12, tail: [5.8, 0.45] },
       pedal: 2.4, cone: 0.65, maxAlpha: 1.05, maxLoad: 9, minLoad: -3, roll: [2.1, 1.4], answer: [0.15, 0.15], ride: { settle: 0.4, hold: 2.6, chop: 0.8, buffet: [0.35, 1.2] }, approach: { speed: 70, pitch: 0.157, throttle: 0.28, fuel: 3000, angle: 0.209 },
     },
     look: {
-      cg: 10.8, flex: 0.028, nozzle: { x: 0.675, y: -0.15, core: 15.1, flame: 16.62, radius: 0.47, swing: 0, flat: [0.49, 0.24] },
+      cg: 10.8, flex: 0.028, finsBrake: true, nozzle: { x: 0.675, y: -0.15, core: 15.1, flame: 16.62, radius: 0.47, swing: 0, flat: [0.49, 0.24] },
       wing: [1.95, 8.25, 14.8, 6.78, 12.64, 13.77], lamps: { red: [6.78, -0.36, 12.95], white: [[0, -0.12, 17.7]] },
       glass: { color: 0x4a3818, opacity: 0.5, metalness: 0.6 },
       gear: { mainIn: 0, mainUp: 0.42, main: 1.2, noseUp: 0.5, nose: 1.5, noseFirst: true, aside: true },

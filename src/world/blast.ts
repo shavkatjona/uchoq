@@ -19,7 +19,7 @@ const SOOT = new Color(0.034, 0.036, 0.042), ASH = new Color(0.17, 0.175, 0.185)
 export function createBlast() {
   const at = new Float32Array(BITS * 3), look = new Float32Array(BITS * 4), tone = new Float32Array(BITS * 4), g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(at, 3)); g.setAttribute('look', new BufferAttribute(look, 4)); g.setAttribute('tone', new BufferAttribute(tone, 4));
-  const uniforms = { ...WEATHER, high: { value: 800 } };
+  const uniforms = { ...WEATHER, high: { value: 800 }, clock: { value: 0 } };
   // look: size, heat 0..1, how dense, a number of its own; tone: colour and how much light reaches this puff
   const vertexShader = `attribute vec4 look, tone; varying vec4 l, t; varying vec3 sun, ray; uniform float high;
     ${AIR}
@@ -28,22 +28,22 @@ export function createBlast() {
       gl_PointSize = min(look.x * projectionMatrix[1][1] * high / max(-p.z, 1.0), 900.0); l.z *= smoothstep(4.0, 30.0, -p.z); if (look.z <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`;
   const dust = new Points(g, new ShaderMaterial({
     transparent: true, depthWrite: false, uniforms, vertexShader,
-    fragmentShader: `varying vec4 l, t; varying vec3 sun, ray;
+    fragmentShader: `varying vec4 l, t; varying vec3 sun, ray; uniform float clock;
       ${AIR}
       float h2(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
       float ns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
       void main(){
         vec2 c = vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y) * 2.0 - 1.0; float r = length(c); if (r > 1.0) discard;
-        // Cauliflower: knobs of two sizes, taken from the folds of the noise; the same knobs bend the surface and tear the rim.
-        vec2 q = c * 2.7 + l.w * 91.0; q += 0.35 * vec2(ns(q * 1.3 + 3.0), ns(q * 1.3 + 9.0)); float e = 0.10;
-        #define KNOB(p) pow(abs(ns(p) * 2.0 - 1.0), 0.75) * 0.54 + pow(abs(ns((p) * 2.3 + 7.0) * 2.0 - 1.0), 0.8) * 0.46
-        float k = KNOB(q), kx = KNOB(q + vec2(e, 0.0)), ky = KNOB(q + vec2(0.0, e));
-        float body = r + 0.36 * (1.0 - k), m = smoothstep(1.0, 0.80, body);
+        // Billows: soft noise of three sizes that slowly turns over, so the cloud boils instead of standing like clay. It thins every puff out into torn wisps.
+        vec2 q = c * 1.35 + l.w * 91.0 + vec2(0.05, -0.16) * clock; q += 0.55 * vec2(ns(q * 1.1 + 3.0 + 0.10 * clock), ns(q * 1.1 + 9.0 - 0.12 * clock)); float e = 0.16;
+        #define BROAD(p) (ns(p) * 0.66 + ns((p) * 2.6 + 7.0) * 0.34)
+        float a = BROAD(q), k = a * 0.80 + 0.20 * ns(q * 6.5), ax = BROAD(q + vec2(e, 0.0)), ay = BROAD(q + vec2(0.0, e));
+        float body = r + 0.95 * (0.56 - k), m = smoothstep(0.98, 0.46, body) * smoothstep(1.0, 0.82, r);
         if (m < 0.01) discard;
-        vec3 n = normalize(vec3(c * 0.95 - vec2(kx - k, ky - k) / e * 0.30, sqrt(max(0.0, 1.0 - r * r)) + 0.25));
-        float lit = clamp(dot(n, sun) * 0.75 + 0.25, 0.0, 1.0) * t.w, fold = mix(0.28, 1.15, k);
-        vec3 col = t.rgb * fold * (vec3(3.0, 2.75, 2.45) * lit + vec3(0.42, 0.52, 0.68) * (0.55 + 0.45 * n.y));
-        col = mix(col, mix(vec3(1.0, 0.22, 0.03), vec3(1.0, 0.72, 0.30), k) * 1.4, l.y * smoothstep(0.35, 0.9, k * (1.2 - r * 0.6)));
+        vec3 n = normalize(vec3(c * 0.9 - vec2(ax - a, ay - a) / e * 0.42, sqrt(max(0.0, 1.0 - r * r)) * 0.9 + 0.2));
+        float lit = clamp(dot(n, sun) * 0.72 + 0.28, 0.0, 1.0) * t.w, fold = mix(0.42, 1.45, smoothstep(0.28, 0.72, k)) * (0.72 + 0.6 * fract(l.w * 7.0)) * mix(0.75, 1.15, smoothstep(-0.8, 0.7, c.y));
+        vec3 col = t.rgb * fold * (vec3(2.7, 2.45, 2.15) * lit + vec3(0.62, 0.72, 0.86) * (0.60 + 0.40 * n.y));
+        col = mix(col, mix(vec3(1.0, 0.22, 0.03), vec3(1.0, 0.72, 0.30), k) * 1.4, l.y * smoothstep(0.25, 0.75, k * (1.25 - r * 0.6)));
         gl_FragColor = vec4(air(col, ray, cameraPosition.y), m * l.z);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -55,6 +55,7 @@ export function createBlast() {
   }));
   dust.frustumCulled = glow.frustumCulled = false; dust.renderOrder = 6; glow.renderOrder = 7;
   const group = new Group(); group.add(dust, glow);
+  let foot = 0; // height of the ground under the burst
   const bits: Bit[] = [], eye = new Vector3(), heart = new Vector3(), out = new Vector3(), order: { b: Bit; d: number }[] = [];
   dust.onBeforeRender = (_r: WebGLRenderer, _s: unknown, camera: Camera) => { camera.getWorldPosition(eye); };
   const R = Math.random, add = (b: Partial<Bit> & { at: Vector3; move: Vector3; life: number; size: number; full: number }) => {
@@ -90,7 +91,7 @@ export function createBlast() {
         for (let i = 0; i < 6; i++) add({ at: from, move: around(24 + R() * 30, 34 + R() * 34), life: 3, size: 2, full: 4, tone: SOOT, drag: 0.15, lift: -9.8, trail: { every: 0.07, due: 0, tone: ASH } });
         return;
       }
-      bits.length = 0;
+      bits.length = 0; foot = from.y;
       // A flash in the hole, then for a moment only the snow jumps; out of it bursts the black cloud.
       for (let i = 0; i < 8; i++) add({ at: from, move: around(R() * 40, 20 + R() * 50), life: 1.4, size: 8, full: 34, pace: 3, hot: 0.55 + R() * 0.3, tone: SOOT, drag: 2 });
       for (let i = 0; i < 74; i++) {
@@ -110,13 +111,13 @@ export function createBlast() {
       for (let i = 0; i < 24; i++) add({ at: from, move: around(50 + R() * 95, 105 + R() * 85), age: -0.35 - R() * 0.35, life: 4.2, size: 5, full: 8, tone: SOOT, drag: 0.35, lift: -22, trail: { every: 0.085, due: 0, tone: i % 3 ? SNOW : ASH } });
     },
     update(dt: number, high: number) {
-      uniforms.high.value = high;
+      uniforms.high.value = high; uniforms.clock.value = (uniforms.clock.value + dt) % 600;
       heart.set(0, 0, 0); let sum = 0;
       for (let i = bits.length - 1; i >= 0; i--) {
         const b = bits[i];
         if ((b.age += dt) > b.life) { bits.splice(i, 1); continue; }
         if (b.age < 0) continue;
-        b.move.multiplyScalar(Math.exp(-dt * b.drag)); b.move.y += b.lift * dt * (b.lift < 0 ? 1 : b.drag); b.at.addScaledVector(b.move, dt); b.at.x += dt * 2;
+        b.move.multiplyScalar(Math.exp(-dt * b.drag)); b.move.y += b.lift * dt * (b.lift < 0 ? 1 : b.drag); b.at.addScaledVector(b.move, dt); b.at.x += dt * (2 + 0.055 * Math.min(Math.max(b.at.y - foot, 0), 260)); // the wind is stronger higher up and leans the cloud over
         if (!b.trail) { heart.add(b.at); sum++; }
       }
       if (sum) heart.divideScalar(sum);
@@ -133,8 +134,9 @@ export function createBlast() {
         b.at.toArray(at, i * 3);
         look.set([size * 1.25, b.hot ? Math.max(0, 1 - b.age / b.hot) : 0, b.dense * Math.min(1, b.age * 9) * (1 - k * k) ** 1.3, b.own], i * 4);
         // The side of the cloud that looks to the sun is bright, its foot and far side lie in its own shade.
-        const day = Math.min(1, Math.max(0.12, 0.55 + 0.6 * out.copy(b.at).sub(heart).multiplyScalar(1 / 95).dot(SUNWARD)));
-        tone.set([b.tone.r, b.tone.g, b.tone.b, day], i * 4);
+        const day = Math.min(1, Math.max(0.12, 0.50 + 0.75 * out.copy(b.at).sub(heart).multiplyScalar(1 / 95).dot(SUNWARD)));
+        const thin = 1 + 1.5 * k; // soot thins out and turns from black to grey brown
+        tone.set([b.tone.r * thin * 1.06, b.tone.g * thin, b.tone.b * thin * 0.95, day], i * 4);
       });
       g.setDrawRange(0, order.length);
       for (const name of ['position', 'look', 'tone']) g.getAttribute(name).needsUpdate = true;
