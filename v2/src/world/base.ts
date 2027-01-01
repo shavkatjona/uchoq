@@ -24,6 +24,7 @@ float n31(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); 
 float band(float x, float a, float b, float w) { return clamp((x - a) / w + .5, 0., 1.) * clamp((b - x) / w + .5, 0., 1.); }`;
 
 export class Base {
+  /** Where the air goes, metres a second east and south. */ wind = { x: 0, z: 2 };
   group = new THREE.Group(); hangar!: THREE.Group; probe: THREE.Texture | null = null; papi: { at: THREE.Vector3; dir: THREE.Vector3; m: THREE.MeshBasicMaterial[] }[] = []; private sock!: THREE.Object3D; private lampMat!: THREE.MeshBasicMaterial;
   async load() {
     const g = this.group; g.position.set(OX, 0, OZ); g.rotation.y = A;
@@ -108,6 +109,7 @@ export class Base {
   }
   update(eye: THREE.Vector3, t: number) {
     for (const p of this.papi) { const d = eye.clone().sub(p.at), on = d.x * p.dir.x + d.z * p.dir.z, e = Math.atan2(d.y, Math.hypot(d.x, d.z)) * 57.3; p.m.forEach((m, k) => { m.visible = on > 0; const w = clamp((e - (3.5 - k * .33)) / .06 + .5); m.color.setRGB(1.4, .12 + w * 1.25, .06 + w * 1.15); }); }
-    if (this.sock) this.sock.rotation.z = -1.25 + Math.sin(t * 2.1) * .07 + Math.sin(t * 3.7) * .04;
+    // it hangs in still air and stands straight out from about 8 m/s
+    if (this.sock) { const { x, z } = this.wind, k = clamp(Math.hypot(x, z) / 8); this.sock.rotation.set(0, Math.atan2(-z, x) - A + Math.sin(t * .9) * .09, -Math.PI + k * Math.PI / 2 + (Math.sin(t * 2.1) * .07 + Math.sin(t * 3.7) * .04) * (.4 + k)); }
   }
 }
