@@ -205,8 +205,13 @@ export function solidMaterial(materials: DataArrayTexture, shade: { map: Texture
           vec3 to = vec3(352.0, 25.0, clamp(floor(w.z / 110.0 + 0.5), -3.0, 3.0) * 110.0) - w; float r2 = dot(to, to);
           lamp += veil(bare * vec3(0.95, 0.74, 0.46) * 1500.0 / (r2 + 2200.0) * exp(-r2 / 32000.0) * max(dot(n, to), 0.0) / sqrt(r2 + 1.0), ray, cameraPosition.y);
         }
-        // The floodlights' glass over the apron
-        if (uNight > 0.0 && w.y > 24.9 && w.y < 25.9 && vKind.y > 0.55 && vKind.y < 0.65) lamp = vec3(2.2, 1.9, 1.4);
+        // The lamp in a shelter's mouth shines on the vault round it, less and less towards the back.
+        if (uNight > 0.0 && abs(w.z - 635.0) < 210.0 && w.y < 8.2) {
+          float side = sign(w.x - 259.0), deep = abs(w.x - 259.0), z = (fract((w.z - 440.0) / 130.0 + 0.5) - 0.5) * 130.0;
+          if (deep > 37.9 && deep < 72.0 && abs(z) < 10.4) { vec3 to = vec3(0.0, 7.1, 0.0) - vec3(deep - 38.5, w.y, z); float r2 = dot(to, to); to.x *= side; lamp += veil(bare * vec3(0.95, 0.88, 0.72) * 42.0 / (r2 + 14.0) * (0.35 + 0.65 * abs(dot(n, to)) / sqrt(r2 + 0.1)), ray, cameraPosition.y); }
+        }
+        // The glass of the floodlights and of the lamps in the shelters, known by its gloss
+        if (uNight > 0.0 && vKind.y > 0.625 && vKind.y < 0.635) lamp = vec3(2.2, 1.9, 1.4);
         gl_FragColor = vec4(air(c, ray, cameraPosition.y) + lamp, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

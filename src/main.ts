@@ -68,7 +68,7 @@ import { createBalloons } from './world/balloons';
 import { createBlast } from './world/blast';
 import { createGunfire, createSmoke } from './world/gunfire';
 import { createAirport } from './world/airport';
-import { BEARING, LID, SUN_COLOR, SUN_DIR, WEATHER, WEATHERS, emerge, inDeck, setWeather, type Weather } from './world/air';
+import { BEARING, LID, SUN_COLOR, SUN_DIR, WEATHER, WEATHERS, emerge, inDeck, lampBy, setWeather, type Weather } from './world/air';
 import { createHangar } from './world/hangar';
 import { CLOUDS, createClouds, createSky, inCloud } from './world/sky';
 import { createMeetScene } from './world/meet';
@@ -1921,6 +1921,8 @@ function frame(now: number) {
   rush.group.visible = mode !== 'menu';
   rush.update(eye.position, watching || (outside && passing) ? STILL : flight.vel, width, canvasHeight, falling());
   rise();
+  // Under the lamps of the apron and the shelters the jet is lit as what stands round it is.
+  if (weather === 'night') { const lamp = flight.heightAboveGround < 12 ? lampBy(flight.pos.x, flight.pos.z)[3] : 0; lightUp(weather, weather, 0); dome.intensity += 0.55 * lamp; dome.color.lerp(tint.set(0xffe6b8), Math.min(1, lamp * 2)); dome.groundColor.lerp(tint.set(0x8a7a60), Math.min(1, lamp * 2)); }
   sun.position.copy(SUN_DIR).multiplyScalar(40).add(flight.pos);
   sun.target.position.copy(flight.pos);
   clouds.sort(eye.position, now);

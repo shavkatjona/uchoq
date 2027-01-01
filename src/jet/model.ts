@@ -9,7 +9,7 @@ import type { JetFiles } from '../assets';
 import type { LookSpec, Plane } from '../planes';
 import { clamp, type Flight, GIVE } from '../sim/flight';
 import { drawnHeight } from '../sim/terrain-height';
-import { SUN_DIR, WEATHER } from '../world/air';
+import { SUN_DIR, WEATHER, lampBy } from '../world/air';
 import { FLOOD, floodlit } from './inside';
 
 interface Part { name: string; twin: 0 | 1 | 2; v: [number, number]; i: [number, number]; pivot: [number, number, number]; axis: [number, number, number] }
@@ -166,16 +166,19 @@ function groundShadow(reach = 9) {
   });
   const quad = new Mesh(new PlaneGeometry(1, 1), material);
   quad.renderOrder = 4.6; quad.frustumCulled = false; quad.matrixAutoUpdate = false;
-  const right = new Vector3(), up = new Vector3(), c = new Vector3();
+  const right = new Vector3(), up = new Vector3(), c = new Vector3(), from = new Vector3();
   return {
     quad,
     render(renderer: WebGLRenderer, jet: Object3D, home: Object3D, height: number, groundAt: (x: number, z: number) => number) {
       quad.visible = height < 700;
       if (!quad.visible) return;
+      // At night, standing under one of the airfield's lamps, it is that lamp and not the moon.
+      const [lx, ly, lz, near] = WEATHER.uNight.value && height < 4 ? lampBy(jet.position.x, jet.position.z) : [0, 0, 0, 0], lamp = near > 0.05 ? near : 0;
+      if (lamp) { from.set(lx, ly, lz).sub(jet.position); from.y = Math.max(from.y, 0.45 * Math.hypot(from.x, from.z)); from.normalize(); } else from.copy(SUN_DIR);
       const was = jet.visible, light = ['mist', 'glow'].map((name) => jet.getObjectByName(name)).filter((o) => o !== undefined);
       for (const o of light) o.visible = false;
       jet.visible = true;
-      camera.position.copy(jet.position).addScaledVector(SUN_DIR, 30);
+      camera.position.copy(jet.position).addScaledVector(from, 30);
       camera.up.set(0, 1, 0);
       camera.lookAt(jet.position);
       camera.updateMatrixWorld();
@@ -190,16 +193,17 @@ function groundShadow(reach = 9) {
       jet.visible = was;
       for (const o of light) o.visible = true;
       // Slide the picture's edges down the sun's rays to the ground plane.
-      const y = groundAt(jet.position.x - SUN_DIR.x / SUN_DIR.y * height, jet.position.z - SUN_DIR.z / SUN_DIR.y * height) + 0.06;
-      const drop = (p: Vector3) => p.addScaledVector(SUN_DIR, -(p.y - y) / SUN_DIR.y);
+      const y = groundAt(jet.position.x - from.x / from.y * height, jet.position.z - from.z / from.y * height) + 0.06;
+      const drop = (p: Vector3) => p.addScaledVector(from, -(p.y - y) / from.y);
       camera.matrixWorld.extractBasis(right, up, c);
       const o = drop(c.copy(jet.position)).clone();
       const a = drop(c.copy(jet.position).addScaledVector(right, reach * 2)).sub(o).clone();
       const b = drop(c.copy(jet.position).addScaledVector(up, reach * 2)).sub(o).clone();
       quad.matrix.makeBasis(a, b, c.set(0, 1, 0)).setPosition(o);
       quad.matrixWorldNeedsUpdate = true;
-      material.uniforms.uSoft.value = clamp(0.0025 + height * 0.0093 / (reach * 2) / SUN_DIR.y * 0.5, 0, 0.12);
+      material.uniforms.uSoft.value = clamp(0.0025 + height * 0.0093 / (reach * 2) / from.y * 0.5, 0, 0.12);
       material.uniforms.uDark.value = 0.62 * clamp(1.15 - height / 600, 0, 1) * (1 - Math.max(0.72 * WEATHER.uRain.value, 0.93 * WEATHER.uFog.value)) * (1 - 0.85 * WEATHER.uNight.value);
+      if (lamp) material.uniforms.uDark.value = 0.8 * Math.min(1, lamp * 1.5);
     },
   };
 }

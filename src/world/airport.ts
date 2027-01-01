@@ -329,6 +329,7 @@ const BAYS: [number, number, number][] = [[0, -4, 0.46], [-4, -9, 0.33], [-9, -1
 function shelter(b: Builder, x: number, z: number, turn: number) {
   b.at(x, z, turn);
   const n = 14, r = 11, h = 8.6, deep = 34, skin: Skin = { layer: M.PANELS, size: [9, 9], tint: [0.92, 0.88, 0.76] };
+  b.box(-0.5, 7.25, 0, 0.4, 0.2, 1.6, plain(0.6, 0.6, 0.56, 0.63)); b.bar([-0.5, 7.4, 0], [-0.5, 7.9, 0], 0.08, grey);
   const on = (k: number, q: number): [number, number] => { const t = k / n * Math.PI; return [-Math.cos(t) * q, Math.sin(t) ** 0.8 * h * q / r]; };
   for (let k = 0; k < n; k++) {
     const [z0, y0] = on(k, r), [z1, y1] = on(k + 1, r), [a0, c0] = on(k, r - 1.1), [a1, c1] = on(k + 1, r - 1.1);
@@ -501,7 +502,7 @@ function lay(a: Assets) {
   for (let z = -330; z <= 330; z += 110) {
     b.at(378, z); b.lathe(0, 0, [[0.42, 0], [0.2, 26]], grey, 6);
     b.box(0, 25.6, 0, 0.5, 0.4, 5, grey);
-    for (const k of [-2, -0.7, 0.7, 2]) b.box(-0.5, 25, k, 0.5, 0.8, 1, plain(0.65, 0.65, 0.62, 0.6));
+    for (const k of [-2, -0.7, 0.7, 2]) b.box(-0.5, 25, k, 0.5, 0.8, 1, plain(0.65, 0.65, 0.62, 0.63));
   }
   // Wall round the base
   b.at(0, 0);
@@ -572,30 +573,48 @@ const faded = plain(0.40, 0.285, 0.055), black = plain(0.022, 0.022, 0.024);
  * high the thing stands that throws each shadow; the highest one wins, and the buildings read from it what shades them.
  */
 function shadows(renderer: WebGLRenderer, solid: BufferGeometry) {
+  const lamp = { value: new Vector3() };
   const box = { x: 330, z: 330, w: 470, l: 1620 };
   const target = new WebGLRenderTarget(1024, 2560, { depthBuffer: true, format: RGFormat, type: UnsignedByteType, minFilter: LinearFilter, magFilter: LinearFilter });
   const flat = new Mesh(solid, new ShaderMaterial({
-    side: DoubleSide, uniforms: { sun: { value: SUN_DIR } },
-    vertexShader: 'uniform vec3 sun; varying float h; void main(){ h = position.y; vec3 p = position - sun * max(position.y, 0.0) / sun.y; p.y = position.y; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
+    side: DoubleSide, uniforms: { sun: { value: SUN_DIR }, lamp },
+    // `lamp`: the floodlight whose shadows are drawn instead of the sun's, with its height; 0 by day
+    vertexShader: 'uniform vec3 sun; uniform vec3 lamp; varying float h; void main(){ h = position.y; vec3 p = position - sun * max(position.y, 0.0) / sun.y; if (lamp.y > 0.0) p.xz = lamp.xz + (position.xz - lamp.xz) * lamp.y / (lamp.y - clamp(position.y, 0.0, lamp.y * 0.8)); p.y = position.y; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
     fragmentShader: `varying float h; void main(){ gl_FragColor = vec4(1.0, clamp(h / ${TALL.toFixed(1)}, 0.0, 1.0), 0.0, 1.0); }`,
   }));
   flat.frustumCulled = false;
   const scene = new Scene(); scene.background = new Color(0); scene.add(flat);
   const eye = new OrthographicCamera(-box.w / 2, box.w / 2, box.l / 2, -box.l / 2, 1, 400);
   eye.position.set(box.x, 200, box.z); eye.up.set(0, 0, -1); eye.lookAt(box.x, 0, box.z); eye.updateMatrixWorld();
-  const draw = () => { renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, eye); renderer.setRenderTarget(null); };
+  const draw = () => {
+    renderer.setRenderTarget(target); renderer.clear(); lamp.value.set(0, 0, 0);
+    if (!WEATHER.uNight.value) renderer.render(scene, eye);
+    else {
+      // Every floodlight draws the piece of the apron that it lights.
+      const px = target.width / box.w, py = target.height / box.l;
+      target.scissorTest = true;
+      for (let z = -330; z <= 330; z += 110) {
+        lamp.value.set(352, 25, z); target.scissor.set(Math.round((262 - box.x + box.w / 2) * px), Math.round((box.z + box.l / 2 - z - 55) * py), Math.round(180 * px), Math.ceil(110 * py));
+        renderer.setRenderTarget(target); renderer.render(scene, eye);
+      }
+      target.scissorTest = false;
+    }
+    renderer.setRenderTarget(null);
+  };
   draw();
   const quad = new Mesh(new PlaneGeometry(box.w, box.l, 1, 8).rotateX(-Math.PI / 2), new ShaderMaterial({
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -200,
-    uniforms: { map: { value: target.texture } },
+    uniforms: { map: { value: target.texture }, uNight: WEATHER.uNight },
     vertexShader: 'varying vec2 u; varying vec3 w; void main(){ u = uv; w = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }',
-    fragmentShader: `varying vec2 u; varying vec3 w; uniform sampler2D map;
+    fragmentShader: `varying vec2 u; varying vec3 w; uniform sampler2D map; uniform float uNight;
       void main(){
         // Not over the floor of the open hangar, which has light of its own
         if (abs(w.x - ${(HALL[0] + 26).toFixed(1)}) < 25.9 && abs(w.z - ${HALL[1].toFixed(1)}) < 29.7) discard;
         float s = 0.0; const vec2 px = vec2(${(0.45 / box.w).toFixed(6)}, ${(0.45 / box.l).toFixed(6)});
         for (int i = 0; i < 8; i++) { float k = float(i); s += texture2D(map, u + px * sqrt((k + 0.5) / 8.0) * vec2(cos(k * 2.4), sin(k * 2.4))).r; }
-        gl_FragColor = vec4(0.012, 0.018, 0.032, s / 8.0 * 0.62 * exp(-distance(w, cameraPosition) / 14000.0));
+        float dark = 0.62;
+        if (uNight > 0.0) { vec2 q = vec2(w.x - 352.0, (fract(w.z / 110.0 + 0.5) - 0.5) * 110.0); float pool = 0.4 * exp(-dot(q, q) / 2100.0) * step(abs(w.z), 385.0); dark = 0.85 * pool / (pool + 0.05); }
+        gl_FragColor = vec4(vec3(0.012, 0.018, 0.032) * (1.0 - 0.8 * uNight), s / 8.0 * dark * exp(-distance(w, cameraPosition) / 14000.0));
       }`,
   }));
   quad.position.set(box.x, 0.04, box.z);
@@ -791,6 +810,8 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
   const every = 12, chain = Array.from({ length: Math.floor((LINED + 24) / every) }, (_, i) => along((i + 1) * every));
   const guide = lights(chain.flatMap(([x, z]) => [x, 0.12, z]), new Array(chain.length * 3).fill(0), 0.42), guideTint = guide.geometry.getAttribute('tint') as BufferAttribute;
   guide.visible = false; group.add(guide);
+  // The lamps in the mouths of the shelters, lit after dark
+  const sheds = lights(SHELTERS.flatMap((z) => [220.5, 7.2, z, 297.5, 7.2, z]), SHELTERS.flatMap(() => [1, 0.93, 0.78, 1, 0.93, 0.78]), 0.7); sheds.visible = false; group.add(sheds);
 
   // PAPI: at each end four lamps left of the runway that turn from white to red below the 3 degree slope.
   // The ninth is the airfield's beacon on the tower: a turning lamp that shows white and green by turns when the light is poor.
@@ -804,7 +825,7 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
     group,
     wind: wind.set,
     /** The sun stands elsewhere now, or not at all */
-    sun() { shade.quad.visible = !WEATHER.uRain.value && !WEATHER.uFog.value && !WEATHER.uNight.value; if (shade.quad.visible) shade.draw(); },
+    sun() { sheds.visible = WEATHER.uNight.value > 0; shade.quad.visible = !WEATHER.uRain.value && !WEATHER.uFog.value; if (shade.quad.visible) shade.draw(); },
     update(eye: Vector3, pixelRatio: number, time: number, jet: { pos: Vector3; quat: Quaternion; heightAboveGround: number }, plane: PlaneId, way: Route) {
       wind.time.value = time; life.update(eye, time, jet.pos);
       lamps.geometry.setDrawRange(0, WEATHER.uRain.value || WEATHER.uFog.value || WEATHER.uNight.value || WEATHER.uDawn.value ? Infinity : standing);
@@ -827,7 +848,7 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
         chain.forEach((_, i) => { const far = (i + 1) * every - way.at, k = far < 2 ? 0 : far < 170 ? 1.2 : 0.25; guideTint.setXYZ(i, 0.08 * k, k, 0.32 * k); });
         guideTint.needsUpdate = true;
       }
-      for (const l of [lamps, papi, guide]) (l.material as ShaderMaterial).uniforms.scale.value = pixelRatio;
+      for (const l of [lamps, papi, guide, sheds]) (l.material as ShaderMaterial).uniforms.scale.value = pixelRatio;
     },
   };
 }

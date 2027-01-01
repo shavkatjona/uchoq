@@ -159,9 +159,19 @@ vec3 air(vec3 c, vec3 ray, float eyeY){
     // Pools under the floodlights of the apron, one every 110 m
     float x = p.x - 352.0, z = (fract(p.z / 110.0 + 0.5) - 0.5) * 110.0;
     light += vec3(0.95, 0.74, 0.46) * 0.52 * exp(-(x * x + z * z) / 2100.0) * step(abs(p.z), 385.0) * smoothstep(40.0, 0.0, p.y);
+    // A lamp hangs in the mouth of every shelter, see lampBy
+    x = abs(p.x - 259.0) - 30.0; z = (fract((p.z - 440.0) / 130.0 + 0.5) - 0.5) * 130.0;
+    light += vec3(0.95, 0.88, 0.72) * 0.52 * exp(-x * x / 430.0 - z * z / 190.0) * step(abs(p.z - 635.0), 260.0) * smoothstep(8.5, 5.5, p.y);
   }
   return veil(c * light, ray, eyeY);
 }`.replaceAll('%TOP%', FOG_TOP.toFixed(1)).replaceAll('%THICK%', FOG_THICK.toFixed(1)).replaceAll('%LID%', LID.toFixed(1)).replaceAll('%ROOF%', ROOF.toFixed(1));
+
+/** The lamp of the airfield that lights this place most at night, and how strongly, 0 to 1: the floodlights of the apron, and those in the mouths of the shelters. As in `air` above. */
+export function lampBy(x: number, z: number): [x: number, y: number, z: number, strength: number] {
+  const row = Math.min(Math.max(Math.round(z / 110), -3), 3) * 110, flood = Math.exp(-((x - 352) ** 2 + (z - row) ** 2) / 2100);
+  const at = Math.min(Math.max(Math.round((z - 440) / 130), 0), 3) * 130 + 440, side = x < 259 ? -1 : 1, shed = Math.exp(-((Math.abs(x - 259) - 30) ** 2) / 430 - (z - at) ** 2 / 190);
+  return shed > flood ? [259 + side * 38.5, 7.3, at, shed] : [352, 25, row, flood];
+}
 
 /** From high up the satellite's stretched colours are a chessboard of orange and black green. The eye sees pale soil, softer contrasts and the blue of the air below. For the ground, and the land painted on the sky past its edge. */
 export const ALOFT = `vec3 aloft(vec3 c, float d, float eyeY){
