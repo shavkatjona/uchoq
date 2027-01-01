@@ -1,3 +1,4 @@
+import { STAND } from './things';
 import * as THREE from 'three';
 import { clamp } from '../maths';
 import { Kit, LX, LZ, hull, type Skin } from './kit';
@@ -32,7 +33,7 @@ class Way {
   yaw(s: number) { const a = this.at(s - 1.3), b = this.at(s + 1.3); return Math.atan2(b[1] - a[1], b[0] - a[0]); }
 }
 interface Car { o: THREE.Group; ride: Ride; under: THREE.Mesh; way: Way; s: number; v: number; yaw: number; u: number; w: number; len: number; box: V3; sh: THREE.BufferGeometry; lamps: THREE.Sprite[]; left: number } type V3 = [number, number, number];
-interface Foot { c: Chief; to: P2[]; i: number; wait: number; off: number; aim: P2 }
+interface Foot { c: Chief; to: P2[]; i: number; wait: number; off: number; aim: P2; home?: THREE.Vector3 }
 
 export class Moves {
   group = new THREE.Group(); private cars: Car[] = []; private feet: Foot[] = []; private bar!: THREE.Group; private birds = new Birds(); private dust = new Dust(); private lift = 0; private t = -1; private at = new THREE.Vector3();
@@ -62,7 +63,8 @@ export class Moves {
     }, 'road')); m.receiveShadow = true; m.renderOrder = -.95; this.group.add(m);
   }
   /** People on foot; call once the shapes are there. */
-  staff(p: People) { for (const [to, off] of [[[[-962, 361.5], [-1000, 363], [-1046, 361], [-1000, 363]], 0], [[[-842, 360], [-825, 354], [-838.5, 370]], 0], [[[-955, 425], [-895, 423], [-835, 423], [-895, 423]], 0], [[[-955, 425], [-895, 423], [-835, 423], [-895, 423]], .95], [[[-772, 420], [-772, 530], [-960, 498], [-772, 530]], 0]] as [P2[], number][]) { const c = p.passer(to[0][1] > 400), s = new THREE.Vector3(to[0][0], 0, -to[0][1] - off); c.put(s, new THREE.Vector3(to[1][0], 0, -to[1][1])); this.group.add(c.root); this.feet.push({ c, to, i: 0, wait: 2 + Math.random() * 5, off, aim: to[0] }); } }
+  staff(p: People) { for (const [u, v, a, k, crew] of STAND) { const c = p.passer(!crew); c.ease = (['talk', 'point', 'hips', 'folded'] as const)[k]; c.put(new THREE.Vector3(u, 0, -v), new THREE.Vector3(u + Math.cos(a) * 3, 0, -v - Math.sin(a) * 3)); this.group.add(c.root); this.feet.push({ c, to: [[u, v]], i: 0, wait: 1e9, off: 0, aim: [u, v], home: c.face.clone() }); }
+    for (const [to, off] of [[[[-962, 361.5], [-1000, 363], [-1046, 361], [-1000, 363]], 0], [[[-842, 360], [-825, 354], [-838.5, 370]], 0], [[[-955, 425], [-895, 423], [-835, 423], [-895, 423]], 0], [[[-955, 425], [-895, 423], [-835, 423], [-895, 423]], .95], [[[-772, 420], [-772, 530], [-960, 498], [-772, 530]], 0]] as [P2[], number][]) { const c = p.passer(to[0][1] > 400), s = new THREE.Vector3(to[0][0], 0, -to[0][1] - off); c.put(s, new THREE.Vector3(to[1][0], 0, -to[1][1])); this.group.add(c.root); this.feet.push({ c, to, i: 0, wait: 2 + Math.random() * 5, off, aim: to[0] }); } }
   /** eye in the field's own axes. */
   update(t: number, eye: THREE.Vector3) {
     const dt = this.t < 0 ? 0 : clamp(t - this.t, 0, .1); this.t = t; const clear = now.kind === 'clear', dry = clear || now.kind === 'cloud'; let want = 0; this.birds.update(t, eye); this.dust.update(t, eye);
@@ -77,7 +79,7 @@ export class Moves {
       const [L, H, B] = c.box, pts: P2[] = []; for (const x of [-L / 2, L / 2]) for (const z of [-B / 2, B / 2]) for (const y of [0, H]) pts.push([c.u + x * fx + z * fy + LX * y, -c.w - x * fy + z * fx + LZ * y]); const h = hull(pts), A = c.sh.getAttribute('position') as THREE.BufferAttribute; let n = 0; for (let i = 1; i + 1 < h.length; i++) for (const q of [h[0], h[i + 1], h[i]]) if (n < 24) A.setXYZ(n++, q[0], 0, q[1]); c.sh.setDrawRange(0, n); A.needsUpdate = true;
     }
     this.lift += clamp(want - this.lift, -.45 * dt, .6 * dt); { const k = this.lift * this.lift * (3 - 2 * this.lift); this.bar.rotation.z = -k * 1.35; }
-    for (const f of this.feet) { const p = f.c.root.position, d = Math.hypot(p.x - eye.x, eye.y, p.z - eye.z); f.c.root.visible = d < 200; if (d > 260) continue; const close = d < 3.2 && Math.hypot(p.x - eye.x, p.z - eye.z) < 1.5, goal = this.at.set(f.aim[0], 0, -f.aim[1] - f.off); if (close) { f.c.goal.copy(p); f.c.face.set(eye.x, 0, eye.z); } else { f.c.goal.copy(goal); if (Math.hypot(p.x - goal.x, p.z - goal.z) < .3) { const last = f.i % 2 === 0; f.wait -= dt; if (f.wait < 0 || !last) { f.i = (f.i + 1) % f.to.length; f.aim = f.to[f.i]; f.wait = 6 + (f.i * 37 % 11); } } } f.c.update(dt); }
+    for (const f of this.feet) { const p = f.c.root.position, d = Math.hypot(p.x - eye.x, eye.y, p.z - eye.z); f.c.root.visible = d < 160; if (d > 160) continue; f.c.coarse(d > 11, d < 30); const close = d < 3.2 && Math.hypot(p.x - eye.x, p.z - eye.z) < 1.5, goal = this.at.set(f.aim[0], 0, -f.aim[1] - f.off); if (close) { f.c.goal.copy(p); f.c.face.set(eye.x, 0, eye.z); } else { f.c.goal.copy(goal); if (f.home) f.c.face.copy(f.home); if (Math.hypot(p.x - goal.x, p.z - goal.z) < .3) { const last = f.i % 2 === 0; f.wait -= dt; if (f.wait < 0 || !last) { f.i = (f.i + 1) % f.to.length; f.aim = f.to[f.i]; f.wait = 6 + (f.i * 37 % 11); } } } f.c.update(dt); }
   }
 }
 /** Cuts long faces until no side is longer than l. */

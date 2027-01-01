@@ -7,6 +7,13 @@ const az = 128 * D2R, el = 38 * D2R;
 export const SUN = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
 export const SUNLIGHT = 10.5;
 
+/** How light becomes a picture: a film-like curve (AgX) that lets bright things fade to white without turning gaudy, with a little more contrast and colour than its base, as in a printed photograph. */
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', /* glsl */`
+vec3 CustomToneMapping( vec3 color ) {
+  const mat3 IN = mat3(.856627153315983, .137318972929847, .11189821299995, .0951212405381588, .761241990602591, .0767994186031903, .0482516061458583, .101439036467562, .811302368396859);
+  const mat3 OUT = mat3(1.1271005818144368, -.1413297634984383, -.14132976349843826, -.11060664309660323, 1.157823702216272, -.11060664309660294, -.016493938717834573, -.016493938717834257, 1.2519364065950405);
+  color = LINEAR_SRGB_TO_LINEAR_REC2020 * color * toneMappingExposure; color = IN * color; color = clamp((log2(max(color, 1e-10)) + 12.47393) / 16.5, 0., 1.); color = agxDefaultContrastApprox(color);
+  color = pow(max(color, 0.), vec3(1.32)); float l = dot(color, vec3(.2126, .7152, .0722)); color = l + (color - l) * 1.16; color = OUT * color; color = pow(max(color, 0.), vec3(2.2)); return clamp(LINEAR_REC2020_TO_LINEAR_SRGB * color, 0., 1.); }`);
 const SCATTER = /* glsl */`
 const vec3 BR = vec3(5.8e-6, 13.5e-6, 33.1e-6), BO = vec3(.65e-6, 1.88e-6, .085e-6); const float BM = 7.5e-6, HR = 8000., HM = 1400., RE = 6371000.;
 vec2 depths(float h, float mu) { // air between height h and space in the direction with cosine mu
@@ -62,7 +69,7 @@ export class Sky {
         for (int i = 0; i < N; i++) { // short steps near the eye
           float q = (float(i) + 1.) / float(N), t1 = L * q * q * q, dt = t1 - t0, t = .5 * (t0 + t1); t0 = t1; float y = sqrt(r * r + t * t + 2. * r * t * d.y) - RE; vec2 m = exp(-max(y, 0.) / vec2(HR, HM));
           vec2 o = od + m * dt * .5; od += m * dt; float up = (uSun.y * r + t * mu) / (RE + y); vec3 T = thin(o) * dt; vec3 S = thin(depths(y, up));
-          sum += T * (S * (BR * m.x * pr + BM * m.y * pm) + (BR * m.x + BM * m.y) * vec3(.020, .026, .034) * 1.6); }
+          sum += T * (S * (BR * m.x * pr + BM * m.y * pm) + (BR * m.x + BM * m.y) * vec3(.066, .070, .074)); }
         vec3 c = sum; if (low) c += thin(od) * vec3(.17, .165, .12) * (thin(depths(0., uSun.y)) * uSun.y / 3.14159 + .05);
         c *= ${(SUNLIGHT * 1.15).toFixed(3)}; vec3 g_ = vec3(1.50, 1.60, 1.74) * grey * (d.y > 0. ? .66 + .55 * smoothstep(0., .8, d.y) : .24 + .42 * smoothstep(-.12, 0., d.y)); // under closed cloud the light comes from overhead
         gl_FragColor = vec4(mix(c, g_, lid), 1.);
@@ -85,6 +92,7 @@ export class Sky {
           c = mix(c, vec3(2.0, 2.05, 2.15) * (1. + .9 * pow(max(mu, 0.), 12.)), min(k, 1.) * .55 * shut); }
         float s = acos(clamp(mu, -1., 1.)); c += disc * shut * vec3(1., .94, .84) * (smoothstep(.0062, .0046, s) * 60. + .9 * exp(-s * 42.) + .22 * exp(-s * 9.));
         if (uMist.x > 0.) c = mix(uWhite * (1. + .5 * shut * pow(max(mu, 0.), 6.)), c, exp(-uMist.x * uMist.y * exp(-max(cameraPosition.y, 0.) / uMist.y) / max(r.y + .01, .004)) * (1. - .55 * smoothstep(.0005, .002, uMist.x) * exp(-max(r.y, 0.) * 70.)));
+        if (disc < .5) c = mix(c, vec3(dot(c, vec3(.2126, .7152, .0722))), .55 * shut * smoothstep(-.05, .1, r.y)); // light scattered more than once, which the sum above leaves out, is paler
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

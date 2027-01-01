@@ -56,18 +56,18 @@ function plan(id: Flight['s']['id']): Step[] {
     ...(f14 ? [{ id: 'flap', part: 'Tayyorgarlik', do: 'Zakrilkalarni tushiring', why: 'FLAP. Qanot orqasidagi qismlar: past tezlikda ko‘tarish kuchini oshiradi.', sw: 'flap' as Switch, done: (w: Flow) => w.f.flap > .95 }] : []),
     { id: 'check', part: 'Tayyorgarlik', do: 'Boshqaruvni tekshiring', why: 'Dastakni oldinga, orqaga, chapga va o‘ngga oxirigacha suring.', key: 'stick', done: (w) => w.seen.every((x) => x > .6) },
     { id: 'park', part: 'Yerda yurish', do: 'To‘xtash tormozini bo‘shating', why: 'PARK BRAKE. Shundan keyin samolyot joyidan qo‘zg‘aladi.', sw: 'park', done: (w) => !w.s.on.park },
-    { id: 'taxi', part: 'Yerda yurish', do: 'Sariq chiziq bo‘ylab yuring', why: 'Gazni ozgina oching, dastak chapga va o‘ngga buradi. Tezlik 20 tugun atrofida, burilishda 10 tugun.', done: (w) => { const [u, v] = field(w.f.pos); return u < -1180 && v < HOLD_V + 34; } },
+    { id: 'taxi', part: 'Yerda yurish', do: 'Sariq chiziq bo‘ylab yuring', why: 'Gazni ozgina oching, dastak chapga va o‘ngga buradi. Tezlik 20 tugun (soatiga 37 km), burilishda 10 tugun.', done: (w) => { const [u, v] = field(w.f.pos); return u < -1180 && v < HOLD_V + 34; } },
     { id: 'hold', part: 'Yerda yurish', do: 'Yo‘lak oldidagi chiziqda to‘xtang', why: 'Ruxsatsiz uchish yo‘lagiga chiqib bo‘lmaydi. Tormozni bosing.', key: 'brake', done: (w) => w.still > 1 || field(w.f.pos)[1] < 20 },
     { id: 'line', part: 'Uchish', do: 'Yo‘lakka chiqib, o‘rta chiziqqa turing', why: 'Burun yo‘lak bo‘ylab, 077 yo‘nalishga qarasin.', done: (w) => { const [, v] = field(w.f.pos); return Math.abs(v) < 6 && Math.abs(turn(w.f.heading, 76.6)) < 6; } },
     { id: 'run', part: 'Uchish', do: 'Tormozni bosib turing, gazni yarmigacha oching', why: 'Uchishdan oldingi oxirgi sinov: aylanish 80 foizga chiqsin, qizil chiroq yonmasin.', key: 'brake', done: (w) => { const n = Math.min(...w.f.engines.map((e) => e.n)); if (n < .78 || w.f.vel.length() > 1.5) w.ran1 = w.t; return w.f.vel.length() > 12 || w.t - w.ran1 > 1.6; } },
-    { id: 'roll', part: 'Uchish', do: 'Tormozni qo‘yib yuboring, gazni oxirigacha oching', why: `To‘liq gazda forsaj yonadi. Burunni o‘rta chiziqda ushlang, ${rot} tugunni kuting.`, done: (w) => w.kt > rot || !w.f.onGround },
+    { id: 'roll', part: 'Uchish', do: 'Tormozni qo‘yib yuboring, gazni oxirigacha oching', why: `Gaz oxirida forsaj yonadi: soploga qo‘shimcha yoqilg‘i purkalib, kuch keskin oshadi. Burunni o‘rta chiziqda ushlang, ${rot} tugunni kuting.`, done: (w) => w.kt > rot || !w.f.onGround },
     { id: 'rotate', part: 'Uchish', do: 'Dastakni o‘zingizga torting', why: 'Dastakni pastga suring, burunni 10–12 gradusga ko‘taring. Juda keskin tortilsa, dumi yerga uriladi.', done: (w) => !w.f.onGround && w.f.agl > 15 },
     { id: 'up', part: 'Uchish', do: 'Shassini yig‘ing', why: 'LDG GEAR. Balandlik oshyapti, endi g‘ildiraklar kerak emas.', sw: 'gear', done: (w) => !w.s.on.gear && w.f.gear < .05 },
     ...(f14 ? [{ id: 'flapup', part: 'Uchish', do: 'Zakrilkalarni yig‘ing', why: 'FLAP. Tezlik oshdi, ular endi faqat to‘sqinlik qiladi.', sw: 'flap' as Switch, done: (w: Flow) => !w.s.on.flap && w.f.flap < .1 }] : []),
     { id: 'out', part: 'Parvoz', do: `${WAYPOINT.full} tomon uching`, why: f14 ? 'Balandlik 3000 metr (9 800 fut), tezlik 500 tugun. Tezlashganda qanotlar o‘zi orqaga yig‘iladi. Avtopilot ham bor.' : 'Balandlik 3000 metr (9 800 fut), tezlik 400 tugun. Avtopilotni yoqsangiz ham bo‘ladi.', done: (w) => w.out < WAYPOINT.r },
     { id: 'back', part: 'Qaytish', do: 'Ortga buriling va pasaying', why: 'Aerodrom tomon, 800 metr (2 600 fut) balandlikka. Gazni kamaytirib, tezlikni 300 tugunga tushiring.', done: (w) => w.toField < 17500 && w.f.pos.y < 1500 },
     { id: 'down', part: 'Qo‘nish', do: 'Shassini chiqaring', why: `LDG GEAR. Tezlik 250 tugundan past bo‘lsin. ${f14 ? 'Uchta oynachada g‘ildirak belgisi chiqsin.' : 'Uchta yashil chiroq yonsin.'}`, sw: 'gear', done: (w) => w.s.on.gear && w.f.gear > .98 },
-    ...(f14 ? [{ id: 'flapdn', part: 'Qo‘nish', do: 'Zakrilkalarni tushiring', why: 'FLAP. Sekin uchganda ham qanot yaxshi ko‘tarsin.', sw: 'flap' as Switch, done: (w: Flow) => (w.s.on.flap && w.f.flap > .9) || (w.f.onGround && w.f.touch.n > 0) }] : []),
+    ...(f14 ? [{ id: 'flapdn', part: 'Qo‘nish', do: 'Zakrilkalarni tushiring', why: 'FLAP. Sekin uchganda ham qanot yaxshi ko‘tarsin.', sw: 'flap' as Switch, done: (w: Flow) => (w.s.on.flap && w.f.flap > .9) || w.f.harm.flap >= 1 || (w.f.onGround && w.f.touch.n > 0) }] : []),
     { id: 'final', part: 'Qo‘nish', do: 'Qiyalik bo‘ylab yo‘lakka tushing', why: `Tezlik ${app} tugun. Yo‘lak yonidagi to‘rt chiroq: ikki oq, ikki qizil bo‘lsa, balandlik to‘g‘ri. Oq ko‘p bo‘lsa, balandsiz.`, done: (w) => w.f.onGround && w.f.touch.n > 0 && field(w.f.pos)[0] < 2500 },
     { id: 'slow', part: 'Qo‘nish', do: 'Gazni yoping, tormozni bosing', why: 'Burun g‘ildiragi yerga tushsin, keyin tekis tormozlang. Tezlik 40 tugunga tushsin.', key: 'brake', done: (w) => w.f.onGround && w.f.vel.length() < 20 },
     { id: 'vacate', part: 'Yerda yurish', do: 'Yo‘lak oxirigacha yurib, o‘ngga chiqing', why: 'Yo‘lakni bo‘shatish kerak. Sariq chiziq o‘ngga buriladi, burilishda tezlik 10 tugun.', done: (w) => { const [u, v] = field(w.f.pos); return v > HOLD_V + 16 && u < -1100; } },
@@ -92,6 +92,7 @@ export class Flow {
     if (this.step.id === 'slow' && f.onGround && f.vel.length() > 14 && Math.abs(field(f.pos)[1]) > RUNWAY.width / 2) this.ran = true;
     // not down by the middle of the runway, or climbing away again: once more round
     if (!f.onGround && f.agl > 12 && (this.step.id === 'final' || this.step.id === 'slow')) { const u = field(f.pos)[0]; if (u < -100 || (u < AIM + 1500 && f.vel.y > 4 && f.agl > 45)) this.around(); }
+    if (!this.bent && !f.onGround && Math.max(f.harm.gear, f.harm.flap) >= 1) { this.bent = true; const wheels = f.harm.gear >= 1, n = wheels ? 'Shassi' : 'Zakrilka'; if (this.at('rotate') && !this.at('back')) { this.turnBack(`${n} shikastlandi: aerodromga qayting`, `${n} endi yig‘ilmaydi. Tezlikni ${this.f.limits[wheels ? 'gear' : 'flap']} tugundan oshirmang,`); this.go('back'); } }
     let moved = false; while (!this.over && this.t > .25 && this.step.done(this)) { if (this.i === this.steps.length - 1) { this.over = true; break; } this.i++; this.still = 0; moved = true; const t = this.t; this.t = .3; void t; if (this.step.id === 'line' || this.step.id === 'run' || this.step.id === 'final') break; }
     if (moved) { this.t = 0; this.onStep(this.step); }
   }
@@ -99,10 +100,13 @@ export class Flow {
   /** An engine stops in the air: the flight turns for home, whatever it was about. */
   lose(i: number) {
     const f = this.f; if (this.lost >= 0 || f.engines.length < 2 || f.onGround) return false; f.lose(i); this.lost = i; const which = i ? 'O‘ng' : 'Chap', foot = i ? 'chap' : 'o‘ng';
-    if (!this.at('down')) { const near = this.near = beam(f).d < 16000; this.steps[this.index('back')] = { id: 'back', part: 'Favqulodda', do: `${which} dvigatel o‘chdi: aerodromga qayting`, why: `Burun ${i ? 'o‘ngga' : 'chapga'} tortadi, uni ${foot} pedal (${i ? 'Q' : 'E'}) yoki "Pedal trimi" tugmasi bilan tekislang. Gazni ko‘proq oching, ${near ? 'aerodromdan sharqqa uzoqlashib, ' : ''}800 metrga pasaying.`, done: (w) => near ? beam(w.f).d > 12500 && w.f.pos.y < 1000 : w.toField < 17500 && w.f.pos.y < 1500 }; }
+    if (!this.at('down')) this.turnBack(`${which} dvigatel o‘chdi: aerodromga qayting`, `Burun ${i ? 'o‘ngga' : 'chapga'} tortadi, uni ${foot} pedal (${i ? 'Q' : 'E'}) yoki "Pedal trimi" tugmasi bilan tekislang. Gazni ko‘proq oching,`);
     const n = this.index('final'), s = this.steps[n]; this.steps[n] = { ...s, why: `Bitta dvigatel bilan: gazni oldindan oching, tezlikni ${f.s.app} tugundan tushirmang. Chiroqlar ikki oq, ikki qizil bo‘lsin.` };
     if (this.at('final')) this.onStep(this.step); else if (!this.at('down')) this.go('back'); return true;
   }
+  /** The flight is broken off; near the field the way home first leads out to the east. */
+  private turnBack(what: string, why: string) { const near = this.near = beam(this.f).d < 16000; this.steps[this.index('back')] = { id: 'back', part: 'Favqulodda', do: what, why: `${why} ${near ? 'aerodromdan sharqqa uzoqlashib, ' : ''}800 metrga pasaying.`, done: (w) => near ? beam(w.f).d > 12500 && w.f.pos.y < 1000 : w.toField < 17500 && w.f.pos.y < 1500 }; }
+  /** Wheels or flaps bent by speed and no longer to be taken in. */ bent = false; /** The fastest the autopilot may go with them. */ get most() { const h = this.f.harm, l = this.f.limits; return h.flap >= 1 ? l.flap - 10 : h.gear >= 1 ? l.gear - 20 : 1e9; }
   private around() {
     this.missed++; this.f.touch.n = 0; this.ran = false; this.steps[this.index('back')] = { id: 'back', part: 'Qaytish', do: 'Ikkinchi doira: sharqqa qaytib uching', why: 'Gaz bering, 800 metrga chiqing. Yo‘lakni o‘ng tomonda qoldirib uzoqlashing, 220 tugun yetadi.', done: (w) => beam(w.f).d > 12500 && w.f.pos.y < 1500 }; this.go('back');
   }
@@ -116,6 +120,8 @@ export class Flow {
   }
   /** On the runway: a word when the jet strays from the middle line, and what to do once it has left the paving. */
   aside() { const f = this.f; if (!f.onGround) return ''; const v = field(f.pos)[1], out = v * (Math.abs(turn(f.heading, 76.6)) < 90 ? 1 : -1), to = out > 0 ? 'o‘ngga' : 'chapga', d = Math.abs(v); return d > RUNWAY.width / 2 + 1 ? (this.step.id === 'roll' ? `, yo‘lakdan chiqdingiz: gazni yoping, ${to} qayting` : `, yo‘lakdan chiqdingiz: ${to} qayting`) : d > 7 ? `, ${to} oling` : ''; }
+  /** The last seconds before the wheels touch. The nose comes up first and the power goes last: closed at 20 m, the F-14 comes down hard enough to break its gear. */
+  flare() { const f = this.f, u = field(f.pos)[0]; if (f.onGround || f.agl > 22 || u > 1700) return ''; const e = beam(f).v, side = Math.abs(e) > 9 ? `, ${beam(f).loc > 0 ? 'o‘ngga' : 'chapga'} oling` : ''; return (this.kt < f.s.app - 12 && f.agl > 6 ? 'Tezlik kam, gaz bering' : f.agl > 6 ? 'Burunni 3° ko‘taring, gazga tegmang' : 'Burunni ushlang, gazni yoping') + side; }
   /** In the air: which way to turn for the place the needles point at. */
   way() { const e = turn(this.f.track, this.nav().brg), d = Math.round(Math.abs(e) / 5) * 5; return Math.abs(e) < 7 ? ', yo‘nalish to‘g‘ri' : d > 150 ? ', orqaga buriling' : `, ${d}° ${e > 0 ? 'o‘ngga' : 'chapga'}`; }
   /** The line under the task while the jet rolls in. */
