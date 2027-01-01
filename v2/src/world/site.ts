@@ -111,7 +111,7 @@ export class Site {
     for (let u = -1222; u < -655; u += 5.2) add(u, r1(u) + 12, 0); for (let u = -1222; u < -655; u += 11) add(u, r1(u) - 7.5, 1, .9); // along the fence and across the road from it
     for (let u = -1440; u < -1210; u += 10) { add(u, 528.5 + .25 * (u + 1392), 1); add(u, 595 + .25 * (u + 1392), 1, .85); } for (let v = 384; v < 470; v += 5) { add(-1106.5, v, 0, .9); add(-1093.5, v, 0, .9); } for (let v = 420; v < 560; v += 7) add(-759.5, v, 2); for (let v = 500; v < 600; v += 6) add(-1448, v, 0);
     for (const [a, b, y, w, d] of FOOT) { if (a < -1460 || a > -690 || b < 410) continue; const c = Math.cos(y), s = Math.sin(y); for (let x = -w / 2 + 2; x < w / 2; x += 8.5) for (const e of [-1, 1]) { const z = e * (d / 2 + (e > 0 ? 6.2 : 7)); add(a + x * c - z * s, b + x * s + z * c, q() < .45 ? 2 : 1, .6 + q() * .3); } }
-    await this.green.plant(l, this.dark);
+    await this.green.plant(l);
     this.group.add(this.blades.make(await tex('land/near.webp', { srgb: true }), world, flats, FOOT));
   }
   faces = 0; private halls: THREE.Object3D[] = []; things!: Things; private local = new THREE.Vector3();
