@@ -164,7 +164,7 @@ export function houses(townAt: TownAt) {
   const c = new Color(), own = (x: number, z: number) => { const s = Math.sin(x * 12.99 + z * 78.23) * 43758.55; return s - Math.floor(s); };
   // What stands in one block is worked out once; flying on, only the row of blocks that comes into reach is new.
   interface Built { homes: number; at: number[]; size: number[]; roof: number[]; wallAt: number[]; wallSize: number[] }
-  let last = NaN, known = new Map<number, Built>();
+  let last = NaN, ready = NaN, known = new Map<number, Built>();
   const block = (i: number, j: number) => {
     const b: Built = { homes: 0, at: [], size: [], roof: [], wallAt: [], wallSize: [] }, [mx, mz] = world((i + 0.5) * BLOCK, (j + 0.5) * BLOCK);
     if (townAt(mx, mz) + townAt(mx + 90, mz) + townAt(mx - 90, mz) + townAt(mx, mz + 90) + townAt(mx, mz - 90) < 0.3) return b;
@@ -187,8 +187,19 @@ export function houses(townAt: TownAt) {
     update(eye: Vector3) {
       const high = eye.y - groundHeight(eye.x, eye.z);
       built.mesh.visible = high < 700; walls.mesh.visible = high < 450;
-      if (!built.mesh.visible) return;
+      if (high > 1800) return;
       const [u, v] = local(eye.x, eye.z), ci = Math.round(u / BLOCK), cj = Math.round(v / BLOCK);
+      // Two blocks a frame are worked out ahead: on the way down, and the next row before it comes into reach. So no single frame has to wait.
+      if (ready !== ci * 10_000 + cj) {
+        let left = 2;
+        ahead: for (let i = ci - reach - 2; i <= ci + reach + 1; i++) for (let j = cj - reach - 2; j <= cj + reach + 1; j++) {
+          const id = i * 10_000 + j; if (known.has(id)) continue;
+          if (!left--) break ahead;
+          known.set(id, block(i, j));
+        }
+        if (left >= 0) ready = ci * 10_000 + cj;
+      }
+      if (!built.mesh.visible) return;
       if (last === ci * 10_000 + cj) return;
       last = ci * 10_000 + cj;
       // The nearest blocks first, until the houses run out
@@ -202,6 +213,8 @@ export function houses(townAt: TownAt) {
         if (Math.abs(i + 0.5 - ci) > 2 || Math.abs(j + 0.5 - cj) > 2) continue;
         walls.at.array.set(b.wallAt, f * 4); walls.size.array.set(b.wallSize, f * 4); f += b.wallAt.length / 4;
       }
+      // Those just out of reach stay known as well.
+      for (const [id, b] of known) { const j = ((id % 10_000) + 15_000) % 10_000 - 5000, i = (id - j) / 10_000; if (Math.abs(i + 0.5 - ci) < reach + 3 && Math.abs(j + 0.5 - cj) < reach + 3) kept.set(id, b); }
       known = kept;
       built.g.instanceCount = n; walls.g.instanceCount = f;
       for (const b of [built, walls]) for (const a of [b.at, b.size, b.roof]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(0, (b === built ? n : f) * a.itemSize); a.needsUpdate = true; }

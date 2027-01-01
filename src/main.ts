@@ -3,6 +3,7 @@ import './hangar.css';
 import {
   ACESFilmicToneMapping, CircleGeometry, Color, DirectionalLight, HemisphereLight, Mesh, MeshBasicMaterial, PCFShadowMap, PMREMGenerator, PerspectiveCamera, Quaternion,
   Matrix4, Scene, Vector3, WebGLRenderer, type MeshStandardMaterial,
+  type Light, type Object3D,
 } from 'three';
 import { loadAssets, loadJet, loadWinter, sharpenAll, type Assets, type JetFiles } from './assets';
 import { Sound } from './audio';
@@ -770,7 +771,7 @@ const learn = (part: number) => start('learn', PARTS[part].from);
 const cold = () => chapter < 0 && saved('begin') !== 'runway';
 function start(m: Mission, from = 0, show = false) {
   if (craft.jet.group.parent !== world) roll();
-  leaveAce(); entry.seen = from === 2; entry.over = false; slipped = 0; duel.feats.length = praised = 0;
+  steps.close(); leaveAce(); entry.seen = from === 2; entry.over = false; slipped = 0; duel.feats.length = praised = 0;
   mission = m; midway = from; taught = show;
   controls.untrack(); trial = m === 'landing' && !show ? tried() : ''; gain = 0; result = null; outcome.title = outcome.score = ''; assist.reset(); low.feats.length = range.feats.length = 0;
   change(picked(m)); canopy.clear();
@@ -1015,6 +1016,8 @@ function glance(turned_: boolean) {
   const k = turned_ && view.symbols.helmet && mode === 'flying' ? smooth((Math.max(Math.abs(gaze.side), gaze.up) - 0.3) / 0.2) : 0;
   visor.hidden = k === 0; if (!k) return;
   visor.style.opacity = k.toFixed(2);
+  // Upright the radio's words stand at the height of the panel's edge, also while the head is turned: the figures stay above them.
+  visor.style.top = wide ? '' : `${Math.round(Math.min(canvasHeight * 0.4, hood() - 88))}px`;
   const to = Math.round(((flight.attitude().heading + BEARING - gaze.side) * 180 / Math.PI + 720) % 360) || 360, climb = Math.round(flight.vel.y * FEET * 60 / 50) * 50;
   [`${String(to).padStart(3, '0')}°`, String(Math.round(flight.indicated * KNOTS)), String(Math.round(flight.altitude * FEET / 10) * 10), `G ${flight.load.toFixed(1)}`, `${climb > 0 ? '+' : ''}${climb}`]
     .forEach((s, i) => { if (figures[i].textContent !== s) figures[i].textContent = s; });
@@ -1608,6 +1611,18 @@ function sense(dt: number) {
 
 /** Whether the world outside has something that the screen has not drawn yet */
 let unseen = true;
+/** The hangar stands open at once. Behind it the world is made ready piece by piece, one a frame, so that nothing stands still meanwhile; a flight that begins sooner simply makes the rest itself. */
+let pieces: Object3D[] | null = null, making: Promise<unknown>[] = [], made = false, painted = 0;
+function behind() {
+  if (++painted < 3) return false;
+  if (made) return true;
+  pieces ??= [...world.children.filter((o) => o.visible && !(o as Light).isLight), craft.jet.group];
+  const next = pieces.shift();
+  // The jet stands in the hangar now, and is lit there by other lamps.
+  if (next) making.push(renderer.compileAsync(next, eye, world).catch(() => { /* the first picture makes it */ }));
+  else if (making.length) { const all = making; making = []; void Promise.all(all).then(() => { made = true; }); }
+  return false;
+}
 /** Out of the hangar, into the world */
 function roll() { hall.give(reflections); world.add(craft.jet.group); eye.near = 3; }
 function indoors(dt: number) {
@@ -1720,7 +1735,7 @@ function frame(now: number) {
   sliding = mode === 'over' && watching && flight.crash ? flight.skate(dt) : 0;
   if (sliding > 4 && (dusty += dt) > 0.05) { dusty = 0; const r = flight.onPavement() ? 0.35 : 1; smoke.puff(v.copy(flight.pos).setY(groundHeight(flight.pos.x, flight.pos.z) + 0.3), push.copy(flight.vel).multiplyScalar(0.25).setY(1.5), 1.6 + r, 2.2, 4 * r + 1.5, 0.42 * r); }
   // In the hangar nothing else is drawn; the airfield is drawn once behind it whenever something of it is new, so that the flight begins without a stop.
-  if (mode === 'menu' && !unseen) { indoors(dt); return; }
+  if (mode === 'menu' && !(unseen && behind())) { indoors(dt); return; }
   if (craft.jet.group.parent !== world) roll();
   unseen = false;
   const { jet, cockpit, screens } = craft;
@@ -1876,4 +1891,4 @@ requestAnimationFrame(frame);
 // The voices come last. If a flight has begun meanwhile, the line on the air is heard from where it is.
 void sharp.then(() => { unseen = true; return sound.tune(); }).then(() => { if (mode === 'flying') radio.resume(); });
 
-if (import.meta.env.DEV) Object.assign(window, { sim: { hall, get jet() { return craft.jet; }, flight, way, start, clamp, radio, sound, renderer, world, eye, range, strike, duel, race, meet, low, pilot, entry, medals, story, clouds: CLOUDS[0], craft: () => craft, dialog, fought, nextView, record, openFilm, writeFilm, filmSound, teacher, land: () => { stopped = 1; }, get film() { return film; } } });
+if (import.meta.env.DEV) Object.assign(window, { sim: { hall, earth: land, get jet() { return craft.jet; }, flight, way, start, clamp, radio, sound, renderer, world, eye, range, strike, duel, race, meet, low, pilot, entry, medals, story, clouds: CLOUDS[0], craft: () => craft, dialog, fought, nextView, record, openFilm, writeFilm, filmSound, teacher, land: () => { stopped = 1; }, get film() { return film; } } });

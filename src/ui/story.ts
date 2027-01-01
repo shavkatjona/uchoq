@@ -71,8 +71,9 @@ export function createStory({ saved, save, fly, desk, voice, honour, share }: Ho
 
   function open(n = Math.min(done(), CHAPTERS.length - 1)) {
     list.hidden = false;
-    const c = CHAPTERS[n];
-    show(n, `Chapter ${n + 1} [${n + 1}-bob]`, c.title, [talk(c.before), el('p', 'task', c.task)], 'Fly [Boshlash]', () => (!saved('stick') || !saved(`seen-${c.mission}`) ? hands(n) : void start(n)), 'Back [Orqaga]', close, 'b');
+    // Who has not flown this mode yet sees its controls first. Only the button that lifts the jet says Fly.
+    const c = CHAPTERS[n], strange = !saved('stick') || !saved(`seen-${c.mission}`);
+    show(n, `Chapter ${n + 1} [${n + 1}-bob]`, c.title, [talk(c.before), el('p', 'task', c.task)], strange ? 'Next [Keyingi]' : 'Fly [Boshlash]', () => (strange ? hands(n) : void start(n)), 'Back [Orqaga]', close, 'b');
   }
   /** The first time a mode is flown: its controls, and before the very first flight which way the stick lifts the nose */
   let asking = false;
