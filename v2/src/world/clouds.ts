@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp, PHONE, rng, smooth, tex } from '../util';
 import { AIR, air, SUN, SUNLIGHT } from './sky';
+import { now } from './weather';
 
 /** Fair weather cumulus: heaps of puffs on a flat bottom, standing in rows along the wind. Each puff knows how much sun the rest of its cloud leaves it. */
 interface Puff { x: number; y: number; z: number; r: number; turn: number; tile: number; sun: number; n: [number, number, number] }
@@ -59,19 +60,44 @@ export class Clouds {
       }` });
     this.m = new THREE.Mesh(g, m); this.m.frustumCulled = false; this.m.renderOrder = 4; this.group.add(this.m);
     // inside a cloud: white all round, but the cockpit stays clear
-    this.veil = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.75, 1.82, 1.95), transparent: true, opacity: 0, depthWrite: false })); this.veil.renderOrder = 3; this.veil.visible = false; this.veil.frustumCulled = false; this.group.add(this.veil);
+    this.veil = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.75, 1.82, 1.95), transparent: true, opacity: 0, depthWrite: false })); this.veil.renderOrder = 3; this.veil.visible = false; this.veil.frustumCulled = false; this.group.add(this.veil); this.sheets();
   }
+  /** A closed cloud: its underside and its upper side, each a disc that goes with the eye. */
+  private sheets() {
+    const g = new THREE.CircleGeometry(95000, 48).rotateX(-Math.PI / 2), m = (top: boolean) => new THREE.ShaderMaterial({ uniforms: { ...air, grey: this.grey }, side: THREE.DoubleSide,
+      vertexShader: 'varying vec3 w; void main() { vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
+      fragmentShader: `varying vec3 w; uniform float grey;\n${AIR}
+      float h2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * f * (f * (f * 6. - 15.) + 10.); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
+      float hill(vec2 p, float fp) { float s = 0., a = .5, l = 2600.; mat2 m = mat2(.8, .6, -.6, .8); for (int i = 0; i < 6; i++) { float k = 1. - smoothstep(l * .15, l * .5, fp); s += a * mix(.5, k > 0. ? n2(p / l) : .5, k); p = m * p + 371.; l *= .46; a *= .55; } return s; }
+      vec2 h22(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
+      // heaps side by side with soft furrows between: slope in xy, height in z
+      vec3 heaps(vec2 p) { vec2 i = floor(p), f = fract(p), g = vec2(0.); float s = 0.; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 c = vec2(float(x), float(y)); c += h22(i + c) * .9 - f; float w = exp(-7. * dot(c, c)); s += w; g += w * c; } return vec3(2. * g / max(s, 1e-5), 1. + log(max(s, 1e-5)) / 7.); }
+      void main() { float fa = length(dFdx(w.xz)), fb = length(dFdy(w.xz)), fp = sqrt(max(fa, fb) * max(min(fa, fb), max(fa, fb) * .04)); vec3 c; ${top ? `
+        vec2 q = w.xz + 260. * (vec2(n2(w.xz / 900.), n2(w.xz / 900. + 40.)) - .5); vec3 sum = vec3(0.); float l = 1500., a = 1.; for (int i = 0; i < 4; i++) { float k = 1. - smoothstep(l * .12, l * .45, fp); if (k > 0.) sum += heaps(q / l + float(i) * 17.3) * vec3(vec2(a * k), a * l / 1500. * k); q = mat2(.8, .6, -.6, .8) * q; l *= .42; a *= .8; }
+        float big = hill(w.xz * .35, fp * .35), h = clamp(.25 + .55 * sum.z * .6 + .5 * (big - .5), 0., 1.); vec3 n = normalize(vec3(-sum.xy * .42, 1.)); float lit = smoothstep(-.15, 1., dot(n, uSun)); c = vec3(1., .955, .89) * ${(SUNLIGHT * .27).toFixed(2)} * lit * (.55 + .5 * h) + vec3(.50, .60, .78) * ${(SUNLIGHT * .10).toFixed(2)} * (.35 + 1.1 * h);` : `
+        float h = hill(w.xz * vec2(1., .8), fp); c = vec3(1.50, 1.60, 1.74) * grey * (.30 + 1.55 * h);`}
+        gl_FragColor = vec4(hazed(c, cameraPosition, w), 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }` });
+    this.under = new THREE.Mesh(g, m(false)); this.over = new THREE.Mesh(g, m(true)); for (const o of [this.under, this.over]) { o.frustumCulled = false; o.renderOrder = -1.5; o.visible = false; this.group.add(o); }
+  }
+  private under!: THREE.Mesh; private over!: THREE.Mesh; private grey = { value: 1 }; private lift = 0; private of = '';
   /** How deep in cloud a place lies, 0 to 1. */
   inside(p: THREE.Vector3) {
-    if (p.y < BASE - 60 || p.y > BASE + 1500) return 0; let s = 0;
+    const lid = now.day.lid; if (lid && p.y > lid[0] - 60 && p.y < lid[1] + 60) { const k = smooth(lid[0] - 50, lid[0] + 50, p.y) * (1 - smooth(lid[1] - 90, lid[1] + 25, p.y)); if (k > .01) return k; }
+    p = this.q.set(p.x, p.y - this.lift, p.z); if (p.y < BASE - 60 || p.y > BASE + 1500) return 0; let s = 0;
     for (const c of sky) { if (Math.abs(c.x - p.x) > c.w * 1.6 || Math.abs(c.z - p.z) > c.w * 1.6) continue; for (let i = 0; i < c.main; i++) { const o = c.all[i], d = Math.hypot(o.x - p.x, o.y - p.y, o.z - p.z) / (o.r * .8); if (d < 1) s += (1 - d) * 5; } s *= smooth(-20, 60, p.y - c.base); if (s) break; }
     return clamp(s);
   }
   /** The farthest puffs are drawn first; of clouds far away only the large ones. */
   update(cam: THREE.Camera, t: number) {
-    void t; if (!this.m) return; const e = cam.position, v = this.inside(e), o = this.veil; o.visible = v > .01; if (o.visible) { (o.material as THREE.MeshBasicMaterial).opacity = v * .97; cam.getWorldDirection(this.q); o.position.copy(e).addScaledVector(this.q, 5); o.quaternion.copy(cam.quaternion); }
+    void t; if (!this.m) return; const e = cam.position, lid = now.day.lid; this.lift = lid ? lid[1] - 170 - BASE : 0; this.grey.value = now.day.grey;
+    this.under.visible = !!lid && e.y < lid[0] + 60; this.over.visible = !!lid && e.y > lid[1] - 100; if (lid) { this.under.position.set(e.x, Math.max(lid[0], e.y + 12), e.z); this.over.position.set(e.x, Math.min(lid[1], e.y - 12), e.z); } // while the eye goes through, they give way this.m.visible = !lid || e.y > lid[1] - 100; if (this.of !== now.kind) { this.of = now.kind; this.last.set(1e9, 0, 0); }
+    const v = this.inside(e), o = this.veil; o.visible = v > .01; if (o.visible) { const q = o.material as THREE.MeshBasicMaterial, b = lid && e.y < lid[1] + 60 ? now.day.grey * .8 + (1 - now.day.grey * .8) * smooth(lid[0], lid[1], e.y) : 1; q.opacity = v * (lid ? 1 : .97); q.color.setRGB(1.75 * b, 1.82 * b, 1.95 * b); cam.getWorldDirection(this.q); o.position.copy(e).addScaledVector(this.q, 5); o.quaternion.copy(cam.quaternion); }
     if (e.distanceToSquared(this.last) < 200 * 200) return; this.last.copy(e);
-    const l: { p: Puff; c: Cloud; d: number }[] = []; for (const c of sky) { const d = Math.hypot(c.x - e.x, c.z - e.z); if (d > far) continue; const n = d < (PHONE ? 11000 : 18000) ? c.all.length : c.main; for (let i = 0; i < n; i++) { const p = c.all[i]; l.push({ p, c, d: (p.x - e.x) ** 2 + (p.y - e.y) ** 2 + (p.z - e.z) ** 2 }); } }
-    l.sort((a, b) => b.d - a.d); const [A, B, C] = this.a; l.forEach(({ p, c }, i) => { A.setXYZW(i, p.x, p.y, p.z, p.r * 1.12); B.setXYZW(i, p.turn, p.tile, c.base, p.sun); C.setXYZW(i, p.n[0], p.n[1], p.n[2], c.top); }); this.g.instanceCount = l.length; for (const b of this.a) { b.clearUpdateRanges(); b.addUpdateRange(0, l.length * 4); b.needsUpdate = true; }
+    const l: { p: Puff; c: Cloud; d: number }[] = []; for (const c of sky) { const d = Math.hypot(c.x - e.x, c.z - e.z); if (d > far) continue; const n = d < (PHONE ? 11000 : 18000) ? c.all.length : c.main; for (let i = 0; i < n; i++) { const p = c.all[i]; l.push({ p, c, d: (p.x - e.x) ** 2 + (p.y + this.lift - e.y) ** 2 + (p.z - e.z) ** 2 }); } }
+    l.sort((a, b) => b.d - a.d); const [A, B, C] = this.a; l.forEach(({ p, c }, i) => { A.setXYZW(i, p.x, p.y + this.lift, p.z, p.r * 1.12); B.setXYZW(i, p.turn, p.tile, c.base + this.lift, p.sun); C.setXYZW(i, p.n[0], p.n[1], p.n[2], c.top); }); this.g.instanceCount = l.length; for (const b of this.a) { b.clearUpdateRanges(); b.addUpdateRange(0, l.length * 4); b.needsUpdate = true; }
   }
 }
