@@ -140,7 +140,7 @@ export class Flight {
   private readonly gust = new Vector3();
   private readonly wind = new Vector3();
   private readonly fwd = new Vector3();
-  private readonly up = new Vector3();
+  readonly up = new Vector3();
   private readonly right = new Vector3();
   private readonly euler = new Euler();
   private readonly inv = new Quaternion();
@@ -501,6 +501,7 @@ export class Flight {
     ).multiplyScalar(strength);
     // A breeze hardly breaks up, a strong wind does. Up and down it is weaker than sideways, and weaker still close to the runway.
     const wind = Math.hypot(this.breeze.x, this.breeze.z), blow = this.rough = this.onGround ? 0 : wind * clamp(wind / 8, 0, 1) * clamp(1.4 - clearance / 350, 0, 1);
+    this.gust.y += this.wash * 7 * (Math.sin(this.time * 11) + 0.6 * Math.sin(this.time * 17.3 + 1));
     if (!blow) return;
     this.gust.x += blow * 0.2 * (Math.sin(t * 1.13 + 2) + 0.7 * Math.sin(t * 2.9 + 1) * Math.sin(t * 0.37));
     this.gust.y += blow * 0.12 * clamp(clearance / 25, 0.15, 1) * (Math.sin(t * 1.77 + 4) + 0.7 * Math.sin(t * 4.3) * Math.sin(t * 0.53 + 1));
@@ -567,7 +568,13 @@ export class Flight {
     this.jolt.roll += w * 0.075 * (Math.sin(s * 2.6) + 0.7 * Math.sin(s * 4.3 + 2) * Math.sin(s * 0.6));
     this.jolt.pitch += w * 0.024 * (Math.sin(s * 3.3 + 1) + 0.6 * Math.sin(s * 5.9));
     this.jolt.yaw += w * 0.02 * Math.sin(s * 2.1 + 2);
+    // The whirls behind a jet grip one wing and then the other; the computer holds against it. Strength by judgement.
+    this.jolt.roll += this.wash * 0.6 * (Math.sin(s * 7.3) + 0.6 * Math.sin(s * 12.1 + 1));
+    this.jolt.pitch += this.wash * 0.05 * Math.sin(s * 9.7 + 2);
   }
+
+  /** Stirred air behind another jet, or the jet's own after a full circle, 0 to 1: the game says it from outside */
+  wash = 0;
 
   /** The easy controls work the stick in this moment: they know themselves how to let go of a load */
   guided = false;
