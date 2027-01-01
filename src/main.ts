@@ -1516,7 +1516,7 @@ function paintFilm(f: Film, at: number, dt: number, aspect: number, points: numb
   eye.position.copy(pose.pos); eye.up.copy(pose.up); eye.fov = pose.fov; eye.aspect = aspect; eye.lookAt(pose.look); eye.updateProjectionMatrix(); eye.updateMatrixWorld();
   jet.group.position.copy(flight.pos); jet.group.quaternion.copy(flight.quat); jet.group.visible = true;
   jet.update(flight, 1e4 + f.clock); jet.bombs(flight.stores); jet.gun(0, false);
-  jet.shadow.render(renderer, jet.group, world, Math.max(0, flight.heightAboveGround), groundHeight);
+  jet.shadow.render(renderer, jet.group, world, Math.max(0, flight.heightAboveGround), drawnHeight);
   vapour.update(step, flight, eye.position, 1e4 + f.clock, craft.jet.flex());
   land.update(eye.position, renderer.domElement.height / points, 1e4 + f.clock); shine(); rush.group.visible = true; rush.update(eye.position, STILL, points * aspect, points);
   sun.position.copy(SUN_DIR).multiplyScalar(40).add(flight.pos); sun.target.position.copy(flight.pos);
@@ -1889,7 +1889,7 @@ function frame(now: number) {
     wreck.update(dt, renderer.domElement.height / 2);
   }
   // From the cockpit the shadow is only in sight close to the ground.
-  if (!inside || flight.heightAboveGround < 150) jet.shadow.render(renderer, jet.group, world, Math.max(0, flight.heightAboveGround), groundHeight);
+  if (!inside || flight.heightAboveGround < 150) jet.shadow.render(renderer, jet.group, world, Math.max(0, flight.heightAboveGround), drawnHeight);
   else jet.shadow.quad.visible = false;
   widen(dt);
   placeCamera(dt);
