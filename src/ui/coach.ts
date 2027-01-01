@@ -161,7 +161,8 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
     if (c.throttle > trim + 0.1 && kt > plane.approach[0] + 4) return `Speed is right: throttle back to ${much(trim)} [Tezlik joyida: tortqini ${much(trim)} ga tushiring]`;
     // The engine and the jet take seconds to answer. So the words look ahead here too, name the setting, and then ask for patience.
     const wait = Math.min(5, togo / Math.max(f.speed, 30) / 2), angle = (t: number) => Math.atan2(f.pos.y - GEAR_LENGTH + f.vel.y * t, togo - f.speed * t) * 180 / Math.PI, slope = angle(0), then = angle(wait);
-    if (c.throttle < trim - 0.06 && then < 3.2) return `Nearly on the glideslope: throttle up to ${much(trim)} [Yo'lga tushyapsiz: tortqini ${much(trim)} ga oshiring]`;
+    // (Not while the speed is still at its upper end: the next word would take the power away again.)
+    if (c.throttle < trim - 0.06 && then < 3.2 && (kt < plane.approach[1] - 5 || then < 2.6)) return `Nearly on the glideslope: throttle up to ${much(trim)} [Yo'lga tushyapsiz: tortqini ${much(trim)} ga oshiring]`;
     if (slope > 3.5 || then > 3.7) return then < Math.min(slope, 3.7) - 0.05 ? 'High, but coming down to the glideslope: hold it there [Balandsiz, lekin yo\'lga tushyapsiz: shunday tursin]'
         : above(trim - 0.12) ? `High on the glideslope: throttle back to ${much(trim - 0.12)} [Balandsiz: tortqini ${much(trim - 0.12)} ga tushiring]` : ft < 160 || slope < 4.6 ? 'High, but coming down: hold it there [Balandsiz, lekin pasayapsiz: shunday tursin]' : by('High on the glideslope: push the stick up a little [Balandsiz: dastakni biroz tepaga suring]', 'High on the glideslope: tap W [Balandsiz: W ni qisqa bosing]');
     if (slope < 2.4 || then < 2.2) return then > Math.max(slope, 2.2) + 0.05 ? 'Low, but coming back to the glideslope: hold it there [Pastsiz, lekin yo\'lga qaytyapsiz: shunday tursin]'
