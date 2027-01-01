@@ -20,7 +20,7 @@ export function createFilmBar(work: Work, turned: () => boolean) {
   const root = $('film'), at = $<HTMLInputElement>('film-at'), line = $('film-line'), ask = $('film-ask'), say = $('film-say'), share = $('film-share'), ways = $('film-ways'), take = $('film-take');
   let playing = true, busy = false, stop = false, ready: Blob | null = null, seen = 0, drag = false;
   const wake = () => { seen = performance.now(); root.classList.remove('calm'); };
-  const play = (on: boolean) => { playing = on; root.classList.toggle('still', !on); $('film-play').setAttribute('aria-label', on ? 'Pause' : 'Play'); put($('film-close'), on ? "Skip [O'tkazib yuborish]" : 'Close [Yopish]'); wake(); };
+  const play = (on: boolean) => { playing = on; root.classList.toggle('still', !on); $('film-play').setAttribute('aria-label', on ? 'Pause' : 'Play'); wake(); };
   root.addEventListener('pointermove', wake);
   root.addEventListener('pointerdown', (e) => {
     const sleeping = root.classList.contains('calm'); wake();
