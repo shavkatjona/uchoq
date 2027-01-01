@@ -71,10 +71,12 @@ export function closing(f: Pick<Flight, 'pullUp' | 'onGround' | 'vel' | 'heightA
 export function createHud(canvas: HTMLCanvasElement) {
   const g = canvas.getContext('2d')!;
   const v = new Vector3(), dir = new Vector3(), q = new Quaternion(), back = new Quaternion();
-  let w = 0, h = 0, ink: string = GREEN.usual[0], edge: string = GREEN.usual[1], blur: number = GREEN.usual[2], snowy = false;
+  let w = 0, h = 0, ink: string = GREEN.usual[0], edge: string = GREEN.usual[1], blur: number = GREEN.usual[2], snowy = false, outlined = false;
 
   const text = (s: string, x: number, y: number, align: CanvasTextAlign = 'center') => {
     g.textAlign = align;
+    // By day the helmet's figures have no glass behind them that takes some light away: a thin dark line round each keeps it readable before a bright sky.
+    if (outlined) { const [line, wide, join] = [g.strokeStyle, g.lineWidth, g.lineJoin]; g.strokeStyle = 'rgba(0,26,12,.6)'; g.lineWidth = 2.2; g.lineJoin = 'round'; g.strokeText(s, x, y); g.strokeStyle = line; g.lineWidth = wide; g.lineJoin = join; }
     g.fillText(s, x, y);
   };
 
@@ -105,6 +107,8 @@ export function createHud(canvas: HTMLCanvasElement) {
 
   /** Where the counters of a mission stand: under the round buttons at the right, or in the middle of an upright phone. In the cockpit they keep off the
    *  figures of speed and height: on the dark hood under a helmet's picture, under a glass plate, on the panel's edge. */
+  /** How far down an arrow may reach: on an upright phone the counters stand on the F-35's hood */
+  const sill = (view: View) => { const end = view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale - 42; return w > h || !view.symbols.helmet ? end : Math.min(end, view.top + HOOD * view.scale); };
   const corner = (across: number, top: number, view: View | null) => (w > h ? [w - 12 - across, top + 60] : [(w - across) / 2, !view ? top + 110 : view.symbols.helmet ? view.top + HOOD * view.scale + 4 : view.top + (Math.max(...view.symbols.outline.map((p) => p[1])) + 6) * view.scale]);
 
   type Place = (p: Vector3) => { x: number; y: number; behind: boolean };
@@ -167,8 +171,9 @@ export function createHud(canvas: HTMLCanvasElement) {
     x = clamp(x, half + 4, w - half - 4);
     // Beside speed and height it moves down a little, and where that does not help either it stays away.
     const taken = (at: number) => boxes.some(([l, t, wide, tall]) => x + half > l && x - half < l + wide && at + 4 > t && at - 13 < t + tall);
-    if (taken(y)) y += 30; if (taken(y)) return;
-    g.clearRect(x - half, y - 13, half * 2, 17); darken(x - half, y - 13, half * 2, 17); text(word, x, y);
+    if (taken(y)) y += 30; if (taken(y)) return false;
+    /* over snow the visor is dark: a cleared spot would be a bright box */ if (!(snowy && outlined)) g.clearRect(x - half, y - 13, half * 2, 17); darken(x - half, y - 13, half * 2, 17); text(word, x, y);
+    return true;
   };
 
   /** Two squares, the outer one dashed, and the distance */
@@ -283,7 +288,7 @@ export function createHud(canvas: HTMLCanvasElement) {
 
     /** Plain numbers for the outside view: the same units as in the cockpit, and everyday ones below. */
     drawOutside(f: Flight, top: number) {
-      boxes = []; tinted = null; g.clearRect(0, 0, w, h);
+      boxes = []; tinted = null; outlined = false; g.clearRect(0, 0, w, h);
       const up = Math.round(f.vel.y * FEET * 60 / 50) * 50, wide = w > h;
       // Sideways they stand between the hint and the round buttons, upright under the radio.
       const from = wide ? 74 + Math.max(Math.min(w * 0.31, 420), Math.min(w * 0.34, w > 1000 ? 420 : 300)) : 10, to = w - (wide ? 118 : 10), each = Math.min(wide ? 122 : 130, (to - from) / 3);
@@ -379,12 +384,18 @@ export function createHud(canvas: HTMLCanvasElement) {
       g.strokeStyle = g.fillStyle = '#ffa03a'; g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 5; g.lineJoin = 'round';
       const p = place(r.ring.at), far = r.ring.at.distanceTo(f.pos), m = 30, low = Math.min(high, h) - 40;
       if (r.phase !== 'done') {
-        if (p.behind || p.x < m || p.x > w - m || p.y < top + 20 || p.y > low) { const c = place(dir.copy(f.vel).multiplyScalar(20).add(f.pos)); pointer(r.ring.at, f, { x: clamp(c.x, 130, w - 130), y: clamp(c.y, top + (w > h ? 60 : 170), low - 120) }, view ? view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale - 42 : high); }
+        if (p.behind || p.x < m || p.x > w - m || p.y < top + 20 || p.y > low) { const c = place(dir.copy(f.vel).multiplyScalar(20).add(f.pos)); pointer(r.ring.at, f, { x: clamp(c.x, 130, w - 130), y: clamp(c.y, top + (w > h ? 60 : 170), low - 120) }, view ? sill(view) : high); }
         else if (far > 260) {
           g.globalAlpha = Math.min(1, (far - 260) / 200); g.lineWidth = 2;
           const s = Math.max(13, r.ring.wide / far * high / 2 * eye.projectionMatrix.elements[5] + 9);
           g.beginPath(); for (const a of [-1, 1]) { g.moveTo(p.x + a * s, p.y - 7); g.lineTo(p.x + a * (s + 9), p.y); g.lineTo(p.x + a * s, p.y + 7); } g.stroke();
-          g.font = '700 14px Arial, sans-serif'; distance(far, p.x, p.y - s - 8); g.globalAlpha = 1;
+          g.font = '700 14px Arial, sans-serif'; 
+          // Above the ring, or below it where the coach's and the radio's words, the heading scale or the edge of the screen are in the way.
+          const over = p.y - s - 8, blocked = over < Math.max(30, view ? scale + 16 : 0) || w > h && p.x < 340 && over < 182;
+          const under = p.y + s + 20, out = p.x < w / 2 ? -1 : 1;
+          // Where the hood or the figures take the place below as well, it stands beside the ring, on the side away from the figures.
+          if ((blocked || !distance(far, p.x, over)) && !(under < (view ? sill(view) : high) - 4 && distance(far, p.x, under))) distance(far, p.x + out * (s + 42), p.y + 5);
+          g.globalAlpha = 1;
         }
       }
       const across = 246, [x, y] = corner(across, top, view);
@@ -430,7 +441,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       const zoom = high / 2 * eye.projectionMatrix.elements[5], near = m.phase === 'hold' || m.phase === 'rock';
       const big = place(m.big.pos);
       if (m.phase !== 'follow' || escort) {
-        if (!seen(big)) { if (m.far > 90) { const c = place(dir.copy(f.vel).multiplyScalar(20).add(f.pos)); pointer(m.big.pos, f, { x: clamp(c.x, 130, w - 130), y: clamp(c.y, top + (w > h ? 60 : 170), Math.max(top + 171, low - 120)) }, bottom); } }
+        if (!seen(big)) { if (m.far > 90) { const c = place(dir.copy(f.vel).multiplyScalar(20).add(f.pos)); pointer(m.big.pos, f, { x: clamp(c.x, 130, w - 130), y: clamp(c.y, top + (w > h ? 60 : 170), Math.max(top + 171, low - 120)) }, view ? sill(view) : high); } }
         else if (m.far > 250) {
           const s = Math.max(14, 21 / m.far * zoom); g.lineWidth = 2;
           g.beginPath(); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { g.moveTo(big.x + a * s, big.y + b * s * 0.5); g.lineTo(big.x + a * s, big.y + b * s); g.lineTo(big.x + a * s * 0.5, big.y + b * s); } g.stroke();
@@ -573,7 +584,7 @@ export function createHud(canvas: HTMLCanvasElement) {
           if (say && (blink || (say === 'FIRE' && far > z.sure))) { g.font = `700 ${far > z.sure && !good ? 16 : 21}px Arial, sans-serif`;
             // On a free spot, or the heading's figures run through it
             const half = g.measureText(say).width / 2 + 3, y = p.y - s * 2.1 - 12; if (view && !snowy) { g.clearRect(p.x - half, y - 17, half * 2, 20); darken(p.x - half, y - 17, half * 2, 20); } text(say, p.x, y); }
-        } else pointer(e.pos, f, c, view ? end - 42 : high);
+        } else pointer(e.pos, f, c, view ? sill(view) : high);
       }
       // On a narrow phone the button for looking at the jet stands at the left edge, beside the figures.
       const across = 222, [mid, y] = corner(across, top, view), x = view && w < 460 && h > w ? Math.max(mid, w - 12 - across) : mid, hurt = Math.round(d.health * 100), plane = Math.round(d.plane.health * 100);
@@ -620,6 +631,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       // On an upright phone the F-22's and F/A-18E's glass is a thumb wide: the figures stay large enough to read, and there are fewer of them.
       const tight = !glass.helmet && plain < 0.78, u = tight ? 0.8 : plain;
       const night = WEATHER.uNight.value > 0;
+      outlined = glass.helmet && !night;
       tint = `rgba(6,14,12,${night ? 0.055 : tight ? 0.2 : 0.238})`;
       tinted = tight || !glass.helmet && !night ? plate : null;
       const cx = (tl.x + br.x) / 2;
@@ -749,13 +761,14 @@ export function createHud(canvas: HTMLCanvasElement) {
       const boxY = nose.y;
       const box = (x: number, value: string, bw: number) => {
         g.clearRect(x, boxY - 10 * u, bw, 20 * u);
+        if (outlined) { const wide = g.lineWidth; g.save(); g.strokeStyle = 'rgba(0,26,12,.55)'; g.lineWidth = wide + 2; g.strokeRect(x, boxY - 10 * u, bw, 20 * u); g.restore(); }
         g.strokeRect(x, boxY - 10 * u, bw, 20 * u);
         font(14, 700); text(value, x + bw / 2, boxY + 5 * u);
       };
       const lx = tl.x + (tight ? 0 : 5 * u), rx = br.x - (tight ? 43 : 47) * u;
       box(lx, String(Math.round(Math.max(readings.speed * KNOTS, f.spec.leastShown ?? 0))), 34 * u);
       box(rx + 2 * u, String(Math.round(readings.height * FEET / 10) * 10), 42 * u);
-      places.speed = [lx, boxY - 25 * u, 34 * u, 36 * u]; places.height = [rx + 2 * u, boxY - 25 * u, 42 * u, 36 * u]; boxes = [places.speed, places.height, [lx, boxY + 14 * u, 46 * u, (glass.helmet ? 96 : 54) * u], [rx, boxY + 12 * u, 46 * u, (f.heightAboveGround < 450 ? 30 : 16) * u]]; scale = tl.y + 32 * u;
+      places.speed = [lx, boxY - 25 * u, 34 * u, 36 * u]; places.height = [rx + 2 * u, boxY - 25 * u, 42 * u, 36 * u]; boxes = [places.speed, places.height, [lx, boxY + 14 * u, 46 * u, (glass.helmet && range ? 96 : 54) * u], [rx, boxY + 12 * u, 46 * u, (f.heightAboveGround < 450 ? 30 : 16) * u]]; scale = tl.y + 32 * u;
       places.climb = [br.x - 42 * u, boxY + 14 * u, 40 * u, 14 * u]; places.list = [lx - 1 * u, boxY + 14 * u, 44 * u, 40 * u];
       places.heading = [cx - gw * 0.32, tl.y + 2 * u, gw * 0.64, 30 * u]; places.alarm = [cx - gw * 0.3, tl.y + 34 * u, gw * 0.6, 22 * u];
       font(11.5);
@@ -766,7 +779,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       const wheels = !glass.helmet && f.controls.gearDown;
       g.clearRect(lx - 2 * u, boxY + 15 * u, 42 * u, (glass.helmet ? 53 : tight ? glass.peak && readings.peak >= PEAK_FROM ? 26 : 13 : wheels ? 26 : 39) * u);
       text(`G ${readings.load.toFixed(1)}`, lx, boxY + 25 * u, 'left');
-      if (!tight) { text(`α ${(readings.alpha / DEG).toFixed(0)}°`, lx, boxY + 38 * u, 'left'); if (!wheels) text(`M ${readings.mach.toFixed(2)}`, lx, boxY + 51 * u, 'left'); }
+      if (!tight) { text(`α ${Math.round(readings.alpha / DEG) || 0}°`, lx, boxY + 38 * u, 'left'); if (!wheels) text(`M ${readings.mach.toFixed(2)}`, lx, boxY + 51 * u, 'left'); }
       // The F-16 and the F/A-18 keep the hardest pull of the flight on the glass.
       if (glass.peak && readings.peak >= PEAK_FROM) text(`MAX ${readings.peak.toFixed(1)}`, lx, boxY + (tight ? 38 : 64) * u, 'left');
       if (glass.helmet) {
@@ -836,8 +849,8 @@ export function createHud(canvas: HTMLCanvasElement) {
         g.save(); g.translate(0, y * 0.2); g.scale(1, 0.8); g.fillStyle = shade; g.fillRect(cx - r, y - r, 2 * r, 2 * r); g.restore();
         // On final that is too little for the figures before a bright sky. Soft shade behind them and the landing word only: the runway between them keeps its lamps.
         // A real display is turned up instead; here green cannot get brighter than the screen.
-        if (pale && f.controls.gearDown) for (const [x, y, a, b] of [[lx + 22 * u, boxY + (tight ? 8 : glass.helmet ? 20 : 12) * u, 46 * u, (tight ? 34 : glass.helmet ? 62 : 46) * u], [rx + 23 * u, boxY + 8 * u, 46 * u, 46 * u], [cx, tl.y + 20 * u, gw * 0.42, 22 * u], ...(said ? [said] : [])]) {
-          const soft = g.createRadialGradient(0, 0, 0.45, 0, 0, 1); const most = glass.helmet ? 0.36 : 0.22; for (const [d, part] of [[0, 1], [0.35, 0.82], [0.7, 0.3], [1, 0]]) soft.addColorStop(d, `rgba(6,16,20,${most * part})`);
+        if (pale && f.controls.gearDown && !glass.helmet) for (const [x, y, a, b] of [[lx + 22 * u, boxY + (tight ? 8 : 12) * u, 46 * u, (tight ? 34 : 46) * u], [rx + 23 * u, boxY + 8 * u, 46 * u, 46 * u], [cx, tl.y + 20 * u, gw * 0.42, 22 * u], ...(said ? [said] : [])]) {
+          const soft = g.createRadialGradient(0, 0, 0.45, 0, 0, 1); for (const [d, part] of [[0, 1], [0.35, 0.82], [0.7, 0.3], [1, 0]]) soft.addColorStop(d, `rgba(6,16,20,${0.22 * part})`);
           g.save(); g.translate(x, y); g.scale(a * 1.25, b * 1.25); g.fillStyle = soft; g.fillRect(-1, -1, 2, 2); g.restore();
         }
       }

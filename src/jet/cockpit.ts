@@ -102,6 +102,23 @@ function createSpill(out: HTMLCanvasElement, dials: { top: number; bottom: numbe
   };
 }
 
+/**
+ * How much of a screen's contrast the daylight takes, 0 to 1. With the sun ahead the hood shades the screens, from behind the pilot's back it falls
+ * straight on their glass. Under cloud or in fog there is only a little light from everywhere. Strengths by judgement: the figures must stay readable.
+ */
+export function sheen(sun: { x: number; y: number; z: number }, dull: number) {
+  return clamp((sun.z + 0.05) / 0.6, 0, 1) * clamp(sun.y * 9, 0, 1) * (1 - dull) + 0.2 * dull;
+}
+
+/** Daylight on the screens' glass: a thin veil, and in it the brighter streak where the sun is mirrored. It runs on from one screen to the next and wanders as the jet turns. */
+function wash(g: CanvasRenderingContext2D, screens: Screen[], { most, mid, tone }: { most: number; mid: number; tone: string }) {
+  const veil = g.createLinearGradient(mid - 330, 0, mid + 330, 210);
+  for (const [at, part] of [[0, 0.07], [0.3, 0.09], [0.44, 0.25], [0.56, 0.25], [0.62, 0.1], [1, 0.07]]) veil.addColorStop(at, `rgba(${tone},${(part * most).toFixed(3)})`);
+  g.save(); g.translate(0, 1000); g.fillStyle = veil;
+  for (const [x, y, w, h] of screens) g.fillRect(x, y - 1000, w, h);
+  g.restore();
+}
+
 /** Draws the live instruments; the context is already scaled to the picture's grid. */
 /** `small`: on a phone, where only a few large figures can be read. */
 export type DrawPanel = (g: CanvasRenderingContext2D, f: Flight, small: boolean) => void;
@@ -114,7 +131,7 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
   const canvas = document.getElementById('dials') as HTMLCanvasElement;
   const g = canvas.getContext('2d')!;
   let k = 1, rest = 0, small = false;
-  const inv = new Quaternion(), sun = new Vector3();
+  const inv = new Quaternion(), sun = new Vector3(); const washed = { most: 0, mid: 0, tone: '' };
   let mood = 'x', lastShade = -1, url = '', shown = false, spilt = 0;
   void panel.then((u) => { url = u; if (shown) wear(); });
   function wear() {
@@ -186,6 +203,7 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
       g.setTransform(k, 0, 0, k, 0, -spec.dials.top * k);
 
       drawPanel(g, f, small);
+      if (washed.most > 0.01) wash(g, spec.screens, washed);
       if (f.power > 0) drawBoot(g, spec.screens, readings.awake);
       spill.hidden = ghost.hidden = !WEATHER.uNight.value; lit.hidden = spill.hidden || !spec.lit;
       if (!lit.hidden && lit.dataset.of !== spec.lit) { lit.dataset.of = spec.lit; lit.src = fileUrl(spec.lit!); }
@@ -205,6 +223,7 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
       if (dark !== lastShade) { shade.style.opacity = String(dark); lastShade = dark; }
       const kind = dawn ? 'dawn' : fog ? 'fog' : rain > 0.5 ? 'rain' : '';
       if (kind !== mood) { mood = kind; root.dataset.light = kind; }
+      washed.most = night ? 0 : sheen(sun, dull); washed.mid = GRID.w / 2 - sun.x * 620; washed.tone = dawn ? '255,206,150' : '255,246,228';
       glow.style.opacity = (0.95 * (dawn ? behind : lit * (1 - dull)) * (1 - night)).toFixed(2);
       // The canopy's frame keeps the sun off a band of the panel. The band has a sharp edge, and it wanders as the jet turns.
       const seen = dull || night ? 0 : clamp(sun.y * 2.2, 0, 1) * clamp(1.15 + sun.z * 0.5, 0, 1);

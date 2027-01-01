@@ -48,8 +48,8 @@ test('whoever only does what the words say gets down on the runway most of the t
 }, 60_000);
 
 /** The same beginner far from the field with little fuel, at his own speed and bank; he lets the height go up a little in turns. */
-function home(id: keyof typeof PLANES, far: number, k: number, speed: number, lean: number) {
-  Math.random = seeded(k + 1); const f = new Flight(); f.spec = PLANES[id].flight; f.startInAir(900, speed, 0.6); const c = f.controls, start = k * 0.785 + 0.3; f.pos.set(Math.cos(start) * far, 900, Math.sin(start) * far);
+function home(id: keyof typeof PLANES, far: number, k: number, speed: number, lean: number, at?: [number, number]) {
+  Math.random = seeded(k + 1); const f = new Flight(); f.spec = PLANES[id].flight; f.startInAir(900, speed, 0.6); const c = f.controls, start = k * 0.785 + 0.3; f.pos.set(Math.cos(start) * far, 900, Math.sin(start) * far); if (at) f.pos.set(at[0], 900, at[1]);
   const late: string[] = []; let level = 900, keep = speed, text = '', changes = 0, t = 0;
   for (let i = 0; i < 900 * 60; i++) {
     f.fuel = 600; t = i / 60;
@@ -74,3 +74,11 @@ test('short of fuel in free flight, the words lead from anywhere to the beginnin
   // From there to the ground by the words alone: none of them before the words kept to the height and the speed
   expect(down / all).toBeGreaterThan(0.65);
 }, 60_000);
+
+test('from beside the line of the runway the words lead straight onto it, not towards the field and out again', () => {
+  for (const id of ['f35', 'f22'] as const) for (const at of [[12_000, 15_000], [-12_000, 9000], [9000, 12_000]] as [number, number][]) {
+    const r = home(id, 0, 0, 136, 0.7, at);
+    // Up to 311 s before
+    expect(r.in, `${id} ${at}`).toBe(true); expect(r.t, `${id} ${at}`).toBeLessThan(170); expect(r.togo, `${id} ${at}`).toBeGreaterThan(8500);
+  }
+});
