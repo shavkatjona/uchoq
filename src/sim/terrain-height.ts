@@ -75,3 +75,16 @@ export function groundHeight(x: number, z: number): number {
   const t = edge / 1200;
   return a * t + sample(far, x, z) * (1 - t);
 }
+
+/** The ground is drawn in squares this wide, in metres: the inner part, as far as `INNER` from the middle, and the rest */
+export const CELLS = { inner: 80, outer: 200 }, INNER = 10_240;
+
+/** The height of the drawn ground, which runs straight from corner to corner. Whatever stands on it is put here, or it would float or sink by up to some metres. */
+export function drawnHeight(x: number, z: number): number {
+  if (inGorge(x, z)) return groundHeight(x, z);
+  const s = Math.max(Math.abs(x), Math.abs(z)) < INNER ? CELLS.inner : CELLS.outer, a = Math.floor(x / s) * s, c = Math.floor(z / s) * s, u = (x - a) / s, v = (z - c) / s;
+  const q = groundHeight(a + s, c), r = groundHeight(a, c + s);
+  if (u + v < 1) { const p = groundHeight(a, c); return p + (q - p) * u + (r - p) * v; }
+  const t = groundHeight(a + s, c + s);
+  return t + (r - t) * (1 - u) + (q - t) * (1 - v);
+}
