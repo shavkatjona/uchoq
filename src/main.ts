@@ -1117,15 +1117,17 @@ const ENTRY = 3.4;
 /** Until when the symbols on the glass slip after a hit on the player's jet */
 let slipped = 0;
 /** Bangs seen and not heard yet: their sound and their push come over the distance, and the jet may be running from them */
+/** How far a place lies to the right of the view, -1 to 1 */
+const seenRight = new Vector3(), rightOf = () => seenRight.set(1, 0, 0).applyQuaternion(eye.quaternion), aside = (at: Vector3) => { const r = rightOf(), d = Math.max(at.distanceTo(eye.position), 1); return (r.dot(at) - r.dot(eye.position)) / d; };
 type Bang = 'big' | 'small' | 'rocket' | 'round';
-const bangs: { when: number; far: number; near: number; sort: Bang }[] = [];
-const bang = (at: Vector3, sort: Bang, near = 0) => { const late = reach(at, flight.pos, flight.vel); if (late < 9) bangs.push({ when: clock + late, far: late * 340, near, sort }); };
+const bangs: { when: number; far: number; near: number; sort: Bang; at: Vector3 }[] = [];
+const bang = (at: Vector3, sort: Bang, near = 0) => { const late = reach(at, flight.pos, flight.vel); if (late < 9) bangs.push({ when: clock + late, far: late * 340, near, sort, at: at.clone() }); };
 const arrive = () => {
   for (let i = bangs.length - 1; i >= 0; i--) {
     const b = bangs[i];
     if (clock < b.when) continue;
-    bangs.splice(i, 1); shake = Math.max(shake, b.near); if (b.near > 0.4) thump('heavy'); else if (b.near > 0) thump('light');
-    if (b.sort === 'rocket') sound.whoosh(b.far); else if (b.sort === 'round') sound.round(b.far); else sound.blast(b.sort === 'big', b.far);
+    bangs.splice(i, 1); const side = aside(b.at); shake = Math.max(shake, b.near); if (b.near > 0.4) thump('heavy'); else if (b.near > 0) thump('light');
+    if (b.sort === 'rocket') sound.whoosh(b.far, side); else if (b.sort === 'round') sound.round(b.far); else sound.blast(b.sort === 'big', b.far, side);
   }
 };
 const entry = { on: false, t: 0, /** The same way of filming, slowed down, for his end */ last: false, over: false, seen: false, side: 1, at: new Vector3(), quat: new Quaternion(), roll: new Quaternion(), back: { outside: false, passing: false } };
@@ -1932,8 +1934,8 @@ function frame(now: number) {
   if (mode === 'flying') heardAt.put(elapsed, flight.pos, flight.vel); else if (mode !== 'paused') heardAt.forget();
   sound.rain = falling();
   sound.update(flight, craft.plane.sound, mode === 'flying', outside, pilot.strain, outside && passing ? heardAt.listen(eye.position) : undefined);
-  if (mode === 'flying') others.listen(elapsed, outside ? eye.position : flight.pos, outside && passing ? still : flight.vel, company()); else if (mode !== 'paused') others.clear();
-  sound.neighbour(others.loud * (outside ? 1 : others.rush), others.pitch, outside);
+  if (mode === 'flying') others.listen(elapsed, outside ? eye.position : flight.pos, outside && passing ? still : flight.vel, company(), rightOf()); else if (mode !== 'paused') others.clear();
+  sound.neighbour(others.loud * (outside ? 1 : others.rush), others.pitch, outside, others.side);
   sound.gun(mode === 'flying' && !!gunner()?.firing, craft.plane.gun.rate, outside);
 }
 
