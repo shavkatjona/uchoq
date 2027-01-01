@@ -92,7 +92,7 @@ export class Sky {
           c = mix(c, vec3(2.0, 2.05, 2.15) * (1. + .9 * pow(max(mu, 0.), 12.)), min(k, 1.) * .55 * shut); }
         float s = acos(clamp(mu, -1., 1.)); c += disc * shut * vec3(1., .94, .84) * (smoothstep(.0062, .0046, s) * 60. + .9 * exp(-s * 42.) + .22 * exp(-s * 9.));
         if (uMist.x > 0.) c = mix(uWhite * (1. + .5 * shut * pow(max(mu, 0.), 6.)), c, exp(-uMist.x * uMist.y * exp(-max(cameraPosition.y, 0.) / uMist.y) / max(r.y + .01, .004)) * (1. - .55 * smoothstep(.0005, .002, uMist.x) * exp(-max(r.y, 0.) * 70.)));
-        if (disc < .5) c = mix(c, vec3(dot(c, vec3(.2126, .7152, .0722))), .55 * shut * smoothstep(-.05, .1, r.y)); // light scattered more than once, which the sum above leaves out, is paler
+        if (disc < .5) c = mix(c, vec3(dot(c, vec3(.2126, .7152, .0722))), .68 * shut * smoothstep(-.05, .1, r.y)); // light scattered more than once, which the sum above leaves out, is paler
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
