@@ -1,22 +1,12 @@
 import * as THREE from 'three';
 import { canvas, clamp, glb, rng, tex } from '../util';
 import { inAir } from './sky';
+import { A, field, HANGAR, OX, OZ, world } from './field';
+import { ROUTES } from '../flow';
+export * from './field';
 
-/** Frame of the field: u along runway 07 (77 degrees), v to its left (north), from the middle of the runway. */
-const A = Math.atan2(.2315, .973), OX = -6, OZ = -49;
-export const HEADING = 90 - A * 180 / Math.PI;
-export const RUNWAY = { half: 1240, width: 40 };
-export const world = (u: number, v: number, y = 0) => new THREE.Vector3(OX + u * Math.cos(A) - v * Math.sin(A), y, OZ - u * Math.sin(A) - v * Math.cos(A));
-export const field = (p: { x: number; z: number }) => { const x = p.x - OX, z = p.z - OZ; return [x * Math.cos(A) - z * Math.sin(A), -x * Math.sin(A) - z * Math.cos(A)] as const; };
-export const YAW = A;
 /** From the satellite picture (400 points of 10 m, shown four times as large) to the field. */
 const px = (x: number, y: number) => field({ x: x * 2.5 - 2000, z: y * 2.5 - 2000 });
-
-/** The hangar: middle of its floor and where its front looks. */
-export const HANGAR = { u: -900, v: 392, depth: 32, bays: [-26, 0, 26] };
-/** Way of the jet from the hangar to the runway: u, v. */
-export const ROUTE: [number, number][] = [[-900, 372], [-900, 338], [-914, 322], [-1105, 300], [-1180, 268], [-1222, 215], [-1232, 150], [-1230, 52], [-1222, 18], [-1200, 2], [-1160, 0]];
-export const HOLD = 7;
 
 const PAVE: [number, number][][] = [
   [[283, 766], [478, 720], [494, 706], [496, 745], [480, 768], [352, 797], [346, 830], [332, 862], [330, 890], [296, 896], [294, 800], [284, 796]],
@@ -64,15 +54,14 @@ export class Base {
     // the hangar's own forecourt and the yellow line to the runway
     lay([[-945, 300], [-855, 300], [-855, 430], [-945, 430]], old);
     const yellow = inAir(new THREE.MeshStandardMaterial({ color: 0xd9a514, roughness: .8, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16 }), (s) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += distance(cameraPosition, (modelMatrix * vec4(position, 1.)).xyz) * .0015;'); }, 'line');
-    const curve = new THREE.CatmullRomCurve3(ROUTE.map(([u, v]) => new THREE.Vector3(u, v, 0)), false, 'centripetal'); const line = new THREE.Mesh(this.ribbon(curve.getSpacedPoints(160).map((p) => [p.x, p.y] as const), .22), yellow); line.receiveShadow = true; g.add(line);
-    for (const b of [-26, 26]) { const l = new THREE.Mesh(this.ribbon([[HANGAR.u - b, 376], [HANGAR.u - b, 352], [HANGAR.u - b * .8, 340], [HANGAR.u - b * .5, 338], [HANGAR.u, 338]], .22), yellow); g.add(l); }
-    { const [hu, hv] = ROUTE[HOLD]; for (const o of [0, .6, 1.5, 2.1]) { const dash = o > 1; const l: THREE.BufferGeometry[] = []; for (let i = -8; i < 8; i++) { const q = new THREE.PlaneGeometry(dash ? .55 : 1.02, .22).rotateX(-Math.PI / 2); q.translate(hu + i + .5, 0, -(hv - o)); l.push(q); } for (const q of l) g.add(new THREE.Mesh(q, yellow)); } }
+    for (const r of ROUTES) { const q = new THREE.CatmullRomCurve3(r.map(([u, v]) => new THREE.Vector3(u, v, 0)), false, 'centripetal').getSpacedPoints(190), l = new THREE.Mesh(this.ribbon(q.map((p) => [p.x, p.y] as const), .3), yellow); l.receiveShadow = true; g.add(l); }
+    { const [hu, hv] = [-1230, 52]; for (const o of [0, .6, 1.5, 2.1]) { const dash = o > 1; const l: THREE.BufferGeometry[] = []; for (let i = -8; i < 8; i++) { const q = new THREE.PlaneGeometry(dash ? .55 : 1.02, .22).rotateX(-Math.PI / 2); q.translate(hu + i + .5, 0, -(hv - o)); l.push(q); } for (const q of l) g.add(new THREE.Mesh(q, yellow)); } }
     this.lights(g); await this.buildings(g, sheet, sheetN);
     // ---- hangar
     this.hangar = hg; hg.position.set(HANGAR.u, .0, -HANGAR.v); hg.rotation.y = Math.PI; g.add(hg);
     const lm = THREE.ShaderChunk.lights_fragment_maps.replace('vec4 lightMapTexel = texture2D( lightMap, vLightMapUv );', 'vec4 lightMapTexel = texture2D( lightMap, vLightMapUv ); lightMapTexel.rgb *= lightMapTexel.rgb;');
     light.channel = 1; const mats: Record<string, THREE.MeshStandardMaterial> = {
-      floor: new THREE.MeshStandardMaterial({ map: floor, roughnessMap: floorR, roughness: 1, envMapIntensity: 1 }), wall: new THREE.MeshStandardMaterial({ map: con, color: 0xc9cec8, roughness: .8, envMapIntensity: 0 }), sheet: new THREE.MeshStandardMaterial({ map: sheet, normalMap: sheetN, color: 0xb9c0c2, roughness: .6, envMapIntensity: 0, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide }),
+      floor: new THREE.MeshStandardMaterial({ map: floor, roughnessMap: floorR, roughness: 1, envMapIntensity: 1 }), wall: new THREE.MeshStandardMaterial({ map: con, color: 0xc9cec8, roughness: .8, envMapIntensity: 0, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide }), sheet: new THREE.MeshStandardMaterial({ map: sheet, normalMap: sheetN, color: 0xb9c0c2, roughness: .6, envMapIntensity: 0, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide }),
       steel: new THREE.MeshStandardMaterial({ color: 0x7f8a8e, roughness: .55, envMapIntensity: 0 }), yellow: new THREE.MeshStandardMaterial({ color: 0xd8a010, roughness: .6, envMapIntensity: 0 }), red: new THREE.MeshStandardMaterial({ color: 0xa31612, roughness: .4, envMapIntensity: 0 }), door: new THREE.MeshStandardMaterial({ color: 0x6f8088, roughness: .55, envMapIntensity: 0 }), lamp: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4de, emissiveIntensity: 7 }) };
     for (const t of [floor, floorR]) { t.repeat.set(1 / 13, 1 / 13); } sheet.repeat.set(.5, .5); sheetN.repeat.set(1, 1);
     hg.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; const k = (m.material as THREE.Material).name, q = mats[k]; if (k !== 'lamp') { q.lightMap = light; q.lightMapIntensity = 4 * 2.5 * Math.PI * .86; q.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', lm); if (k === 'floor') s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ vec2 f = abs(fract(vMapUv * 13. / 6.) - .5); float j = smoothstep(.494, .4985, max(f.x, f.y)); diffuseColor.rgb *= 1. - .5 * j; float d = abs(abs(mod(vMapUv.x * 13. + 13., 26.) - 13.)); float y = step(abs(d), .11); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .36, .02), y * .8); }'); }; q.customProgramCacheKey = () => 'hg' + k; } m.material = q; m.castShadow = k === 'sheet' || k === 'door' || k === 'wall'; m.receiveShadow = true; });

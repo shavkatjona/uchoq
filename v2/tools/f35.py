@@ -76,7 +76,7 @@ def build():
     glass = planepatch(body, 'canopy', [pl(.56), ((0, b + .1, 0), (0, -1, 0)), F0], .02, mat='glass')
     fr1 = planepatch(body, 'f1', [pl(a), ((0, -4.2, .56), (0, .05, 1)), ((0, b, 0), (0, -1, 0)), F0], .05)
     fr2 = planepatch(body, 'f2', [pl(.56), ((0, b, 0), (0, -1, 0)), ((0, b + .1, 0), (0, 1, 0))], .05)
-    bow = planepatch(body, 'f3', [pl(.56), ((0, -3.42, 0), (0, -1, 0)), ((0, -3.33, 0), (0, 1, 0))], .06, mat='dark')
+    bow = planepatch(body, 'f3', [pl(.56), ((0, -3.40, 0), (0, -1, 0)), ((0, -3.345, 0), (0, 1, 0))], .035, mat='dark')
     bm = bmesh.new(); bm.from_mesh(bow.data)
     for v in bm.verts: v.co.x *= .965; v.co.z -= .03
     bm.to_mesh(bow.data); bm.free()

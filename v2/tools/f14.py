@@ -80,13 +80,13 @@ def build():
     def pl(z): return ((0, -5, z), (0, 0, -1))
     a, b, bow = .50, -7.95, -4.42
     F0 = ((0, -3.3, 0), (0, 1, 0))
-    wind = planepatch(body, 'wind', [pl(.56), F0, ((0, bow + .05, 0), (0, -1, 0))], .02, mat='glass')
-    wf = [planepatch(body, 'wf', [pl(a), ((0, -5, .56), (0, 0, 1)), F0, ((0, bow, 0), (0, -1, 0))], .05), planepatch(body, 'wb', [pl(.56), ((0, bow + .05, 0), (0, 1, 0)), ((0, bow, 0), (0, -1, 0))], .05)]
+    wind = planepatch(body, 'wind', [pl(.56), F0, ((0, bow + .03, 0), (0, -1, 0))], .02, mat='glass')
+    wf = [planepatch(body, 'wf', [pl(a), ((0, -5, .56), (0, 0, 1)), F0, ((0, bow, 0), (0, -1, 0))], .05), planepatch(body, 'wb', [pl(.56), ((0, bow + .03, 0), (0, 1, 0)), ((0, bow, 0), (0, -1, 0))], .03, mat='dark')]
     for x in (-.30, .30):  # posts of the flat front pane
         q = tube('post', (x * 1.02, -3.52, .60), (x * .95, -4.40, 1.045), .022, mat='skin', n=8); wf.append(q)
     gp = [((0, bow, 0), (0, 1, 0)), ((0, b, 0), (0, -1, 0))]
-    glass = planepatch(body, 'canopy', [pl(.56), ((0, bow - .07, 0), (0, 1, 0)), ((0, b + .25, 0), (0, -1, 0))], .02, mat='glass')
-    cf = [planepatch(body, 'c1', [pl(a), ((0, -5, .56), (0, 0, 1)), *gp], .05), planepatch(body, 'c2', [pl(.56), gp[0], ((0, bow - .07, 0), (0, -1, 0))], .05), planepatch(body, 'c3', [pl(.56), gp[1], ((0, b + .25, 0), (0, 1, 0))], .05), planepatch(body, 'c4', [pl(.56), ((0, -6.05, 0), (0, 1, 0)), ((0, -6.17, 0), (0, -1, 0))], .05)]
+    glass = planepatch(body, 'canopy', [pl(.56), ((0, bow - .035, 0), (0, 1, 0)), ((0, b + .25, 0), (0, -1, 0))], .02, mat='glass')
+    cf = [planepatch(body, 'c1', [pl(a), ((0, -5, .56), (0, 0, 1)), *gp], .05), planepatch(body, 'c2', [pl(.56), gp[0], ((0, bow - .035, 0), (0, -1, 0))], .03, mat='dark'), planepatch(body, 'c3', [pl(.56), gp[1], ((0, b + .25, 0), (0, 1, 0))], .05), planepatch(body, 'c4', [pl(.56), ((0, -6.05, 0), (0, 1, 0)), ((0, -6.17, 0), (0, -1, 0))], .05)]
     cut(body, sideprism('c', [(-3.3, a), (-3.3, 1.9), (b, 1.9), (b, a)], -2, 2))
     P['canopy'] = pivot(join('canopy', [glass, *cf]), (0, b, a + .1), (1, 0, 0))
     tub = bay_top(body, [(.50, -3.75), (.56, -4.4), (.58, -7.3), (.48, -7.7), (-.48, -7.7), (-.58, -7.3), (-.56, -4.4), (-.50, -3.75)], -.42, 'tub')

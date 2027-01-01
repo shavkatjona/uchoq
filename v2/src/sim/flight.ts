@@ -13,7 +13,7 @@ const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), q1 = new Quate
 export class Flight {
   pos = new Vector3(); vel = new Vector3(); q = new Quaternion(); w = new Vector3(); // w in body axes
   c: Controls = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0, speedbrake: 0, gear: true, flap: false, park: true };
-  engines: Engine[]; fuel: number; gear = 1; flap = 0; slat = 0; sweep = 20; sb = 0; hyd = false; wind = new Vector3(-2.4, 0, 1.1); private gust = new Vector3(); private seed = 7;
+  engines: Engine[]; fuel: number; gear = 1; flap = 0; slat = 0; sweep = 20; sb = 0; hyd = false; wind = new Vector3(.5, 0, 1.6); private gust = new Vector3(); private seed = 7;
   // read by the instruments
   tas = 0; cas = 0; mach = 0; alpha = 0; beta = 0; nz = 1; nx = 0; ny = 0; wow = [true, true, true]; comp = [0, 0, 0]; agl = 0; heading = 0; pitch = 0; bank = 0; gamma = 0; track = 0; vs = 0; buffet = 0; elev = 0; ail = 0; rud = 0; steer = 0; spin = 0; qbar = 0; slip = 0;
   crashed = ''; touch = { vs: 0, v: 0, at: new Vector3(), n: 0 }; private trim = 0; private aCmd = 0; private air = false; time = 0; private feel = { p: 0, r: 0, y: 0 };
