@@ -32,15 +32,22 @@ export interface Assets {
 
 export interface ParkedJet { points: number; scale: number; corners: number; data: string }
 
-async function picture(blob: Blob) {
+/** For a phone with little memory the largest pictures come in half size: a quarter of the room, some 80 MB less in flight. */
+export const LEAN = { on: false };
+
+async function picture(blob: Blob): Promise<HTMLImageElement | HTMLCanvasElement> {
   const image = new Image(), url = image.src = URL.createObjectURL(blob);
   await image.decode();
   URL.revokeObjectURL(url);
-  return image;
+  // The map of the towns (2134) is no photograph, and the clouds (2048 x 512) would lose their soft edges: both stay whole.
+  if (!LEAN.on || image.width !== 2048 || image.height !== 2048) return image;
+  const c = document.createElement('canvas'); c.width = image.width / 2; c.height = image.height / 2;
+  const g = c.getContext('2d')!; g.imageSmoothingQuality = 'high'; g.drawImage(image, 0, 0, c.width, c.height);
+  return c;
 }
 
 /** Cuts a sheet of 4 x 4 tiles into layers, so that each can repeat without showing its neighbours. */
-function layers(image: HTMLImageElement) {
+function layers(image: HTMLImageElement | HTMLCanvasElement) {
   const n = image.width / 4, c = document.createElement('canvas');
   c.width = c.height = image.width;
   const g = c.getContext('2d', { willReadFrequently: true })!;
@@ -49,7 +56,7 @@ function layers(image: HTMLImageElement) {
   for (let k = 0; k < 16; k++) data.set(g.getImageData((k % 4) * n, Math.floor(k / 4) * n, n, n).data, k * n * n * 4);
   return { data, width: n, height: n, depth: 16 };
 }
-function tiles(image: HTMLImageElement) {
+function tiles(image: HTMLImageElement | HTMLCanvasElement) {
   const { data, width, height, depth } = layers(image), t = new DataArrayTexture(data, width, height, depth);
   t.colorSpace = SRGBColorSpace;
   t.wrapS = t.wrapT = RepeatWrapping;
@@ -60,7 +67,7 @@ function tiles(image: HTMLImageElement) {
   return t;
 }
 
-function texture(image: HTMLImageElement, repeat = false, color = true) {
+function texture(image: HTMLImageElement | HTMLCanvasElement, repeat = false, color = true) {
   const t = new Texture(image);
   t.flipY = false;
   t.colorSpace = color ? SRGBColorSpace : NoColorSpace;
