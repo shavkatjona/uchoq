@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, type Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, CustomBlending, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneMinusSrcAlphaFactor, ShaderMaterial, SrcAlphaFactor, type Vector3 } from 'three';
 import { drawnHeight } from '../sim/terrain-height';
 import { AIR, WEATHER } from './air';
 import { Path } from './path';
@@ -9,6 +9,15 @@ import { DULL, WALLS } from './village';
 export const RAIL = new Path([[-4375, 8250], [-3750, 7940], [-3190, 7660], [-2690, 7345], [-2125, 7145], [-1560, 7110], [-1190, 7220], [-750, 7530], [-310, 8000], [60, 8310], [750, 9000], [1375, 9625], [2000, 10310], [2690, 10940], [3250, 11375], [3810, 11940]]);
 /** How far down the line the station is */
 export const STATION = 3060;
+/** The train: metres a second, its length, and how far it is from the head of one to the head of the next */
+export const SPEED = 14, PERIOD = RAIL.length + 1500;
+const luck = (i: number) => { const s = Math.sin(i * 12.99 + 4.1) * 43758.55; return s - Math.floor(s); }, WAGONS = Array.from({ length: 38 }, (_, i) => {
+  const engine = i < 2, sort = engine ? 4 : luck(Math.floor(i / 5)) < 0.42 ? 1 : luck(Math.floor(i / 4) + 90) < 0.5 ? 2 : 3;
+  return { long: engine ? 16.5 : sort === 1 ? 12 : 13.9, high: engine ? 4.9 : sort === 3 ? 3.3 : 4.5, wide: engine ? 3.1 : 3.0, sort: sort + Math.min(luck(i + 7) * 0.98, 0.98) };
+});
+export const TRAIN = WAGONS.reduce((a, c) => a + c.long + 1.2, 0);
+/** How far down the line its head is */
+export const headAt = (time: number) => (STATION + 900 + SPEED * time) % PERIOD;
 const BANK = 0.7, CREST = 2.7, FOOT = 5.4;
 
 /** Height of the sleepers at every point of the line: the land's, evened out, as no train climbs over each furrow */
@@ -37,6 +46,28 @@ function bank(townAt: (x: number, z: number) => number) {
   g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(n), 3)); g.setAttribute('face', new BufferAttribute(new Float32Array(f), 3));
   return g;
 }
+
+/** Beaten earth and weeds along both sides where it runs between houses: whoever lived there has moved away */
+function verge(townAt: (x: number, z: number) => number) {
+  const p: number[] = [], f: number[] = [], lived = RAIL.points.map(([x, z]) => Math.max(...[-25, 0, 25].flatMap((a) => [-25, 0, 25].map((b) => townAt(x + a, z + b)))) > 0.25 ? 1 : 0), step = 20, many = Math.round(RAIL.length / step);
+  const at = (i: number, off: number) => { const q = RAIL.at(Math.min(Math.max(i * step, 0.1), RAIL.length - 0.1), off); return [q.x, drawnHeight(q.x, q.z) + 0.2, q.z, Math.abs(off), lived[Math.min(Math.floor(i * step / RAIL.length * (lived.length - 1)), lived.length - 1)]]; };
+  for (let i = 0; i < many; i++) { if (!at(i, 0)[4] && !at(i + 1, 0)[4]) continue; for (const [a, b] of [[-22, -3.5], [3.5, 22]]) { const q = [at(i, a), at(i, b), at(i + 1, b), at(i + 1, a)]; for (const e of [0, 1, 2, 0, 2, 3]) { p.push(q[e][0], q[e][1], q[e][2]); f.push(q[e][3], q[e][4]); } } }
+  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('face', new BufferAttribute(new Float32Array(f), 2)); return g;
+}
+const earth = () => new ShaderMaterial({
+  blending: CustomBlending, blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -60, uniforms: { ...WEATHER, ...overcast() },
+  vertexShader: `${DULL} attribute vec2 face; varying vec3 w; varying vec2 f; void main(){ w = position; f = face; dull = overcast(w); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
+  fragmentShader: `varying vec3 w; varying vec2 f;
+    ${AIR}${WALLS}
+    void main(){
+      vec3 ray = w - cameraPosition; float px = 0.5 * max(length(dFdx(w.xz)), length(dFdy(w.xz))), big = puffs(w.xz * 0.11), mid_ = puffs(w.xz * 0.47 + 9.0), small = mix(0.5, puffs(w.xz * 2.9), smoothstep(0.8, 0.15, px));
+      vec3 c = mix(vec3(0.29, 0.245, 0.18), vec3(0.125, 0.125, 0.055), smoothstep(0.42, 0.62, 0.55 * big + 0.45 * mid_)) * (0.72 + 0.28 * mid_ + 0.3 * small);
+      c = mix(c, vec3(0.27, 0.23, 0.17), within(abs(f.x - 9.5 - 2.0 * (big - 0.5)), -1.0, 0.45, px) * 0.6); // the path that everybody takes
+      gl_FragColor = vec4(air(lit(soaked(c, 0.55), vec3(0.0, 1.0, 0.0), 1.0), ray, cameraPosition.y), f.y * smoothstep(21.5, 18.0, f.x + 3.0 * (mid_ - 0.5)));
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+});
 
 const gravel = () => new ShaderMaterial({
   side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -60, uniforms: { ...WEATHER, ...overcast() },
@@ -106,20 +137,16 @@ const rolling = () => new ShaderMaterial({
 
 /** The line with one long goods train on it, 50 km/h, which comes from one end, leaves at the other and some while later comes again */
 export function createRail(townAt: (x: number, z: number) => number) {
-  const group = new Group(), line = new Mesh(bank(townAt), gravel()), g = wagon(), many = 38, at = new InstancedBufferAttribute(new Float32Array(many * 4), 4), size = new InstancedBufferAttribute(new Float32Array(many * 4), 4), train = new Mesh(g, rolling());
-  line.renderOrder = 0.4; line.geometry.computeBoundingSphere();
+  const group = new Group(), line = new Mesh(bank(townAt), gravel()), sides = new Mesh(verge(townAt), earth()), head = { value: 0 }, g = wagon(), many = WAGONS.length, at = new InstancedBufferAttribute(new Float32Array(many * 4), 4), size = new InstancedBufferAttribute(new Float32Array(many * 4), 4), train = new Mesh(g, rolling());
+  line.renderOrder = 0.4; sides.renderOrder = 0.3; line.geometry.computeBoundingSphere();
   g.setAttribute('at', at); g.setAttribute('size', size); g.instanceCount = 0; train.frustumCulled = false;
-  const luck = (i: number) => { const s = Math.sin(i * 12.99 + 4.1) * 43758.55; return s - Math.floor(s); }, cars = Array.from({ length: many }, (_, i) => {
-    const engine = i < 2, sort = engine ? 4 : luck(Math.floor(i / 5)) < 0.42 ? 1 : luck(Math.floor(i / 4) + 90) < 0.5 ? 2 : 3;
-    return { long: engine ? 16.5 : sort === 1 ? 12 : 13.9, high: engine ? 4.9 : sort === 3 ? 3.3 : 4.5, wide: engine ? 3.1 : 3.0, sort: sort + Math.min(luck(i + 7) * 0.98, 0.98) };
-  });
   const middle = RAIL.at(RAIL.length / 2);
   return {
-    group: group.add(line, train),
+    group: group.add(sides, line, train), head,
     update(eye: Vector3, time: number) {
-      const far = Math.hypot(eye.x - middle.x, eye.z - middle.z); line.visible = far < 17_000;
-      let s = (STATION + 900 + 14 * time) % (RAIL.length + 1500), n = 0;
-      if (far < 12_000) for (const c of cars) {
+      const far = Math.hypot(eye.x - middle.x, eye.z - middle.z); line.visible = far < 17_000; sides.visible = far < 11_000; head.value = headAt(time);
+      let s = headAt(time), n = 0;
+      if (far < 12_000) for (const c of WAGONS) {
         s -= c.long / 2 + 0.6; const mid = s; s -= c.long / 2 + 0.6; if (mid < 8 || mid > RAIL.length - 8) continue;
         // It rests on its two bogies, so that it follows the bend.
         const a = RAIL.at(mid + 4), b = RAIL.at(mid - 4), h = heightAt(mid);
