@@ -21,16 +21,19 @@ export function createSky(detail: Texture, far: Texture) {
         vec3 c = skyColor(v);
         float mu = max(dot(v, SUN), 0.0);
         // Thin high cloud: whole fields of it with open sky between, combed into long bent fibres by the wind, a faint veil around them
-        vec2 p = v.xz / (max(v.y, 0.0) + 0.16);
-        p = mat2(0.8, -0.6, 0.6, 0.8) * p;
-        vec3 wide = textureLod(detail, p * vec2(0.022, 0.034) + vec2(0.95, 0.15), 4.0).rgb; vec2 bent = p + 2.2 * (wide.rg - 0.5) * vec2(0.3, 1.0);
-        float n = texture2D(detail, bent * vec2(0.032, 0.21)).g * 0.57 + texture2D(detail, bent * vec2(0.10, 0.52) + 0.4).b * 0.30 + texture2D(detail, bent * vec2(0.27, 1.25) + 0.7).r * 0.13;
-        float cover = smoothstep(0.43, 0.58, wide.b + 0.25 * (n - 0.5)), thread = (cover * (0.15 + 1.5 * smoothstep(0.43, 0.68, n)) + 0.45 * smoothstep(0.56, 0.76, n)) * smoothstep(0.03, 0.3, v.y); thread = min(thread, 1.1);
-        c = mix(c, mix(vec3(0.80, 0.83, 0.88) + 0.5 * pow(mu, 6.0), mix(c * 1.25, vec3(1.0, 0.50, 0.32) * (0.45 + 0.8 * pow(mu, 3.0)), exp(-max(v.y, 0.0) * 2.5)), uDawn), thread * 0.5 * (1.0 - uRain) * (1.0 - uNight * 0.97));
+        float thread = 0.0;
+        if (uRain < 1.0) { // none of it is seen under the closed cloud
+          vec2 p = v.xz / (max(v.y, 0.0) + 0.16);
+          p = mat2(0.8, -0.6, 0.6, 0.8) * p;
+          vec3 wide = textureLod(detail, p * vec2(0.022, 0.034) + vec2(0.95, 0.15), 4.0).rgb; vec2 bent = p + 2.2 * (wide.rg - 0.5) * vec2(0.3, 1.0);
+          float n = texture2D(detail, bent * vec2(0.032, 0.21)).g * 0.57 + texture2D(detail, bent * vec2(0.10, 0.52) + 0.4).b * 0.30 + texture2D(detail, bent * vec2(0.27, 1.25) + 0.7).r * 0.13;
+          float cover = smoothstep(0.43, 0.58, wide.b + 0.25 * (n - 0.5)); thread = (cover * (0.15 + 1.5 * smoothstep(0.43, 0.68, n)) + 0.45 * smoothstep(0.56, 0.76, n)) * smoothstep(0.03, 0.3, v.y); thread = min(thread, 1.1);
+          c = mix(c, mix(vec3(0.80, 0.83, 0.88) + 0.5 * pow(mu, 6.0), mix(c * 1.25, vec3(1.0, 0.50, 0.32) * (0.45 + 0.8 * pow(mu, 3.0)), exp(-max(v.y, 0.0) * 2.5)), uDawn), thread * 0.5 * (1.0 - uRain) * (1.0 - uNight * 0.97));
+        }
         // Under rain the whole sky is one grey cloud with darker folds.
         if (uRain > 0.0) {
           vec2 q = v.xz / (max(v.y, 0.0) + 0.10); float fold = texture2D(detail, q * 0.031 + 0.2).g * 0.60 + texture2D(detail, q.yx * 0.097).r * 0.40;
-          c *= 1.0 - 1.5 * uRain * (fold - 0.52 + 0.3 * (n - 0.45)) * smoothstep(0.0, 0.22, v.y);
+          c *= 1.0 - 1.5 * uRain * (fold - 0.52 + 0.3 * (texture2D(detail, q * 0.23 + 0.6).b - 0.5)) * smoothstep(0.0, 0.22, v.y);
           // Threads of falling rain in the curtains, blown a little aside
           vec2 h = normalize(v.xz + 1e-5); float side_ = abs(h.x) > abs(h.y) ? h.y / abs(h.x) : 2.0 + h.x / abs(h.y);
           c *= 1.0 - 0.26 * uRain * (texture2D(detail, vec2(side_ * 0.37 + 0.10 * v.y, v.y * 0.03)).r + 0.5 * texture2D(detail, vec2(side_ * 1.1 + 0.30 * v.y, v.y * 0.05 + 0.3)).g - 0.75) * smoothstep(0.0, 0.05, v.y) * exp(-max(v.y, 0.0) * 7.0);
