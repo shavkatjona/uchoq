@@ -17,7 +17,8 @@
 #hint.alarm{background:#7c1a0ce6}#hint.alarm::before{background:#ffd9cf}
 
 /* Inside Telegram's full screen the hint goes up between Telegram's own buttons, and the glass below stays clear. */
-#stage.strip:not(.wide) #hint{position:absolute;left:50%;top:calc(var(--strip)*-1 - 6px);translate:-50% 0;width:calc(100cqw - 204px);min-height:calc(var(--strip) - 4px);font-size:14px;line-height:1.16;padding:3px 6px 3px 9px}
+#stage.strip:not(.wide) #hint{position:absolute;left:calc(50% - 6px);top:calc(var(--strip)*-1 - 6px);translate:-50% 0;width:calc(100cqw - 216px);min-height:calc(var(--strip) - 4px);font-size:14px;line-height:1.16;padding:3px 6px 3px 9px}
+@container(max-width:375px){#stage.strip:not(.wide) #hint{font-size:13px}}
 #stage.strip:not(.wide) #top{justify-content:flex-end}#stage.strip:not(.wide) #pause{margin-right:auto}
 
 /* Night vision of the F-35's helmet, under the pause button */
