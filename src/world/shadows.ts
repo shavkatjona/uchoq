@@ -3,7 +3,7 @@ import { WEATHER } from './air';
 import { BLOCK, COS, SIN } from './village';
 import town from './town.json';
 
-type P = [number, number];
+type P = [number, number]; type P3 = [number, number, number];
 const N = 1024;
 
 /** The outline round a handful of points */
@@ -47,6 +47,13 @@ function draw() {
     const front = face < 0 ? v : v + d, back = face < 0 ? v + d : v;
     wall([u, front], [u + w, front], 2.3); wall([u, v], [u, v + d], 1.75);
     if (face < 0) wall([u, back], [u + w, back], 1.75);
+  }
+  // What stands about the yards: how high each kind is, and how much of its place it fills
+  for (let i = 0; i < town.things.length; i += 6) {
+    const [kind, u, v, turn, w, d] = town.things.slice(i, i + 6), [h, fw, fd] = ([[0.95, 0.92, 0.92], [1.9, 0.9, 0.05], [1.9, 0.75, 0.7], [0.95, 0.9, 0.6], [1.7, 0.5, 0.5]] as P3[])[kind] ?? [0, 0, 0], c = Math.cos(turn), s = Math.sin(turn);
+    if (!h) continue;
+    const foot = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]): P => { const x = a * w * fw / 2, z = b * d * fd / 2; return [u + c * x + s * z, v + c * z - s * x]; });
+    fill(hull([...foot, ...foot.map(([x, z]): P => [x + far[0] * h, z + far[1] * h])]), '#0c0');
   }
   const round = (u: number, v: number, r: number): P[] => Array.from({ length: 10 }, (_, i) => [u + r * Math.cos(i * Math.PI / 5), v + r * Math.sin(i * Math.PI / 5)]);
   const crowns = town.crowns;
