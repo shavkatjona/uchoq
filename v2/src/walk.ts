@@ -28,7 +28,7 @@ export class Walk {
   }
   update(dt: number, x: number, y: number, run: boolean) {
     const sp = run ? 4.6 : 2.6, l = Math.max(1, Math.hypot(x, y)); this.v.lerp(new THREE.Vector2(x / l * sp, y / l * sp), 1 - Math.exp(-dt * 9)); const s = Math.sin(this.yaw), c = Math.cos(this.yaw), dx = (this.v.x * c - this.v.y * s) * dt, dz = (-this.v.x * s - this.v.y * c) * dt;
-    const go = (ax: number, az: number) => { const p = { x: this.pos.x + ax, z: this.pos.z + az }, [u, v] = field(p); if (!this.free(u, v)) return false; this.pos.x = p.x; this.pos.z = p.z; return true; }; if (!go(dx, dz) && !go(dx, 0)) go(0, dz);
+    const go = (ax: number, az: number) => { const p = { x: this.pos.x + ax, z: this.pos.z + az }, [u, v] = field(p); if (!this.free(u, v)) return false; this.pos.x = p.x; this.pos.z = p.z; return true; }; /* something in the way: along its side, by the smallest turn that is free, slower the more he has to turn */ for (const t of [0, .35, -.35, .7, -.7, 1.05, -1.05, 1.4, -1.4]) { const k = Math.cos(t), c_ = k * Math.cos(t), s_ = k * Math.sin(t); if (go(dx * c_ - dz * s_, dx * s_ + dz * c_)) break; }
     const sp2 = this.v.length(); this.moved += sp2 * dt; this.beat += sp2 * dt / .78; if (this.beat > 1) { this.beat -= 1; this.side *= -1; this.onStep(); } const a = Math.min(1, sp2 / 2); this.pos.y = EYE + Math.sin(this.beat * Math.PI) * .035 * a; this.sway = Math.sin(this.beat * Math.PI) * .012 * this.side * a;
   }
   sway = 0;
