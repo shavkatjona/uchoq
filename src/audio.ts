@@ -75,6 +75,9 @@ export function angleTone(f: Flight, horn: Plane['sound']['horn']) {
 /** How far to one side a sound may go: both ears hear even a jet that is straight to the left */
 const WIDE = 0.75;
 
+/** Left alone up to 0.7, then bent gently, never past 1 */
+export const rounded = (x: number) => { const a = Math.abs(x); return a <= 0.7 ? x : Math.sign(x) * (0.7 + 0.3 * Math.tanh((a - 0.7) / 0.3)); };
+
 export class Sound {
   muted = false;
   private ctx?: AudioContext;
@@ -209,9 +212,14 @@ export class Sound {
   private build(ctx: AudioContext) {
     this.ctx = ctx;
     const limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.value = -10; limiter.ratio.value = 12; limiter.knee.value = 8;
+    limiter.threshold.value = -5; limiter.ratio.value = 12; limiter.knee.value = 8;
     limiter.attack.value = 0.004; limiter.release.value = 0.2;
-    limiter.connect(ctx.destination);
+    // The limiter answers in 4 ms, the shocks of a burner are quicker: what still gets past it is rounded off here, where the phone would cut it square.
+    const round = ctx.createWaveShaper(), curve = new Float32Array(2049);
+    for (let i = 0; i < curve.length; i++) curve[i] = rounded((i / 1024 - 1) * 2);
+    round.curve = curve;
+    const half = ctx.createGain(); half.gain.value = 0.62; // the curve reaches from -2 to 2; the rest makes up for the limiter, which leaves quiet sounds alone
+    limiter.connect(half).connect(round).connect(ctx.destination);
     this.out = ctx.createGain();
     this.out.connect(limiter);
     this.flight = ctx.createGain();
@@ -291,7 +299,9 @@ export class Sound {
     const t = this.ctx.currentTime;
     const set = (p: AudioParam, v: number, k = 0.08) => p.setTargetAtTime(v, t, k);
     set(this.out.gain, this.muted ? 0 : 1, 0.02);
-    set(this.flight.gain, active ? (this.speaker ? 0.4 : 0.65) : 0); // room under the limiter, so that the louder jet is louder
+    // An engine idling on a quiet field would be lost in a phone's speaker beside full thrust: the ear opens up for it, and so does this.
+    const still = 1 + 0.9 * (1 - f.rpm) * Math.max(0, 1 - f.speed / 70);
+    set(this.flight.gain, active ? (this.speaker ? 0.62 : 1) * (outside ? 0.29 : 0.46) * still : 0); // room under the limiter: full thrust is louder than idle, the burner louder still, and a blast louder than both
     if (!active) { this.seeker(null); set(this.breath.gain, 0, 0.05); set(this.suit.gain, 0, 0.05); this.full = 0; return; }
     if (outside) { set(this.breath.gain, 0, 0.05); this.next = 0; } else this.breathe(strain);
     // The valve lets air into the suit from about two G on, with a rush as long as the load grows, and lets it out in a softer sigh.
@@ -318,10 +328,10 @@ export class Sound {
     set(this.lumps, 11 * Math.min(1.1, Math.max(0.5, f.speed / 130)));
     set(this.buffet.gain, f.onGround ? 0 : (1.1 * f.wash + 0.7 * f.doors * Math.min(1.2, thin * (f.speed / 200) ** 2)) * (pass ? 0 : 1) + 1.2 * Math.min(1, Math.max(0, f.alpha - (f.spec.ride?.buffet[0] ?? 0.2)) / 0.12) * Math.min(1, thin * (f.speed / 120) ** (2 - Math.min(1, Math.max(0, f.alpha - 0.38) / 0.17))) * (pass ? 0.3 * near : 1));
     // Lighting the burner is an event: a thump, then the roar.
-    if (ab > 0.02 && !this.lit) { this.lit = true; if (!this.muted) this.burst('lowpass', outside ? 1500 : 1000, (outside ? 2.2 : 1.8) * thin ** 0.6, 0.55); }
+    if (ab > 0.02 && !this.lit) { this.lit = true; if (!this.muted) this.burst('lowpass', outside ? 1500 : 1000, (outside ? 1.1 : 1.2) * thin ** 0.6, 0.55); }
     else if (ab < 0.005) this.lit = false;
-    set(this.rumble.gain, (0.3 + 0.5 * f.rpm + 0.5 * ab) * voice.roar * lobe);
-    set(this.roar.gain, (0.09 + voice.idle * (1 - f.rpm) + 0.3 * f.rpm + 0.25 * ab) * voice.roar * lobe);
+    set(this.rumble.gain, (0.3 + 0.5 * f.rpm + 0.85 * ab) * voice.roar * lobe);
+    set(this.roar.gain, (0.09 + voice.idle * (1 - f.rpm) + 0.3 * f.rpm + 0.42 * ab) * voice.roar * lobe);
     set(this.roarTone.frequency, (520 + 500 * f.rpm) * voice.tone * doppler);
     // It begins at full dry power and is strongest behind the jet.
     set(this.crackle.gain, (0.12 * Math.max(0, f.rpm - 0.8) / 0.2 + (outside ? 1.15 : 0.7) * ab) * voice.roar / 1.4 * (1 - 0.75 * Math.max(0, ahead)));
@@ -404,21 +414,21 @@ export class Sound {
   /** The legs fall into their locks, one just after the other */
   lockGear(outside: boolean) {
     if (!this.ctx) return;
-    const k = outside ? 0.5 : 1;
+    const k = outside ? 0.3 : 0.8;
     for (const [late, loud] of [[0, 1], [0.13, 0.75], [0.31, 0.9]]) { this.burst('lowpass', 520, 1.9 * k * loud, 0.17, 0.9, late); this.burst('bandpass', 1450, 0.7 * k * loud, 0.06, 2, late); }
   }
 
   /** Metal drags along the concrete: called again and again for as long as it does */
   scrape(outside: boolean) {
     if (!this.ctx) return;
-    const k = (outside ? 0.7 : 1) * (0.8 + Math.random() * 0.4);
+    const k = (outside ? 0.45 : 0.8) * (0.8 + Math.random() * 0.4);
     this.burst('bandpass', 700 + Math.random() * 500, 1.6 * k, 0.24, 3); this.burst('bandpass', 2900 + Math.random() * 900, 0.8 * k, 0.2, 7); this.burst('lowpass', 240, 1.1 * k, 0.24, 0.9);
   }
 
   /** A joint in the runway under one of the wheels */
   joint(force: number, outside: boolean) {
     if (!this.ctx) return;
-    const k = outside ? 0.35 : 1;
+    const k = outside ? 0.2 : 0.8;
     this.burst('lowpass', 620, 2.4 * force * k, 0.12, 1.1); this.burst('bandpass', 1050, 0.9 * force * k, 0.05, 1);
   }
 
@@ -448,9 +458,9 @@ export class Sound {
    */
   touchdown(sinkRate: number, outside = true, far = 0) {
     if (!this.ctx) return;
-    const late = far / 340, k = outside ? Math.min(1, (90 / Math.max(far, 1)) ** 0.7) : 0.4, hard = Math.min(0.5 + sinkRate * 0.25, 1.6);
+    const late = far / 340, k = outside ? 0.65 * Math.min(1, (90 / Math.max(far, 1)) ** 0.7) : 0.34, hard = Math.min(0.5 + sinkRate * 0.25, 1.6);
     for (const [at, hz, loud] of [[0, 2300, 1], [0.075, 2050, 0.8]]) { this.burst('bandpass', hz, 2.2 * k * loud, 0.2, 6, late + at); this.burst('highpass', 2600, 0.35 * k * loud, 0.12, 0.7, late + at); }
-    for (const at of [0.02, 0.1]) this.burst('lowpass', outside ? 700 : 420, hard * (outside ? 0.8 * k : 1.25), 0.32, 0.8, late + at);
+    for (const at of [0.02, 0.1]) this.burst('lowpass', outside ? 700 : 420, hard * (outside ? 0.8 * k : 1), 0.32, 0.8, late + at);
   }
 
   /** Target practice: a balloon bursts */

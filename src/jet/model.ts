@@ -7,6 +7,7 @@ import {
 } from 'three';
 import type { JetFiles } from '../assets';
 import type { LookSpec, Plane } from '../planes';
+import { shade, sunlit } from '../sim/shade';
 import { clamp, type Flight, GIVE } from '../sim/flight';
 import { drawnHeight } from '../sim/terrain-height';
 import { SUN_DIR, WEATHER, lampBy } from '../world/air';
@@ -166,12 +167,15 @@ function groundShadow(reach = 9) {
   });
   const quad = new Mesh(new PlaneGeometry(1, 1), material);
   quad.renderOrder = 4.6; quad.frustumCulled = false; quad.matrixAutoUpdate = false;
-  const right = new Vector3(), up = new Vector3(), c = new Vector3(), from = new Vector3();
+  const right = new Vector3(), up = new Vector3(), c = new Vector3(), from = new Vector3(), ABOVE = new Vector3(0, 1, 0), below = new Vector3(), fall = { spot: new Vector3(), up: new Vector3(), far: 0, rest: 0 };
   return {
     quad,
     render(renderer: WebGLRenderer, jet: Object3D, home: Object3D, height: number, groundAt: (x: number, z: number) => number) {
       quad.visible = height < 700;
       if (!quad.visible) return;
+      // In the air it falls where the sun's ray meets the land, and lies on that slope; on the ground and just above it the field is flat.
+      const slope = height > 12 ? shade(jet.position, SUN_DIR, groundAt, reach, fall) : null, lit = height > 12 ? (slope ? sunlit(jet.position, SUN_DIR, groundAt) * clamp((fall.up.dot(SUN_DIR) - 0.1) / 0.15, 0, 1) : 0) : 1;
+      if (lit <= 0.01) { quad.visible = false; return; }
       // At night, standing under one of the airfield's lamps, it is that lamp and not the moon.
       const [lx, ly, lz, near] = WEATHER.uNight.value && height < 4 ? lampBy(jet.position.x, jet.position.z) : [0, 0, 0, 0], lamp = near > 0.05 ? near : 0;
       if (lamp) { from.set(lx, ly, lz).sub(jet.position); from.y = Math.max(from.y, 0.45 * Math.hypot(from.x, from.z)); from.normalize(); } else from.copy(SUN_DIR);
@@ -194,15 +198,16 @@ function groundShadow(reach = 9) {
       for (const o of light) o.visible = true;
       // Slide the picture's edges down the sun's rays to the ground plane.
       const y = groundAt(jet.position.x - from.x / from.y * height, jet.position.z - from.z / from.y * height) + 0.06;
-      const drop = (p: Vector3) => p.addScaledVector(from, -(p.y - y) / from.y);
+      const lean = slope ? fall.up : ABOVE, foot = slope ? fall.spot.addScaledVector(fall.up, 0.06 + fall.rest) : below.set(jet.position.x, y, jet.position.z), steep = lean.dot(from);
+      const drop = (p: Vector3) => p.addScaledVector(from, -(lean.dot(p) - lean.dot(foot)) / steep);
       camera.matrixWorld.extractBasis(right, up, c);
       const o = drop(c.copy(jet.position)).clone();
       const a = drop(c.copy(jet.position).addScaledVector(right, reach * 2)).sub(o).clone();
       const b = drop(c.copy(jet.position).addScaledVector(up, reach * 2)).sub(o).clone();
-      quad.matrix.makeBasis(a, b, c.set(0, 1, 0)).setPosition(o);
+      quad.matrix.makeBasis(a, b, lean).setPosition(o);
       quad.matrixWorldNeedsUpdate = true;
-      material.uniforms.uSoft.value = clamp(0.0025 + height * 0.0093 / (reach * 2) / from.y * 0.5, 0, 0.12);
-      material.uniforms.uDark.value = 0.62 * clamp(1.15 - height / 600, 0, 1) * (1 - Math.max(0.72 * WEATHER.uRain.value, 0.93 * WEATHER.uFog.value)) * (1 - 0.85 * WEATHER.uNight.value);
+      material.uniforms.uSoft.value = clamp(0.0025 + (slope ? fall.far : height / from.y) * 0.0093 / (reach * 2) * 0.5, 0, 0.12);
+      material.uniforms.uDark.value = 0.62 * lit * clamp(1.15 - height / 600, 0, 1) * (1 - Math.max(0.72 * WEATHER.uRain.value, 0.93 * WEATHER.uFog.value)) * (1 - 0.85 * WEATHER.uNight.value);
       if (lamp) material.uniforms.uDark.value = 0.8 * Math.min(1, lamp * 1.5);
     },
   };
@@ -573,13 +578,13 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
         underneath.quaternion.copy(flat).multiply(course.setFromAxisAngle(UP, -f.attitude().heading));
       }
       // On the wheels with the flaps out the rudders stand inwards and press the tail down; they straighten while the nose comes up.
-      const inward = look.toe && f.onGround && f.flaps > 0.25 ? look.toe * clamp(1 - f.alpha / 0.21, 0, 1) * (1 - f.airbrake) : 0;
+      const inward = look.toe && f.onGround && f.flaps > 0.25 ? look.toe * clamp(1 - f.alpha / 0.21, 0, 1) * (1 - f.against) : 0;
       toe += clamp(inward - toe, -dt, dt);
       // Positive angles turn a trailing edge down on both sides.
-      const wing = look.finsBrake ? clamp(1 - f.gear, 0, 1) : 1;
+      const wing = look.finsBrake && !f.onGround ? clamp(1 - f.gear, 0, 1) : 1;
       for (const [side, sign] of [['R', 1], ['L', -1]] as const) {
-        // Without a separate air brake the flaps rise and both rudders turn outwards.
-        const splay = twoFins ? f.airbrake : 0;
+        // Without a separate air brake the flaps rise and both rudders turn outwards; after touchdown the computer does the same by itself (by judgement).
+        const splay = twoFins ? f.against : 0;
         // The F-22 has two on each wing: the outer pair rises and the inner one drops, which brakes without lifting the jet.
         turn(`flap${side}`, Math.min(lowest, s.flap - sign * s.aileron * (ailerons ? 0.7 : 1) + splay * wing * (ailerons ? 0.5 : -0.45)));
         turn(`ail${side}`, Math.min(lowest, s.flap * (look.toe ? 0.6 + 0.4 * f.flaps : 0.6) - sign * s.aileron - splay * wing * 0.6));

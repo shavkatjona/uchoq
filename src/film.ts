@@ -10,7 +10,7 @@ import { SUN_DIR } from './world/air';
 /** Everything the picture and the sound need to know about the jet at one moment */
 function pack(f: Flight): number[] {
   const { pos: p, vel: v, quat: q, surfaces: s, controls: c } = f;
-  return [p.x, p.y, p.z, v.x, v.y, v.z, q.x, q.y, q.z, q.w, f.gear, f.flaps, f.airbrake, f.rpm, f.fuel, f.strut, f.alpha, f.load, f.mach, f.density, f.indicated, f.power,
+  return [p.x, p.y, p.z, v.x, v.y, v.z, q.x, q.y, q.z, q.w, f.gear, f.flaps, f.against, f.rpm, f.fuel, f.strut, f.alpha, f.load, f.mach, f.density, f.indicated, f.power,
     f.spool[0], f.spool[1], s.flap, s.aileron, s.elevator, s.rudder, s.slat, f.stores, Number(f.onGround), Number(f.starting), Number(c.gearDown), Number(c.brake)];
 }
 function unpack(f: Flight, a: ArrayLike<number>) {
