@@ -21,7 +21,8 @@ import { createRocks } from './rocks';
 import { yards } from './yards';
 import { createCity, lamps as mainLamps } from './city';
 import { gatherer } from './gather';
-import { createRail } from './rail';
+import { createGates, gates } from './gates';
+import { RAIL, createRail } from './rail';
 import { BLOCK, COS, SIN, LANES, TURN, GRID, houses, local, straight, world } from './village';
 
 /** Pixels across detail.webp */
@@ -849,7 +850,12 @@ function powerLines(townAt: (x: number, z: number) => number) {
   const g = b.geometry();
   g.setAttribute('color', g.getAttribute('tint'));
   const near = 13, rows = 1, count = (near * 2 + 1) * (rows * 2 + 1);
-  const mesh = new InstancedMesh(g, withAir(new MeshLambertMaterial({ vertexColors: true })), count);
+  const mesh = new InstancedMesh(g, withAir(new MeshLambertMaterial({ vertexColors: true }), (s) => {
+    // They stand in the clouds' shadows like all the rest.
+    Object.assign(s.uniforms, overcast());
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform vec3 uSun; flat varying float dull; ${OVERCAST}`).replace('#include <project_vertex>', '#include <project_vertex>\ndull = overcast(instanceMatrix[3].xyz);');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nflat varying float dull;').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= 1.0 - 0.85 * smoothstep(0.25, 0.6, dull);');
+  }), count);
   mesh.frustumCulled = false;
   const parts = 6, wire = new Float32Array(count * ARMS.length * 2 * parts * 6), wg = new BufferGeometry(), wa = new BufferAttribute(wire, 3);
   wg.setAttribute('position', wa);
@@ -865,7 +871,7 @@ function powerLines(townAt: (x: number, z: number) => number) {
   const spot = (i: number, j: number) => {
     const [x, z] = straight.world(i * STEP + 40, j * ROW + 1290);
     // None near the airfield, and none under the way in to the runway
-    return Math.abs(x) < 1100 && Math.abs(z) < 9000 || inGorge(x, z) || onLake(x, z, 30) || inRiver(x, z, 10) || townAt(x, z) > 0.5 || groundHeight(x, z) > 1500 ? null : [x, drawnHeight(x, z), z];
+    return Math.abs(x) < 1100 && Math.abs(z) < 9000 || inGorge(x, z) || onLake(x, z, 30) || inRiver(x, z, 10) || townAt(x, z) > 0.5 || RAIL.from(x, z) < 14 || groundHeight(x, z) > 1500 ? null : [x, drawnHeight(x, z), z];
   };
   return {
     group,
@@ -1075,10 +1081,10 @@ export function createTerrain(a: Assets, lone: Trees) {
   const group = new Group();
   const material = groundMaterial(a), cast = villageShade(); material.uniforms.thrown.value = cast.texture;
   const mapped = townMap(a); material.uniforms.land.value = mapped.texture;
-  const townAt = (x: number, z: number) => { const t = mapped.at(x, z); return t && (onLake(x, z, 70) || inRiver(x, z, 25)) ? 0 : t; }, city = createCity(townAt), rail = createRail(townAt), yardsAt = (x: number, z: number) => { const t = townAt(x, z); return t > 0 && city.inCity(x, z) ? 0 : t; }, crossed = crossings(townAt, (x, z) => inRiver(x, z, 20)), road = bridged(crossed), close = bushes(a, townAt, road.near), homes = houses(yardsAt), kept = yards(yardsAt), rocks = createRocks((x, z) => !onLake(x, z, 10) && !inRiver(x, z) && !inGorge(x, z)), low = [...scrub(a, townAt), gardens(a, townAt, city.grows)], masts = powerLines(townAt), cars = createTraffic(townAt, (x, z) => inRiver(x, z, 10) || onLake(x, z, 15), road.at), spans = createSpans(crossed);
+  const townAt = (x: number, z: number) => { const t = mapped.at(x, z); return t && (onLake(x, z, 70) || inRiver(x, z, 25)) ? 0 : t; }, city = createCity(townAt), rail = createRail(townAt), met = gates(townAt), barriers = createGates(met, rail.head), yardsAt = (x: number, z: number) => { const t = townAt(x, z); return t > 0 && city.inCity(x, z) ? 0 : t; }, crossed = crossings(townAt, (x, z) => inRiver(x, z, 20)), road = bridged(crossed), close = bushes(a, townAt, road.near), homes = houses(yardsAt), kept = yards(yardsAt), rocks = createRocks((x, z) => !onLake(x, z, 10) && !inRiver(x, z) && !inGorge(x, z)), low = [...scrub(a, townAt), gardens(a, townAt, city.grows)], masts = powerLines(townAt), cars = createTraffic(townAt, (x, z) => inRiver(x, z, 10) || onLake(x, z, 15), road.at, met), spans = createSpans(crossed);
   const land = [ground(FAR, FAR / CELLS.outer, 16, NEAR / 2, material), ground(NEAR, NEAR / CELLS.inner, 8, 0, material)];
   const wild = trees(a, lone.filter(([x, z]) => !inRiver(x, z) && !onLake(x, z, 10)));
-  group.add(cars.mesh, ...land, wild, ...homes.meshes, ...kept.meshes, city.group, rail.group, rocks.group, close.mesh, ...low.map((l) => l.mesh), masts.group, spans.group);
+  group.add(cars.mesh, ...land, wild, ...homes.meshes, ...kept.meshes, city.group, rail.group, ...barriers.meshes, rocks.group, close.mesh, ...low.map((l) => l.mesh), masts.group, spans.group);
   let lamps: Points | null = null;
   const finer = material.clone(); let patch: Group | null = null, wood: ReturnType<typeof spruces> | null = null, winter = false;
   // The clone reads the same pictures, not copies of them.
@@ -1100,7 +1106,7 @@ export function createTerrain(a: Assets, lone: Trees) {
     /** Lamps in the streets and windows, made when the first night falls */
     night(on: boolean) { if (on && !lamps) group.add(lamps = streetLamps(yardsAt, mapped.near)); if (lamps) lamps.visible = on; },
     /** `scale`: pixels of the picture for a point of the screen */
-    update(eye: Vector3, scale = 1, time = 0, to?: Vector3) { for (const g of land) g.userData.update(eye, winter); cast.update(); cars.update(eye, time); spans.update(eye); spans.group.visible = !winter; if (winter) cars.mesh.visible = false; if (lamps) (lamps.material as ShaderMaterial).uniforms.scale.value = scale; kept.update(eye, THRIFT.value, time); homes.update(eye, to); city.update(eye); city.group.visible = !winter; rail.update(eye, time); rail.group.visible = !winter; wild.userData.gather(eye, to); for (const l of [rocks, masts]) l.update(eye); for (const l of [close, ...low]) l.update(eye, to); if (winter) rocks.group.visible = false; // the gorge has crags of its own
+    update(eye: Vector3, scale = 1, time = 0, to?: Vector3) { for (const g of land) g.userData.update(eye, winter); cast.update(); cars.update(eye, time); spans.update(eye); spans.group.visible = !winter; if (winter) cars.mesh.visible = false; if (lamps) (lamps.material as ShaderMaterial).uniforms.scale.value = scale; kept.update(eye, THRIFT.value, time); homes.update(eye, to); city.update(eye); city.group.visible = !winter; rail.update(eye, time); rail.group.visible = !winter; const line = winter ? 1e9 : RAIL.nearest(eye.x, eye.z)[0] < 1e4 ? 0 : Math.hypot(eye.x + 300, eye.z - 8500); const high = eye.y - groundHeight(eye.x, eye.z); barriers.road.visible = line < 9000 && high < 1500; barriers.things.visible = line < 7000 && high < 500; wild.userData.gather(eye, to); for (const l of [rocks, masts]) l.update(eye); for (const l of [close, ...low]) l.update(eye, to); if (winter) rocks.group.visible = false; // the gorge has crags of its own
       if (winter) wood?.update(eye); if (winter) { for (const l of [close, ...low]) l.mesh.visible = false; } },
   };
 }
