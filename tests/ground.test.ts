@@ -98,6 +98,7 @@ it('the coach counts the runway that is left', () => {
   const f = new Flight(); f.spec = PLANES.f35.flight; f.startOnFinal(300); f.controls.throttle = 0.1; f.controls.flaps = 1; f.controls.gearDown = true; f.update(1 / 60);
   // Floating: early it may still settle, late it has to go around, and on a wet runway sooner
   f.vel.set(0, -0.5, -62); f.pos.set(0, 6, 700); expect(hint(f, PLANES.f35, 'landing', 30)).toMatch(/Settle down/);
+  f.pos.y = 30; expect(hint(f, PLANES.f35, 'landing', 30)).toMatch(/Come down gently/); f.pos.y = 6;
   f.pos.z = -700; expect(hint(f, PLANES.f35, 'landing', 30)).toMatch(/Not enough runway/);
   f.pos.z = -300; expect(hint(f, PLANES.f35, 'landing', 30)).toMatch(/Settle down/); f.wet = true; expect(hint(f, PLANES.f35, 'landing', 30)).toMatch(/Not enough runway/);
 });
