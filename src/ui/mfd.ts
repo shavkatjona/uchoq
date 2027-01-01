@@ -80,6 +80,7 @@ export function createMap(w: number, h: number) {
 /** Left: engine and configuration. Right: moving map. */
 export function createScreens() {
   const left = screen(), map = createMap(S, S);
+  let wheels = false;
   const a = left.getContext('2d')!;
 
   function gauge(cx: number, value: number, text: string, label: string, redFrom: number) {
@@ -108,6 +109,8 @@ export function createScreens() {
     left, right: map.canvas,
     /** `found`: what the radar may see; none: the lesson needs the list of gear, flaps and fuel in its place */
     draw(f: Flight, small = false, found?: readonly Vector3[]) {
+      // Moving the gear lever gives the page back to the flight.
+      if (f.controls.gearDown !== wheels) { wheels = f.controls.gearDown; touch.radar = null; }
       // In the air the radar, wheels out the list; a touch changes it. When which page is up is by judgement.
       if (found && (touch.radar ?? (!f.controls.gearDown && !f.onGround))) { map.draw(f, small); radar(a, f, found, small); return; }
       a.fillStyle = '#050c08'; a.fillRect(0, 0, S, S);

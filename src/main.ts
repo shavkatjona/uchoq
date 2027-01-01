@@ -1633,9 +1633,10 @@ stage.addEventListener('pointerup', (e) => {
   const missed = ['fire', 'rocket', 'decoy', 'track'].some((b) => { const r = $(b).getBoundingClientRect(); return r.width > 0 && Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2) < r.width / 2 + 18; });
   if (!quick || missed || mode !== 'flying' || outside || taught || flight.power <= 0.9) return;
   // The F-16's left screen turns its page.
-  const [px, py] = craft.cockpit.under(e.clientX, e.clientY), [sl, st, sw, sh] = craft.cockpit.state;
+  const swapped = craft.plane.id === 'f16' && touch.swapped, chart = swapped ? craft.cockpit.state : craft.cockpit.map;
+  const [px, py] = craft.cockpit.under(e.clientX, e.clientY), [sl, st, sw, sh] = swapped ? craft.cockpit.map : craft.cockpit.state;
   if (craft.plane.id === 'f16' && px > sl && px < sl + sw && py > st && py < st + sh) { touch.radar = !(touch.radar ?? (!flight.controls.gearDown && !flight.onGround)); touch.x = px; touch.y = py; touch.at = performance.now(); nextPanel = nextDials = 0; return; }
-  if (touch.press(...craft.cockpit.under(e.clientX, e.clientY), performance.now(), craft.plane.id === 'f35' ? undefined : craft.cockpit.map)) nextPanel = nextDials = 0;
+  if (touch.press(px, py, performance.now(), craft.plane.id === 'f35' ? undefined : chart)) nextPanel = nextDials = 0;
 });
 
 // Slow phones get fewer pixels instead of fewer frames, and with them fine ground only from closer by: more than half of the drawing time goes there.
@@ -1895,7 +1896,7 @@ function frame(now: number) {
     nextDials = now + 32;
     if (mission === 'duel') touch.stores = [{ name: 'RADAR', left: duel.left.radar, of: DUEL.radar }, { name: 'HEAT', left: duel.left.heat, of: DUEL.heat }, { name: 'GUN', left: duel.rounds, of: craft.plane.gun.rounds }, { name: 'FLARE', left: duel.decoys.left, of: DUEL.flares }];
     else if (mission === 'range') touch.stores = [{ name: 'GUN', left: range.rounds, of: craft.plane.gun.rounds }];
-    if (now > nextPanel) { nextPanel = now + 100; screens.draw(flight, cockpit.small, taught ? undefined : found()); }
+    if (now > nextPanel) { nextPanel = now + 100; touch.swapped = mission === 'range' && !wide; screens.draw(flight, cockpit.small, taught ? undefined : found()); }
     cockpit.draw(flight);
     cockpit.light(flight.quat);
   }

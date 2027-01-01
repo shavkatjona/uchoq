@@ -10,6 +10,8 @@ export const touch = {
   range: RANGES[0] as number, page: 'flight' as Page,
   /** The F-16's left screen: radar or list; null: as the flight asks */
   radar: null as boolean | null,
+  /** The F-16's two screens have changed places, as its SWAP key does it: in target practice the buttons lie over the left one */
+  swapped: false,
   /** What hangs in the bays, how much of it is left and how much there was */
   stores: [] as { name: string; left: number; of: number }[],
   /** The last touch on the picture's grid, and when */
