@@ -18,10 +18,13 @@ export class Hud {
       fragmentShader: (helmet ? 'varying vec3 j;\n#define OVER smoothstep(-.325, -.30, j.y / length(j.yz) + .28 * max(0., abs(j.x / length(j)) - .34))\n' : '#define OVER 1.\n') + 'varying vec3 d; uniform sampler2D map; uniform float half_, lit; uniform vec3 tint; void main() { vec2 p = d.xy / -d.z / HALF; if (d.z > 0. || max(abs(p.x), abs(p.y)) > 1.) discard; float a = texture2D(map, p * .5 + .5).g; a *= OVER; gl_FragColor = vec4(tint * a * lit, a); }'.replace('uniform float half_, lit', 'uniform float lit').replace('HALF', this.half.toFixed(5)) }));
     this.mesh.renderOrder = 20; this.mesh.frustumCulled = false;
   }
+  private still = new THREE.Quaternion();
+  /** Where the head looks now, not where it looked when the signs were drawn: else they flash over the panel in a quick glance down. */
+  glance() { if (this.helmet) this.mesh.onBeforeRender = (_g, _s, cam) => { this.u.jet.value.setFromMatrix4(M4.makeRotationFromQuaternion(Q2.copy(this.still).multiply(cam.getWorldQuaternion(Q)))); }; }
   /** Draws the signs. `q`: how the frame stands in the world. */
   draw(f: Flight, q: THREE.Quaternion, nav: Nav, on: boolean, note: string, off = 0) {
     const d = this.d, S = this.s, C = S / 2, k = C / this.half; d.clearRect(0, 0, S, S); if (!on) { this.t.needsUpdate = true; return; }
-    Q.copy(q).invert(); this.u.inv.value.setFromMatrix4(M4.makeRotationFromQuaternion(Q)); if (this.helmet) this.u.jet.value.setFromMatrix4(M4.makeRotationFromQuaternion(Q2.copy(f.q).invert().multiply(q))); const put = (v: THREE.Vector3): [number, number, boolean] => { V.copy(v).applyQuaternion(Q); return [C + V.x / Math.max(.05, -V.z) * k, C - V.y / Math.max(.05, -V.z) * k, V.z < -.3]; };
+    Q.copy(q).invert(); this.u.inv.value.setFromMatrix4(M4.makeRotationFromQuaternion(Q)); this.still.copy(f.q).invert(); const put = (v: THREE.Vector3): [number, number, boolean] => { V.copy(v).applyQuaternion(Q); return [C + V.x / Math.max(.05, -V.z) * k, C - V.y / Math.max(.05, -V.z) * k, V.z < -.3]; };
     const f14 = this.id === 'f14', f22 = this.id === 'f22', u = S / 1024; d.strokeStyle = d.fillStyle = '#0f0'; d.lineWidth = 4 * u; d.lineCap = 'butt'; d.textBaseline = 'middle'; const tall = innerWidth < innerHeight, big = this.helmet ? 1.22 : tall ? (f22 ? 1.6 : 1.85) : 1.35, font = (n: number) => { d.font = `${n * u * big}px "Share Tech Mono", ui-monospace, Menlo, Consolas, monospace`; }, ln = (...p: number[]) => { d.beginPath(); d.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) d.lineTo(p[i], p[i + 1]); d.stroke(); }, tx = (s: string, x: number, y: number, a: CanvasTextAlign = 'center') => { d.textAlign = a; d.fillText(s, x, y); };
     const bore = Q2.copy(f.q), head = f.heading * D2R, air = f.tas > 25, gs = Math.hypot(f.vel.x, f.vel.z); const vel = air ? V2.copy(f.vel).normalize() : V2.set(0, 0, -1).applyQuaternion(bore);
     // flight path marker
