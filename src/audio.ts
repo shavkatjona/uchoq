@@ -91,6 +91,7 @@ export class Sound {
   private windTone!: BiquadFilterNode;
   /** What the frame and the helmet let through of the air, and the uneven part of it */
   private hood!: BiquadFilterNode;
+  private others!: GainNode; private othersTone!: BiquadFilterNode;
   private torn!: GainNode;
   private tornTone!: BiquadFilterNode;
   /** Rain on the canopy; `rain`: how hard it falls, 0 to 1 */
@@ -238,6 +239,7 @@ export class Sound {
     [this.torn, this.tornTone] = this.hiss('bandpass', 520, 0.7, gusts);
     const taps = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate); patter(taps.getChannelData(0), ctx.sampleRate);
     [this.drops, this.dropsTone] = this.hiss('bandpass', 1300, 0.5, this.flight, taps); [this.sheet] = this.hiss('bandpass', 2100, 0.6);
+    [this.others, this.othersTone] = this.hiss('lowpass', 600, 0.6);
     [this.motor] = this.hiss('bandpass', 900, 9);
     [this.suit, this.suitTone] = this.hiss('bandpass', 3600, 0.8);
     [this.breath, this.valve] = this.hiss('bandpass', 1500, 1.1);
@@ -441,6 +443,17 @@ export class Sound {
   pop() {
     if (!this.ctx) return;
     this.burst('bandpass', 1500, 1.6, 0.16, 0.8); this.burst('highpass', 2600, 0.5, 0.3);
+  }
+
+  /**
+   * The nearest of the other jets (`Others`). Outside it roars past; through the canopy, over the pilot's own noise, only one that comes
+   * really close is heard, as a dull rush. How much the canopy and the helmet take away is a guess.
+   */
+  neighbour(loud: number, pitch: number, outside: boolean) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.others.gain.setTargetAtTime(loud * (outside ? 3.6 : 2.6), t, 0.03);
+    this.othersTone.frequency.setTargetAtTime(Math.min((outside ? 1500 : 480) * pitch * (0.35 + 0.65 * loud), 9000), t, 0.05);
   }
 
   /** A round of the gun bursts on another jet: a dull knock, hardly heard beyond a few hundred metres */

@@ -1,3 +1,4 @@
+import { Others } from './others';
 import { reach } from './sim/reach';
 import './style.css';
 import './hangar.css';
@@ -304,7 +305,9 @@ let grind = 0;
 let outside = false;
 /** Outside, and the camera stands still while the jet passes it */
 let passing = false;
-const heardAt = new Heard();
+const heardAt = new Heard(), others = new Others(), still = new Vector3();
+/** The other jets in the air now */
+const company = (): { pos: Vector3; vel: Vector3 }[] => mission === 'duel' ? [...duel.foes.filter((e) => e.life > 0), ...(duel.mate?.life > 0 ? [duel.mate] : [])] : beside(mission) ? [large] : [];
 let elapsed = 0, clock = 0;
 let width = 0, height = 0;
 let ratio = Math.min(devicePixelRatio || 1, weakPhone ? 1 : 2);
@@ -785,7 +788,7 @@ function start(m: Mission, from = 0, show = false) {
   mode = 'flying'; replay = 0; record.clear();
   elapsed = risen_ = 0; shake = bangs.length = 0; snap = true; outside = false;
   wasOnGround = flight.onGround;
-  vapour.clear(); wakes.clear(); flight.wash = 0; target.group.visible = m === 'landing';
+  vapour.clear(); wakes.clear(); others.clear(); flight.wash = 0; target.group.visible = m === 'landing';
   balloons.clear(); smoke.clear(); decoys.clear(); balloons.group.visible = m === 'range';
   land.gorge(canyon(m)); hud.snow(canyon(m) || picked(m) === 'fog' || picked(m) === 'dawn' || (picked(m) === 'night' && amplified)); sky.material.uniforms.winter.value = canyon(m) ? 1 : 0; ground.group.visible = canyon(m);
   // The race runs through the same gorge, with the same bridges in it.
@@ -1741,7 +1744,7 @@ function frame(now: number) {
         else if (what === 'doors') { sound.clunk(); thump('light'); }
         else if (what === 'drop') { sound.eject(); thump('medium'); shake = Math.max(shake, 0.35); }
         else if (what === 'lit') { sound.ignite(outside); thump('heavy'); shake = Math.max(shake, 0.9); }
-        else if (what === 'pass') { sound.pass(); thump('medium'); shake = Math.max(shake, 0.7); }
+        else if (what === 'pass') { thump('medium'); shake = Math.max(shake, 0.7); }
         else if (what === 'launch') bang(at, 'rocket');
         else if (what === 'hit') { bang(at, 'round'); thump('light'); }
         else if (what === 'struck') { slipped = clock + 0.42; sound.clunk(); thump('medium'); shake = Math.max(shake, 0.8); }
@@ -1928,6 +1931,8 @@ function frame(now: number) {
   if (mode === 'flying') heardAt.put(elapsed, flight.pos, flight.vel); else if (mode !== 'paused') heardAt.forget();
   sound.rain = falling();
   sound.update(flight, craft.plane.sound, mode === 'flying', outside, pilot.strain, outside && passing ? heardAt.listen(eye.position) : undefined);
+  if (mode === 'flying') others.listen(elapsed, outside ? eye.position : flight.pos, outside && passing ? still : flight.vel, company()); else if (mode !== 'paused') others.clear();
+  sound.neighbour(others.loud * (outside ? 1 : others.rush), others.pitch, outside);
   sound.gun(mode === 'flying' && !!gunner()?.firing, craft.plane.gun.rate, outside);
 }
 
