@@ -2,6 +2,7 @@ import { miles, pounds, pph } from '../ui/units';
 import { FEET, KNOTS, clamp, type Flight } from '../sim/flight';
 import { readings } from './readings';
 import { messages } from './messages';
+import { touch } from './touch';
 import { BEARING } from '../world/air';
 import type { DrawPanel, PanelSpec } from './cockpit';
 import { fuelFlow, horizon } from './panorama';
@@ -18,11 +19,29 @@ export const HORNET: PanelSpec = {
   },
 };
 
+/** Nothing under the wings and the wheels in: then the left screen shows the flight controls by itself */
+export const clean = (f: Flight) => !f.controls.gearDown && !f.onGround && f.stores === 0;
+
+const DEG = 180 / Math.PI;
+/** Where each pair of surfaces stands, left and right, in whole degrees, as the model outside moves them. Positive: trailing edge down, the leading edge too; rudders: to the right. */
+export function deflections(f: Flight): [name: string, left: number, right: number][] {
+  const { slat, flap, aileron, elevator, rudder } = f.surfaces, low = Math.max(f.spec.droop ?? 0, 0.36), d = (v: number) => Math.round(v * DEG) || 0;
+  const pair = (at: (sign: number) => number): [number, number] => [d(at(-1)), d(at(1))];
+  return [
+    ['LEF', ...pair(() => Math.min(f.spec.lead, slat + f.airbrake * 0.2))],
+    ['TEF', ...pair((s) => Math.min(low, flap - s * aileron * 0.7 + f.airbrake * 0.5))],
+    ['AIL', ...pair((s) => Math.min(low, flap * (0.6 + 0.4 * f.flaps) - s * aileron - f.airbrake * 0.6))],
+    ['RUD', ...pair((s) => rudder + s * f.airbrake * 0.45)],
+    ['STAB', ...pair((s) => elevator - s * aileron * 0.35)],
+  ];
+}
+
 const GREEN = '#5dff8c', DIM = '#2f9152', LINE = '#1f6b3b', AMBER = '#ffc145', RED = '#ff5340', WHITE = '#f0efe6';
 type G = CanvasRenderingContext2D;
 
 export function hornetPanel(map: HTMLCanvasElement): DrawPanel {
   const burn = fuelFlow();
+  let wheels = false, held = 0, angles: ReturnType<typeof deflections> = [];
   return (g, f) => {
     const { pitch, bank, heading } = f.attitude();
     const kt = Math.max(f.indicated * KNOTS, f.spec.leastShown ?? 0), ft = f.altitude * FEET, course = heading + BEARING;
@@ -75,11 +94,37 @@ export function hornetPanel(map: HTMLCanvasElement): DrawPanel {
       cell(559, 1168, 122, 'LOAD (G)', readings.load.toFixed(1), Math.abs(readings.load) > 7 ? AMBER : GREEN);
     });
 
-    // Left: the jet from above with its bombs, wheels and flaps
+    // Left: the flight control page, and with something under the wings or the wheels out the jet from above with its bombs, wheels and flaps.
+    // The page shows how far each surface is turned, a box for each channel of its servo valves (crossed out when it fails: none fails here) and the load
+    // limit (aerofly.com/aircraft-tutorials/f18, forum.dcs.world/topic/178092). Where each thing stands and the arrows are from memory.
+    if (f.controls.gearDown !== wheels) { wheels = f.controls.gearDown; touch.controls = null; }
     screen(139, 1117, 214, 213, 12, () => {
-      outline(g, 246, 1188, f);
-      text('GEAR', 151, 1262, 19, DIM, 'left'); text(moving ? '...' : f.gear > 0.5 ? 'DOWN' : 'UP', 151, 1290, 27, moving ? AMBER : f.gear > 0.5 ? GREEN : DIM, 'left');
-      text('FLAPS', 341, 1262, 19, DIM, 'right'); text(`${Math.round(f.flaps * 100)}%`, 341, 1290, 27, f.flaps > 0.01 ? GREEN : DIM, 'right');
+      if (touch.controls ?? clean(f)) {
+        const now = performance.now(); if (now - held > 140 || now < held || !angles.length) { held = now; angles = deflections(f); }
+        angles.forEach(([name, left, right], i) => {
+          const y = 1138 + i * 33;
+          text(name, 246, y, 18, DIM);
+          for (const [v, side] of [[left, -1], [right, 1]] as const) {
+            const x = 246 + side * 53;
+            text(String(Math.abs(v)), x + (v ? 7 : 0), y, 27);
+            // The arrow says which way the trailing edge went
+            if (v) {
+              g.save(); g.translate(x + 7 - (Math.abs(v) > 9 ? 25 : 18), y); g.rotate(name === 'RUD' ? Math.sign(v) * Math.PI / 2 : v > 0 ? Math.PI : 0);
+              g.fillStyle = GREEN; g.beginPath(); g.moveTo(0, -8); g.lineTo(5.5, 5); g.lineTo(-5.5, 5); g.fill(); g.restore();
+            }
+            // Four channels move the flaps and the tail, two the rest
+            const n = name === 'LEF' || name === 'AIL' || name === 'RUD' ? 2 : 4;
+            g.strokeStyle = LINE; g.lineWidth = 2;
+            for (let c = 0; c < n; c++) g.strokeRect(246 + side * 93 - 7 + (n === 4 ? (c % 2) * 9 - 4.5 : 0), y - 11 + (n === 4 ? c >> 1 : c) * 11, n === 4 ? 9 : 14, 11);
+          }
+        });
+        // Cautions and advisories stand there, once there are any
+        if (!f.controls.brake && f.afterburner <= 0.05 && !messages(f).some(([name, kind]) => kind === 'caution' || name === 'ENG FAIL')) text(`G-LIM ${f.spec.maxLoad.toFixed(1)} G`, 246, 1306, 21);
+      } else {
+        outline(g, 246, 1188, f);
+        text('GEAR', 151, 1262, 19, DIM, 'left'); text(moving ? '...' : f.gear > 0.5 ? 'DOWN' : 'UP', 151, 1290, 27, moving ? AMBER : f.gear > 0.5 ? GREEN : DIM, 'left');
+        text('FLAPS', 341, 1262, 19, DIM, 'right'); text(`${Math.round(f.flaps * 100)}%`, 341, 1290, 27, f.flaps > 0.01 ? GREEN : DIM, 'right');
+      }
       // Cautions in large letters and one line of advisories cover the lower part of this screen, whatever it shows (forum.dcs.world/topic/208521); size and words by judgement.
       // What is dangerous at once has the red lamps and the head-up display instead.
       const cautions = messages(f).filter(([name, kind]) => kind === 'caution' || name === 'ENG FAIL').map(([name]) => name).slice(0, 3);
