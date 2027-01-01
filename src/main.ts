@@ -1741,7 +1741,8 @@ let pieces: Object3D[] | null = null, making: Promise<unknown>[] = [], made = fa
 function behind() {
   if (++painted < 3) return false;
   if (made) return true;
-  pieces ??= [...world.children.filter((o) => o.visible && !(o as Light).isLight), craft.jet.group];
+  // The sparks too: a tail that scrapes must not wait for them.
+  pieces ??= [...world.children.filter((o) => (o.visible || o === decoys.group) && !(o as Light).isLight), craft.jet.group];
   const next = pieces.shift();
   // The jet stands in the hangar now, and is lit there by other lamps.
   if (next) making.push(renderer.compileAsync(next, eye, world).catch(() => { /* the first picture makes it */ }));
@@ -1854,6 +1855,8 @@ function frame(now: number) {
       thump(hit > 3 ? 'heavy' : 'medium');
     }
     if (flight.scraping && (grind -= dt) <= 0) { grind = 0.13; sound.scrape(outside); shake = Math.max(shake, 0.9); thump('medium'); }
+    // Seen from outside the tail pipe throws sparks.
+    if (flight.scraping && outside) { lit = clock; const [far, deep] = flight.spec.feet.tail; v.set(0, -deep, far).applyQuaternion(flight.quat).add(flight.pos); v.y = drawnHeight(v.x, v.z) + 0.1; decoys.sparks(v, flight.vel, Math.min(24, Math.ceil(flight.speed * dt * 8))); }
     wasOnGround = flight.onGround;
     stopped = flight.touchdown && flight.onGround && flight.speed < 3 ? stopped + dt : 0;
   }
