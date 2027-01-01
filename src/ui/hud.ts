@@ -630,7 +630,10 @@ export function createHud(canvas: HTMLCanvasElement) {
           g.save(); g.lineWidth *= good ? 1.7 : 1;
           g.beginPath(); g.moveTo(x + 5 * u, mid - tall); g.lineTo(x, mid - tall); g.lineTo(x, mid + tall); g.lineTo(x + 5 * u, mid + tall); g.moveTo(x, mid); g.lineTo(x + 5 * u, mid); g.stroke(); g.restore();
           const word = good ? 'ON SPEED' : off > 0 ? 'SLOW' : 'FAST';
-          last = () => { font(10.5, 700); const wide = g.measureText(word).width + 4 * u; g.clearRect(x - 7 * u - wide, mid - 7 * u, wide + 4 * u, 14 * u); text(word, x - 5 * u, mid + 4 * u, 'right'); };
+          last = () => { font(10.5, 700); const wide = g.measureText(word).width + 4 * u, edge_ = tl.x + 9 * u;
+            // With the wind from the side the bracket comes near the edge of the narrow glass: the word goes above it, or it would be cut.
+            const fits = x - 5 * u - wide > edge_, left = fits ? x - 7 * u - wide : Math.max(edge_, x - wide * 0.6), base = fits ? mid + 4 * u : mid - tall - 5 * u;
+            g.clearRect(left, base - 11 * u, wide + 4 * u, 14 * u); if (fits) text(word, x - 5 * u, base, 'right'); else text(word, left + 2 * u, base, 'left'); };
         }
       }
 
