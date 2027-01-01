@@ -753,7 +753,13 @@ export function createHud(canvas: HTMLCanvasElement) {
       const vs = Math.round(readings.climb * FEET * 60 / 50) * 50;
       text(`${vs > 0 ? '+' : ''}${vs}`, br.x - 5 * u, boxY + 25 * u, 'right');
       // Radar height: straight down to the ground below, which is not always as low as the runway.
-      if (f.heightAboveGround < 450) text(`R ${Math.round(Math.max(0, readings.above) * FEET)}`, br.x - 5 * u, boxY + 38 * u, 'right');
+      // On a narrow glass it goes over to the left while the runway or the flight path marker is where it stands.
+      if (f.heightAboveGround < 450) {
+        const under = (d: Vector3) => { const p = project(d); return d.dot(f.vel) > 0 && p.x > br.x - 58 * u && p.y > boxY + 16 * u && p.y < boxY + 62 * u; };
+        const away = tight && f.controls.gearDown && !f.onGround && (under(dir.copy(f.vel).normalize()) || [1, -1].some((end) => under(dir.set(0, 0, RUNWAY.halfLength * end).sub(f.pos).normalize())));
+        const words = `R ${Math.round(Math.max(0, readings.above) * FEET)}`, y = boxY + (away && glass.peak && readings.peak >= PEAK_FROM ? 51 : 38) * u;
+        if (away) { g.clearRect(lx - 2 * u, y - 11 * u, 42 * u, 13 * u); text(words, lx, y, 'left'); } else text(words, br.x - 5 * u, y, 'right');
+      }
 
       // Heading tape
       const top = tl.y + 22 * u, deg = (heading + BEARING) / DEG;
