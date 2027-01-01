@@ -425,7 +425,7 @@ function groundMaterial(a: Assets) {
         float plain = (1.0 - lawn) * (1.0 - bed), charted = 1.0 - smoothstep(22000.0, 24000.0, m); // the map of the towns ends there, the fields go on
         vec2 q2 = gridded(p);
         float lived = texture2D(land, p / ${MID.toFixed(1)} + 0.5).r * smoothstep(135.0, 165.0, beyond), built = smoothstep(0.25, 0.42, lived * (1.0 + (2.2 * a3.g + 1.6 * a2.g) * smoothstep(700.0, 1800.0, d))) * plain * charted;
-        float close = 0.0, flat_ = 0.0;
+        float close = 0.0, flat_ = 0.0, sunk = 0.0, rut = 0.0;
         // What each of these branches adds fades to nothing at its border, so the coarse pixels there do not show.
         // Beyond 8 km none of this can be made out, and skipping it keeps phones cool.
         // Outside the better pictures the fields go on far beyond the reach of their furrows: plain strips of colour, as long as they are wider than a pixel.
@@ -467,12 +467,13 @@ function groundMaterial(a: Assets) {
         float sown = pow(fract(pick * 31.0 + strip * 0.37), own.z);
         vec3 kind = sown < 0.3 ? vec3(0.085, 0.135, 0.035) : sown < 0.5 ? vec3(0.14, 0.17, 0.05) : sown < 0.72 ? vec3(0.172, 0.136, 0.098) : sown < 0.88 ? vec3(0.30, 0.24, 0.13) : vec3(0.045, 0.075, 0.025);
         soft = mix(soft * (0.8 + 0.4 * fract(sown * 9.0)), kind, sown > 0.5 && sown < 0.72 ? 0.80 : 0.6);
-        vec3 crop = texture2D(field, (pick < 0.5 ? q2 : q2.yx) / 128.0).rgb;
+        // Drawn out four times along the furrows, as the plough and the drill leave it: round spots crossed with the rows would look like a net.
+        vec3 crop = texture2D(field, (pick < 0.5 ? q2 : q2.yx) * vec2(1.0, 0.23) / 128.0).rgb;
         // Cotton and ploughed land lie in rows. Corn stands close like a fur, and only the tractor's two wheels leave lines in it, every 16 m.
         bool corn = sown < 0.5 || (sown > 0.72 && sown < 0.88);
         float rows = (crop.r - 0.45) * (0.25 + 0.5 * fract(pick * 7.0)) * (corn ? 0.16 : 0.60) * exp(-d / 420.0) + ((crop.g - 0.5) * 1.3 + (crop.b - 0.5) * 0.9 * smoothstep(150.0, 900.0, d)) * smoothstep(-200.0, 900.0, d);
         if (corn && d < 3000.0) { float u = pick < 0.5 ? q2.x : q2.y; rows -= 0.42 * line(abs(abs(mod(u + 0.5 * a2.g, 16.0) - 8.0) - 0.9), 0.28, fwidth(u)) * smoothstep(3000.0, 1200.0, d); }
-        float dug = 0.0;
+        float dug = 0.0; sunk = (0.45 - crop.r) * (corn ? 0.10 : 0.26) * exp(-d / 420.0);
         if (d < 1100.0) {
           // Close by, what rushes past: uneven growth with thin spots, and the earth ditches that bring the water across the rows, every 40 m.
           float v = pick < 0.5 ? q2.y : q2.x, near_ = smoothstep(1100.0, 250.0, d), ditch = abs(mod(v + 1.6 * a2.b + 0.5 * a1.g, 40.0) - 20.0), wv = fwidth(v);
@@ -483,6 +484,7 @@ function groundMaterial(a: Assets) {
         float edge = min(rim.x, rim.y) + a2.r * 1.5;
         float track = (1.0 - smoothstep(1.8, 2.6, edge)) * (1.0 - 0.6 * smoothstep(0.45, 0.3, edge)), verge = smoothstep(2.4, 3.2, edge) * (1.0 - smoothstep(4.5, 7.0, edge));
         flat_ = plain * (1.0 - built) * (1.0 - smoothstep(0.004, 0.02, slope));
+        rut = max(line(abs(edge - 0.95), 0.24, pixel) * smoothstep(900.0, 300.0, d), dug) * flat_;
         vec3 farm = mix(c, mix(soft, c, 0.18), flat_) * (1.0 + rows * (0.4 + 0.6 * flat_));
         // The satellite's camera made dry fields orange: from low down the soil here is a pale greyish brown.
         farm = mix(farm, dot(farm, vec3(0.3, 0.6, 0.1)) * vec3(1.20, 0.98, 0.70), 0.75 * smoothstep(1.16, 1.45, farm.r / max(farm.g, 0.002)) * smoothstep(3000.0, 1200.0, d));
@@ -638,10 +640,14 @@ function groundMaterial(a: Assets) {
           // Rain soaks in: bare earth and dirt tracks turn dark, dry grass loses its straw yellow. Water stands in the ruts and hollows and shows the sky.
           float bare = smoothstep(0.98, 1.20, c.r / max(c.g, 0.002)) * (1.0 - wet), grey = dot(c, vec3(0.3, 0.6, 0.1));
           c = mix(c, vec3(grey) * vec3(0.96, 1.02, 0.86), 0.28 * uRain) * mix(vec3(1.0), mix(vec3(0.84, 0.88, 0.90), vec3(0.60, 0.57, 0.56), bare), uRain);
-          float stand = bare * (1.0 - rock) * smoothstep(0.03, 0.008, slope) * smoothstep(2600.0, 900.0, d) * uRain * (1.0 - lawn) * smoothstep(0.15, 0.19, 0.36 * a2.b + 0.42 * a3.g + 0.52 * a1.b * f1);
+          // It fills the wheel ruts and ditches first, then the furrows of the low places, and turns the mud round it dark. It is brown itself: only
+          // at a flat angle, and where it lies open, does it show the sky.
+          float low = 0.36 * a2.b + 0.42 * a3.g + 0.40 * a1.b * f1 + sunk, level = (1.0 - rock) * smoothstep(0.03, 0.008, slope) * smoothstep(2600.0, 900.0, d) * uRain * (1.0 - lawn);
+          float stand = level * max(bare * smoothstep(0.165, 0.235, low), rut * smoothstep(-0.10, 0.10, a2.b + 0.5 * a3.g));
+          c *= 1.0 - 0.42 * level * bare * smoothstep(0.03, 0.17, low);
           if (stand > 0.0) {
-            vec3 look = normalize(ray); look.y = abs(look.y);
-            c = mix(c, mix(c * 0.8 + vec3(0.03, 0.03, 0.028), skyColor(look) / max(uLit, 0.004), 0.16 + 0.70 * pow(1.0 - look.y, 4.0)), stand * 0.85);
+            vec3 look = normalize(ray); look.y = abs(look.y); float flat3 = pow(1.0 - look.y, 4.0);
+            c = mix(c, mix(vec3(0.082, 0.070, 0.054), skyColor(look) / max(uLit, 0.004), 0.06 + 0.66 * flat3), stand * (0.55 + 0.35 * smoothstep(0.2, 0.9, stand)));
           }
         }
         vec3 pool = vec3(0.0);
