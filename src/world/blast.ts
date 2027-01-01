@@ -1,3 +1,4 @@
+import { SIGHT } from './nightsight';
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Group, Points, ShaderMaterial, Vector3, type Camera, type WebGLRenderer } from 'three';
 import type { Burst } from '../sim/strike';
 import { AIR, SUN_DIR as SUNWARD, WEATHER } from './air';
@@ -50,7 +51,7 @@ export function createBlast() {
   }));
   const glow = new Points(g, new ShaderMaterial({
     transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms, vertexShader,
-    fragmentShader: 'varying vec4 l, t; varying vec3 sun, ray; void main(){ float r = length(gl_PointCoord * 2.0 - 1.0); if (l.y <= 0.0 || r > 1.0) discard; gl_FragColor = vec4(vec3(1.0, 0.55, 0.2) * pow(1.0 - r, 1.6) * l.y * l.y * 0.8, 1.0); }',
+    fragmentShader: 'varying vec4 l, t; varying vec3 sun, ray; void main(){ float r = length(gl_PointCoord * 2.0 - 1.0); if (l.y <= 0.0 || r > 1.0) discard; gl_FragColor = vec4(vec3(1.0, 0.55, 0.2) * pow(1.0 - r, 1.6) * l.y * l.y * 0.8, 1.0);' + SIGHT + '}',
   }));
   dust.frustumCulled = glow.frustumCulled = false; dust.renderOrder = 6; glow.renderOrder = 7;
   const group = new Group(); group.add(dust, glow);

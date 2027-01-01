@@ -1,3 +1,4 @@
+import { SIGHT } from './nightsight';
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Group, Points, ShaderMaterial, Vector3 } from 'three';
 import { BURN, LIT, type Flare } from '../sim/flares';
 import { AIR, WEATHER } from './air';
@@ -58,7 +59,7 @@ export function createFlareScene() {
     transparent: true, depthWrite: false, uniforms, vertexShader: vertexShader(false),
     // White where it burns, a rim of yellow
     fragmentShader: `varying float b; void main(){ float r = length(gl_PointCoord * 2.0 - 1.0); if (r > 1.0) discard;
-      gl_FragColor = vec4(mix(vec3(1.0, 0.98, 0.92), vec3(1.0, 0.74, 0.32), smoothstep(0.45, 1.0, r)), smoothstep(1.0, 0.55, r) * min(1.0, b * 1.3));
+      gl_FragColor = vec4(mix(vec3(1.0, 0.98, 0.92), vec3(1.0, 0.74, 0.32), smoothstep(0.45, 1.0, r)), smoothstep(1.0, 0.55, r) * min(1.0, b * 1.3)); ${SIGHT}
       #include <colorspace_fragment>
     }`,
   }));
@@ -68,7 +69,7 @@ export function createFlareScene() {
     fragmentShader: `varying float b; void main(){ vec2 c = gl_PointCoord * 2.0 - 1.0; float r = length(c); if (r > 1.0) discard;
       float ray = exp(-abs(c.x) * 38.0) + exp(-abs(c.y) * 38.0) + 0.5 * (exp(-abs(c.x + c.y) * 34.0) + exp(-abs(c.x - c.y) * 34.0));
       float m = pow(1.0 - r, 3.6) * 0.7 + ray * pow(1.0 - r, 2.0) * 0.22;
-      gl_FragColor = vec4(vec3(1.0, 0.86, 0.60) * m * b, 1.0);
+      gl_FragColor = vec4(vec3(1.0, 0.86, 0.60) * m * b, 1.0); ${SIGHT}
       #include <colorspace_fragment>
     }`,
   }));

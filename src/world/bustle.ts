@@ -1,3 +1,4 @@
+import { SIGHT } from './nightsight';
 import { AdditiveBlending, BufferAttribute, BufferGeometry, CustomBlending, DoubleSide, Group, Mesh, MinEquation, OneFactor, ShaderMaterial, Vector4, type DataArrayTexture, type Vector3 } from 'three';
 import { STANDS } from '../sim/field';
 import { WEATHER } from './air';
@@ -128,7 +129,7 @@ export function createBustle(materials: DataArrayTexture, shade: Parameters<type
     fragmentShader: `varying vec3 c, q; void main(){ float a, r = length(q.xy);
       if (q.z > 1.5 && q.z < 2.5) { float x = (q.x + 1.0) * 0.5; a = smoothstep(0.0, 0.16, x) * (1.0 - x) * (1.0 - x) * (1.0 - q.y * q.y) * 1.3; }
       else a = 0.35 * smoothstep(1.0, 0.0, r) + smoothstep(0.5, 0.15, r);
-      gl_FragColor = vec4(c * a, 1.0); }`,
+      gl_FragColor = vec4(c * a, 1.0); ${SIGHT} }`,
   }));
   lamps.frustumCulled = false; lamps.renderOrder = 7;
   group.add(bodies, cast, lamps);
