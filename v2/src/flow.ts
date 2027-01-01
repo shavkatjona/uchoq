@@ -96,7 +96,7 @@ export class Flow {
     this.away = (this.step.id === 'final' || this.step.id === 'down') && !f.onGround && this.lost < 0 && f.c.throttle > .78 && this.kt > f.s.app - 5 /* slower, full power only mends the speed */ && field(f.pos)[0] < AIM + 2500 ? this.away + dt : 0; if (this.away > 1 && f.vel.y > 2 && f.agl > 20) this.around();
     if (!f.onGround && f.agl > 12 && (this.step.id === 'final' || this.step.id === 'slow' || this.step.id === 'down' && this.toField < 4000)) { const u = field(f.pos)[0]; if (u < -100 || (u < AIM + 1500 && f.vel.y > 4 && f.agl > 45)) this.around(); }
     if (!this.bent && !f.onGround && Math.max(f.harm.gear, f.harm.flap) >= 1) { this.bent = true; const wheels = f.harm.gear >= 1, n = wheels ? 'Shassi' : 'Zakrilka'; if (this.at('rotate') && !this.at('back')) { this.turnBack(`${n} shikastlandi: aerodromga qayting`, `${n} endi yig‘ilmaydi. Tezlikni ${this.f.limits[wheels ? 'gear' : 'flap']} tugundan oshirmang,`); this.go('back'); } }
-    this.strayOff(); if (this.step.id === 'final' && !f.onGround && this.t > .5) { if (!this.s.on.gear && f.harm.gear < 1) this.go('down'); else if (this.index('flapdn') > 0 && !this.s.on.flap && f.harm.flap < 1) this.go('flapdn'); } // taken in again by mistake: asked for once more
+    this.strayOff(); if (this.step.id === 'down' && !f.onGround && f.agl < 40) this.around(); /* too low for the gear to come out in time */ if (this.step.id === 'final' && !f.onGround && this.t > .5) { if (!this.s.on.gear && f.harm.gear < 1) this.go('down'); else if (this.index('flapdn') > 0 && !this.s.on.flap && f.harm.flap < 1) this.go('flapdn'); } // taken in again by mistake: asked for once more
     let moved = false; while (!this.over && this.t > .25 && this.step.done(this)) { if (this.i === this.steps.length - 1) { this.over = true; break; } this.i++; this.still = 0; moved = true; const t = this.t; this.t = .3; void t; if (this.step.id === 'line' || this.step.id === 'run' || this.step.id === 'final') break; }
     if (moved) { this.t = 0; this.onStep(this.step); }
   }
@@ -130,11 +130,13 @@ export class Flow {
   /** Metres to the place before the hangar, along the yellow line. */
   left() { const r = HOME[this.bay], [u, v] = field(this.f.pos); let best = 1e9, left = 0, sum = 0; for (let i = r.length - 1; i > 0; i--) { const [a, b] = [r[i - 1], r[i]], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy), t = clamp(((u - a[0]) * dx + (v - a[1]) * dy) / (l * l)), d = Math.hypot(u - a[0] - dx * t, v - a[1] - dy * t); if (d < best) { best = d; left = sum + l * (1 - t); } sum += l; } return left; }
   /** Which way to turn to come onto the middle line: for 07, or for the way back to the beginning of the runway. Far aside it points straight at the runway, near it along it. */
-  private onto(back = false) { const v = field(this.f.pos)[1], lean = clamp(v * 2.5, -90, 90), e = turn(this.f.heading, back ? 256.6 - lean : 76.6 + lean), d = Math.round(Math.abs(e) / 5) * 5, mid = turn(this.f.heading, v > 0 ? 166.6 : 346.6); return d < 10 ? '' : d > 140 ? `, orqaga buriling, ${mid > 0 ? 'o‘ngga' : 'chapga'}` : `, ${e > 0 ? 'o‘ngga' : 'chapga'} buriling, ${d}°`; }
+  private onto(back = false) { const v = field(this.f.pos)[1], lean = clamp(v * 2.5, -90, 90), e = turn(this.f.heading, back ? 256.6 - lean : 76.6 + lean), d = Math.round(Math.abs(e) / 5) * 5, mid = turn(this.f.heading, v > 0 ? 166.6 : 346.6); return d < (Math.abs(v) < 4 ? 15 : 10) ? '' : d > 140 ? `, orqaga buriling, ${mid > 0 ? 'o‘ngga' : 'chapga'}` : `, ${e > 0 ? 'o‘ngga' : 'chapga'} buriling, ${d}°`; }
   /** Far above the way down to the runway. */
   high() { return this.f.pos.y > 700 + .075 * this.toField ? ', pastroq tushing' : ''; }
-  /** The gear is still in and the ground near: only full power helps. */
-  get late() { return this.step.id === 'down' && !this.f.onGround && this.f.agl < 40; }
+  /** Once more round, and the ground still near: first full power. */
+  get late() { return this.step.id === 'back' && !this.f.onGround && this.f.agl < 60; }
+  /** Climbing away with the wheels still out. */
+  get hang() { return this.step.id === 'back' && this.f.agl >= 60 && this.s.on.gear && this.f.harm.gear < 1; }
   /** Where the runway lies, seen from the seat. */
   private side() { const v = field(this.f.pos)[1], e = turn(this.f.heading, v > 0 ? 166.6 : 346.6); return Math.abs(e) < 30 ? 'oldinda' : Math.abs(e) > 150 ? 'orqada' : e > 0 ? 'o‘ngda' : 'chapda'; }
   private strayed: { at: number; say: string } | null = null;
