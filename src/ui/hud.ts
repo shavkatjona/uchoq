@@ -772,7 +772,7 @@ export function createHud(canvas: HTMLCanvasElement) {
       const wheels = !glass.helmet && f.controls.gearDown;
       g.clearRect(lx - 2 * u, boxY + 15 * u, 42 * u, (glass.helmet ? 53 : tight ? glass.peak && readings.peak >= PEAK_FROM ? 26 : 13 : wheels ? 26 : 39) * u);
       text(`G ${readings.load.toFixed(1)}`, lx, boxY + 25 * u, 'left');
-      if (!tight) { text(`α ${(readings.alpha / DEG).toFixed(0)}°`, lx, boxY + 38 * u, 'left'); if (!wheels) text(`M ${readings.mach.toFixed(2)}`, lx, boxY + 51 * u, 'left'); }
+      if (!tight) { text(`α ${Math.round(readings.alpha / DEG) || 0}°`, lx, boxY + 38 * u, 'left'); if (!wheels) text(`M ${readings.mach.toFixed(2)}`, lx, boxY + 51 * u, 'left'); }
       // The F-16 and the F/A-18 keep the hardest pull of the flight on the glass.
       if (glass.peak && readings.peak >= PEAK_FROM) text(`MAX ${readings.peak.toFixed(1)}`, lx, boxY + (tight ? 38 : 64) * u, 'left');
       if (glass.helmet) {
