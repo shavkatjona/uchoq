@@ -26,7 +26,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 /* Low sun from behind: it makes bright what is bright and leaves black black. */
 #cockpit[data-light=dawn] #glow{mix-blend-mode:color-dodge}#cockpit[data-light=dawn] #sweep{background:radial-gradient(60% 40% at 50% 55%,#8c5420,#6e3c14 45%,#000 85%)}
 #dials{inset:auto 0 auto 0}
-#cockpit.turned{-webkit-mask:linear-gradient(90deg,var(--edge,#0000) 1%,#000 12%,#000 88%,var(--edge,#0000) 99%);mask:linear-gradient(90deg,var(--edge,#0000) 1%,#000 12%,#000 88%,var(--edge,#0000) 99%)}#rails{transition:opacity .18s}#cockpit.turned #rails{opacity:0}
+#cockpit.turned{-webkit-mask:linear-gradient(90deg,var(--edge,#0000) 1%,#000 12%,#000 88%,var(--edge,#0000) 99%);mask:linear-gradient(90deg,var(--edge,#0000) 1%,#000 12%,#000 88%,var(--edge,#0000) 99%)}#cockpit.turned #rails{opacity:var(--struts,0)}
 
 #rails{top:0;height:100%;overflow:visible}
 /* Sideways the canopy is one clear bubble: the bow at the top of the picture is cut away. */
