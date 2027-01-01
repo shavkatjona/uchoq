@@ -44,9 +44,29 @@ for i in range(-6, 7):  # purlins
 for b in (-26, 0, 26):
     for x in (-5.5, 5.5):
         for y in (-7.8, 0, 7.8): box('lamp', (b + x, y, 7.0), (1.5, .35, .08)); box('steel', (b + x, y, 7.12), (1.6, .45, .14))
-# things along the walls
+# pipes, trays, heaters and the small iron of the building (what stands on the floor comes from shop.py)
+for y in (-9.6, 9.6):  # sprinkler mains with their heads
+    for s in (-1, 1): beam('red', (s * .2, y, 7.62), (s * 38.6, y, 7.62), .09)
+    for i in range(-12, 13): box('red', (i * 3, y, 7.52), (.03, .03, .16)); box('steel', (i * 3, y, 7.43), (.07, .07, .02))
+for x in (-38.4, -13.6, 12.4, 38.2): box('steel', (x, 0, 7.18), (.3, D - 1, .05)); box('steel', (x - .15, 0, 7.22), (.02, D - 1, .1)); box('steel', (x + .15, 0, 7.22), (.02, D - 1, .1))
 for b in (-26, 0, 26):
-    box('red', (b + 11.9, -6, .8), (.35, .35, 1.1)); box('red', (b + 11.9, -6.6, .8), (.35, .35, 1.1)); box('door', (b - 11.6, -3, .55), (1.0, 2.2, 1.1)); box('red', (b - 11.6, -.6, .5), (.9, 1.3, 1.0)); box('steel', (b - 11.9, 3.5, 1.0), (.5, 2.0, 2.0)); box('yellow', (b - 11.2, 7, .35), (1.4, 2.4, .5))
+    for s in (-1, 1):  # glowing-tube heaters under the roof, with their hoods
+        box('door', (b + s * 9.4, 0, 6.7), (.55, 9, .05)); box('door', (b + s * 9.4 - .27, 0, 6.64), (.03, 9, .14)); box('door', (b + s * 9.4 + .27, 0, 6.64), (.03, 9, .14)); beam('steel', (b + s * 9.4 - .1, -4.4, 6.62), (b + s * 9.4 - .1, 4.4, 6.62), .07); beam('steel', (b + s * 9.4 + .1, -4.4, 6.62), (b + s * 9.4 + .1, 4.4, 6.62), .07); box('red', (b + s * 9.4, 4.7, 6.66), (.3, .4, .25))
+        for y in (-4, 4): beam('steel', (b + s * 9.4, y, 6.7), (b + s * 9.4, y, 7.35), .02)
+    for e in (-1, 1):  # ribs, rails and rollers of the doors
+        for s in (-1, 1):
+            for k_ in range(2):
+                y = e * (D / 2 + .45 + k_ * .25); x = b + s * 11.55
+                for q in (-1.05, -.35, .35, 1.05): box('door', (x + q, y - e * .08, 3.35), (.07, .05, 6.5))
+                for z in (.12, 1.7, 3.3, 4.9, 6.55): box('door', (x, y - e * .08, z), (2.16, .05, .09))
+        box('steel', (b, e * (D / 2 + .57), .012), (25.4, .5, .02))
+for y in ys:  # base plates, gussets and bolts of the posts
+    for s in (-1, 1):
+        box('steel', (s * (W / 2 - .2), y, .03), (.6, .55, .05)); beam('steel', (s * (W / 2 - .25), y, 6.2), (s * (W / 2 - 1.6), y, 7.35), .12)
+        for a in (-.22, .22): box('steel', (s * (W / 2 - .2) - s * .25, y + a * .9, .07), (.05, .05, .05))
+for s in (-1, 1):
+    for z in (3.4, 5.0, 6.6): box('steel', (s * (W / 2 - .06), 0, z), (.1, D, .14))
+    beam('steel', (s * (W / 2 - .3), 7.6, 2.5), (s * (W / 2 - .3), 7.6, 7.4), .05); beam('steel', (s * (W / 2 - .3), 7.8, 2.5), (s * (W / 2 - .3), 7.8, 7.4), .05)
 objs = []
 for k, q in parts.items():
     V, F = [], []
@@ -76,7 +96,7 @@ sc = bpy.context.scene; w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes 
 # the front looks to 166.6 degrees, the sun stands at 128 degrees, 38 high
 rel = math.radians(166.6 - 128); el = math.radians(38); d = Vector((math.sin(rel) * -1 * math.cos(el), math.cos(rel) * math.cos(el), math.sin(el))); d.x = -d.x if '--flip' in sys.argv else d.x
 sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN')); sun.data.energy = 3.6; sun.data.angle = .009; sun.data.color = (1, .95, .87); sun.rotation_euler = d.to_track_quat('Z', 'Y').to_euler(); sc.collection.objects.link(sun)
-S = 1024 if '--fast' in sys.argv else 2048; img = bpy.data.images.new('lm', S, S, float_buffer=True); sc.render.engine = 'CYCLES'; sc.cycles.samples = 24 if S == 1024 else 64; sc.cycles.max_bounces = 6; sc.cycles.diffuse_bounces = 5; sc.cycles.use_denoising = False
+S = 1024 if '--fast' in sys.argv else 2048; img = bpy.data.images.new('lm', S, S, float_buffer=True); sc.render.engine = 'CYCLES'; sc.cycles.samples = 24 if S == 1024 else 40; sc.cycles.max_bounces = 6; sc.cycles.diffuse_bounces = 5; sc.cycles.use_denoising = False
 for o in objs: nt = o.data.materials[0].node_tree; n = nt.nodes.new('ShaderNodeTexImage'); n.image = img; nt.nodes.active = n
 b = sc.render.bake; b.use_pass_direct = b.use_pass_indirect = True; b.use_pass_color = False; bpy.ops.object.bake(type='DIFFUSE', margin=4, use_clear=True)
 a = np.array(img.pixels[:], np.float32).reshape(S, S, 4)[..., :3]

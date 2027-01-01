@@ -25,7 +25,7 @@ export class Land {
     };
     this.u.tM.value = ht(this.hm); this.u.tF.value = ht(this.hf);
     const own = { ...this.u, nM: { value: normals(this.hm, RM) }, nF: { value: normals(this.hf, RF) }, near: { value: near }, mid: { value: mid }, far: { value: far }, grass: { value: grass }, grassN: { value: grassN }, soil: { value: soil }, way: { value: way }, kinds: { value: kinds }, time: this.time };
-    const mat = inAir(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), (s) => {
+    const mat = inAir(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 16 }), (s) => {
       Object.assign(s.uniforms, own);
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
         uniform highp sampler2D tM, tF; varying vec3 vW;
@@ -40,8 +40,8 @@ export class Land {
         float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         // The satellite's dots are 10 m wide, so borders of fields melt away close by. Where two sides differ, this finds them and draws the border sharp, with a strip of weeds on it.
         vec3 border(sampler2D t, vec2 uv, vec2 m, vec3 c, float k, float keep) {
-          const vec3 L = vec3(.5, 1.2, .2); vec2 g = vec2(dot(textureLod(t, uv + vec2(8., 0.) * m, 0.).rgb - textureLod(t, uv - vec2(8., 0.) * m, 0.).rgb, L), dot(textureLod(t, uv + vec2(0., 8.) * m, 0.).rgb - textureLod(t, uv - vec2(0., 8.) * m, 0.).rgb, L)); float l = length(g); if (l < .012) return c;
-          g *= 13. / l; vec3 a = textureLod(t, uv + g * m, 0.).rgb, b = textureLod(t, uv - g * m, 0.).rgb, d = a - b; float q = dot(d, d), f = clamp(dot(c - b, d) / max(q, 1e-5), 0., 1.), s = k * smoothstep(.012, .035, l); vec3 o = mix(b, a, smoothstep(.5 - keep, .5 + keep, f));
+          const vec3 L = vec3(.5, 1.2, .2); vec2 g = vec2(dot(textureLod(t, uv + vec2(8., 0.) * m, 0.).rgb - textureLod(t, uv - vec2(8., 0.) * m, 0.).rgb, L), dot(textureLod(t, uv + vec2(0., 8.) * m, 0.).rgb - textureLod(t, uv - vec2(0., 8.) * m, 0.).rgb, L)); float l = length(g); if (l < .02) return c;
+          g *= 13. / l; vec3 a = textureLod(t, uv + g * m, 0.).rgb, b = textureLod(t, uv - g * m, 0.).rgb, d = a - b; float q = dot(d, d), f = clamp(dot(c - b, d) / max(q, 1e-5), 0., 1.), s = k * smoothstep(.02, .085, l); vec3 o = mix(b, a, smoothstep(.5 - keep, .5 + keep, f));
           o = mix(o, vec3(.085, .088, .04), (1. - smoothstep(.06, .06 + keep, abs(f - .5))) * .38 * smoothstep(.04, .1, l)); return mix(c, o, s); }
         float n21(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }`)
         .replace('#include <map_fragment>', `{
@@ -82,18 +82,29 @@ export class Land {
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(1., mix(.16, .34, smoothstep(300., 9000., distance(cameraPosition, vW))), gWet);')
         .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.)).xyz);');
     }, 'land');
-    const geo = (hole: boolean) => { const n = this.cells, h = n / 2, P: number[] = [], I: number[] = []; for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) P.push(i - h, 0, j - h); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = h / 2; if (hole && i >= h - q + 1 && i < h + q - 1 && j >= h - q + 1 && j < h + q - 1) continue; const a = j * (n + 1) + i, b = a + n + 1; if ((i + j) & 1) I.push(a, b, a + 1, a + 1, b, b + 1); else I.push(a, b, b + 1, a, b + 1, a + 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); return g; };
-    const full = geo(false), ring = geo(true);
-    for (let k = 0; k < (PHONE ? 9 : 8); k++) { const m = new THREE.Mesh(k ? ring : full, mat); m.frustumCulled = false; m.receiveShadow = k < 3; m.matrixAutoUpdate = false; m.renderOrder = -2; this.rings.push(m); this.group.add(m); }
+    const geo = (hole: boolean, part: number) => { const n = this.cells, h = n / 2, P: number[] = [], I: number[] = []; for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) P.push(i - h, 0, j - h); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = h / 2; if (hole && i >= h - q + 1 && i < h + q - 1 && j >= h - q + 1 && j < h + q - 1) continue; if ((i < h ? 0 : 1) + (j < h ? 0 : 2) !== part) continue; const a = j * (n + 1) + i, b = a + n + 1; if ((i + j) & 1) I.push(a, b, a + 1, a + 1, b, b + 1); else I.push(a, b, b + 1, a, b + 1, a + 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); return g; };
+    const full = [0, 1, 2, 3].map((p) => geo(false, p)), ring = [0, 1, 2, 3].map((p) => geo(true, p)); // in quarters, so that what is behind the eye is not drawn
+    for (let k = 0; k < (PHONE ? 9 : 8); k++) for (let p = 0; p < 4; p++) { const m = new THREE.Mesh((k ? ring : full)[p], mat); m.frustumCulled = false; this.boxes.push(new THREE.Box3()); m.receiveShadow = k < 3; m.matrixAutoUpdate = false; m.renderOrder = -2; this.rings.push(m); this.group.add(m); }
     await this.stand([things, more]);
     return this;
   }
   private time = { value: 0 }; private plots: { at: THREE.Vector3; m: THREE.Object3D; far: number }[] = [];
-  update(eye: THREE.Vector3) {
+  private boxes: THREE.Box3[] = []; private was: number[] = []; private seen = new THREE.Frustum(); private vp = new THREE.Matrix4();
+  update(eye: THREE.Vector3, cam?: THREE.Camera) {
     this.time.value = performance.now() / 1000 % 3600; for (const c of this.plots) c.m.visible = c.at.distanceTo(eye) < c.far;
     // high up the smallest squares are not needed
     const lift = clamp(Math.floor(Math.log2(Math.max(1, eye.y / 900))), 0, 4);
-    this.rings.forEach((m, k) => { const u = this.unit * 2 ** (k + lift), s = u * 2; const x = Math.round(eye.x / s) * s, z = Math.round(eye.z / s) * s; m.matrix.set(u, 0, 0, x, 0, u, 0, 0, 0, 0, u, z, 0, 0, 0, 1); m.matrixWorldNeedsUpdate = true; });
+    if (cam) this.seen.setFromProjectionMatrix(this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    this.rings.forEach((m, i) => {
+      const k = i >> 2, p = i & 3, u = this.unit * 2 ** (k + lift), s = u * 2, x = Math.round(eye.x / s) * s, z = Math.round(eye.z / s) * s, key = x + z * 1e-7 + u * 1e7;
+      if (this.was[i] !== key) {
+        this.was[i] = key; m.matrix.set(u, 0, 0, x, 0, u, 0, 0, 0, 0, u, z, 0, 0, 0, 1); m.matrixWorldNeedsUpdate = true;
+        // how high the ground of this quarter goes: a few places are asked, with room to spare between them
+        const l = this.cells / 2 * u, x0 = p & 1 ? x : x - l, z0 = p & 2 ? z : z - l; let a = 1e9, b = -1e9; for (let q = 0; q < 36; q++) { const h = this.height(x0 + (q % 6) * l / 5, z0 + Math.floor(q / 6) * l / 5); a = Math.min(a, h); b = Math.max(b, h); }
+        const room = Math.min(900, 6 + l * .05 + (b - a) * .5); this.boxes[i].min.set(x0, a - room, z0); this.boxes[i].max.set(x0 + l, b + room, z0 + l);
+      }
+      m.visible = !cam || this.seen.intersectsBox(this.boxes[i]);
+    });
   }
   /** Houses and trees, found on the satellite picture. */
   private async stand(all: Uint8Array[]) {

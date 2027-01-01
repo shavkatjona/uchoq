@@ -1,5 +1,6 @@
 import sys, math; sys.path.insert(0, __file__.rsplit('/', 1)[0])
 from jetlib import *
+from detail import *
 T = lambda d: math.tan(math.radians(d))
 
 def build():
@@ -36,7 +37,7 @@ def build():
     k = .035
     def inner(r, back, sh): return (r[0] - back, [(p[0] + (sh if i in (0, 3) else -sh), p[1] + (-sh if i < 2 else sh), *p[2:]) for i, p in enumerate(r[1])])
     duck = loft('duck', [duct[0], inner(duct[0], .05, k), inner(duct[1], 0, .07), n(8.6, (.62, .42), (1.5, .30), (1.35, -.5), (.60, -.5)), n(10.2, (.45, .35), (1.15, .32), (1.12, -.4), (.45, -.4))], sharp=(0, 1, 2, 3), step=.2, sub=7, closed=True, cap=(False, True), mat='white'); flip(duck)
-    face = lathe('face', [(0, 0), (.0, .42)], (.80, -10.1, -.03), n=32, mat='dark')
+    face = join('face', fan((.80, -10.05, -.03), .42, .15, 24, .5, 'metal', .09, 1, .26))
     # two flat nozzle flaps for each engine
     noz = []
     for z, d in ((.38, 1), (-.28, -1)):
@@ -47,8 +48,9 @@ def build():
             t = (-16.35 - v.co.y) / 1.3; outer = (v.co.z - z) * d > -.02
             v.co.z = z - d * (t * (.13 if outer else .035) + (0 if outer else .12))
         bm.to_mesh(f.data); bm.free(); clean(f); noz.append(pivot(f, (.84, -16.35, z), (1, 0, 0)))
-    wall = [box('sw', (x, -16.75, .05), (.06, .95, .58), 'hot') for x in (.33, 1.34)]
-    core = lathe('core', [(0, .36), (-1.2, .36), (-1.2, 0)], (.84, -16.6, .05), n=32, mat='hot'); flip(core)
+    for f, d in zip(noz, (1, -1)): reface(f, lambda c, q, d=d: f.matrix_world.to_3x3().col[2].z * 0 + (f.matrix_world.to_3x3() @ q).z * d > .25, 'ti')
+    wall = [sideprism('sw', [(-16.15, .37), (-16.15, -.27), (-16.9, -.15), (-17.16, .05), (-16.9, .25)], x - .03, x + .03, 'ti') for x in (.335, 1.335)]
+    core = join('core', [ducting(.84, .05, .43, -14.9, -16.42, .475, .285), *burner((.84, -14.95, .05), .43)])
     # wing
     le = [(1.2, -7.2), (1.72, -7.55), (1.95, -7.75), (6.35, -7.75 - 4.4 * T(42)), (6.78, -12.35)]
     te = [(1.2, -14.55), (1.95, -14.32), (5.72, -14.32 + 3.77 * T(17)), (6.78, -12.60)]
@@ -79,23 +81,32 @@ def build():
     # wheel wells and doors
     nb = [(.26, -3.55), (.26, -5.45), (-.26, -5.45), (-.26, -3.55)]
     d1 = skinpatch(body, 'dNR', [(0, -3.55), (.26, -3.55), (.26, -5.0), (0, -5.0)], -1); d2 = skinpatch(body, 'dNL', [(-.26, -3.55), (0, -3.55), (0, -5.0), (-.26, -5.0)], -1)
+    for d, a in ((d1, 1), (d2, -1)): inside(d, (-a * .3, 0, 1)); d.name = 'x'
+    zf = lambda x: -.565 + .12 * abs(x); d1 = join('dNR', [d1, *doorribs((.03, .22), -3.6, -4.95, zf, 5)]); d2 = join('dNL', [d2, *doorribs((-.03, -.22), -3.6, -4.95, zf, 5)])
     P['doorNR'] = pivot(d1, (.26, -4.3, -.58), (0, 1, 0)); P['doorNL'] = pivot(d2, (-.26, -4.3, -.58), (0, 1, 0))
-    wells = [bay(body, nb, -.62, -.12, 'wellN')]
+    wells = [bay(body, nb, -.62, -.12, 'wellN'), *well(-.25, .25, -3.56, -5.44, -.56, -.13, 3)]
     mb = [(1.02, -10.6), (1.66, -10.6), (1.66, -12.35), (1.02, -12.35)]
     dm = planepatch(eng, 'dM', [((1.02, 0, 0), (-1, 0, 0)), ((0, -10.6, 0), (0, 1, 0)), ((0, -12.35, 0), (0, -1, 0)), ((0, 0, .02), (0, 0, 1))], .03)
+    dm = join('dM', [inside(dm, (-.5, 0, 1)), *doorribs((1.08, 1.34), -10.7, -12.25, lambda x: -.655 - .02 * (x - 1.08), 6), *doorribs((1.5, 1.74), -10.7, -12.25, lambda x: -.60 + 1.5 * (x - 1.5), 6)])
     P['doorMR'] = pivot(dm, (1.84, -11.5, .0), (0, 1, 0))
-    wm = bay(eng, [*mb], -.75, .2, 'wellM'); cut(eng, prism('c', [(1.3, -10.6), (2.2, -10.6), (2.2, -12.35), (1.3, -12.35)], -1, .02))
+    wm = bay(eng, [*mb], -.75, .06, 'wellM'); cut(eng, prism('c', [(1.3, -10.6), (2.2, -10.6), (2.2, -12.35), (1.3, -12.35)], -1, .02))
     # undercarriage; ground at z = -2.02
     G = -2.02
-    t, r = wheel('tyreN', (0, -4.72, G + .29), .29, .22)
-    leg = join('gearN', [tube('l', (0, -4.72, -.35), (0, -4.72, -1.25), .062, mat='white'), tube('l', (0, -4.72, -1.2), (0, -4.72, G + .3), .04, mat='chrome'), tube('l', (0, -4.72, -1.0), (0, -3.95, -.3), .03, mat='white'),
-        tube('ax', (-.1, -4.72, G + .29), (.1, -4.72, G + .29), .035), box('fk', (.0, -4.72, G + .52), (.1, .09, .12), 'white', .02), box('lt', (0, -4.63, -1.08), (.14, .05, .16), 'dark', .01), lathe('lamp', [(0, 0), (.01, .055), (-.04, .06)], (0, -4.6, -1.05), (0, 1, 0), 16, 'lampW'),
-        tube('sc', (0, -4.8, -1.2), (0, -4.9, -1.42), .018, mat='white', n=8), tube('sc', (0, -4.9, -1.42), (0, -4.8, -1.62), .018, mat='white', n=8)])
-    P['gearN'] = pivot(leg, (0, -4.72, -.35), (1, 0, 0)); P['wheelN'] = pivot(join('wheelN', [t, *r]), (0, -4.72, G + .29), (1, 0, 0)); child(P['wheelN'], P['gearN'])
-    x = 1.62; t, r = wheel('tyreR', (x, -11.35, G + .47), .47, .30)
-    leg = join('gearR', [tube('l', (1.45, -11.35, -.2), (1.45, -11.35, -1.15), .085, mat='white'), tube('l', (1.45, -11.35, -1.1), (1.45, -11.35, G + .42), .055, mat='chrome'), tube('ax', (1.42, -11.35, G + .47), (x, -11.35, G + .47), .05),
-        tube('b', (1.45, -11.35, -.85), (1.2, -10.75, -.25), .035, mat='white'), tube('b', (1.45, -11.35, -.9), (1.05, -11.5, -.3), .035, mat='white'), tube('sc', (1.45, -11.43, -1.1), (1.45, -11.6, -1.32), .022, mat='white', n=8), tube('sc', (1.45, -11.6, -1.32), (1.45, -11.43, -1.55), .022, mat='white', n=8), lathe('br', [(-.1, .2), (-.02, .2)], (x - .1, -11.35, G + .47), (1, 0, 0), 24, 'dark')])
-    P['gearR'] = pivot(leg, (1.45, -11.35, -.2), (0, 1, 0)); P['wheelR'] = pivot(join('wheelR', [t, *r]), (x, -11.35, G + .47), (1, 0, 0)); child(P['wheelR'], P['gearR'])
+    y = -4.72; t, r = wheel2('tyreN', (0, y, G + .29), .29, .22); ax = G + .29
+    leg = join('gearN', [*oleo((0, y, -.30), (0, y, G + .46), .062, .042, .62), pin((0, y, -.34), .20, .035, mat='white'), *[bar((d * .145, y, G + .56), (d * .145, y, ax - .03), .07, .05, .03, (0, 1, 0)) for d in (-1, 1)], box('yk', (0, y, G + .58), (.32, .09, .07), 'white', .018), pin((0, y, ax), .165, .024),
+        *brace((0, y + .02, -1.00), (0, -3.92, -.28), .026), *brace((.07, y + .03, -.62), (.07, -4.02, -.22), .022, act=True), *scissors((0, y - .05, -1.06), (0, y - .21, -1.25), (0, y - .04, G + .60), .05), collar((0, y, -.92), (0, 0, 1), .062, .09, .016), *lampbox((.0, y + .20, -.90), .062), *lampbox((.0, y + .17, -1.10), .05),
+        *[rod((d * .085, y - .01, -.95), (d * .085, y - .01, -1.2), [(0, 0), (0, .022), (.16, .022), (.16, 0)], 'metal', 10) for d in (-1, 1)], hose([(.05, y - .07, -.3), (.07, y - .08, -.6), (.07, y - .07, -.9), (.05, y - .13, -1.1), (.05, y - .18, -1.25), (.10, y - .07, G + .62)], .008), hose([(-.05, y - .07, -.3), (-.07, y - .08, -.6), (-.065, y - .07, -.95)], .008, 'cad'), hose([(.02, y + .07, -.3), (.02, y + .075, -.7), (.01, y + .11, -.9)], .006), *[collar((0, y, z), (0, 0, 1), .062, .016, .02, 'stl') for z in (-.48, -.70)], rod((0, y + .05, G + .58), (0, y + 1, G + .58), [(0, .02), (.09, .02), (.1, .03), (.12, .03), (.12, 0)], 'stl', 10)])
+    P['gearN'] = pivot(leg, (0, y, -.35), (1, 0, 0)); P['wheelN'] = pivot(join('wheelN', [t, *r]), (0, y, ax), (1, 0, 0)); child(P['wheelN'], P['gearN'])
+    x, y, l = 1.62, -11.35, 1.40; ax = G + .47; t, r = wheel2('tyreR', (x, y, ax), .47, .30)
+    leg = join('gearR', [*oleo((l, y, -.12), (l, y, ax + .05), .088, .058, .60), pin((l, y, -.16), .05, .05, (0, 1, 0), 'white'), rod((l, y + .42, -.2), (l, y - .42, -.2), [(0, 0), (0, .045), (.06, .06), (.36, .07), (.42, .09), (.48, .07), (.78, .06), (.84, .045), (.84, 0)]), rod((l - .07, y, ax), (x + .05, y, ax), [(0, 0), (0, .075), (.14, .075), (.15, .045), (.32, .045), (.32, 0)], 'white'),
+        *brace((l, y + .04, -.92), (1.16, -10.72, -.2), .038, (0, 1, 0)), *brace((l - .03, y - .03, -.70), (1.06, y - .25, -.12), .034, (0, 1, 0), True), *scissors((l, y - .09, -.99), (l, y - .33, -1.20), (l, y - .07, ax + .07), .065), *brakes((x, y, ax), 1, .47, .30), collar((l, y, -.62), (0, 0, 1), .088, .07, .018),
+        hose([(l - .03, y - .10, -.2), (l - .04, y - .12, -.6), (l - .05, y - .11, -.9), (l - .06, y - .20, -1.08), (l - .06, y - .31, -1.2), (l - .05, y - .15, ax + .12), (l + .01, y - .12, ax + .05)], .010), hose([(l + .03, y - .10, -.2), (l + .05, y - .12, -.6), (l + .05, y - .11, -.9), (l + .06, y - .21, -1.08), (l + .05, y - .32, -1.21), (l + .03, y - .17, ax + .14), (l + .02, y - .14, ax + .06)], .010), hose([(l + .08, y + .05, -.2), (l + .1, y + .05, -.5), (l + .1, y + .04, -.88)], .007, 'cad'),
+        *[collar((l, y, z), (0, 0, 1), .088, .016, .022, 'stl') for z in (-.42, -.78)], box('pl', (l + .092, y + .01, -.70), (.006, .07, .10), 'metal'), rod((l - .02, y + .06, ax + .1), (l - .02, y + 1, ax + .1), [(0, .02), (.05, .02), (.06, .034), (.075, .034), (.075, 0)], 'stl', 10)])
+    P['gearR'] = pivot(leg, (l, y, -.2), (0, 1, 0)); P['wheelR'] = pivot(join('wheelR', [t, *r]), (x, y, ax), (1, 0, 0)); child(P['wheelR'], P['gearR'])
+    wm = join('wm', [wm, *well(1.04, 1.64, -10.62, -12.33, -.66, .055, 5, (-1,))])
+    e = (0, -4.62, .84); crew = join('crew', [*seat(e), *office(e)]); P['crew'] = crew
+    bits = [*probe((.155, -.62, -.10), 1), *probe((.28, -1.05, -.16), 1, .06, .13), lathe('bc', [(0, .05), (.02, .045), (.04, .02), (.045, 0)], (1.15, -13.1, .5), (0, 0, 1), 14, 'lampS')]; bits += [mirrored(b, 'm') for b in bits]
+    bits += [blade((0, -8.4, -.66), .12, .22, -1), blade((0, -12.6, -.56), .09, .18, -1)]
     # lamps
     lamps = [lathe('la', [(0, 0), (.012, .05), (-.02, .06)], (6.62, -12.25, -.02), (1, .3, 0), 12, 'lampG')]
     eng = join('eng', [eng, duck, face, core, *wall, *parts, wm]); other = mirrored(eng, 'engL')
@@ -104,7 +115,7 @@ def build():
     P['nozTR'], P['nozBR'] = noz; P['nozTR'].name, P['nozBR'].name = 'nozTR', 'nozBR'
     for k in ('slatR', 'flapR', 'ailR', 'stabR', 'rudR', 'nozTR', 'nozBR', 'doorMR'): P[k].name = k; P[k[:-1] + 'L'] = mirrored(P[k], k[:-1] + 'L')
     gl = mirrored(P['gearR'], 'gearL'); wl = mirrored(P['wheelR'], 'wheelL'); P['gearL'], P['wheelL'] = gl, wl; child(wl, gl)
-    P['body'] = join('body', [body, tub, *wells, eng, other, *lamps, lampl])
+    P['body'] = join('body', [body, tub, *wells, *bits, eng, other, *lamps, lampl])
     for k, o in P.items(): o.name = k
     return P
 
@@ -114,4 +125,8 @@ def bay_top(body, poly, z, name):
 
 if __name__ == '__main__':
     P = build(); print({k: len(o.data.polygons) for k, o in P.items()})
-    preview('/tmp/f22.png', [dict(dir=(0, 0, 1), at=(0, -9.5, 0), ortho=20), dict(dir=(1, 0, 0), at=(0, -9.5, .5), ortho=20), dict(dir=(.8, 1, .35), at=(0, -8.5, 0), dist=24), dict(dir=(.7, -1, .5), at=(0, -10.5, 0), dist=24), dict(dir=(0, 1, .0), at=(0, 0, .5), ortho=14), dict(dir=(.9, .8, -.25), at=(0, -8, -.5), dist=14)])
+
+    import os
+    views = eval(os.environ['VIEWS']) if 'VIEWS' in os.environ else None
+    if views: preview('/tmp/f22.png', views, samples=10)
+    else: preview('/tmp/f22.png', [dict(dir=(0, 0, 1), at=(0, -9.5, 0), ortho=20), dict(dir=(1, 0, 0), at=(0, -9.5, .5), ortho=20), dict(dir=(.8, 1, .35), at=(0, -8.5, 0), dist=24), dict(dir=(.7, -1, .5), at=(0, -10.5, 0), dist=24), dict(dir=(0, 1, .0), at=(0, 0, .5), ortho=14), dict(dir=(.9, .8, -.25), at=(0, -8, -.5), dist=14)])
