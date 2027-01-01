@@ -88,6 +88,15 @@ describe('the fight in the air', () => {
     expect(fast).toBeLessThan(290); expect(slow).toBeGreaterThan(130);
   });
 
+  it('a hit is counted for the whole fight and its part named once', () => {
+    const f = new Flight(), d = new Duel(() => 0, dice(3)); d.start(f, PLANES.f35.gun);
+    const wing = new Vector3(4, 0, 0).applyQuaternion(f.quat).add(f.pos); (d as any).tear(wing, f);
+    expect(d.hint(f, false)).toMatch(/^Right wing hit/); expect(d.hits).toBe(1);
+    for (let t = 0; t < 6; t += 0.1) d.update(0.1, f, false, () => {}, () => {});
+    (d as any).tear(wing, f); expect(d.hint(f, false)).not.toMatch(/hit:/); expect(d.hits).toBe(2); expect(f.hurt[2]).toBeGreaterThan(0.3);
+    d.start(f, PLANES.f35.gun, 1); expect(d.hits).toBe(2); d.start(f, PLANES.f35.gun); expect(d.hits).toBe(0);
+  });
+
   it('is taken up again at the fight that was lost', () => {
     const f = new Flight(), d = new Duel(groundHeight, dice(1)); d.start(f, PLANES.f35.gun, 2);
     expect([d.mark, d.downed, d.foes.length, d.missilesLeft]).toEqual([2, 3, 2, DUEL.radar + DUEL.heat]);

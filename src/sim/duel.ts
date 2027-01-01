@@ -123,7 +123,7 @@ export class Duel extends Gun {
     f.startInAir(2600, 245, 0.9);
     this.arm(gun);
     this.phase = 'fight'; this.mine = this.gunned = 0; this.mark = from; this.points = from ? this.bank[from] : 0; this.feats.length = 0; this.downed = FIGHTS.slice(0, from).reduce((n, l) => n + l.length, 0);
-    this.wide = 0; this.time = this.lock = this.rest = this.news = this.thrown = 0; this.health = 1; this.torn.fill(0); this.target = null;
+    this.wide = 0; this.time = this.lock = this.rest = this.news = this.thrown = 0; this.health = 1; this.torn.fill(0); this.sore.left = 0; this.sore.seen.fill(false); if (!from) this.hits = 0; this.target = null;
     this.left.radar = DUEL.radar; this.left.heat = DUEL.heat; this.bays.fill(0); this.chosen = 'radar'; this.decoys.reset(DUEL.flares);
     this.missiles.length = this.shells.length = this.chutes.length = this.foes.length = this.wrecks.length = 0;
     // The partner stays lost if he was lost before this act.
@@ -258,7 +258,7 @@ export class Duel extends Gun {
 
   update(dt: number, f: Flight, fire: boolean, onShot: () => void, on: (what: Event, at: Vector3) => void) {
     if (this.phase !== 'fight') return;
-    this.time += dt; this.news = Math.max(0, this.news - dt);
+    this.time += dt; this.news = Math.max(0, this.news - dt); this.sore.left = Math.max(0, this.sore.left - dt);
     // Above about 450 knots the circle only grows. Said after three seconds, and until the jet is slower than 390 or points at the other one.
     const e = this.target, off = e ? this.to.copy(e.pos).sub(f.pos).angleTo(f.vel) : 0;
     this.wide = !e || this.waiting || off < 0.35 || f.indicated < 200 ? 0 : f.indicated > 231 && off > 0.5 || this.wide >= 3 ? this.wide + dt : Math.max(0, this.wide - dt);
@@ -320,8 +320,13 @@ export class Duel extends Gun {
   /** The part of the player's jet that the round came nearest to */
   private tear(at: Vector3, f: Flight) {
     const p = this.ahead.copy(at).sub(f.pos).applyQuaternion(this.turned.copy(f.quat).invert()), i = Math.abs(p.x) > 1.4 ? (p.x < 0 ? 1 : 2) : p.z < 0 ? 0 : 3;
+    if (!this.sore.seen[i]) Object.assign(this.sore, { part: i, left: 5 });
+    this.sore.seen[i] = true; this.hits++;
     this.torn[i] = Math.min(1, this.torn[i] + 0.14);
   }
+  /** Rounds that struck the player since the fight began, and the part that was struck for the first time a moment ago */
+  hits = 0;
+  private readonly sore = { part: 0, left: 0, seen: [false, false, false, false] };
   private readonly turned = new Quaternion();
 
   private lose(why: 'shot' | 'hit' | 'plane') { this.phase = 'lost'; this.why = why; }
@@ -592,6 +597,7 @@ export class Duel extends Gun {
     const threat = this.threat(f), e = this.target;
     if (threat) return threat.far > LURE ? 'Missile launch! Let it come closer, get ready [Raketa uchdi! Yaqinlashsin, tayyor turing]' : this.decoys.left ? (desk ? 'Now! Press T: flares [Hozir! T ni bosing: tuzoq]' : 'Now! Tap Flares [Hozir! Tuzoqni bosing]') : 'Missile close! Break hard [Raketa yaqin! Keskin buriling]';
     const slow = this.wide >= 3;
+    if (this.sore.left) return SORE[this.sore.part];
     if (this.behind(f)) return slow ? 'Behind you! Reduce power and pull [Orqangizda! Tortqini kamaytirib, keskin buriling]' : 'Behind you! Break hard [Orqangizda! Keskin buriling]';
     if (this.news) return 'Checkpoint: if you go down, you continue from here [Nuqta saqlandi: xato qilsangiz, shu yerdan davom etasiz]';
     if (!e) return this.lastAct ? "Victory! Humo is on its way to a safe landing [G'alaba! Humo xavfsiz qo'nishga ketyapti]" : 'Splash! Stay sharp, there may be more [Urildi! Hushyor turing, yana kelishi mumkin]';
@@ -610,4 +616,6 @@ export class Duel extends Gun {
 /** Where the missiles hang on the F-35A, metres from its middle, on the right */
 export const BAY = [0.78, -0.62, -1.9];
 export const RAIL = [4.35, -0.42, 0.3];
+/** Said once for each part of the player's jet that is struck */
+const SORE = ['Nose hit: watch your speed [Burunga tegdi: tezlikka qarang]', "Left wing hit: it drops in hard turns [Chap qanotga tegdi: keskin burilishda pastga tortadi]", "Right wing hit: it drops in hard turns [O'ng qanotga tegdi: keskin burilishda pastga tortadi]", 'Tail hit: less power [Dumga tegdi: kuch kamaydi]'];
 const TILT = new Quaternion(), RIGHT = new Vector3(1, 0, 0);

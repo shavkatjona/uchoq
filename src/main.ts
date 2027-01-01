@@ -1179,7 +1179,7 @@ addEventListener('keydown', (e) => { if (entry.on && !e.repeat && ['Space', 'Ent
 function fought() {
   contacts.length = 0;
   sound.seeker(null);
-  const honours = medals.award({ mode: 'duel', won: duel.phase !== 'lost', health: duel.health, mate: duel.mate.life > 0, gunned: duel.gunned, downed: duel.mine });
+  const honours = medals.award({ mode: 'duel', won: duel.phase !== 'lost', health: duel.hits ? Math.min(duel.health, 0.99) : 1, mate: duel.mate.life > 0, gunned: duel.gunned, downed: duel.mine });
   if (duel.phase === 'lost') {
     mode = 'over';
     if (duel.why === 'plane') {
