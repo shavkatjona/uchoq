@@ -239,6 +239,11 @@ h2{font:800 var(--title)/1 var(--head);text-wrap:balance}
 .wide:not(.desk) :is(#dialog,#settings,#medals,#brief){width:clamp(340px,50cqw,460px)}
 .wide:not(.desk) .paper:not(#pick) :is(.sign,.plain,.done,#actions button){min-height:44px;font-size:20px}
 .wide:not(.desk) #body .score{font-size:56px}.wide:not(.desk) #body>*+*{margin-top:9px}.wide:not(.desk) #body .grade>b{width:50px;height:50px;font-size:34px}
+/* On a low screen the buttons stand in pairs, and the help after a crash comes before its explanation. What goes on below fades out at the edge. */
+.wide:not(.desk) #dialog #actions>button:not(:nth-last-child(1 of :not([hidden]))){grid-column:auto}
+.wide:not(.desk) #dialog #actions>:nth-last-child(1 of :not([hidden])){grid-column:auto}.wide:not(.desk) #dialog #actions>:nth-last-child(1 of :not([hidden])):nth-child(odd of :not([hidden])){grid-column:1/-1}
+.wide:not(.desk) #body .offer{gap:8px;padding:10px}.wide:not(.desk) #body .offer button{order:-1}
+#stage:not(.desk) #dialog .scroll{padding-bottom:18px;mask-image:linear-gradient(#000 calc(100% - 22px),#0000)}
 .wide:not(.desk) #brief li{padding:5px 0}.wide:not(.desk) .paper h3{margin-top:12px}.wide:not(.desk) #pick h3{margin:0}
 
 /* The way that was flown, as a picture to keep */
