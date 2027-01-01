@@ -8,7 +8,7 @@ import {
   Matrix4, Scene, Vector3, WebGLRenderer, type MeshStandardMaterial,
   type Light, type Object3D,
 } from 'three';
-import { loadAssets, loadJet, loadWinter, sharpenAll, type Assets, type JetFiles } from './assets';
+import { LEAN, loadAssets, loadJet, loadWinter, sharpenAll, type Assets, type JetFiles } from './assets';
 import { Sound } from './audio';
 import { Heard } from './heard';
 import { CLASSIC, HOOD, createCockpit, type View } from './jet/cockpit';
@@ -108,7 +108,7 @@ const chose = new Map<string, string>();
 const saved = (key: string) => { try { return localStorage.getItem(key) ?? chose.get(key) ?? null; } catch { return chose.get(key) ?? null; } };
 const note = (key: string, value: string) => { chose.set(key, value); try { localStorage.setItem(key, value); } catch { /* private mode */ } };
 /** Records and choices go to the player's store at Telegram as well. What belongs to this phone alone stays on it. */
-const keeper = cloud && createKeeper(cloud, { get: saved, set: note }), LOCAL = ['pin-asked', 'landing-by', 'sideways', 'muted'];
+const keeper = cloud && createKeeper(cloud, { get: saved, set: note }), LOCAL = ['pin-asked', 'landing-by', 'sideways', 'muted', 'short'];
 const save = (key: string, value: string) => { note(key, value); if (!LOCAL.includes(key)) keeper?.saved(key); };
 if (keeper) {
   let had: string[] = [];
@@ -144,6 +144,8 @@ async function load(): Promise<[Assets, JetFiles]> {
     }
   }
 }
+/** The phone ran out of memory with the game open less than two weeks ago, or says itself that it has little. */
+LEAN.on = weakPhone || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 2 || Date.now() - Number(saved('short') ?? 0) < 14 * 864e5;
 const [assets, firstJet] = await load(), slowNet = performance.now() > 2500;
 const lone = setRelief(assets.world);
 /** The game opens with small copies of the big pictures; this is when the real ones are all in their place. On slow internet the menu's pictures go first. */
@@ -1674,7 +1676,9 @@ let lost = false, patience = 0;
 const hope = () => {
   clearTimeout(patience);
   if (lost && !document.hidden) patience = window.setTimeout(() => {
-    if (lost) opening.broken("Your phone stopped the game [Telefon o'yinni to'xtatdi]", 'It ran out of memory. Close other apps and open the game again. Your progress is saved. [Xotira yetmay qoldi. Boshqa ilovalarni yopib, qayta oching. Natijalaringiz saqlangan.]', false);
+    if (!lost) return;
+    save('short', String(Date.now()));
+    opening.broken("Your phone stopped the game [Telefon o'yinni to'xtatdi]", 'It ran out of memory. Close other apps and open the game again. Your progress is saved. [Xotira yetmay qoldi. Boshqa ilovalarni yopib, qayta oching. Natijalaringiz saqlangan.]', false);
   }, 3000);
 };
 renderer.domElement.addEventListener('webglcontextlost', () => { lost = true; if (mode === 'flying') pause(); hope(); });
