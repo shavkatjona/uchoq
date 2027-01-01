@@ -2,6 +2,7 @@ import { BufferAttribute, CustomBlending, DoubleSide, InstancedBufferAttribute, 
 import { drawnHeight, groundHeight } from '../sim/terrain-height';
 import { AIR, WEATHER } from './air';
 import { LENGTH, onRoad, toRoad } from './city';
+import { ramp } from './rail';
 import { BLOCK, LANES, heading, local, world } from './village';
 
 /** Cars live in a square this wide round the viewer; what drives out of it comes in again on the other side. */
@@ -150,8 +151,8 @@ export function createTraffic(townAt: (x: number, z: number) => number, wet: (x:
         if (off || (car.parked && toRoad(x, z) < 18)) continue;
         const turn = (on ? on.turn : heading(u, v, !car.along)) + (car.way > 0 ? 0 : Math.PI);
         // It lies on its road as steeply as the road does.
-        const c = Math.cos(turn) * 2, k = -Math.sin(turn) * 2, a = on ? 0 : drawnHeight(x + c, z + k), b = on ? 0 : drawnHeight(x - c, z - k), rise = on ? on.rise * car.way : (a - b) / 4;
-        size.setXYZW(n, ...car.big, rise + (car.parked ? 0 : 10)); tint.setXYZ(n, ...car.paint); at.setXYZW(n++, x, on ? on.y : (a + b) / 2, z, turn);
+        const c = Math.cos(turn) * 2, k = -Math.sin(turn) * 2, a = on ? 0 : drawnHeight(x + c, z + k), b = on ? 0 : drawnHeight(x - c, z - k), near = on ? 0 : ramp(x, z), rise = on ? on.rise * car.way : (a - b) / 4 + (near > 0 ? (ramp(x + c, z + k) - ramp(x - c, z - k)) / 4 : 0);
+        size.setXYZW(n, ...car.big, rise + (car.parked ? 0 : 10)); tint.setXYZ(n, ...car.paint); at.setXYZW(n++, x, on ? on.y : (a + b) / 2 + near, z, turn);
       }
       for (const car of busy) {
         const s = (((car.from + car.speed * time) % LENGTH) + LENGTH) % LENGTH, p = onRoad(s, car.off); if (Math.abs(p.x - eye.x) > SPAN || Math.abs(p.z - eye.z) > SPAN) continue;
