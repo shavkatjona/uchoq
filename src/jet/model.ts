@@ -226,20 +226,22 @@ function footing(spots: [number, number, number, number, number][]) {
 /** How far the wing has bent at a place, 0 at the root and 1 at the tip: a beam held at one end */
 export function bentAt(x: number, root: number, tip: number) { const t = Math.max(0, (Math.abs(x) - root) / (tip - root)); return t * t * (1.5 - 0.5 * t); }
 
-/** Lifts every point of the wing by its share. `rise` points up out of the jet, in the world, as long as the tip has risen. */
-function flexible(s: { vertexShader: string; uniforms: Record<string, { value: unknown }> }, rise: { value: Vector3 }) {
-  s.uniforms.uRise = rise;
-  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float bend; uniform vec3 uRise;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += bend * (uRise * mat3(modelMatrix));');
+/** What bends, in the world: how far the wing tips have risen, and how far the tip of the right and of the left fin stands aside */
+interface Bends { rise: { value: Vector3 }; right: { value: Vector3 }; left: { value: Vector3 } }
+/** Moves every point of the wings and the fins by its share */
+function flexible(s: { vertexShader: string; uniforms: Record<string, { value: unknown }> }, { rise, right, left }: Bends) {
+  s.uniforms.uRise = rise; s.uniforms.uRight = right; s.uniforms.uLeft = left;
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 bend; uniform vec3 uRise, uRight, uLeft;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += (bend.x * uRise + abs(bend.y) * (bend.y > 0.0 ? uRight : uLeft)) * mat3(modelMatrix);');
 }
 
 /**
  * Light from the sky on the skin. Where the jet itself hides the sky, the light that is left has bounced off
  * grey paint and tarmac and is no longer blue; and close to the ground the belly sees mostly its own shadow.
  */
-function shadeSkin(m: MeshStandardMaterial, low: { value: number }, glow: { value: Vector4 }, rise: { value: Vector3 }) {
+function shadeSkin(m: MeshStandardMaterial, low: { value: number }, glow: { value: Vector4 }, bends: Bends) {
   m.onBeforeCompile = (s) => {
-    flexible(s, rise);
+    flexible(s, bends);
     s.uniforms.uLow = low; s.uniforms.uGlow = glow; s.uniforms.uFlood = FLOOD; s.fragmentShader = floodlit(s.fragmentShader, 0.3);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float shade; varying float vShade;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = shade;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vShade; uniform float uLow; uniform vec4 uGlow;').replace('#include <aomap_fragment>', `
@@ -374,22 +376,29 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
   });
   const low = { value: 0 };
   const blaze = { value: new Vector4() };
-  const rise = { value: new Vector3() }, [root] = look.wing, tip = look.lamps.red[0];
-  shadeSkin(skin, low, blaze, rise);
-  const depth = new MeshDepthMaterial(); depth.onBeforeCompile = (s) => flexible(s, rise);
+  const rise = { value: new Vector3() }, right = { value: new Vector3() }, left = { value: new Vector3() }, bent3: Bends = { rise, right, left }, [root] = look.wing, tip = look.lamps.red[0];
+  shadeSkin(skin, low, blaze, bent3);
+  const depth = new MeshDepthMaterial(); depth.onBeforeCompile = (s) => flexible(s, bent3);
   const glass = new MeshStandardMaterial({ ...look.glass, roughness: 0.04, transparent: true, depthWrite: false });
   polish(glass);
   const parts = new Map<string, { mesh: Mesh; axis: Vector3; home: Vector3 }>();
-  for (const p of read(assets.mesh)) {
+  const all = read(assets.mesh), fin = all.find((p) => p.name === 'rudderR'); fin?.geometry.computeBoundingBox();
+  const [finX, foot, finZ] = fin?.pivot ?? [0, 0, 0], top = foot + (fin?.geometry.boundingBox!.max.y ?? 1);
+  for (const p of all) {
     const mesh = new Mesh(p.geometry, (p.name === 'glass' ? glass : p.name.startsWith('well') ? wellMaterial(p.geometry) : skin) as Material);
     mesh.position.fromArray(p.pivot);
     // Wings, their flaps and what hangs on them bend; tail, legs and fins do not. A bomb is stiff and rides on the wing as a whole.
-    const at = p.geometry.getAttribute('position'), bends = /^(body|flap|ail|slat|brake|bomb)/.test(p.name), bend = new Float32Array(at.count);
+    const at = p.geometry.getAttribute('position'), bends = /^(body|aft|tag|flap|ail|slat|brake|bomb)/.test(p.name), shakes = !!fin && /^(body|aft|tag|rudder)/.test(p.name), bend = new Float32Array(at.count * 2);
     if (bends) for (let i = 0; i < at.count; i++) {
       const x = p.name.startsWith('bomb') ? p.pivot[0] : p.pivot[0] + at.getX(i), y = p.pivot[1] + at.getY(i), z = p.pivot[2] + at.getZ(i) + look.cg;
-      bend[i] = bentAt(x, root, tip) * clamp((0.9 - y) / 0.3, 0, 1) * clamp((look.wing[2] + 1.2 - z) / 0.6, 0, 1);
+      bend[i * 2] = bentAt(x, root, tip) * clamp((0.9 - y) / 0.3, 0, 1) * clamp((look.wing[2] + 1.2 - z) / 0.6, 0, 1);
     }
-    p.geometry.setAttribute('bend', new BufferAttribute(bend, 1));
+    // The twin fins, from their foot up; the further up, the further they swing
+    if (shakes) for (let i = 0; i < at.count; i++) {
+      const x = p.pivot[0] + at.getX(i), y = p.pivot[1] + at.getY(i), z = p.pivot[2] + at.getZ(i);
+      if (Math.abs(x) > finX * 0.85 && z > finZ - 3.8) bend[i * 2 + 1] = Math.sign(x) * clamp((y - foot) / (top - foot), 0, 1.1) ** 2;
+    }
+    p.geometry.setAttribute('bend', new BufferAttribute(bend, 2));
     mesh.customDepthMaterial = depth;
     mesh.castShadow = p.name !== 'glass';
     mesh.receiveShadow = p.name !== 'glass';
@@ -500,6 +509,10 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
       const bent = look.flex * (f.onGround ? clamp((f.speed / 75) ** 2, 0, 1) * 0.8 : f.load);
       for (let left = dt; left > 1e-5; left -= 1 / 240) { const h = Math.min(left, 1 / 240); pace += ((bent - flex) * 1400 - pace * 15) * h; flex += pace * h; }
       rise.value.set(0, flex, 0).applyQuaternion(group.quaternion);
+      // Torn air from the wing roots beats on the twin fins: they swing about 15 times a second and twist about 44 times, worst near 32 degrees
+      // to the air (F/A-18, NASA, ntrs.nasa.gov/citations/19970001676). How far is by judgement, and so is that the other two do the same.
+      const [from] = f.spec.ride?.buffet ?? [0.2], beats = twoFins && !f.onGround ? 0.045 * clamp((f.alpha - from) / 0.25, 0, 1) * clamp((f.speed / 120) ** 2, 0.2, 1) : 0;
+      [right, left].forEach((v, i) => v.value.set(beats * ((0.65 + 0.35 * Math.sin(time * 9.1 + i * 2)) * Math.sin(time * 96 + i * 1.9) + 0.3 * Math.sin(time * 277 + i)), 0, 0).applyQuaternion(group.quaternion));
       tips.forEach((o) => { o.position.y = ly + flex; });
       for (const o of (group.userData.hung ?? []) as Object3D[]) o.position.y = o.userData.y + flex * bentAt(o.position.x, root, tip);
       // Loaded tyres are pressed flat against the ground for about a hand's length.
