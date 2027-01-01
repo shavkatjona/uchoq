@@ -29,6 +29,8 @@ export interface PanelSpec {
   few?: Partial<PanelSpec['parts']>;
   /** Held sideways the canopy's bow is left out: above this line only the glass in the middle is shown. */
   sides?: string;
+  /** In the picture, where the head-up display's post stands on a wide screen; what is beside it there is cut off */
+  glass?: string;
   /** How far down the struts sit that carry the picture's sides on to the edge of a wide screen. */
   rails: number;
   /** What is left of the panel at night without the screens' light. Round gauges have lamps of their own, which here light the whole panel a little. */
@@ -136,7 +138,7 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
       const top = wide ? height - spec.wide.bottom * scale : stand - Math.min(64, Math.max(0, stand + spec.symbols.top * scale - clear)), lowered = Math.max(0, top - controlsTop + spec.screensBottom * scale);
       const left = (width - GRID.w * scale) / 2;
       root.classList.toggle('wide', wide);
-      root.style.setProperty('--sides', spec.sides ?? '29%');
+      root.style.setProperty('--sides', spec.sides ?? '29%'); root.style.setProperty('--glass', spec.glass ?? '27.5%');
       root.classList.toggle('helmet', spec.symbols.helmet);
       rails.style.display = wide ? 'block' : 'none';
       rails.style.transform = `translateY(${spec.rails * scale}px)`;

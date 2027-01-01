@@ -24,7 +24,7 @@ function shape() {
 }
 
 /** Cars in the streets of the villages and on the tracks between the fields. One draw call; each stands on its own patch of shade. */
-export function createTraffic(townAt: (x: number, z: number) => number) {
+export function createTraffic(townAt: (x: number, z: number) => number, wet: (x: number, z: number) => boolean) {
   const count = 300, g = shape(), at = new InstancedBufferAttribute(new Float32Array(count * 4), 4), size = new InstancedBufferAttribute(new Float32Array(count * 3), 3), tint = new InstancedBufferAttribute(new Float32Array(count * 3), 3);
   g.setAttribute('at', at); g.setAttribute('size', size); g.setAttribute('tint', tint); g.instanceCount = count;
   let seed = 77; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
@@ -75,7 +75,7 @@ export function createTraffic(townAt: (x: number, z: number) => number) {
         const across = car.field || !car.along ? row * pitch : Math.floor(row / 4) * BLOCK + LANES[((row % 4) + 4) % 4], side = (car.field ? 0 : car.parked ? 2.6 : car.along ? 1.3 : 2) * car.way;
         // Everybody keeps to the right.
         const [u, v] = car.along ? [long, across + side] : [across - side, long], [x, z] = world(u, v), here = townAt(x, z);
-        const off = car.field ? here > 0.2 || Math.max(Math.abs(x), Math.abs(z)) > 21_000 || Math.abs(groundHeight(x + 30, z) - groundHeight(x, z)) > 1 || (Math.abs(x) < 800 && Math.abs(z) < 2600) : here < 0.36;
+        const off = car.field ? here > 0.2 || wet(x, z) || Math.max(Math.abs(x), Math.abs(z)) > 21_000 || Math.abs(groundHeight(x + 30, z) - groundHeight(x, z)) > 1 || (Math.abs(x) < 800 && Math.abs(z) < 2600) : here < 0.36;
         at.setXYZW(i, x, off ? -1000 : groundHeight(x, z), z, TURN + (car.along ? (car.way > 0 ? 0 : Math.PI) : (car.way > 0 ? -1 : 1) * Math.PI / 2));
       });
       at.needsUpdate = true;

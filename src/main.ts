@@ -141,7 +141,7 @@ async function load(): Promise<[Assets, JetFiles]> {
     }
   }
 }
-const [assets, firstJet] = await load(), slowNet = performance.now() > 4000;
+const [assets, firstJet] = await load(), slowNet = performance.now() > 2500;
 const lone = setRelief(assets.world);
 /** The game opens with small copies of the big pictures; this is when the real ones are all in their place. On slow internet the menu's pictures go first. */
 const sharp = (slowNet ? menuPictures() : Promise.resolve()).then(() => sharpenAll(assets)), soon = (ms: number) => Promise.race([sharp, new Promise((done) => setTimeout(done, ms))]);
@@ -1286,7 +1286,7 @@ function skimmed() {
   mode = 'over';
   const best = Number(saved('best-low')) || 0, record = low.points > best, dl = document.createElement('dl');
   if (record) save('best-low', String(low.points));
-  dl.append(line('Lowest point [Eng past joyi]', low.lowest < 999 ? `${Math.max(1, Math.round(low.lowest))} m` : 'you never got below 120 m [120 metrdan past tushmadingiz]'), ...(low.mean ? [line("Average height [O'rtacha balandlik]", `${Math.round(low.mean)} m`)] : []), line('Longest time down low [Uzluksiz pastda]', `${Math.round(low.longest)} s`));
+  dl.append(line('Lowest point [Eng past joyi]', low.lowest < 999 ? `${Math.max(1, Math.round(low.lowest * FEET))} ft` : 'you never got below 400 ft [400 ft (120 metr)dan past tushmadingiz]'), ...(low.mean ? [line("Average height [O'rtacha balandlik]", `${Math.round(low.mean * FEET)} ft`)] : []), line('Longest time down low [Uzluksiz pastda]', `${Math.round(low.longest)} s`));
   if (best && !record) dl.append(line('Personal best [Eng yaxshi natija]', `${best} points [${best} ball]`));
   const score = el('p', String(low.points), 'score'); score.append(el('small', ' points [ball]'));
   const honours = medals.award({ mode: 'low', lowest: low.lowest, longest: low.longest });
@@ -1776,9 +1776,11 @@ function frame(now: number) {
       if (threat && clock > beep) { sound.lock(); beep = clock + clamp(threat.far / 4000, 0.12, 0.6); }
       else if (!threat && duel.spiked && clock > beep) { sound.spike(); beep = clock + 0.42; }
       contacts.length = 0;
-      for (const e of duel.alive) contacts.push({ at: e.pos, vel: e.vel, kind: e === duel.target ? 'chosen' : 'jet' });
       if (duel.mate.life > 0) contacts.push({ at: duel.mate.pos, vel: duel.mate.vel, kind: 'friend' });
       contacts.push({ at: duel.plane.pos, vel: duel.plane.vel, kind: 'friend' });
+      // Enemies last: they are drawn over friends, and the chosen one over them all.
+      for (const e of duel.alive) if (e !== duel.target) contacts.push({ at: e.pos, vel: e.vel, kind: 'jet' });
+      if (duel.target && duel.alive.includes(duel.target)) contacts.push({ at: duel.target.pos, vel: duel.target.vel, kind: 'chosen' });
       for (const m of duel.missiles) if (!m.foe) contacts.push({ at: m.at, vel: m.way, kind: 'missile' });
     }
     arrive();
