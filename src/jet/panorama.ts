@@ -2,6 +2,7 @@ import { MILE, kilopounds, pounds, pph } from '../ui/units';
 import { FEET, KNOTS, clamp } from '../sim/flight';
 import { readings } from './readings';
 import { touch } from './touch';
+import { messages } from './messages';
 import { BEARING } from '../world/air';
 import type { Flight } from '../sim/flight';
 import type { createTactical } from '../ui/tactical';
@@ -38,10 +39,18 @@ export function fuelFlow() {
 
 type Write = (s: string, x: number, y: number, size: number, color?: string, align?: CanvasTextAlign) => void;
 
-/** What is wrong, in a word or two, and whether it is dangerous */
-function alarm(f: Flight): [string, boolean] {
-  const low = f.lowFuel, danger = f.pullUp || f.stalling || low || f.wheelsForgotten || f.gearTooFast || f.tooFast;
-  return [f.pullUp ? 'PULL UP' : f.stalling ? 'STALL' : f.wheelsForgotten ? 'GEAR UP' : f.gearTooFast ? 'GEAR SPEED' : f.tooFast ? 'OVERSPEED' : f.gearJammed ? 'GEAR FAIL' : low ? 'FUEL LOW' : f.afterburner > 0.05 ? 'AFTERBURNER' : f.controls.brake ? 'SPD BRK' : '', danger];
+/**
+ * What is wrong, in the strip's right part, two at once; false: nothing is. That cautions and warnings have the rest of the strip is known
+ * (flightglobal.com/flight-test-f-35-simulator-virtual-fighter/75335.article), their look and words are by judgement.
+ */
+function alerts(g: CanvasRenderingContext2D, f: Flight, text: Write, x1: number, size: number): boolean {
+  const list = messages(f).slice(0, 2), w = (x1 - MID) / list.length;
+  list.forEach(([name, kind], i) => {
+    const x = MID + w * i;
+    g.fillStyle = kind === 'warning' ? '#a01b12' : kind === 'caution' ? '#4a3506' : '#0f3320'; g.fillRect(x + 3, Y0 + 4, w - 6, BAR - Y0 - 8);
+    text(name, x + w / 2, (Y0 + BAR) / 2 + 1, size * (list.length > 1 ? 0.8 : 1), kind === 'warning' ? '#fff' : kind === 'caution' ? AMBER : GREEN);
+  });
+  return list.length > 0;
 }
 
 /** The F-35's screen: strip, tactical picture, flight and engine, in the sizes published for the real one. */
@@ -86,11 +95,7 @@ export function panoramaPanel(map: ReturnType<typeof createTactical>): DrawPanel
       g.beginPath(); g.arc(X0 + 331 + dx, y + dy, 6, 0, 7);
       if (f.gear > 0.99) { g.fillStyle = GREEN; g.fill(); } else { g.strokeStyle = moving ? AMBER : '#4a5a66'; g.lineWidth = 2.5; g.stroke(); }
     }
-    const [warning, danger] = alarm(f);
-    if (warning) {
-      g.fillStyle = danger ? '#a01b12' : '#4a3506'; g.fillRect(MID + 5, Y0 + 5, THIRD - MID - 10, BAR - Y0 - 10);
-      text(warning, (MID + THIRD) / 2, y, 20, danger ? '#fff' : AMBER);
-    } else text('NO ADVISORIES', (MID + THIRD) / 2, y, 18, DIM);
+    if (!alerts(g, f, text, THIRD, 20)) text('NO ADVISORIES', (MID + THIRD) / 2, y, 18, DIM);
     const h = Math.round(((heading + BEARING) * 180 / Math.PI + 360) % 360) || 360;
     text('R', THIRD + 10, y, 18, DIM, 'left'); text(f.heightAboveGround < 1500 ? String(Math.round(Math.max(0, f.heightAboveGround) * FEET / 10) * 10) : '----', THIRD + 92, y, 22, GREEN, 'right');
     text(`${String(h).padStart(3, '0')}°`, X1 - 12, y, 24, CYAN, 'right');
@@ -190,11 +195,7 @@ function few(g: CanvasRenderingContext2D, f: Flight, text: Write, flow: number) 
     g.beginPath(); g.arc(X0 + 331 + dx, y + dy, 7.5, 0, 7);
     if (f.gear > 0.99) { g.fillStyle = GREEN; g.fill(); } else { g.strokeStyle = moving ? AMBER : '#4a5a66'; g.lineWidth = 3; g.stroke(); }
   }
-  const [warning, danger] = alarm(f);
-  if (warning) {
-    g.fillStyle = danger ? '#a01b12' : '#4a3506'; g.fillRect(MID + 4, Y0 + 3, X1 - MID - 8, BAR - Y0 - 6);
-    text(warning, (MID + X1) / 2, y, 34, danger ? '#fff' : AMBER);
-  } else {
+  if (!alerts(g, f, text, X1, 34)) {
     const h = Math.round(((heading + BEARING) * 180 / Math.PI + 360) % 360) || 360;
     text('HDG', MID + 14, y, 28, DIM, 'left'); text(`${String(h).padStart(3, '0')}°`, X1 - 12, y, 35, CYAN, 'right');
   }
