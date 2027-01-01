@@ -1,5 +1,5 @@
 import { BufferAttribute, CustomBlending, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, type Vector3 } from 'three';
-import { groundHeight } from '../sim/terrain-height';
+import { drawnHeight, groundHeight } from '../sim/terrain-height';
 import { AIR, WEATHER } from './air';
 import { BLOCK, LANES, heading, local, world } from './village';
 
@@ -134,7 +134,7 @@ export function createTraffic(townAt: (x: number, z: number) => number, wet: (x:
         if (off) continue;
         const turn = (on ? on.turn : heading(u, v, !car.along)) + (car.way > 0 ? 0 : Math.PI);
         // It lies on its road as steeply as the road does.
-        const c = Math.cos(turn) * 2, k = -Math.sin(turn) * 2, a = on ? 0 : groundHeight(x + c, z + k), b = on ? 0 : groundHeight(x - c, z - k), rise = on ? on.rise * car.way : (a - b) / 4;
+        const c = Math.cos(turn) * 2, k = -Math.sin(turn) * 2, a = on ? 0 : drawnHeight(x + c, z + k), b = on ? 0 : drawnHeight(x - c, z - k), rise = on ? on.rise * car.way : (a - b) / 4;
         size.setXYZW(n, ...car.big, rise + (car.parked ? 0 : 10)); tint.setXYZ(n, ...car.paint); at.setXYZW(n++, x, on ? on.y : (a + b) / 2, z, turn);
       }
       // Only those that are really there are drawn.

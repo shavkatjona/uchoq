@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshLambertMaterial, ShaderMaterial, type Vector3 } from 'three';
 import { RIVERS } from '../sim/rivers';
-import { groundHeight } from '../sim/terrain-height';
+import { drawnHeight, groundHeight } from '../sim/terrain-height';
 import { WEATHER, withAir } from './air';
 import { Builder, M } from './solid';
 import { BLOCK, LANES, local, world } from './village';
@@ -33,7 +33,7 @@ export function crossings(townAt: (x: number, z: number) => number, wet: (x: num
 
 /** Where a span lies: its feet on the map, its middle, which way it looks and how high the road is, `t` metres from the middle */
 function lie({ v, from, to }: Span) {
-  const [x0, z0] = world(from, v), [x1, z1] = world(to, v), half = Math.hypot(x1 - x0, z1 - z0) / 2, g0 = groundHeight(x0, z0), g1 = groundHeight(x1, z1), top = half - RAMP, y = (t: number) => (g0 + g1) / 2 + (g1 - g0) / 2 * t / half;
+  const [x0, z0] = world(from, v), [x1, z1] = world(to, v), half = Math.hypot(x1 - x0, z1 - z0) / 2, g0 = drawnHeight(x0, z0), g1 = drawnHeight(x1, z1), top = half - RAMP, y = (t: number) => (g0 + g1) / 2 + (g1 - g0) / 2 * t / half;
   return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, turn: Math.atan2(z0 - z1, x1 - x0), half, top, y, road: (t: number) => y(t) + HIGH * Math.min(1, (half - Math.abs(t)) / RAMP) };
 }
 
@@ -82,7 +82,7 @@ function shadows(list: Span[]) {
   for (const s of list) {
     const { x, z, turn, half, road } = lie(s), n = Math.ceil(half / 6), c = Math.cos(turn), k = Math.sin(turn);
     for (let i = 0; i <= n; i++) for (const e of [-1, 1]) {
-      const t = (i / n * 2 - 1) * (half - 6), wide = e * (WIDE / 2 + 1.5), gx = x + c * t + k * wide, gz = z - k * t + c * wide, g = groundHeight(gx, gz), at = p.length / 3;
+      const t = (i / n * 2 - 1) * (half - 6), wide = e * (WIDE / 2 + 1.5), gx = x + c * t + k * wide, gz = z - k * t + c * wide, g = drawnHeight(gx, gz), at = p.length / 3;
       p.push(gx, g, gz); edge.push(e * (WIDE / 2 + 1.5), Math.max(road(t) + 0.4 - g, 0));
       if (i && e > 0) index.push(at - 3, at - 2, at, at - 3, at, at - 1);
     }

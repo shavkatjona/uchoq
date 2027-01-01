@@ -5,7 +5,7 @@ import {
 } from 'three';
 import { WINTER, loadWinter, type Assets } from '../assets';
 import { RUN, creek, floor, gorge, middle } from '../sim/gorge';
-import { groundHeight, inGorge, setGorge, type setRelief } from '../sim/terrain-height';
+import { CELLS, INNER, drawnHeight, groundHeight, inGorge, setGorge, type setRelief } from '../sim/terrain-height';
 import { AIR, ALOFT, SPILL, SUN_DIR, withAir, WEATHER } from './air';
 import { blocked, paved } from '../sim/field';
 import { WIDE, cloudShade } from './sky';
@@ -21,7 +21,7 @@ import { BLOCK, COS, SIN, LANES, TURN, GRID, houses, local, straight, world } fr
 
 /** Pixels across detail.webp */
 const DETAIL = 512;
-const NEAR = 20_480, MID = 49_152, FAR = WIDE;
+const NEAR = INNER * 2, MID = 49_152, FAR = WIDE;
 
 /** One square of ground, cut into blocks so that the ones behind the pilot are skipped. */
 function ground(span: number, cells: number, blocks: number, hole: number, material: ShaderMaterial) {
@@ -425,7 +425,7 @@ function groundMaterial(a: Assets) {
         float plain = (1.0 - lawn) * (1.0 - bed), charted = 1.0 - smoothstep(22000.0, 24000.0, m); // the map of the towns ends there, the fields go on
         vec2 q2 = gridded(p);
         float lived = texture2D(land, p / ${MID.toFixed(1)} + 0.5).r * smoothstep(135.0, 165.0, beyond), built = smoothstep(0.25, 0.42, lived * (1.0 + (2.2 * a3.g + 1.6 * a2.g) * smoothstep(700.0, 1800.0, d))) * plain * charted;
-        float close = 0.0, flat_ = 0.0;
+        float close = 0.0, flat_ = 0.0, sunk = 0.0, rut = 0.0, riffle = 0.0;
         // What each of these branches adds fades to nothing at its border, so the coarse pixels there do not show.
         // Beyond 8 km none of this can be made out, and skipping it keeps phones cool.
         // Outside the better pictures the fields go on far beyond the reach of their furrows: plain strips of colour, as long as they are wider than a pixel.
@@ -467,12 +467,13 @@ function groundMaterial(a: Assets) {
         float sown = pow(fract(pick * 31.0 + strip * 0.37), own.z);
         vec3 kind = sown < 0.3 ? vec3(0.085, 0.135, 0.035) : sown < 0.5 ? vec3(0.14, 0.17, 0.05) : sown < 0.72 ? vec3(0.172, 0.136, 0.098) : sown < 0.88 ? vec3(0.30, 0.24, 0.13) : vec3(0.045, 0.075, 0.025);
         soft = mix(soft * (0.8 + 0.4 * fract(sown * 9.0)), kind, sown > 0.5 && sown < 0.72 ? 0.80 : 0.6);
-        vec3 crop = texture2D(field, (pick < 0.5 ? q2 : q2.yx) / 128.0).rgb;
+        // Drawn out four times along the furrows, as the plough and the drill leave it: round spots crossed with the rows would look like a net.
+        vec3 crop = texture2D(field, (pick < 0.5 ? q2 : q2.yx) * vec2(1.0, 0.23) / 128.0).rgb;
         // Cotton and ploughed land lie in rows. Corn stands close like a fur, and only the tractor's two wheels leave lines in it, every 16 m.
         bool corn = sown < 0.5 || (sown > 0.72 && sown < 0.88);
         float rows = (crop.r - 0.45) * (0.25 + 0.5 * fract(pick * 7.0)) * (corn ? 0.16 : 0.60) * exp(-d / 420.0) + ((crop.g - 0.5) * 1.3 + (crop.b - 0.5) * 0.9 * smoothstep(150.0, 900.0, d)) * smoothstep(-200.0, 900.0, d);
         if (corn && d < 3000.0) { float u = pick < 0.5 ? q2.x : q2.y; rows -= 0.42 * line(abs(abs(mod(u + 0.5 * a2.g, 16.0) - 8.0) - 0.9), 0.28, fwidth(u)) * smoothstep(3000.0, 1200.0, d); }
-        float dug = 0.0;
+        float dug = 0.0; sunk = (0.45 - crop.r) * (corn ? 0.10 : 0.26) * exp(-d / 420.0);
         if (d < 1100.0) {
           // Close by, what rushes past: uneven growth with thin spots, and the earth ditches that bring the water across the rows, every 40 m.
           float v = pick < 0.5 ? q2.y : q2.x, near_ = smoothstep(1100.0, 250.0, d), ditch = abs(mod(v + 1.6 * a2.b + 0.5 * a1.g, 40.0) - 20.0), wv = fwidth(v);
@@ -483,6 +484,7 @@ function groundMaterial(a: Assets) {
         float edge = min(rim.x, rim.y) + a2.r * 1.5;
         float track = (1.0 - smoothstep(1.8, 2.6, edge)) * (1.0 - 0.6 * smoothstep(0.45, 0.3, edge)), verge = smoothstep(2.4, 3.2, edge) * (1.0 - smoothstep(4.5, 7.0, edge));
         flat_ = plain * (1.0 - built) * (1.0 - smoothstep(0.004, 0.02, slope));
+        rut = max(line(abs(edge - 0.95), 0.24, pixel) * smoothstep(900.0, 300.0, d), dug) * flat_;
         vec3 farm = mix(c, mix(soft, c, 0.18), flat_) * (1.0 + rows * (0.4 + 0.6 * flat_));
         // The satellite's camera made dry fields orange: from low down the soil here is a pale greyish brown.
         farm = mix(farm, dot(farm, vec3(0.3, 0.6, 0.1)) * vec3(1.20, 0.98, 0.70), 0.75 * smoothstep(1.16, 1.45, farm.r / max(farm.g, 0.002)) * smoothstep(3000.0, 1200.0, d));
@@ -551,8 +553,11 @@ function groundMaterial(a: Assets) {
           // Only the broad forms of the picture steer the water, so that a thread is never torn: two swing out from the middle and meet again.
           float swing = 1.8 * (textureLod(detail, p / 1900.0, 4.5).b - 0.5) + 0.7 * (textureLod(detail, p.yx / 600.0, 4.5).r - 0.5), room = max(inside - course.y - 18.0, 0.0);
           float thread = abs(-course.y - 10.0 - room * smoothstep(-0.25, 0.35, swing)) - 5.0 - 5.0 * a3.r - 3.0 * a2.b;
-          thread = (1.0 - smoothstep(-0.8 - pixel, 0.8 + pixel, thread)) * bed;
-          lake = mix(lake, vec3(0.115, 0.170, 0.150), step(wet, thread)); wet = max(wet, thread);
+          // The edge: stones the water has just wetted, the bed seen through the shallows, and where it runs fast over them broken white water.
+          float deep = -thread + 1.2 * a1.b * f1; thread = (1.0 - smoothstep(-0.8 - pixel, 0.8 + pixel, thread)) * bed;
+          c *= 1.0 - 0.42 * bed * smoothstep(-4.5 - pixel, -0.5, deep) * (1.0 - thread);
+          lake = mix(lake, mix(vec3(0.185, 0.235, 0.150) * clamp(stones, 0.7, 1.3), vec3(0.070, 0.158, 0.118), smoothstep(0.0, 6.5, deep)), step(wet, thread)); wet = max(wet, thread);
+          riffle = thread * smoothstep(7.0, 2.0, deep) * smoothstep(0.02, 0.22, a3.b + 0.5 * a2.r) * smoothstep(0.05, 0.28, a1.r * f1 + 0.5 * a2.g) * smoothstep(1500.0, 500.0, d);
         }
         // Hills: the satellite blurs away what makes them hills. Gullies and spurs of two sizes are cut into every slope and lit by the sun.
         float hilly = smoothstep(0.004, 0.035, slope) * (1.0 - lawn) * (1.0 - built) * smoothstep(34000.0, 16000.0, d), carve = 0.0, edge = 0.0;
@@ -638,10 +643,14 @@ function groundMaterial(a: Assets) {
           // Rain soaks in: bare earth and dirt tracks turn dark, dry grass loses its straw yellow. Water stands in the ruts and hollows and shows the sky.
           float bare = smoothstep(0.98, 1.20, c.r / max(c.g, 0.002)) * (1.0 - wet), grey = dot(c, vec3(0.3, 0.6, 0.1));
           c = mix(c, vec3(grey) * vec3(0.96, 1.02, 0.86), 0.28 * uRain) * mix(vec3(1.0), mix(vec3(0.84, 0.88, 0.90), vec3(0.60, 0.57, 0.56), bare), uRain);
-          float stand = bare * (1.0 - rock) * smoothstep(0.03, 0.008, slope) * smoothstep(2600.0, 900.0, d) * uRain * (1.0 - lawn) * smoothstep(0.15, 0.19, 0.36 * a2.b + 0.42 * a3.g + 0.52 * a1.b * f1);
+          // It fills the wheel ruts and ditches first, then the furrows of the low places, and turns the mud round it dark. It is brown itself: only
+          // at a flat angle, and where it lies open, does it show the sky.
+          float low = 0.36 * a2.b + 0.42 * a3.g + 0.40 * a1.b * f1 + sunk, level = (1.0 - rock) * smoothstep(0.03, 0.008, slope) * smoothstep(2600.0, 900.0, d) * uRain * (1.0 - lawn);
+          float stand = level * max(bare * smoothstep(0.165, 0.235, low), rut * smoothstep(-0.10, 0.10, a2.b + 0.5 * a3.g));
+          c *= 1.0 - 0.42 * level * bare * smoothstep(0.03, 0.17, low);
           if (stand > 0.0) {
-            vec3 look = normalize(ray); look.y = abs(look.y);
-            c = mix(c, mix(c * 0.8 + vec3(0.03, 0.03, 0.028), skyColor(look) / max(uLit, 0.004), 0.16 + 0.70 * pow(1.0 - look.y, 4.0)), stand * 0.85);
+            vec3 look = normalize(ray); look.y = abs(look.y); float flat3 = pow(1.0 - look.y, 4.0);
+            c = mix(c, mix(vec3(0.082, 0.070, 0.054), skyColor(look) / max(uLit, 0.004), 0.06 + 0.66 * flat3), stand * (0.55 + 0.35 * smoothstep(0.2, 0.9, stand)));
           }
         }
         vec3 pool = vec3(0.0);
@@ -660,7 +669,10 @@ function groundMaterial(a: Assets) {
           // Ripples turn the mirror a little; seen flat it shows the sky, from above the colour of the water, and towards the sun it glitters.
           vec3 wave = normalize(vec3((a2.r + 0.7 * a1.g * f1 + 0.5 * a3.g) * 0.10, 1.0, (a2.b + 0.7 * a1.r * f1 + 0.5 * a3.b) * 0.10)), look = normalize(ray), up = reflect(look, wave); up.y = abs(up.y);
           float flat2 = 0.02 + 0.98 * pow(1.0 - clamp(-dot(look, wave), 0.0, 1.0), 5.0);
-          vec3 water = mix(lake * vec3(1.0, 0.72, 0.85) * mix(0.9, 0.55, max(uRain, uDawn)), skyColor(up) / max(uLit, 0.004), min(flat2, 0.75)) + vec3(1.0, 0.86, 0.66) * 1.6 * pow(max(dot(up, SUN), 0.0), 260.0) * (1.0 - uRain) * (1.0 - uNight);
+          vec3 water = mix(lake * vec3(1.0, 0.72, 0.85) * mix(0.9, 0.55, max(uRain, uDawn)), skyColor(up) / max(uLit, 0.004), min(flat2, 0.75)) + vec3(1.0, 0.86, 0.66) * (1.0 - uRain) * (1.0 - uNight)
+            // The sun in running water is a swarm of sparks, not a white sheet; from far off they melt into a shine
+            * 1.3 * pow(max(dot(up, SUN), 0.0), 110.0) * mix(0.30, 2.6 * smoothstep(0.12, 0.30, a1.r * 0.9 + 0.5 * a2.b), f1 * smoothstep(900.0, 200.0, d));
+          water = mix(water, vec3(0.50, 0.53, 0.53), 0.55 * riffle);
           c = mix(c, water, wet);
         }
         c = air(c, ray, cameraPosition.y) + veil(pool, ray, cameraPosition.y) * uNight;
@@ -729,6 +741,8 @@ function gardens(a: Assets, townAt: (x: number, z: number) => number) {
 function scrub(a: Assets, townAt: (x: number, z: number) => number) {
   const rnd = random(29), spread = (n: number, size: number) => Array.from({ length: n }, () => [rnd() * size, rnd() * size]);
   const slopes = scattered(a, spread(4200, 1800), 1800, 1800, 900, 900, (i) => (i % 4 ? 6 : 1), (x, z, i) =>
+    // Willows and tamarisk stand along the rivers, thick where the ground stays damp
+    inRiver(x, z, 34) && !inRiver(x, z, -3) && townAt(x, z) < 0.2 && Math.sin(x / 140) + Math.sin(z / 95) > -0.9 ? 1.8 + (i * 7919 % 100) / 100 * (i % 4 ? 1.9 : 4.6) :
     rough(x, z) && townAt(x, z) < 0.2 ? 1.1 + (i * 7919 % 100) / 100 * 2.2 : (Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) + Math.abs(groundHeight(x, z + 40) - groundHeight(x, z)) < 4.2 || groundHeight(x, z) > 2050 || onLake(x, z, 10) || inRiver(x, z) || townAt(x, z) > 0.2 ? 0 : 1.6 + (i * 7919 % 100) / 100 * 2.6));
   const tufts = scattered(a, spread(9000, 110), 110, 110, 55, 40, () => 7, (x, z, i) =>
     (Math.abs(x) > 700 || Math.abs(z) > 2200 || paved(x, z, 3) || blocked(x, z, 0.5) ? 0 : 0.10 + (i * 7919 % 100) / 100 * 0.20), false, 1.3);
@@ -759,7 +773,7 @@ function scattered(a: Assets, home: number[][], wide: number, long: number, reac
         spot[i] = key;
         const [x, z] = world(hu + nu * wide, hv + nv * long);
         at[i * 4] = x; at[i * 4 + 2] = z; at[i * 4 + 3] = size(x, z, i);
-        at[i * 4 + 1] = groundHeight(x, z) - 0.02 * at[i * 4 + 3];
+        at[i * 4 + 1] = drawnHeight(x, z) - 0.02 * at[i * 4 + 3];
         moved = true;
       }
       if (moved) places.needsUpdate = true;
@@ -796,7 +810,7 @@ function powerLines(townAt: (x: number, z: number) => number) {
   const spot = (i: number, j: number) => {
     const [x, z] = straight.world(i * STEP + 40, j * ROW + 1290);
     // None near the airfield, and none under the way in to the runway
-    return Math.abs(x) < 1100 && Math.abs(z) < 9000 || inGorge(x, z) || onLake(x, z, 30) || inRiver(x, z, 10) || townAt(x, z) > 0.5 || groundHeight(x, z) > 1500 ? null : [x, groundHeight(x, z), z];
+    return Math.abs(x) < 1100 && Math.abs(z) < 9000 || inGorge(x, z) || onLake(x, z, 30) || inRiver(x, z, 10) || townAt(x, z) > 0.5 || groundHeight(x, z) > 1500 ? null : [x, drawnHeight(x, z), z];
   };
   return {
     group,
@@ -831,7 +845,7 @@ function trees(a: Assets, list: Trees) {
     const [x, z, rgb] = list[i];
     const kind = [0, 1, 4, 3, 0, 5, 2, 1][Math.floor(rnd() * 8)];
     const h = kind === 3 || kind === 5 ? 14 + rnd() * 9 : 7 + rnd() * 7;
-    at.set([x, groundHeight(x, z) - 0.3, z, h], i * 4);
+    at.set([x, drawnHeight(x, z) - 0.3, z, h], i * 4);
     c.setHex(rgb);
     const lum = (c.r + c.g + c.b) / 3 + 0.004;
     const k = (0.75 + 0.45 * rnd()) / lum;
@@ -973,7 +987,7 @@ export function createTerrain(a: Assets, lone: Trees) {
   const group = new Group();
   const material = groundMaterial(a), cast = villageShade(); material.uniforms.thrown.value = cast.texture;
   const mapped = townMap(a), townAt = (x: number, z: number) => (onLake(x, z, 70) || inRiver(x, z, 25) ? 0 : mapped(x, z)), crossed = crossings(townAt, (x, z) => inRiver(x, z, 20)), road = bridged(crossed), close = bushes(a, townAt, road.near), homes = houses(townAt), low = [...scrub(a, townAt), gardens(a, townAt)], masts = powerLines(townAt), cars = createTraffic(townAt, (x, z) => inRiver(x, z, 10) || onLake(x, z, 15), road.at), spans = createSpans(crossed);
-  const land = [ground(FAR, 512, 16, NEAR / 2, material), ground(NEAR, 256, 8, 0, material)];
+  const land = [ground(FAR, FAR / CELLS.outer, 16, NEAR / 2, material), ground(NEAR, NEAR / CELLS.inner, 8, 0, material)];
   group.add(cars.mesh, ...land, trees(a, lone.filter(([x, z]) => !inRiver(x, z) && !onLake(x, z, 10))), ...homes.meshes, close.mesh, ...low.map((l) => l.mesh), masts.group, spans.group);
   let lamps: Points | null = null;
   const finer = material.clone(); let patch: Group | null = null, wood: ReturnType<typeof spruces> | null = null, winter = false;
