@@ -199,6 +199,9 @@ export class Flight {
   /** The same as the dial shows it, in percent */
   turns(i: 0 | 1 = 0) { return 60 * this.turning(i) + 40 * this.rpm; }
   /** The start button */
+  /** The engines are shut down and run out */
+  stopping = false;
+  cut() { this.starting = false; this.stopping = this.spool[0] > 0; }
   ignite() { if (this.cold && this.fuel > 0) this.starting = true; }
   get lowFuel() { return this.fuel < Math.max(this.spec.fuel * 0.15, 700); }
   /** Faster than the airframe is built for */
@@ -242,7 +245,7 @@ export class Flight {
     this.airbrake = 0;
     this.rpm = controls.throttle; this.catching = controls.throttle > AB_GATE ? 1 : 0;
     this.fuel = fuel;
-    this.spool = [1, 1]; this.starting = false; this.power = 1;
+    this.spool = [1, 1]; this.starting = this.stopping = false; this.power = 1;
     this.gearJammed = this.flameout = this.starved = false; this.drained = 0;
     this.overspeed = 0;
     this.indicated = 0;
@@ -378,6 +381,7 @@ export class Flight {
       if (!twin) s[1] = s[0]; else if (s[0] === 1) s[1] = Math.min(1, s[1] + dt / length);
       if (this.running) this.starting = false;
     }
+    if (this.stopping) { const left = Math.max(0, this.spool[0] - dt / 7); this.spool = [left, left]; this.stopping = left > 0; }
     this.power = approach(this.power, this.turning(0) > 0.55 ? 1 : 0, dt / 1.6);
     // Near idle a turbine gathers speed slowly, and faster the faster it turns: about four seconds from idle to full dry power, as in the
     // F-16's model by Stevens and Lewis. The burner's fuel then needs a moment to catch (NASA: 4.5 s from idle to a strong flame, high up).

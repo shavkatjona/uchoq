@@ -1,6 +1,7 @@
 import { BufferAttribute, CustomBlending, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, type Vector3 } from 'three';
 import { drawnHeight, groundHeight } from '../sim/terrain-height';
 import { AIR, WEATHER } from './air';
+import { LENGTH, onRoad, toRoad } from './city';
 import { BLOCK, LANES, heading, local, world } from './village';
 
 /** Cars live in a square this wide round the viewer; what drives out of it comes in again on the other side. */
@@ -38,11 +39,11 @@ function shape() {
 
 /** Cars in the streets of the villages and on the tracks between the fields. One draw call; each stands on its own patch of shade. */
 export function createTraffic(townAt: (x: number, z: number) => number, wet: (x: number, z: number) => boolean, bridge: (u: number, v: number) => { x: number; z: number; y: number; turn: number; rise: number } | null) {
-  const count = 300, g = shape(), at = new InstancedBufferAttribute(new Float32Array(count * 4), 4), size = new InstancedBufferAttribute(new Float32Array(count * 4), 4), tint = new InstancedBufferAttribute(new Float32Array(count * 3), 3);
+  const main = 84, count = 300 + main, g = shape(), at = new InstancedBufferAttribute(new Float32Array(count * 4), 4), size = new InstancedBufferAttribute(new Float32Array(count * 4), 4), tint = new InstancedBufferAttribute(new Float32Array(count * 3), 3);
   g.setAttribute('at', at); g.setAttribute('size', size); g.setAttribute('tint', tint); g.instanceCount = 0;
   let seed = 77; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
   // Most cars of the valley are white; some are small vans, a few are lorries, which keep out of the narrow streets (shares by judgement).
-  const taken = [0, 0, 0, 0], cars = Array.from({ length: count }, (_, i) => {
+  const taken = [0, 0, 0, 0], cars = Array.from({ length: count - main }, (_, i) => {
     const field = i < 50, wide = !field && i % 3 === 0, what = rnd(), van = what > 0.72, lorry = what > 0.86 && (field || wide), c = rnd(), grey = c < 0.62 ? 0.62 : c < 0.75 ? 0.30 : c < 0.86 ? 0.05 : 0;
     const big: [number, number, number] = [lorry ? 7.4 : van ? 3.7 : 4.4, lorry ? 2.9 : van ? 1.85 : 1.45, lorry ? 2.3 : 1.65];
     const paint: [number, number, number] = lorry ? [0.10, 0.17, 0.27] : grey ? [grey, grey, grey * 0.97] : ([[0.32, 0.03, 0.02], [0.04, 0.09, 0.22], [0.20, 0.17, 0.12]] as [number, number, number][])[i % 3];
@@ -52,6 +53,8 @@ export function createTraffic(townAt: (x: number, z: number) => number, wet: (x:
     const lane = row % Math.round(SPAN / (field ? (along ? 320 : 200) : along ? BLOCK / 4 : BLOCK)), luck = (k: number) => { const a = Math.sin(lane * 12.9 + (along ? 4.1 : 0) + k) * 437.5; return a - Math.floor(a); }, way = (field ? luck(1) : rnd()) < 0.5 ? 1 : -1, group = field ? 0 : wide ? 1 : parked ? 2 : 3;
     return { big, paint, field, along, row, way, parked, speed: ((field ? 7 : wide ? 11 : 5) + 5 * luck(way + 2)) * way, from: (taken[group]++ + 0.4 * rnd()) * SPAN / [50, 84, 84, 140][group] };
   });
+  // On the town's main road there are two lanes each way: all in one lane go equally fast, those by the kerb slower, and nobody drives closer than some 40 m.
+  const busy = Array.from({ length: main }, (_, i) => { const like = cars[50 + (i * 37) % 250], lane = i % 4; return { big: like.big, paint: like.paint, off: [1.9, 5.6, -1.9, -5.6][lane], speed: [16, 12, -15, -11.5][lane], from: (Math.floor(i / 4) + 0.55 * rnd()) * LENGTH / (main / 4) }; });
   const m = new ShaderMaterial({
     side: DoubleSide, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, uniforms: { ...WEATHER },
     vertexShader: `attribute vec4 at, face; attribute vec4 size; attribute vec3 tint, van, lorry; uniform float uNight, uRain; varying vec3 w, c, m, s; varying vec4 f; varying vec2 turn; varying float lit;
@@ -144,11 +147,16 @@ export function createTraffic(townAt: (x: number, z: number) => number, wet: (x:
         // Everybody keeps to the right.
         const [u, v] = car.along ? [long, across + side] : [across - side, long], on = car.along ? bridge(u, v) : null, [x, z] = on ? [on.x, on.z] : world(u, v), here = townAt(x, z);
         const off = on ? false : car.field ? here > 0.2 || wet(x, z) || Math.max(Math.abs(x), Math.abs(z)) > 21_000 || Math.abs(groundHeight(x + 30, z) - groundHeight(x, z)) > 1 || (Math.abs(x) < 800 && Math.abs(z) < 2600) : here < 0.36;
-        if (off) continue;
+        if (off || (car.parked && toRoad(x, z) < 18)) continue;
         const turn = (on ? on.turn : heading(u, v, !car.along)) + (car.way > 0 ? 0 : Math.PI);
         // It lies on its road as steeply as the road does.
         const c = Math.cos(turn) * 2, k = -Math.sin(turn) * 2, a = on ? 0 : drawnHeight(x + c, z + k), b = on ? 0 : drawnHeight(x - c, z - k), rise = on ? on.rise * car.way : (a - b) / 4;
         size.setXYZW(n, ...car.big, rise + (car.parked ? 0 : 10)); tint.setXYZ(n, ...car.paint); at.setXYZW(n++, x, on ? on.y : (a + b) / 2, z, turn);
+      }
+      for (const car of busy) {
+        const s = (((car.from + car.speed * time) % LENGTH) + LENGTH) % LENGTH, p = onRoad(s, car.off); if (Math.abs(p.x - eye.x) > SPAN || Math.abs(p.z - eye.z) > SPAN) continue;
+        const turn = p.turn + (car.speed > 0 ? 0 : Math.PI), c = Math.cos(turn) * 2, k = -Math.sin(turn) * 2, a = drawnHeight(p.x + c, p.z + k), b = drawnHeight(p.x - c, p.z - k);
+        size.setXYZW(n, ...car.big, (a - b) / 4 + 10); tint.setXYZ(n, ...car.paint); at.setXYZW(n++, p.x, (a + b) / 2 + 0.4, p.z, turn);
       }
       // Only those that are really there are drawn.
       g.instanceCount = n; at.needsUpdate = size.needsUpdate = tint.needsUpdate = true;

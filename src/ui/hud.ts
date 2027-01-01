@@ -1,9 +1,10 @@
 import { say } from '../words';
 import { miles, range } from './units';
 import { Quaternion, Vector3, type PerspectiveCamera } from 'three';
-import { clamp, FEET, GEAR_LENGTH, KNOTS, type Flight } from '../sim/flight';
+import { clamp, FEET, KNOTS, type Flight } from '../sim/flight';
 import { PEAK_FROM, readings } from '../jet/readings';
-import { RUNWAY, inbound } from '../sim/terrain-height';
+import { RUNWAY } from '../sim/terrain-height';
+import { beam } from '../jet/beam';
 import { LOW, type Low } from '../sim/low';
 import { FOES, REACH, CONE, type Duel } from '../sim/duel';
 import type { Gun } from '../sim/gun';
@@ -742,11 +743,8 @@ export function createHud(canvas: HTMLCanvasElement) {
       }
 
       // Glide slope and centre line, when lined up for landing
-      const { togo, side, dir: way, lined } = inbound(f.pos, f.vel, heading), coming = way > 0 ? Math.abs(side) < togo * 0.5 && Math.cos(heading) > 0.5 : lined;
-      if (togo > 300 && togo < 16_000 && coming && !f.onGround && f.controls.gearDown) {
-        const vertical = Math.atan2(f.pos.y - GEAR_LENGTH, togo) / DEG - 3;
-        const lateral = Math.atan2(side, togo + 1500) / DEG;
-        const clip = (x: number, m: number) => Math.max(-m, Math.min(m, x));
+      const on = beam(f, heading);
+      if (on) {
         const span = 26 * u;
         const gx = br.x - 54 * u, gy = nose.y;
         const ly = tl.y + 42 * u;
@@ -762,8 +760,8 @@ export function createHud(canvas: HTMLCanvasElement) {
         const diamond = (x: number, y: number) => {
           g.beginPath(); g.moveTo(x, y - 5 * u); g.lineTo(x + 4 * u, y); g.lineTo(x, y + 5 * u); g.lineTo(x - 4 * u, y); g.closePath(); g.fill();
         };
-        diamond(gx, gy + clip(vertical / 1.2, 1) * span);
-        diamond(cx - clip(lateral / 2.5, 1) * span, ly);
+        diamond(gx, gy + on.high * span);
+        diamond(cx - on.right * span, ly);
       }
 
       // Speed and height boxes
