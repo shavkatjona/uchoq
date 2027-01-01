@@ -44,7 +44,7 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
   // Fast, a balloon goes by before the ring is on it; slow, the nose no longer comes round.
   if (mission === 'range' && kt > 440 && c.throttle > 0.3) return by('Too fast to aim: throttle back [Nishonga olish uchun tezsiz: tortqini tushiring]', 'Too fast to aim: hold Q [Nishonga olish uchun tezsiz: Q ni bosing]');
   if (mission === 'range' && kt < 210 && c.throttle < 0.8) return by('Getting slow: add throttle [Tezlik kamayyapti: tortqini oshiring]', 'Getting slow: hold Shift [Tezlik kamayyapti: Shift ni bosing]');
-  if (mission !== 'strike' && mission !== 'race' && Math.hypot(f.pos.x, f.pos.z) > 38_000) return `The airfield is far behind. ${homeward(f)}`.replace('[', '[Aerodrom uzoqda qoldi. ');
+  if (mission !== 'strike' && mission !== 'race' && mission !== 'duel' && Math.hypot(f.pos.x, f.pos.z) > 38_000) return `The airfield is far behind. ${homeward(f)}`.replace('[', '[Aerodrom uzoqda qoldi. ');
 
   if (f.fuel <= 0 && !f.onGround) return "Out of fuel: keep the nose a little low and glide to flat ground [Yoqilg'i tugadi: burunni pastroq tutib, tekis joyga sirpanib boring]";
 
