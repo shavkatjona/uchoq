@@ -1,0 +1,98 @@
+import { Quaternion, Vector3 } from 'three';
+import type { Spec } from '../jets/specs';
+import { clamp, lerp, smooth, toward, D2R } from '../maths';
+
+/** The jet as a rigid body: air, engines, wheels, and the computer between stick and rudders. World: x east, y up, z south. Body: x right, y up, z aft. */
+export interface Controls { pitch: number; roll: number; yaw: number; throttle: number; brake: number; speedbrake: number; gear: boolean; flap: boolean; park: boolean }
+export interface Engine { n: number; on: boolean; crank: boolean; egt: number; burn: number; thrust: number; flow: number; light: number }
+const G = 9.80665, MSL = 397;
+export const atmosphere = (h: number) => { const a = h + MSL, t = a < 11000 ? 290.5 - .0065 * a : 219; const p = a < 11000 ? 101325 * (t / 290.5) ** 5.2559 : 101325 * (219 / 290.5) ** 5.2559 * Math.exp(-G * (a - 11000) / (287.05 * 219)); return { rho: p / (287.05 * t), a: Math.sqrt(1.4 * 287.05 * t), t, p }; };
+const table = (x: number, X: number[], Y: number[]) => { if (x <= X[0]) return Y[0]; for (let i = 1; i < X.length; i++) if (x < X[i]) return lerp(Y[i - 1], Y[i], (x - X[i - 1]) / (X[i] - X[i - 1])); return Y[Y.length - 1]; };
+const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), q1 = new Quaternion();
+
+export class Flight {
+  pos = new Vector3(); vel = new Vector3(); q = new Quaternion(); w = new Vector3(); // w in body axes
+  c: Controls = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0, speedbrake: 0, gear: true, flap: false, park: true };
+  engines: Engine[]; fuel: number; gear = 1; flap = 0; slat = 0; sweep = 20; sb = 0; hyd = false; wind = new Vector3(-2.4, 0, 1.1); private gust = new Vector3(); private seed = 7;
+  // read by the instruments
+  tas = 0; cas = 0; mach = 0; alpha = 0; beta = 0; nz = 1; nx = 0; ny = 0; wow = [true, true, true]; comp = [0, 0, 0]; agl = 0; heading = 0; pitch = 0; bank = 0; gamma = 0; track = 0; vs = 0; buffet = 0; elev = 0; ail = 0; rud = 0; steer = 0; spin = 0; qbar = 0; slip = 0;
+  crashed = ''; touch = { vs: 0, v: 0, at: new Vector3(), n: 0 }; private trim = 0; private aCmd = 0; private air = false; time = 0; private feel = { p: 0, r: 0, y: 0 };
+  constructor(public s: Spec, public ground: (x: number, z: number) => number) { this.fuel = s.fuel; this.engines = Array.from({ length: s.engines }, () => ({ n: 0, on: false, crank: false, egt: 18, burn: 0, thrust: 0, flow: 0, light: 0 })); }
+  get mass() { return this.s.empty + 180 + this.fuel; }
+  get onGround() { return this.wow[1] || this.wow[2]; }
+  private rnd() { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 1073741823.5 - 1; }
+  place(x: number, y: number, z: number, headingDeg: number) { this.pos.set(x, y, z); this.q.setFromAxisAngle(v1.set(0, 1, 0), -headingDeg * D2R); this.vel.set(0, 0, 0); this.w.set(0, 0, 0); }
+  /** Stands still on its wheels, settled. */
+  park(x: number, z: number, headingDeg: number) { this.place(x, this.ground(x, z) - this.s.ground + this.s.cg[1] - .05, z, headingDeg); const k = this.c.park; this.c.park = true; for (let i = 0; i < 480; i++) this.tick(1 / 120); this.vel.set(0, 0, 0); this.w.set(0, 0, 0); this.pos.x = x; this.pos.z = z; this.c.park = k; this.touch.n = 0; }
+  /** In the air, trimmed, engines running. */
+  fly(x: number, y: number, z: number, headingDeg: number, kt: number, throttle = .6) { this.place(x, y, z, headingDeg); const a = .05; this.q.multiply(q1.setFromAxisAngle(v1.set(1, 0, 0), a)); this.vel.set(Math.sin(headingDeg * D2R), 0, -Math.cos(headingDeg * D2R)).multiplyScalar(kt * .5144); this.c.gear = false; this.gear = 0; this.c.park = false; this.hyd = true; this.c.throttle = throttle; this.wow = [false, false, false]; this.air = true; this.trim = this.aCmd = a; for (const e of this.engines) Object.assign(e, { on: true, n: .9, egt: 600, light: 1 }); }
+  step(dt: number) { const n = Math.max(1, Math.ceil(dt * 240)); for (let i = 0; i < n && !this.crashed; i++) this.tick(dt / n); }
+
+  private motors(dt: number, rho: number) {
+    const s = this.s, lever = this.c.throttle, M = this.mach; let sum = 0; const sig = rho / 1.225, strain = clamp(1 - (this.qbar - 88000) / 55000);
+    for (const e of this.engines) {
+      const dry = e.on ? s.idle + (1 - s.idle) * clamp(lever / .8) ** .8 : e.crank ? .26 : 0;
+      const rate = e.on ? (e.n < s.idle - .01 ? .032 : s.spool * (.25 + .75 * smooth(s.idle, 1, e.n)) * (dry < e.n ? 1.1 : 1)) : e.crank ? .024 : .05 * (.15 + e.n); e.n = toward(e.n, dry, rate * dt);
+      e.light = toward(e.light, e.on ? 1 : 0, dt * .6); const want = e.on && e.n > .97 && lever > .82 ? clamp((lever - .82) / .18) * .8 + .2 : 0; e.burn = toward(e.burn, want, dt * (want > e.burn ? .9 : 2));
+      const p = clamp((e.n - s.idle) / (1 - s.idle)), idle = .045, f = idle + (1 - idle) * p ** 1.55, mil = s.mil * sig ** .82 * (1 - .32 * M + .36 * M * M) * (M > 1.6 ? 1 - (M - 1.6) * .35 : 1), ab = s.ab * sig ** .76 * (1 - .12 * M + .42 * M * M) * (M > s.mmax ? Math.max(0, 1 - (M - s.mmax) * 2.5) : 1);
+      e.thrust = e.on ? lerp(mil * f, Math.max(mil, ab), e.burn) * strain * clamp(e.n / s.idle) ** 2 : 0; e.flow = e.on ? e.thrust / G * lerp(.82, 1.95, e.burn) / 3600 + (e.n > .2 ? .10 : .03) : 0;
+      const t = e.on ? 430 + 350 * p + 90 * e.burn + 260 * smooth(.25, .36, e.n) * (1 - smooth(.42, s.idle, e.n)) : 20 + 60 * e.n; e.egt += (t - e.egt) * (1 - Math.exp(-dt * (t > e.egt ? 1.1 : .25))); this.fuel = Math.max(0, this.fuel - e.flow * dt); if (this.fuel <= 0) e.on = false; sum += e.thrust;
+    }
+    return sum;
+  }
+
+  tick(dt: number) {
+    const s = this.s, c = this.c; this.time += dt; const { rho, a: sound } = atmosphere(this.pos.y), m = this.mass, powered = this.hyd;
+    for (const k of ['x', 'y', 'z'] as const) this.gust[k] += (-this.gust[k] * .8 + this.rnd() * 9) * dt; const low = clamp(1 - this.agl / 2500) * .8 + .2;
+    v1.copy(this.vel).sub(this.wind).addScaledVector(this.gust, -low * (this.agl > 3 ? 1 : .2)); const qi = q1.copy(this.q).invert(), vb = v2.copy(v1).applyQuaternion(qi); const V = vb.length(); this.tas = V; this.mach = V / sound; this.qbar = .5 * rho * V * V; this.cas = Math.sqrt(2 * this.qbar / 1.225) * (1 - .09 * Math.max(0, this.mach - .4) * clamp(1 - rho / 1.2));
+    const al = V > 3 ? Math.atan2(-vb.y, -vb.z) : 0, be = V > 3 ? Math.asin(clamp(vb.x / V, -1, 1)) : 0; this.alpha = al; this.beta = be; const aDeg = al / D2R;
+    // moving parts
+    if (powered) { this.gear = toward(this.gear, c.gear ? 1 : 0, dt / 6); const f = s.law === 'aoa' ? (c.flap ? 1 : 0) : (c.gear ? 1 : 0); this.flap = toward(this.flap, f * (this.cas > 130 ? 0 : 1), dt / 5); this.slat = toward(this.slat, Math.max(this.flap * .6, smooth(4, 16, aDeg) * (this.mach < .95 ? 1 : 0)), dt); this.sb = toward(this.sb, c.speedbrake, dt * 1.2); }
+    if (s.id === 'f14' && powered) this.sweep = toward(this.sweep, c.gear ? 20 : table(this.mach, [.5, .7, .8, .9, 1], [20, 24, 42, 60, 68]), dt * 7.5);
+    // ---- air
+    const M = this.mach, qS = this.qbar * s.S, sw = (this.sweep - 20) / 48, pg = M < .9 ? 1 / Math.sqrt(1 - Math.min(.72, M * M * .8)) : 1.55, sup = M < .95 ? pg : M < 1.15 ? lerp(1.5, 1.28, (M - .95) / .2) : 1.28 / Math.sqrt(Math.max(1, (M * M - 1) * 3)), cla = s.cla * Math.min(1.45, sup) * (1 - .38 * (s.id === 'f14' ? sw : 0));
+    const stall = (s.stall + this.slat * 3) * D2R, x = al, lin = cla * x + s.flapCL * this.flap, past = smooth(stall * .78, stall * 1.45, Math.abs(x)), CL = lerp(lin, 1.35 * Math.sin(2 * clamp(x, -1.5, 1.5)) * Math.min(1, s.cla * .28), past);
+    const ge = 1 - .38 * Math.exp(-Math.max(0, this.agl) / (s.span * .22)), k = s.k * (1 + 1.2 * (s.id === 'f14' ? sw : 0)) * (M > 1 ? 1 + 1.1 * (M - 1) : 1) * ge, drag0 = s.cd0 + s.wave * smooth(.88, 1.12, M) * (M > 1.2 ? 1 - .22 * (M - 1.2) : 1) * (s.id === 'f14' ? 1.5 - .6 * sw : 1);
+    const CD = drag0 + k * Math.min(CL * CL, 2.6) * (1 - past * .6) + past * 1.35 * Math.sin(al) ** 2 + .030 * this.gear + (s.law === 'aoa' ? .095 : .055) * this.flap + .055 * this.sb, CY = -.95 * be; this.buffet = past * .7 + smooth(.55, 1, Math.abs(al) / stall) * .5 * clamp(this.qbar / 6000) + .25 * this.sb * clamp(this.qbar / 15000) + .12 * this.gear * clamp(this.qbar / 7000);
+    const F = v3.set(0, 0, 0); if (V > .5) { const u = vb.clone().divideScalar(-V); F.addScaledVector(u, qS * CD); const L = new Vector3(0, -u.z, u.y).normalize().multiplyScalar(-1); if (L.y < 0 && Math.abs(al) < 1.57) L.negate(); F.addScaledVector(L, qS * CL); F.x += qS * CY; }
+    const T = this.motors(dt, rho); F.z -= T; const aero = F.clone();
+    // ---- computer and rudders
+    const wb = this.w, p = -wb.z, qq = wb.x, r = -wb.y, auth = clamp(this.qbar / 3600), grd = this.onGround, sh = (z: number) => z * (.45 + .55 * Math.abs(z));
+    const f = this.feel, kf = 1 - Math.exp(-dt * 11); f.p += (sh(c.pitch) - f.p) * kf; f.r += (sh(c.roll) - f.r) * kf; f.y += (c.yaw - f.y) * kf; const up = v1.set(0, 1, 0).applyQuaternion(qi), cosTh = Math.sqrt(Math.max(0, 1 - up.z * up.z)), nzAero = aero.y / (m * G);
+    const Mq = (this.qbar * s.S * s.chord * .30 * s.pitch + T * s.vector * 6.4 * clamp(T / 60000)) * (powered ? 1 : 0), Ml = this.qbar * s.S * s.span * .055 * (powered ? 1 : 0), Mn = this.qbar * s.S * s.span * .060 * (powered ? 1 : 0); let dq: number, dp: number, dr: number; const Vs = Math.max(V, 35), aMax = s.aMax * D2R * (this.gear > .5 ? .46 : 1), stick = f.p;
+    if (!this.air || (grd && this.agl < 1)) { this.air = !grd; { const lim = Mq * .95 / s.I[1]; dq = clamp(f.p > .02 || this.pitch > .03 ? 5 * (Math.max(0, f.p) * (s.id === 'f14' ? 12 : 15) * D2R - this.pitch) - 3.2 * qq : f.p * 2 - qq, -lim, lim); if (f.p <= .02 && this.pitch > .03) dq = clamp(dq, -.10, lim); } this.aCmd = this.trim = al; dp = clamp((f.r * 1.2 - p * 2.5) * auth, -2, 2); dr = clamp((f.y * .5 - be * .8 - r) * auth, -.5, .5); }
+    else {
+      const bank = Math.atan2(-up.x, up.y), help = Math.abs(bank) < 1.0 && up.y > 0 ? 1 / Math.max(.72, Math.cos(bank)) : 1, flat = Math.cos(this.gamma) * (up.y > 0 ? help : up.y), one = (n: number) => (n * m * G - T * Math.sin(al)) / Math.max(1, qS);
+      const aOf = (n: number) => (one(n) - s.flapCL * this.flap) / cla; let want: number;
+      if (s.law === 'g') { const n = stick >= 0 ? lerp(flat, s.gMax, stick) : lerp(flat, s.gMin, -stick); want = aOf(n); const soft = aMax * .55; if (want > soft) want = soft + (aMax - soft) * (1 - Math.exp(-(want - soft) / (aMax - soft))); want = Math.max(want, -.22); }
+      else { const base = clamp(aOf(flat), -.12, .30); this.trim += (base - this.trim) * (1 - Math.exp(-dt * (Math.abs(stick) < .06 ? .9 : .15))); const lim = clamp(aOf(s.gMax), .08, aMax); want = stick >= 0 ? lerp(this.trim, lim, stick) : lerp(this.trim, Math.max(-.2, aOf(s.gMin)), -stick); }
+      this.aCmd += (want - this.aCmd) * (1 - Math.exp(-dt * (s.law === 'g' ? 9 : 5))); const ff = (nzAero - cosTh * (up.y / Math.max(.05, Math.hypot(up.x, up.y)))) * G / Vs, qDes = clamp(ff + (s.law === 'g' ? 3.1 : 2.1) * (this.aCmd - al), -1, 1.1); dq = (s.law === 'g' ? 7 : 4.6) * (qDes - qq);
+      const lim = Mq / s.I[1]; dq = clamp(dq, -lim, lim) - Math.max(0, al - s.aMax * D2R) * this.qbar * s.S * s.chord * .5 / s.I[1];
+      const pm = s.roll * D2R * clamp(this.cas / 190, .22, 1) * (this.gear > .5 ? .62 : 1) * (1 - .65 * smooth(14, 40, aDeg)) * (1 - .25 * Math.max(0, M - 1)) * (s.id === 'f14' ? .75 + .25 * sw : 1), pd = f.r * pm; dp = clamp((s.law === 'g' ? 6.5 : 3.6) * (pd - p), -Ml / s.I[0], Ml / s.I[0]);
+      const coord = G / Vs * -up.x, rDes = coord + 1.6 * (be + f.y * 7 * D2R * clamp(150 / Vs, .2, 1)) + p * Math.tan(clamp(al, -.3, .7)); dr = clamp(3.4 * (rDes - r), -Mn / s.I[2], Mn / s.I[2]);
+    }
+    if (!powered) { dq += -al * 1.2 * auth; dr += be * 1.5 * auth; dp += -p * auth; }
+    this.elev = clamp(dq * s.I[1] / Math.max(4e4, Mq), -1, 1) * .7 + (powered ? f.p * .3 : 0); this.ail = clamp(f.r * .7 + dp * s.I[0] / Math.max(4e4, Ml) * .3, -1, 1); this.rud = clamp(f.y * .8 + dr * s.I[2] / Math.max(4e4, Mn) * .3, -1, 1);
+    const Mo = new Vector3(dq * s.I[1], -dr * s.I[2], -dp * s.I[0]);
+    // ---- wheels
+    const cg = s.cg, W: [number, number, number, number][] = [[0, s.ground - cg[1], s.nose[0] - cg[0], .14], [-s.main[0], s.ground - cg[1], s.main[1] - cg[0], .43], [s.main[0], s.ground - cg[1], s.main[1] - cg[0], .43]]; const gh = this.ground(this.pos.x, this.pos.z); this.agl = this.pos.y + s.ground - cg[1] - gh; const sp = this.vel.length(); this.steer = toward(this.steer, grd && powered ? c.yaw * lerp(55, 4, clamp((sp - 2) / 38)) : 0, dt * 70);
+    if (this.agl < 8) for (let i = 0; i < 3; i++) {
+      const was = this.wow[i]; this.wow[i] = false; this.comp[i] = 0; if (this.gear < .95) continue; const [x0, y0, z0, sh2] = W[i], o = new Vector3(x0, y0 - .16, z0), at = o.clone().applyQuaternion(this.q).add(this.pos), d = this.ground(at.x, at.z) - at.y; if (d <= 0) continue;
+      const ve = new Vector3().copy(this.w).cross(o).applyQuaternion(this.q).add(this.vel), k2 = m * G * sh2 / .16, dv = -ve.y, N = Math.max(0, k2 * d * (1 + Math.max(0, d - .16) * 5) + dv * k2 * (dv > 0 ? .11 : .2)); this.wow[i] = true; this.comp[i] = d;
+      if (!was && i && !grd) { if (this.touch.n === 0 || this.time - this.touchT > 3) { this.touch.vs = dv; this.touch.v = this.cas; this.touch.at.copy(this.pos); this.touch.n++; } this.touchT = this.time; if (dv > 6.2) this.crashed = 'Shassi qattiq urilishdan sindi'; }
+      const fw = new Vector3(0, 0, -1).applyQuaternion(this.q); if (!i) fw.applyAxisAngle(v1.set(0, 1, 0), -this.steer * D2R); fw.y = 0; fw.normalize(); const rt = new Vector3(-fw.z, 0, fw.x), vl = ve.dot(fw), vt = ve.dot(rt), rw = this.onRunway(at.x, at.z); const br = i ? (c.park ? .7 : c.brake * (rw ? .42 : .28)) : 0;
+      const roll = rw ? .014 : .07, slipF = clamp(vt / (.25 + .09 * Math.abs(vl)), -1, 1) * .78, fl = -clamp(vl / .12, -1, 1) * (br + roll), h = Math.hypot(fl, slipF), sc = h > .82 ? .82 / h : 1; const Fw = new Vector3(0, N, 0).addScaledVector(fw, fl * N * sc).addScaledVector(rt, -slipF * N * sc).applyQuaternion(qi); F.add(Fw); Mo.add(o.clone().cross(Fw)); if (i) this.spin += vl * dt / .45 / 2 / D2R;
+    } else this.wow = [false, false, false];
+    // other parts of the jet must not touch the ground
+    if (this.agl < 7) for (const [x0, y0, z0] of [[0, -.3, .5], [0, s.tail[1], s.tail[0]], [s.tip[0], s.tip[2], s.tip[1]], [-s.tip[0], s.tip[2], s.tip[1]], [0, -.75, cg[0]]]) { const at = new Vector3(x0, y0 - cg[1], z0 - cg[0]).applyQuaternion(this.q).add(this.pos); if (at.y < this.ground(at.x, at.z)) this.crashed ||= z0 === s.tail[0] && this.gear > .9 ? 'Dumi yerga urildi: burun juda baland ko‘tarildi' : x0 ? 'Qanot yerga tegdi' : this.gear < .9 && this.gamma > -.1 ? 'Shassisiz yerga tushdi' : 'Samolyot yerga urildi'; }
+    // ---- motion
+    const acc = F.clone().divideScalar(m); this.nz += (acc.y / G - this.nz) * Math.min(1, dt * 25); this.nx += (-acc.z / G - this.nx) * Math.min(1, dt * 20); this.ny += (acc.x / G - this.ny) * Math.min(1, dt * 20); this.slip = this.ny; acc.applyQuaternion(this.q); acc.y -= G; this.vel.addScaledVector(acc, dt); this.pos.addScaledVector(this.vel, dt);
+    const I = s.I, wx = wb.x, wy = wb.y, wz = wb.z; wb.x += (Mo.x - (I[0] - I[2]) * wz * wy * .3) / I[1] * dt; wb.y += Mo.y / I[2] * dt; wb.z += Mo.z / I[0] * dt; const wl = wb.length(); if (wl > 1e-6) this.q.multiply(q1.setFromAxisAngle(v1.copy(wb).divideScalar(wl), wl * dt)).normalize();
+    if (grd && (c.park || c.brake > .8) && sp < .06 && T < m * 2) { this.vel.x = this.vel.z = 0; wb.y = 0; }
+    // ---- attitude for the instruments
+    const fwd = v1.set(0, 0, -1).applyQuaternion(this.q); this.pitch = Math.asin(clamp(fwd.y, -1, 1)); this.heading = (Math.atan2(fwd.x, -fwd.z) / D2R + 360) % 360; const u2 = v2.set(0, 1, 0).applyQuaternion(this.q), ri = v3.set(1, 0, 0).applyQuaternion(this.q); this.bank = Math.atan2(-ri.y, u2.y); this.vs = this.vel.y; const hs = Math.hypot(this.vel.x, this.vel.z); this.gamma = sp > 3 ? Math.atan2(this.vel.y, hs) : 0; this.track = hs > 2 ? (Math.atan2(this.vel.x, -this.vel.z) / D2R + 360) % 360 : this.heading;
+  }
+  private touchT = -9;
+  /** Told by the world: paved or grass. */
+  onRunway: (x: number, z: number) => boolean = () => true;
+}
