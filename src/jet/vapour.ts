@@ -74,20 +74,25 @@ export function createVapour(detail: Texture) {
   // Water thrown up by the wheels on a wet runway: low, white, and gone in a second
   const spray = [new Ribbon(0.9, 2.5, 0.2, 2.4), new Ribbon(0.9, 2.5, 0.2, 2.4)];
   const uniforms = { ...WEATHER, grain: { value: detail }, power: { value: 0 }, time: { value: 0 } };
+  const LAYERS = 6;
   const sheet = (kind: number) => new ShaderMaterial({
-    transparent: true, depthWrite: false, side: DoubleSide, uniforms: { ...uniforms, power: { value: 0 }, kind: { value: kind }, flex: { value: 0 } },
-    vertexShader: 'uniform float kind, flex; varying vec2 u, q; varying vec3 n, v; void main(){ u = uv; q = position.xz + position.y * vec2(1.7, 2.3); vec4 p = modelViewMatrix * vec4(position + vec3(0.0, kind < 0.5 ? flex * uv.x * uv.x * (1.5 - 0.5 * uv.x) : 0.0, 0.0), 1.0); v = -p.xyz; n = normalMatrix * normal; gl_Position = projectionMatrix * p; }',
-    fragmentShader: `varying vec2 u, q; varying vec3 n, v; uniform sampler2D grain; uniform float power, time, kind; uniform vec3 uLit;
+    transparent: true, depthWrite: false, side: DoubleSide, defines: { LAST: (LAYERS - 1).toFixed(1) }, uniforms: { ...uniforms, power: { value: 0 }, kind: { value: kind }, flex: { value: 0 } },
+    vertexShader: 'uniform float kind, flex; varying vec2 u, q; varying vec3 n, v; varying float tall; void main(){ u = uv; tall = 0.0; if (kind < 0.5) { tall = floor(uv.x * 0.5 + 0.01); u.x -= tall * 2.0; tall /= LAST; } q = position.xz + position.y * vec2(1.7, 2.3); vec4 p = modelViewMatrix * vec4(position + vec3(0.0, kind < 0.5 ? flex * u.x * u.x * (1.5 - 0.5 * u.x) : 0.0, 0.0), 1.0); v = -p.xyz; n = normalMatrix * normal; gl_Position = projectionMatrix * p; }',
+    fragmentShader: `varying vec2 u, q; varying vec3 n, v; varying float tall; uniform sampler2D grain; uniform float power, time, kind; uniform vec3 uLit;
       void main(){
         float m, shade = 1.0, slant = abs(dot(normalize(n), normalize(v)));
         if (kind < 0.5) {
-          // The mist appears a little behind the front edge, is thickest over the middle and tears off behind the wing. Lumps of a
-          // metre or two run back through it; u.x goes from root to tip, u.y from the front edge backwards in chords.
-          vec2 g = q * 0.13 - vec2(0.0, time * 2.7);
-          float a = texture2D(grain, g).g, b = texture2D(grain, g * 2.6 - vec2(time * 0.7, time * 2.9)).r, lump = a * 0.65 + b * 0.35;
-          float front = smoothstep(0.03, 0.30, u.y + (lump - 0.5) * 0.35), end = 1.0 - smoothstep(0.75, 1.45, u.y + (lump - 0.5) * 1.1);
-          float side = smoothstep(-0.02, 0.10, u.x) * (1.0 - smoothstep(0.55, 1.0, u.x + (b - 0.5) * 0.3));
-          m = front * end * side * smoothstep(0.24, 0.60, lump) * mix(0.6, 1.0, slant);
+          // The mist appears a little behind the front edge, is thickest over the middle and tears off behind the wing. Billows of a few
+          // metres, drawn out the way the air goes, run back through it; u.x goes from root to tip, u.y from the front edge backwards in
+          // chords. Only the thick billows reach the upper sheets, so the heap has a top that is uneven, bright, and dark in its hollows.
+          vec2 g = vec2(q.x * 0.085, q.y * 0.032 - time * 3.1);
+          float a = texture2D(grain, g, 3.5).g, b = texture2D(grain, g * 2.7 + vec2(tall * 0.06, -time * 1.9), 3.0).r, c = texture2D(grain, g * 7.0 - vec2(0.0, time * 4.0), 2.0).g;
+          float lump = smoothstep(0.30, 0.66, a * 0.5 + b * 0.38 + c * 0.12);
+          float front = smoothstep(0.02, 0.34, u.y + (lump - 0.5) * 0.25), end = 1.0 - smoothstep(0.80, 1.65, u.y - (lump - 0.5) * 0.9);
+          float side = 1.0 - smoothstep(0.55, 1.0, u.x - (lump - 0.5) * 0.45);
+          float body = front * end * side;
+          m = smoothstep(tall * 0.75 - 0.05, tall * 0.75 + 0.50, body * (0.40 + 0.85 * lump)) * body * mix(0.35, 0.62, slant) * 1.15;
+          shade = mix(0.66, 1.06, clamp(tall * 0.55 + lump * 0.5, 0.0, 1.0));
         } else if (kind < 1.5) {
           // A bell that opens backwards and ends as if cut with a knife: the shock there dries the air at once. u.y runs from the front
           // edge over the bell (to 0.5) and then down the cut face to the body; the face is round, so its lumps are laid out flat.
@@ -109,7 +114,7 @@ export function createVapour(detail: Texture) {
         #include <colorspace_fragment>
       }`,
   });
-  const LAYERS = 5, wing = sheet(0), shock = sheet(1), whirl = sheet(2);
+  const wing = sheet(0), shock = sheet(1), whirl = sheet(2);
   const wings = new Mesh(new BufferGeometry(), wing), whirls = new Mesh(new BufferGeometry(), whirl); wings.renderOrder = whirls.renderOrder = 6; onJet.add(wings, whirls);
   /** Grids of points: `at` gives the place of (a, b), both 0 to 1, on each of so many sheets */
   const grid = (sheets: number, na: number, nb: number, at: (k: number, a: number, b: number, to: Vector3) => [number, number]) => {
@@ -164,9 +169,9 @@ export function createVapour(detail: Texture) {
       const y = l.lamps.red[1], [x0, f0, b0, x1, f1, b1] = l.wing;
       wings.geometry.dispose(); whirls.geometry.dispose();
       // Over each wing a low heap of sheets that follows its outline, arched along the way the air goes
-      wings.geometry = grid(LAYERS * 2, 6, 8, (k, a, b, to) => {
-        const h = Math.floor(k / 2), c = b * 1.5, front = f0 + (f1 - f0) * a, back = b0 + (b1 - b0) * a;
-        to.set((k % 2 ? 1 : -1) * (x0 * 0.8 + (x1 - x0 * 0.8) * a), y + 0.09 + (0.05 + 0.17 * h) * Math.sin(Math.min(c, 1.25) / 1.25 * 2.4) * (1.15 - 0.7 * a), front + (back - front) * c - l.cg); return [a, c];
+      wings.geometry = grid(LAYERS * 2, 6, 10, (k, a, b, to) => {
+        const h = Math.floor(k / 2), c = b * 2, front = f0 + (f1 - f0) * a, back = b0 + (b1 - b0) * a;
+        to.set((k % 2 ? 1 : -1) * (x0 * 0.8 + (x1 - x0 * 0.8) * a), y + 0.09 + (0.05 + 0.2 * h) * Math.sin(Math.min(c / 1.1, 1) * 1.57) * (1.15 - 0.75 * a), front + (back - front) * c - l.cg); return [a + h * 2, c];
       });
       whirls.geometry = grid(4, 1, 10, (k, a, b, to) => {
         const w = (a - 0.5) * (0.22 + 1.0 * b), up = k > 1;

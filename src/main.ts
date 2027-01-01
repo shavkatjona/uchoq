@@ -175,7 +175,7 @@ const storm = createStorm((far) => sound.thunder(far)); world.add(storm.mesh);
 world.add(course3.group, big.group, balloons.group, ground.group, decoys.group, rivals.group);
 
 // The jet's metal mirrors the same sky.
-const mirror = new PMREMGenerator(renderer), skyOnly = new Scene();
+let mirror = new PMREMGenerator(renderer); const skyOnly = new Scene();
 const floor = new Mesh(new CircleGeometry(4000, 32).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x9a947c }));
 floor.position.y = -60;
 skyOnly.add(createSky(assets.detail, assets.far), floor);
@@ -1661,11 +1661,30 @@ function told() { $('easy').setAttribute('aria-checked', String(easy())); $('fla
 $('easy').addEventListener('click', () => { save('easy', easy() ? '0' : '1'); assist.reset(); told(); });
 $('flash').addEventListener('click', () => { save('flash', saved('flash') === '0' ? '1' : '0'); told(); });
 told();
-// A phone short of memory takes the picture away. What was drawn once at the start (the mirrored sky) does not come back, so the page has to.
-renderer.domElement.addEventListener('webglcontextlost', () => {
-  if (mode === 'flying') pause();
-  opening.broken("Your phone stopped the game [Telefon o'yinni to'xtatdi]", 'It ran out of memory. Close other apps and open the game again. Your progress is saved. [Xotira yetmay qoldi. Boshqa ilovalarni yopib, qayta oching. Natijalaringiz saqlangan.]', false);
+/**
+ * A phone short of memory takes the picture away, often while the player reads a message in another app, and mostly gives it back.
+ * The flight waits, paused. If nothing has come back after three seconds of looking at the page, only a new start helps.
+ */
+let lost = false, patience = 0;
+const hope = () => {
+  clearTimeout(patience);
+  if (lost && !document.hidden) patience = window.setTimeout(() => {
+    if (lost) opening.broken("Your phone stopped the game [Telefon o'yinni to'xtatdi]", 'It ran out of memory. Close other apps and open the game again. Your progress is saved. [Xotira yetmay qoldi. Boshqa ilovalarni yopib, qayta oching. Natijalaringiz saqlangan.]', false);
+  }, 3000);
+};
+renderer.domElement.addEventListener('webglcontextlost', () => { lost = true; if (mode === 'flying') pause(); hope(); });
+document.addEventListener('visibilitychange', hope);
+renderer.domElement.addEventListener('webglcontextrestored', () => {
+  lost = false; clearTimeout(patience); redraw(); $('broken').hidden = true;
 });
+/** What is drawn only once, at the start or when the weather changes: three.js sends everything else again by itself. */
+function redraw() {
+  mirror = new PMREMGenerator(renderer);
+  const shown = [...mirrored].find(([, sky]) => sky === reflections)![0];
+  for (const w of [...[...mirrored.keys()].filter((w) => w !== weather), weather]) { setWeather(w); floor.material.color.set(LIGHT[w][4]); mirrored.set(w, mirror.fromScene(skyOnly, 0, 0.1, 5000).texture); }
+  reflect(shown);
+  airport.sun(); hall.renew();
+}
 function rest() {
   void keeper?.flush();
   if (mode === 'flying') pause();
