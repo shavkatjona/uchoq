@@ -187,7 +187,7 @@ const sound = new Sound();
 /** What the jet did in this flight, for the film */
 const record = new Tape();
 const radio = new Radio((from, length, clear) => { sound.speak(from, length, clear); if (mode === 'flying') record.notes.push({ t: elapsed, kind: 'speak', from, length, clear }); }, () => sound.hush());
-const glass = createGlass($('cockpit')), canopy = createCanopy($('tubes')), mist = createMist();
+const glass = createGlass($('cockpit')), canopy = createCanopy($('tubes')), haze = createMist();
 /** Where the jet stands while the menu is open */
 const hall = createHangar(renderer);
 const flight = new Flight(), pilot = new Pilot(), sight = createSight($('hud'));
@@ -1935,7 +1935,7 @@ function frame(now: number) {
   quarry(inside && tall); glance(inside && tall);
   const own = { side: gaze.side, wide: 2 * Math.atan(Math.tan(eye.fov * Math.PI / 360) * eye.aspect), beam: WEATHER.uBeam.value.w / 0.85, flame: flight.afterburner };
   if (inside && tall) {
-    mist.draw(renderer, eye, flight.quat, canopy.white, flight.speed, mode === 'paused' ? 0 : dt, amplified && !$('nvc').hidden, own);
+    haze.draw(renderer, eye, flight.quat, canopy.white, flight.speed, mode === 'paused' ? 0 : dt, amplified && !$('nvc').hidden, own);
     // The cameras sit outside on the jet: through them the pilot looks down through the floor.
     // Goggles sit on the head: the own jet stays in their way.
     if (!sighted) drawOwn(); else if (craft.plane.id !== 'f35') { renderer.toneMappingExposure = DAYLIGHT; drawOwn(); }

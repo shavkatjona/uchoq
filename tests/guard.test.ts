@@ -54,6 +54,14 @@ describe('ground collision avoidance', () => {
     }
   });
   it('works on a slow screen', () => { expect(dive('f35', 200, 30, 70, 1 / 12).crash).toBeNull(); });
+  it('lets a jet with its flaps out settle on the runway on its belly, but not beside it', () => {
+    const settle = (x: number) => {
+      const f = new Flight(), g = new Guard(); f.spec = PLANES.f16.flight; f.startInAir(20, 80, 0.1); f.unrest = 0; f.flaps = f.controls.flaps = 1; f.pos.set(x, 14, 900); let took = false;
+      for (let t = 0; t < 12 && !f.crash; t += D) { f.controls.pitch = f.controls.roll = 0; f.vel.y = -3.2; if (g.fly(f, D)) { took = true; break; } f.update(D); }
+      return { took, crash: f.crash };
+    };
+    expect(settle(0)).toEqual({ took: false, crash: 'gear' }); expect(settle(300).took).toBe(true);
+  });
   it('the jets without it, and all with the wheels out, are left alone', () => {
     expect(dive('f18', 200, 20, 0).took).toBe(0); expect(dive('f22', 200, 20, 0).took).toBe(0);
     expect(dive('f16', 90, 5, 0, D, (f) => { f.controls.gearDown = true; }).took).toBe(0);

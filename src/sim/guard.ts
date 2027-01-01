@@ -13,7 +13,7 @@ const CLEAR = 1.6;
 /**
  * Automatic ground collision avoidance, as the F-16 and the F-35 have it: when only an immediate recovery still clears the ground and the
  * pilot does nothing about it, the computer rolls the wings level and pulls. It works the stick and leaves the throttle alone. With the
- * wheels out it sleeps. The pilot may pull harder than it does.
+ * wheels out it sleeps, and over the runway with the flaps out. The pilot may pull harder than it does.
  */
 export class Guard {
   /** It has the stick */
@@ -62,7 +62,9 @@ export class Guard {
   fly(f: Flight, dt: number) {
     const c = f.controls;
     if (!this.on) this.since += dt;
-    if (!f.spec.guard || f.onGround || c.gearDown || f.crash || f.indicated < 75) { if (this.on) { this.on = false; this.since = 0; } return false; }
+    // Flaps out, slow and sinking gently over the concrete: whoever does that means to land, if need be on the belly.
+    const belly = f.flaps > 0.4 && f.heightAboveGround < 25 && f.vel.y > -5 && f.indicated < f.spec.approach.speed * 1.3 && f.onPavement();
+    if (!f.spec.guard || f.onGround || c.gearDown || belly || f.crash || f.indicated < 75) { if (this.on) { this.on = false; this.since = 0; } return false; }
     const lean = this.lean(f);
     this.bold = this.low ? clamp(2 + f.vel.y / f.speed * 11.5, 0, 1) * clamp(2 - Math.abs(lean) * 1.3, 0, 1) : 0; // whole to 5 degrees down, none from 10 on
     if (!this.on) {
