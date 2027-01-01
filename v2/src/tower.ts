@@ -35,6 +35,8 @@ export class Tower {
   constructor(private put: (s: Say, seconds: number) => void, private hide: () => void) {}
   /** A new step: what was still to be said about the one before is dropped. */
   step(w: Flow, id: string, t: number) { const s = talk(w, id); if (!s.length) return; this.q = s; this.next = Math.max(t + .9, this.end ? Math.min(this.end, t + 2) : 0); }
+  /** Something said in between, as by the second man in the F-14. */
+  add(s: Say) { this.q.push(s); }
   update(t: number) {
     if (this.end && t > this.end) { this.end = 0; this.hide(); }
     if (!this.q.length || t < this.next) return; const s = this.q.shift()!, l = 1.7 + s.text.length * .055; this.put(s, l); this.next = t + l + .5; this.end = this.q.length ? this.next + 9 : t + l + 1.2;
