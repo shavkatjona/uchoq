@@ -114,7 +114,7 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>, de
         }
       }
       if (liner) {
-        liner.position.copy(d.plane.pos); liner.quaternion.copy(d.plane.quat);
+        liner.position.copy(d.plane.pos); liner.quaternion.copy(d.plane.quat); liner.userData.flash(clock);
         // Hit, one of its engines smokes, darker the worse it is.
         if (d.plane.health < 0.8) ribbons.ribbon(smoke, wing.set(-5.75, -2, -1).applyQuaternion(d.plane.quat).add(d.plane.pos), dt, 2.2, 3 + 4 * (1 - d.plane.health), d.plane.health < 0.55);
       }
