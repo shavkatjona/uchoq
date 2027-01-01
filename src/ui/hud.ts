@@ -156,7 +156,7 @@ export function createHud(canvas: HTMLCanvasElement) {
   const apart = () => { for (const [x, y, wide, tall] of boxes) g.rect(x, y, wide, tall); g.clip('evenodd'); };
   /** A real glass lets 70 to 80% of the light through (dtic.mil ADA047998). Lamps at night are far brighter than a screen can show, so they stay white behind it: here 88% passes then. The F-16's picture has that in it already. By day it is darker than a real one, because a phone cannot make the signs as bright as a real one does: a cleared spot on it gets that back. */
   let tint = '';
-  let tinted: Path2D | null = null;
+  let tinted: Path2D | null = null, swapped = false;
   const darken = (x: number, y: number, wide: number, tall: number, round = false) => {
     if (!tinted) return;
     g.save(); g.clip(tinted); if (round) { g.beginPath(); g.rect(0, 0, w, h); apart(); } g.globalCompositeOperation = 'destination-over'; g.shadowBlur = 0; g.fillStyle = tint;
@@ -706,15 +706,16 @@ export function createHud(canvas: HTMLCanvasElement) {
         }
         // Wheels out: a bracket at the marker's left wing. In its middle the angle to the air is right for landing; above it the jet is too slow, below too fast.
         if (f.controls.gearDown && !f.onGround) {
-          const off = (f.alpha - f.spec.approach.angle) / DEG, x = p.x - 3.4 * r, tall = 11 * u, mid = p.y - clamp(off * 5.2, -30, 30) * u, good = Math.abs(off) < 2;
-          places.bracket = [x - 46 * u, mid - tall - 2 * u, 54 * u, 2 * tall + 4 * u];
+          const off = (f.alpha - f.spec.approach.angle) / DEG, tall = 11 * u, mid = p.y - clamp(off * 5.2, -30, 30) * u, good = Math.abs(off) < 2, word = good ? 'ON SPEED' : off > 0 ? 'SLOW' : 'FAST';
+          // With the wind from the right the marker stands near the left edge of a narrow glass: bracket and word go over to its other side, or they would be cut and lie on it.
+          // The longest word decides, and a little slack, so that they do not jump to and fro.
+          font(10.5, 700); const [edge_] = glass.helmet ? [tl.x] : across(glass.outline, (mid - view.top) / view.scale).map((v) => Math.max(tl.x, view.left + v * view.scale));
+          const room = p.x - 3.4 * r - 9 * u - g.measureText('ON SPEED').width - edge_; swapped = room < (swapped ? 8 * u : 0);
+          const side = swapped ? 1 : -1, x = p.x + 3.4 * r * side, wide = g.measureText(word).width + 4 * u, left = swapped ? x + 3 * u : x - 7 * u - wide;
+          places.bracket = [swapped ? x - 8 * u : x - 46 * u, mid - tall - 2 * u, 54 * u, 2 * tall + 4 * u];
           g.save(); g.lineWidth *= good ? 1.7 : 1;
-          g.beginPath(); g.moveTo(x + 5 * u, mid - tall); g.lineTo(x, mid - tall); g.lineTo(x, mid + tall); g.lineTo(x + 5 * u, mid + tall); g.moveTo(x, mid); g.lineTo(x + 5 * u, mid); g.stroke(); g.restore();
-          const word = good ? 'ON SPEED' : off > 0 ? 'SLOW' : 'FAST';
-          last = () => { font(10.5, 700); const wide = g.measureText(word).width + 4 * u, edge_ = tl.x + 9 * u;
-            // With the wind from the side the bracket comes near the edge of the narrow glass: the word goes above it, or it would be cut.
-            const fits = x - 5 * u - wide > edge_, left = fits ? x - 7 * u - wide : Math.max(edge_, x - wide * 0.6), base = fits ? mid + 4 * u : mid - tall - 5 * u;
-            g.clearRect(left, base - 11 * u, wide + 4 * u, 14 * u); if (fits) text(word, x - 5 * u, base, 'right'); else text(word, left + 2 * u, base, 'left'); };
+          g.beginPath(); g.moveTo(x - 5 * u * side, mid - tall); g.lineTo(x, mid - tall); g.lineTo(x, mid + tall); g.lineTo(x - 5 * u * side, mid + tall); g.moveTo(x, mid); g.lineTo(x - 5 * u * side, mid); g.stroke(); g.restore();
+          last = () => { font(10.5, 700); g.clearRect(left, mid - 7 * u, wide + 4 * u, 14 * u); text(word, x + 5 * u * side, mid + 4 * u, swapped ? 'left' : 'right'); };
         }
       }
 
