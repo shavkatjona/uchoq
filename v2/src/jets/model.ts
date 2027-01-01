@@ -16,7 +16,7 @@ export class JetModel {
     this.skin = new THREE.MeshStandardMaterial({ map: color, normalMap: normal, aoMap: orm, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1, aoMapIntensity: .7, normalScale: new THREE.Vector2(.8, .8) });
     this.glass = new THREE.MeshPhysicalMaterial({ color: this.id === 'f14' ? 0x9fb0aa : 0x8a6a2c, roughness: .03, metalness: this.id === 'f14' ? 0 : .35, transparent: true, opacity: this.id === 'f14' ? .2 : .36, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1.5, specularIntensity: 1 });
     this.skin.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.own); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFar;').replace('#include <project_vertex>', '#include <project_vertex>\nvFar = (modelMatrix * vec4(transformed, 1.)).xyz - cameraPosition;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFar; uniform float uCut; uniform vec3 uAhead, uUp;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (uCut > 0.) { float a = dot(vFar, uAhead); if (a > 1.95 && dot(vFar, uUp) > -.275 * a) discard; }'); };
-    const lamp = (c: number) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0, roughness: .2 }); this.lamps = { lampR: lamp(0xff1808), lampG: lamp(0x10ff50), lampW: lamp(0xfff2dd) };
+    const lamp = (c: number) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0, roughness: .2 }); this.lamps = { lampR: lamp(0xff1808), lampG: lamp(0x10ff50), lampW: lamp(0xfff2dd), lampS: lamp(0xff2010) };
     this.root.add(g); g.traverse((o) => { if (o.name && !o.name.startsWith('m_') && !(o as THREE.Mesh).isMesh) { this.parts[o.name] = o; this.rest[o.name] = o.quaternion.clone(); this.at[o.name] = o.position.clone(); } const m = o as THREE.Mesh; if (!m.isMesh) return; const k = (m.material as THREE.Material).name; m.material = k === 'glass' ? this.glass : this.lamps[k] ?? this.skin; m.castShadow = k === 'jet'; m.receiveShadow = true; if (k === 'glass') m.renderOrder = 5; });
     this.fire(); return this;
   }
@@ -34,16 +34,18 @@ export class JetModel {
   private own = { uCut: { value: 0 }, uAhead: { value: new THREE.Vector3() }, uUp: { value: new THREE.Vector3() } };
   /** From the seat: the nose hides nothing above the line that the real pilot can see over (about 15 degrees down). */
   cut(on: boolean, q: THREE.Quaternion) { this.own.uCut.value = on ? 1 : 0; this.own.uAhead.value.set(0, 0, -1).applyQuaternion(q); this.own.uUp.value.set(0, 1, 0).applyQuaternion(q); }
+  /** The seat and panel seen from outside; the real cockpit takes their place once the pilot is in. */
+  crew(on: boolean) { const o = this.parts.crew; if (o) o.visible = on; }
   turn(n: string, deg: number, axis: 'x' | 'y' | 'z' = 'x') { const o = this.parts[n]; if (!o) return; Q.setFromAxisAngle(AX[axis], deg * D); o.quaternion.copy(this.rest[n]).multiply(Q); }
   set(p: Pose, t = 0) {
     const f14 = this.id === 'f14', f22 = this.id === 'f22', g = p.gear;
     const nose = Math.min(1, g / .8), main = Math.min(1, g / .85), door = Math.min(1, g / .35);
     this.turn('gearN', (1 - nose) * (f14 ? 102 : 104)); if (this.parts.gearN) { const q = this.parts.gearN; if (nose > .98) { Q.setFromAxisAngle(AX.z, 0); } q.scale.setScalar(nose < .02 ? .001 : 1); if (nose > .98 && p.steer) { Q.setFromAxisAngle(V.set(0, 1, 0), -p.steer * D); q.quaternion.premultiply(Q); } }
     for (const s of ['L', 'R']) { const k = s === 'R' ? 1 : -1; this.turn('gear' + s, f22 ? (1 - main) * 98 * k * 1 : (1 - main) * 100 * k); this.parts['gear' + s]?.scale.setScalar(main < .02 ? .001 : 1);
-      this.turn('doorM' + s, door * (f14 ? -88 : -95) * -k * (f14 ? 1 : 1)); this.turn('doorN' + s, door * 92 * k); this.turn('slat' + s, -p.slat * (f14 ? 17 : 28) * k * -1); this.turn('flap' + s, p.flap * k); this.turn('rud' + s, p.rud + p.brake * 25 * k); this.turn('nozT' + s, (p.vane + p.noz * 6) * k); this.turn('nozB' + s, (p.vane - p.noz * 6) * k); this.turn('wing' + s, (p.sweep - 20) * -k); this.turn('wheel' + s, -p.spin * k); }
+      this.turn('doorM' + s, door * (f14 ? 88 : -90) * k); this.turn('doorN' + s, door * 92 * k); this.turn('slat' + s, -p.slat * (f14 ? 17 : 28) * k * -1); this.turn('flap' + s, p.flap * k); this.turn('rud' + s, p.rud + p.brake * 25 * k); this.turn('nozT' + s, (p.vane + p.noz * 6) * k); this.turn('nozB' + s, (p.vane - p.noz * 6) * k); this.turn('wing' + s, (p.sweep - 20) * -k); this.turn('wheel' + s, -p.spin * k); }
     this.turn('ailR', p.ailR); this.turn('ailL', -p.ailL); this.turn('stabR', p.stabR); this.turn('stabL', -p.stabL); this.turn('wheelN', -p.spin); this.turn('canopy', (this.id === 'f35' ? -p.canopy * 32 : p.canopy * (f14 ? 27 : 36)));
     if (this.id === 'f35') { this.turn('flapR', p.flap + p.ailR); this.turn('flapL', -(p.flap + p.ailL)); }
-    for (const [k, m] of Object.entries(this.lamps)) m.emissiveIntensity = p.lamps ? (k === 'lampW' ? 9 * g : 5) : 0;
+    for (const [k, m] of Object.entries(this.lamps)) m.emissiveIntensity = !p.lamps ? 0 : k === 'lampW' ? 9 * g : k === 'lampS' ? 14 * Math.max(0, 1 - ((t * .95) % 1) * 7) : 5;
     this.heat.value = p.burn; for (const f of this.flames) { f.visible = p.burn > .02; if (!f.userData.core) { f.scale.z = (this.id === 'f35' ? 6 : 5) * (.3 + .7 * p.burn) * (1 + .04 * Math.sin(t * 61)); ((f as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.time.value = t; } }
   }
   surroundings(env: THREE.Texture | null, k = 1) { for (const m of [this.skin, this.glass]) if (m.envMap !== env) { m.envMap = env; m.needsUpdate = true; } this.skin.envMapIntensity = k; }
