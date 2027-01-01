@@ -381,7 +381,7 @@ export function createMenu(hooks: Hooks) {
   /** Two or more words side by side, one of them chosen */
   function either(label: string, key: string, ways_: [name: string, value: string, on: boolean][], then: () => void) {
     const box = el('div', 'from'); box.setAttribute('role', 'radiogroup'); called(box, label);
-    for (const [name, value, on] of ways_) { const b = radio(() => { hooks.save(key, value); then(); }, document.createTextNode(name)); b.setAttribute('aria-checked', String(on)); box.append(b); }
+    for (const [name, value, on] of ways_) { const b = radio(() => { hooks.save(key, value); then(); }, el('span', '', name)); b.setAttribute('aria-checked', String(on)); box.append(b); }
     return box;
   }
 

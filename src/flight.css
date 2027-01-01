@@ -29,7 +29,7 @@
 .wide #nvc{left:calc(var(--l) + 12px)}#stage.strip:not(.wide) #nvc{top:calc(var(--t) + 62px)}
 
 /* What is said on the radio, in words */
-#radio{position:absolute;top:calc(var(--t) + 58px);left:10px;right:10px;width:max-content;max-width:min(calc(100% - 28px),350px);margin:0 auto;padding:2px 9px;pointer-events:none;text-align:center;font-weight:500;font-size:14px;line-height:1.25;text-shadow:0 0 2px #000,0 0 2px #000,0 1px 3px #000,0 0 7px #000d,0 0 12px #0009;text-wrap:balance}
+#radio{position:absolute;top:calc(var(--t) + 58px);left:10px;right:10px;width:max-content;max-width:min(calc(100% - 28px),350px);margin:0 auto;padding:1px 9px;pointer-events:none;text-align:center;font-weight:500;font-size:14px;line-height:1.2;text-shadow:0 0 2px #000,0 0 2px #000,0 1px 3px #000,0 0 7px #000d,0 0 12px #0009;text-wrap:balance}
 /* A thin shade only behind the words themselves, so that the screens' figures do not show through them */
 #radio>*{padding:1px 4px;border-radius:4px;background:#0a0e1180;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 #radio b{margin-right:-4px;font-weight:700;color:var(--amber)}#radio b::after{content:":"}#radio[data-who=You] b{color:#8fd0ff}#radio[data-who=Burgut] b{color:#a8e58c}

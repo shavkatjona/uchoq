@@ -112,7 +112,7 @@ export function createHud(canvas: HTMLCanvasElement) {
    *  figures of speed and height: on the dark hood under a helmet's picture, under a glass plate, on the panel's edge. */
   /** How far down an arrow may reach: on an upright phone the counters stand on the F-35's hood */
   const sill = (view: View) => { const end = view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale - 42; return w > h || !view.symbols.helmet ? end : Math.min(end, view.top + HOOD * view.scale); };
-  const corner = (across: number, top: number, view: View | null) => (w > h ? [w - 12 - across, top + 60] : [(w - across) / 2, !view ? top + 110 : view.symbols.helmet ? view.top + HOOD * view.scale + 4 : view.top + (Math.max(...view.symbols.outline.map((p) => p[1])) + 6) * view.scale]);
+  const corner = (across: number, top: number, view: View | null) => (w > h ? [w - 12 - across, top + 60] : [(w - across) / 2, !view ? top + 110 : view.symbols.helmet ? view.top + HOOD * view.scale - 2 : view.top + (Math.max(...view.symbols.outline.map((p) => p[1])) + 6) * view.scale]);
 
   type Place = (p: Vector3) => { x: number; y: number; behind: boolean };
   /** Where a point of the world is on the screen */
@@ -795,16 +795,19 @@ export function createHud(canvas: HTMLCanvasElement) {
         text(`GS ${Math.round(readings.ground * KNOTS)}`, lx, boxY + 64 * u, 'left');
         // Weapon, rounds, and whether it may fire
         if (range) [['A-A'], ...(range.missilesLeft === undefined ? [] : [[`AAM ${range.missilesLeft}`]]), [`GUN ${range.rounds}`], [range.loading ? `WAIT ${Math.ceil(range.loading)}` : 'RDY']].slice(0, range.missilesLeft === undefined || range.loading ? 4 : 3).forEach(([s], i) => text(s, lx, boxY + (84 + i * 13) * u, 'left'));
-        // Bank scale below, with a pointer
-        const by = nose.y + 30 * u, br_ = 66 * u;
-        g.beginPath();
+        // Bank scale below, with a pointer. It gives way where the flight path marker comes, and is gone on the way to land: there the runway shows behind it.
+        const by = nose.y + 30 * u, br_ = 66 * u, mark = places.path, mx = mark ? mark[0] + mark[2] / 2 - nose.x : 0, my = mark ? mark[1] + mark[3] / 2 - by : 0;
+        const clear = f.controls.gearDown && !f.onGround ? 0 : my < 0.5 * Math.abs(mx) ? 1 : clamp((Math.abs(Math.hypot(mx, my) - br_) / u - 15) / 9, 0, 1);
+        if (clear > 0.02) {
+        g.save(); g.globalAlpha *= clear; g.beginPath();
         for (const d of [-45, -30, -20, -10, 0, 10, 20, 30, 45]) {
           const a = Math.PI / 2 + d * DEG, l = d % 30 ? 4 * u : 7 * u;
           g.moveTo(nose.x + Math.cos(a) * br_, by + Math.sin(a) * br_); g.lineTo(nose.x + Math.cos(a) * (br_ + l), by + Math.sin(a) * (br_ + l));
         }
         const a = Math.PI / 2 + clamp(bank, -50 * DEG, 50 * DEG), px = nose.x + Math.cos(a) * (br_ - 2 * u), py = by + Math.sin(a) * (br_ - 2 * u);
         g.moveTo(px, py); g.lineTo(px - Math.cos(a - 0.5) * 8 * u, py - Math.sin(a - 0.5) * 8 * u); g.lineTo(px - Math.cos(a + 0.5) * 8 * u, py - Math.sin(a + 0.5) * 8 * u); g.closePath();
-        g.stroke();
+        g.stroke(); g.restore();
+        }
       }
       const vs = Math.round(readings.climb * FEET * 60 / 50) * 50;
       text(`${vs > 0 ? '+' : ''}${vs}`, br.x - 5 * u, boxY + 25 * u, 'right');
