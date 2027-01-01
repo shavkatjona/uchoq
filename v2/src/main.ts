@@ -4,7 +4,7 @@ import { Contact } from './world/contact';
 import { Errand } from './ladder';
 import { People } from './world/people';
 import { asks, keep, prefs, shape, where, type Ask, type Spot } from './pads';
-import { clamp, D2R, lerp, load, PHONE, setAnisotropy, smooth, tex, toward, TOUCH, turn, wait } from './util';
+import { opened, clamp, D2R, lerp, load, PHONE, setAnisotropy, smooth, tex, toward, TOUCH, turn, wait } from './util';
 import { Sky } from './world/sky';
 import { Land } from './world/land';
 import { Base, field, HANGAR, world, YAW } from './world/base';
@@ -61,7 +61,7 @@ async function build() {
   for (const k of IDS) { const j = jets[k], s = SPECS[k]; j.paint = new Livery(j.m); { const b = new THREE.Box3().setFromObject(j.m.root), c = [(b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2] as [number, number]; j.under = new Contact(gl, j.m.root, s.ground, b.max.x - b.min.x + 5, b.max.z - b.min.z + 5, c, .9); scene.add(j.under.mesh); } j.home.copy(world(HANGAR.u - HANGAR.bays[j.bay], HANGAR.v + s.cg[0] - 9.5)); j.parked = new Parked(s, j.m.root); j.crew = people.crew(s); j.crew.g.visible = false; j.chocks = people.chocks(s); j.m.root.add(j.crew.g, j.chocks); j.g.add(j.m.root); scene.add(j.g); park(j); signs(j.paint).catch((e) => console.warn(e)); void j.paint.restore(); }
   { const g = base.shop.group, c = new Contact(gl, g, 0, 92, 46, [0, 0], .85, 512); c.mesh.position.y = .012; g.add(c.mesh); }
   const vis = IDS.map((k) => jets[k].m.root.visible); base.look(gl, scene); people.look(base.probe!, HALL); scene.add(people.chief.root); base.site.moves.staff(people); void vis; for (const k of IDS) { jets[k].m.surroundings(base.probe, HALL); jets[k].paint.surroundings(base.probe, HALL); }
-  { const k = localStorage.getItem('v2-wx') as Sort | null; if (k && DAYS[k]) choose(k); } garage(); view(0); await gl.compileAsync(scene, cam).catch(() => 0); ($('#loadb') as HTMLElement).style.width = '100%'; frame(performance.now()); $('#load').classList.add('off');
+  { const k = localStorage.getItem('v2-wx') as Sort | null; if (k && DAYS[k]) choose(k); } garage(); view(0); await gl.compileAsync(scene, cam).catch(() => 0); ($('#loadb') as HTMLElement).style.width = '100%'; frame(performance.now()); $('#load').classList.add('off'); opened();
 }
 /** A place on the hangar's floor, metres to the right of a parked jet's nose and behind it. */
 /** What to do otherwise the next time, after a crash. */
@@ -347,7 +347,7 @@ if (snap) outside.reset(); snap = false; outside.update(paused ? 0 : dt, f.pos, 
   if (mode !== 'climb') look.fov = fov; if (cam.near !== near || Math.abs(cam.fov - fov) > .01) { cam.near = near; cam.fov = fov; cam.updateProjectionMatrix(); } cam.updateMatrixWorld(); const sc = sky.sun.shadow.camera; if (sc.right !== span) { Object.assign(sc, { left: -span, right: span, top: span, bottom: -span }); sc.updateProjectionMatrix(); sky.sun.shadow.normalBias = span < 5 ? .005 : span < 15 ? .01 : .035; sky.sun.shadow.radius = span < 5 ? 1.7 : 1; }
   const out = mode === 'fly' && chase || mode === 'end'; for (const k of IDS) { const q = jets[k], mine = play?.j === q && mode !== 'climb'; { const far = cam.position.distanceTo(q.g.position) > (mine ? 90 : 38); q.m.coarse(far); q.paint.coarse(far); } q.under.under(q.m.root, 0, Math.max(0, q.m.root.getWorldPosition(v0).y + SPECS[k].ground)); q.crew.g.visible = out && mine; q.chocks.visible = !mine || !play!.w.at('taxi') || play!.w.at('offR'); } if (mode === 'walk' && j.cock) { const by = cam.position.distanceTo(j.g.position) < 11; j.cock.show(by); j.m.crew(!by); } if (play) { play.cock.show(!out); j.m.crew(out); } if (out && play) for (const h of j.crew.heads) h(clamp(play.f.nz - 1, -1, 6) * -.03, clamp(play.f.w.y * 1.2 + Math.sin(t * .37) * .25 * Math.sin(t * .11), -.9, .9)); // the pilot looks around
   trails.group.visible = mode === 'fly' || mode === 'end'; if (play && trails.group.visible && !paused) { trails.update(again ? again.went : mode === 'end' ? dt : flew, t, play.f, j.m.root, cam.position, bent); }
-  const focus = mode === 'fly' || mode === 'end' ? (chase || mode === 'end' ? play!.f.pos : cam.position) : mode === 'garage' || mode === 'deco' ? j.g.position : mode === 'field' ? world(-900, 380) : cam.position; sky.follow(focus); sky.update(cam.position.y, scene); land.update(cam.position, cam); base.update(cam.position, t); clouds.update(cam, t); rain.update(cam, t, paused ? 0 : dt, mode === 'fly' && !chase || mode === 'climb' ? 2.4 : .6, base.wind); drum();
+  const focus = mode === 'fly' || mode === 'end' ? (chase || mode === 'end' ? play!.f.pos : cam.position) : mode === 'garage' || mode === 'deco' ? j.g.position : mode === 'field' ? world(-900, 380) : cam.position; sky.follow(focus); sky.update(cam.position.y, scene); land.update(cam.position, cam); base.update(cam.position, t, cam); clouds.update(cam, t); rain.update(cam, t, paused ? 0 : dt, mode === 'fly' && !chase || mode === 'climb' ? 2.4 : .6, base.wind); drum();
 }
 let before = 0, slow = 0, count = 0, easy = 0, top = ratio, raised = false; const meter = { ms: 16, hold: false, /** This flight: frames drawn, seconds they took, and how many took longer than a thirtieth of a second. */ n: 0, s: 0, late: 0 };
 /** For the pause page: how smoothly this phone draws the game. */

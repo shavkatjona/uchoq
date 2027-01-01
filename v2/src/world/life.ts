@@ -109,7 +109,7 @@ export class Life {
       }` })); this.smoke.frustumCulled = false; this.smoke.renderOrder = 5; this.group.add(this.smoke);
   }
   update(t: number, eye: THREE.Vector3) {
-    this.t.value = t; const over = eye.y - this.height(eye.x, eye.z), low = over < HIGH, [s] = strip(eye.x, eye.z); this.group.visible = s < 56000; if (!this.group.visible) return;
+    this.t.value = t; const over = eye.y - this.height(eye.x, eye.z), low = over < HIGH && this.land.homes.ready, [s] = strip(eye.x, eye.z); this.group.visible = s < 56000; if (!this.group.visible) return;
     for (const o of this.strips) o.m.visible = o.at.distanceTo(eye) < o.far + 1200;
     // villages: one new square a frame at most, the nearest first
     let best = 1e9; if (low) { let bx = 0, bz = 0; const n = Math.ceil(NEAR / TILE), ex = Math.floor(eye.x / TILE), ez = Math.floor(eye.z / TILE); for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) { const x = ex + a, z = ez + b, d = Math.hypot((x + .5) * TILE - eye.x, (z + .5) * TILE - eye.z); if (d < NEAR && d < best && !this.tiles.has(x + ',' + z)) { best = d; bx = x; bz = z; } } if (best < 1e9) { const o = this.settle(bx, bz); this.tiles.set(bx + ',' + bz, o); this.group.add(o.g); this.next = 0; } }

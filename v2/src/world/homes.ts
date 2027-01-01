@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PHONE, raw, tex } from '../util';
+import { open_, PHONE, raw, tex } from '../util';
 import { inAir } from './sky';
 
 /** Village houses and yards made by tools/homes.py: light bodies that wear pictures of full models. `far`: only walls and roofs; `all`: with eaves, porches, sheds, chimneys too. */
@@ -11,14 +11,18 @@ export const ROOFS = [[.30, .30, .285], [.35, .345, .33], [.245, .24, .23], [.33
 /** Walls, linear, by the same number the shader takes from the place: whitewash, cream, clay, pale blue, cement, ochre. */
 export const WALLS = `vec3 wallTone(float i) { return i < .30 ? vec3(.53, .51, .465) : i < .48 ? vec3(.50, .43, .325) : i < .64 ? vec3(.37, .30, .22) : i < .76 ? vec3(.41, .455, .455) : i < .90 ? vec3(.36, .35, .33) : vec3(.45, .345, .255); }`;
 export class Homes {
-  houses: Home[] = []; yards: Home[] = []; mat!: THREE.Material;
+  houses: Home[] = []; yards: Home[] = []; mat!: THREE.Material; /** False until the pictures are there, after the first screen. */ ready = false; done!: Promise<void>;
   async load() {
-    const [l, map] = await Promise.all([raw('land/homes.json').then((b) => JSON.parse(new TextDecoder().decode(b)) as Raw[]), tex(`land/homes-color${PHONE ? '-s' : ''}.webp`, { srgb: true, flip: true })]);
+    const l = JSON.parse(new TextDecoder().decode(await raw('land/homes.json'))) as Raw[];
     for (const r of l) { const all = new THREE.BufferGeometry(); all.setAttribute('position', new THREE.Float32BufferAttribute(r.p, 3)); all.setAttribute('normal', new THREE.Float32BufferAttribute(r.n, 3)); all.setAttribute('uv', new THREE.Float32BufferAttribute(r.u, 2)); all.setIndex(r.i); all.computeBoundingSphere(); const far = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv']) far.setAttribute(k, all.getAttribute(k)); far.setIndex(r.i.slice(0, r.far)); far.boundingSphere = all.boundingSphere; (r.name.startsWith('yard') ? this.yards : this.houses).push({ name: r.name, dim: r.dim, far, all }); }
+    this.done = this.dress();
+  }
+  private async dress() {
+    await open_; const map = await tex(`land/homes-color${PHONE ? '-s' : ''}.webp`, { srgb: true, flip: true });
     this.mat = inAir(new THREE.MeshStandardMaterial({ map, roughness: .86 }), (s) => {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uDay; varying float vCloud; flat varying float vI;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvCloud = instanceMatrix[1].x * 100. * uDay.x; vI = fract(instanceMatrix[3].x * .0137 + instanceMatrix[3].z * .0071); // how much sun a cloud takes; which house');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vCloud; flat varying float vI; ${WALLS}`).replace('#include <color_fragment>', `{ float a = diffuseColor.a, roof = smoothstep(.68, .95, a), wall = smoothstep(.15, .45, a) * (1. - roof); diffuseColor.rgb *= mix(mix(vec3(1.), wallTone(vI) * 2.1, wall), vColor.rgb * 2.1, roof); diffuseColor.rgb *= (1. - .6 * vCloud) * (1. - .35 * uDay.y); diffuseColor.a = 1.; }`).replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * .20 * uDay.x * (1. - vCloud * .6) * (1. - abs((vec4(normal, 0.) * viewMatrix).y)); // light thrown back by the pale yards\n#include <opaque_fragment>');
-    }, 'homes');
+    }, 'homes'); this.ready = true;
   }
   /** Which house stands at a place: neighbours share a few kinds, as they do where one builder worked. narrow: only the short ones. */
   pick(x: number, z: number, narrow = false): { h: Home; s: number; c: number[] } {

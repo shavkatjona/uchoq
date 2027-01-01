@@ -125,7 +125,7 @@ export class Land {
       m.visible = !cam || this.seen.intersectsBox(this.boxes[i]);
     });
   }
-  life!: Life; private nearHomes = { value: new THREE.Vector3() }; private homes = new Homes(); private dull!: Uint8Array;
+  life!: Life; private nearHomes = { value: new THREE.Vector3() }; private homes = new Homes(); get homesReady() { return this.homes.done; } private dull!: Uint8Array;
   /** 1 in the sun, less under a cloud. */
   private sunAt(x: number, z: number) { const k = (NM - 1) / (2 * RF); return this.dull[Math.round(clamp((z + RF) * k, 0, NM - 1)) * NM + Math.round(clamp((x + RF) * k, 0, NM - 1))] / 255; }
   /** Houses and trees, found on the satellite picture. */
