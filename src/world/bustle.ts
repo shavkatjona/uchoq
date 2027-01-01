@@ -98,7 +98,7 @@ export function createBustle(materials: DataArrayTexture, shade: Parameters<type
     if (i % 2) add({ at: [322.5, z + 0.9, Math.PI + 0.2] }, () => person(b, olive, orange, 'stand', orange));
   });
   // One waits before the free stand, arms up, for the jet that comes home to it
-  add({ at: [STAND.x + 20, STAND.z - 2.6, 0] }, () => person(b, sage, yellow, 'hold', olive));
+  add({ at: [STAND.x + 28, STAND.z - 4.5, 0] }, () => person(b, sage, yellow, 'hold', olive));
   // The crew chief before the player's jet, arms up, and a man with the fire bottle beside the shelter
   const chief: One = { at: [CHIEF.ahead[0], CHIEF.ahead[1], 0] }; add(chief, () => person(b, sage, yellow, 'hold', olive));
   add({ at: [228.5, PARKING.z - 9.6, Math.PI / 2 - 0.5] }, () => { person(b, olive, orange, 'stand', orange); b.lathe(0.5, 0.9, [[0.16, 0.05], [0.16, 0.85], [0.05, 1.0]], plain(0.5, 0.03, 0.02, 0.3), 7); });
