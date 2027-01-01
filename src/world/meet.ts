@@ -1,6 +1,7 @@
-import { CylinderGeometry, Group, Mesh, MeshStandardMaterial, Vector3, type Texture } from 'three';
+import { CylinderGeometry, Group, Mesh, MeshStandardMaterial, Vector3, type PerspectiveCamera, type Texture } from 'three';
 import type { Flight } from '../sim/flight';
 import { FILLER, type Meet } from '../sim/meet';
+import { larger } from './apart';
 import { createLiner } from './liner';
 
 /** Where the boom hangs from, under the tail, and where its end rests when nobody is there */
@@ -26,7 +27,10 @@ export function createMeetScene() {
       }
       if (plain) plain.visible = kind === 'escort'; if (tanker) tanker.visible = kind === 'refuel';
     },
-    update(dt: number, m: Meet, f: Flight) {
+    /** `high`: half the picture's height in dots */
+    update(dt: number, m: Meet, f: Flight, high: number, eye: PerspectiveCamera) {
+      // From afar it is drawn larger, for a screen's few dots; from 400 m on in it has its own size, so that the boom and the place beside it fit.
+      group.scale.setScalar(larger(Math.max(0, m.big.pos.distanceTo(eye.position) - 400), eye.projectionMatrix.elements[5] * high));
       group.position.copy(m.big.pos); group.quaternion.copy(m.big.quat); group.updateMatrixWorld();
       if (m.kind !== 'refuel' || !boom || !thin) return;
       want.fromArray(FILLER).applyQuaternion(f.quat).add(f.pos); group.worldToLocal(want);

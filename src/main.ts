@@ -68,6 +68,7 @@ import { BEARING, LID, SUN_COLOR, SUN_DIR, WEATHER, WEATHERS, emerge, inDeck, se
 import { createHangar } from './world/hangar';
 import { CLOUDS, createClouds, createSky, inCloud } from './world/sky';
 import { createMeetScene } from './world/meet';
+import { larger } from './world/apart';
 import { createRaceScene } from './world/race';
 import { createStrikeScene } from './world/strike';
 import { Wakes } from './sim/wake';
@@ -1806,12 +1807,12 @@ function frame(now: number) {
     ground.update(dt, strike, renderer.domElement.height / 2);
     if (leader) {
       if (replay > 0) leader.group.visible = false;
-      leader.group.position.copy(strike.lead.pos); leader.group.quaternion.copy(strike.lead.quat);
+      leader.group.position.copy(strike.lead.pos); leader.group.scale.setScalar(larger(strike.lead.pos.distanceTo(eye.position), eye.projectionMatrix.elements[5] * renderer.domElement.height / 2)); leader.group.quaternion.copy(strike.lead.quat);
       leader.update(leading, clock); leader.bombs(strike.lead.dropped ? 1 : 2);
     }
   }
   if (course3.group.visible && mode !== 'paused') course3.update(dt, race, eye.position, clock);
-  if (big.group.visible && mode !== 'paused') big.update(dt, meet, flight);
+  if (big.group.visible && mode !== 'paused') big.update(dt, meet, flight, renderer.domElement.height / 2, eye);
   decoys.group.visible = ground.group.visible || rivals.group.visible;
   if (decoys.group.visible && mode !== 'paused') decoys.update(flow, mission === 'duel' ? duel.flares : [strike.flares], renderer.domElement.height / 2);
   smoke.points.visible = (watching && !!flight.crash) || balloons.group.visible || ground.group.visible || rivals.group.visible;
