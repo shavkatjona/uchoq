@@ -28,6 +28,6 @@ export class Helper {
       /* too low to go on down: off the line the way is never left pointing at the ground */ if (this.held !== null) this.ap.pitchTo(f, f.agl < 250 ? Math.max(this.held, 1) : this.held); else c.pitch = 0;
       if (id === 'rotate' || id === 'up' || id === 'flapup') c.pitch = clamp((10 - f.pitch / D2R) * .05, -.3, .5);
     }
-    c.pitch = clamp(mine.p + kp * c.pitch, -1, 1); c.roll = clamp(mine.r + kr * c.roll, -1, 1); c.yaw = mine.y; c.throttle = mine.t; c.speedbrake = mine.s;
+    c.pitch = clamp(mine.p + kp * c.pitch, -1, 1); c.roll = clamp(mine.r + kr * c.roll, -1, 1); c.yaw = f.engines.some((e) => e.dead) ? clamp(mine.y + room(mine.y) * this.ap.straight(f, dt), -1, 1) : mine.y; c.throttle = mine.t; c.speedbrake = mine.s;
   }
 }
