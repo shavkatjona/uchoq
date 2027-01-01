@@ -676,7 +676,7 @@ function watchPass(dt: number) {
 function watchEnd() {
   // When the airliner is lost, it is the airliner that one wants to see.
   const humo = mission === 'duel' && duel.phase === 'lost' && duel.why === 'plane', at = humo ? duel.plane.pos : flight.pos;
-  const lost = !craft.jet.group.visible, falls = !lost && duel.fate && mission === 'duel', far = lost ? 95 : falls ? 55 + 7 * Math.min(clock - ended, 8) : wide ? 27 : 34, a = ending + (clock - ended) * 0.07;
+  const lost = !craft.jet.group.visible, falls = !lost && duel.fate, far = lost ? 95 : falls ? 55 + 7 * Math.min(clock - ended, 8) : wide ? 27 : 34, a = ending + (clock - ended) * 0.07;
   eye.position.set(at.x + Math.sin(a) * far, at.y + (lost ? 30 : falls ? 12 : 3.4), at.z + Math.cos(a) * far);
   eye.position.y = Math.max(eye.position.y, groundHeight(eye.position.x, eye.position.z) + 1.8);
   eye.up.set(0, 1, 0); eye.lookAt(at.x, at.y + (lost ? (humo ? 0 : 12) : 0.4), at.z);
@@ -1299,8 +1299,11 @@ let ended = 0, replay = 0;
 let pressed = false, beep = 0;
 function struck() {
   mode = 'over'; ended = clock;
-  if (strike.phase === 'lost') { if (strike.why === 'hit') { sound.crash(); thump('heavy'); outside = snap = true; aim(); } const late = strike.why === 'late' && strike.passed ? 'Line up with the target early: from the ridge there are ten seconds to it. [Nishonga oldindan to\'g\'rilaning: tizmadan unga o\'n soniya qoladi.]' : LOST[strike.why][1];
-    dialog(LOST[strike.why][0], [el('p', late), ...offer(true)], false, goOn()); return; }
+  if (strike.phase === 'lost') { const late = strike.why === 'late' && strike.passed ? 'Line up with the target early: from the ridge there are ten seconds to it. [Nishonga oldindan to\'g\'rilaning: tizmadan unga o\'n soniya qoladi.]' : LOST[strike.why][1];
+    const show = () => dialog(LOST[strike.why][0], [el('p', late), ...offer(true)], false, goOn());
+    // Hit by a missile the jet does not stop in the air: it falls into the mountains, and the camera goes along.
+    if (strike.why === 'hit') { sound.crash(); thump('heavy'); duel.fell(flight); rivals.group.visible = true; rivals.wreck(craft.jet, duel.fate!); watch(4.5, show); } else show();
+    return; }
   // The hit is shown again, since the pilot had it behind the tail.
   outside = true; aim(); ground.clear(strike); ground.burst(strike.target, 'hit'); sound.blast(true);
   $('flight').hidden = true; hud.clear(); replay = 7.5;
@@ -1874,7 +1877,7 @@ function frame(now: number) {
   if (mode === 'menu') { watching = false; verdict = null; }
   if (verdict && clock > due) { verdict(); verdict = null; }
   const after = epilogue(); $('entry').classList.toggle('after', after); $('entry').hidden = !entry.on && !after;
-  if (mode === 'over' && watching && mission === 'duel' && duel.phase === 'lost') duel.drift(dt, flight, (what, at) => { rivals.show(what, at); if (what === 'wreck') { snap = true; sound.blast(true); } });
+  if (mode === 'over' && watching && (duel.fate || (mission === 'duel' && duel.phase === 'lost'))) duel.drift(dt, flight, (what, at) => { rivals.show(what, at); if (what === 'wreck') { snap = true; sound.blast(true); } });
   // A jet that came down wrong ploughs on for a moment before it stands.
   sliding = mode === 'over' && watching && flight.crash ? flight.skate(dt) : 0;
   if (sliding > 4 && (dusty += dt) > 0.05) { dusty = 0; const r = flight.onPavement() ? 0.35 : 1; smoke.puff(v.copy(flight.pos).setY(drawnHeight(flight.pos.x, flight.pos.z) + 0.3), push.copy(flight.vel).multiplyScalar(0.25).setY(1.5), 1.6 + r, 2.2, 4 * r + 1.5, 0.42 * r); }
@@ -1895,7 +1898,7 @@ function frame(now: number) {
   jet.update(flight, clock); jet.bombs(mode === 'menu' ? 2 : flight.stores); jet.gun(dt, mode === 'flying' && !!gunner()?.firing);
 
   const inside = mode !== 'menu' && !outside;
-  jet.group.visible = !inside && !(watching && (flight.crash === 'terrain' || (mission === 'duel' && duel.phase === 'lost' && (!duel.fate || duel.fate.gone))));
+  jet.group.visible = !inside && !(watching && (flight.crash === 'terrain' || duel.fate?.gone || (mission === 'duel' && duel.phase === 'lost' && !duel.fate)));
   if (wreck?.group.visible) {
     wreck.group.visible = watching;
     // It burns on: soot keeps rising from the spot.

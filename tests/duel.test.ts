@@ -110,6 +110,14 @@ describe('the fight in the air', () => {
     d.start(f, PLANES.f35.gun); expect(d.fate).toBeNull();
   });
 
+  it('a jet hit away from the air fight falls too, also when no fight was ever flown', () => {
+    const f = new Flight(), d = new Duel(() => 0, dice(5)); f.pos.set(0, 900, 0); f.vel.set(0, 60, -210);
+    d.fell(f); expect(d.solo).toBe(true);
+    for (let t = 0; t < 60; t += 1 / 30) d.drift(1 / 30, f, () => {});
+    expect(d.fate!.gone).toBe(true); expect(Number.isFinite(f.pos.x + f.quat.w)).toBe(true);
+    d.start(f, PLANES.f35.gun); expect(d.solo).toBe(false);
+  });
+
   it('a jet that hangs on its nose is told to gather speed, until it has', () => {
     const f = new Flight(), d = new Duel(() => -1e5, dice(3)); f.spec = PLANES.f35.flight; d.start(f, PLANES.f35.gun); (d as any).told.awake = true;
     const said = (kt: number, alpha: number, s: number) => { for (let t = 0; t < s; t += 0.1) { f.indicated = kt / 1.944; f.alpha = alpha; d.health = 1; d.update(0.1, f, false, () => {}, () => {}); } return (d as any).hung >= 3; };

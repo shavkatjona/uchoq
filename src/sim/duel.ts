@@ -79,6 +79,8 @@ export class Duel extends Gun {
   readonly wrecks: Foe[] = [];
   /** The player's own jet once it is lost: it burns and falls like the others */
   fate: Foe | null = null;
+  /** Only the player's falling jet is there, and no fight */
+  solo = false;
   /** Which fight, from 0. Also the place from which it can be taken up again. */
   mark = 0;
   downed = 0; time = 0;
@@ -129,7 +131,7 @@ export class Duel extends Gun {
     f.startInAir(2600, 245, 0.9);
     this.arm(gun);
     this.phase = 'fight'; this.mine = this.gunned = 0; this.mark = from; this.points = from ? this.bank[from] : 0; this.feats.length = 0; this.downed = FIGHTS.slice(0, from).reduce((n, l) => n + l.length, 0);
-    this.fate = null; this.wide = this.hung = 0; this.time = this.lock = this.rest = this.news = this.thrown = 0; this.health = 1; this.torn.fill(0); this.sore.left = 0; this.sore.seen.fill(false); if (!from) this.hits = 0; this.target = null;
+    this.fate = null; this.solo = false; this.wide = this.hung = 0; this.time = this.lock = this.rest = this.news = this.thrown = 0; this.health = 1; this.torn.fill(0); this.sore.left = 0; this.sore.seen.fill(false); if (!from) this.hits = 0; this.target = null;
     this.left.radar = DUEL.radar; this.left.heat = DUEL.heat; this.bays.fill(0); this.chosen = 'radar'; this.decoys.reset(DUEL.flares);
     this.missiles.length = this.shells.length = this.chutes.length = this.foes.length = this.wrecks.length = 0;
     // The partner stays lost if he was lost before this act.
@@ -339,6 +341,12 @@ export class Duel extends Gun {
   down(f: Flight) {
     const side = this.random() < 0.5 ? -1 : 1, up = UP.clone().applyQuaternion(f.quat);
     this.fate = { ...this.foes[0], pos: f.pos.clone(), vel: f.vel.clone(), quat: f.quat.clone(), up, load: f.load, tilt: f.alpha, spin: 0, life: 0, falling: 0, gone: false, ace: false, firing: false, roll: side * (0.55 + 0.35 * this.random()), shorn: side };
+  }
+
+  /** The same away from the air fight, where no other jets are about */
+  fell(f: Flight) {
+    this.missiles.length = this.shells.length = this.chutes.length = this.foes.length = this.wrecks.length = 0; this.health = this.plane.health = 1; this.why = 'hit';
+    this.down(f); this.solo = true;
   }
 
   /** After the fight is lost, until the page is left: the wreck falls, and the seat comes down under its parachute */

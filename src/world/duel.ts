@@ -140,14 +140,16 @@ export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>, de
         if (w.age < 7) ribbons.ribbon(w, g.position, dt, 1.6, 2.2, true); else ribbons.cut(w);
         if (w.age > 40 || g.position.y < drawnHeight(g.position.x, g.position.z)) { w.age = Infinity; g.visible = false; ribbons.cut(w); }
       }
-      if (mate) {
+      if (mate) mate.group.visible = false;
+      if (mate && !d.solo) {
         const m = d.mate; mate.group.visible = !m.gone;
         if (!m.gone) {
           mate.group.position.copy(m.pos); mate.group.quaternion.copy(m.quat); mate.group.scale.setScalar(size_(m.pos)); friend.rpm += clamp((m.load > 3 ? 1 : 0.8) - friend.rpm, -0.5 * dt, 0.5 * dt); friend.mime(m.quat, m.load, m.tilt, m.vel.length(), dt); mate.update(friend, clock); friend.pos.copy(m.pos); haze.update(dt, friend, eye.position, clock, mate.flex());
           if (m.life <= 0) ribbons.ribbon(m.quat, m.pos, dt, 1.8, 7, true); else if (d.peril > 0.55) ribbons.ribbon(m, m.pos, dt, 3, 1.8);
         }
       }
-      if (liner) {
+      if (liner) liner.visible = !d.solo;
+      if (liner && !d.solo) {
         liner.position.copy(d.plane.pos); liner.quaternion.copy(d.plane.quat); liner.userData.flash(clock);
         // Hit, one of its engines smokes, darker the worse it is.
         if (d.plane.health < 0.8) ribbons.ribbon(smoke, wing.set(-5.75, -2, -1).applyQuaternion(d.plane.quat).add(d.plane.pos), dt, 2.2, 3 + 4 * (1 - d.plane.health), d.plane.health < 0.55);
