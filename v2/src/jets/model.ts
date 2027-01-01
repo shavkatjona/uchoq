@@ -3,7 +3,7 @@ import { glb, PHONE, raw, tex } from '../util';
 
 export type JetId = 'f14' | 'f35' | 'f22';
 /** What the moving parts do; angles in degrees, the rest 0 to 1. */
-export interface Pose { gear: number; canopy: number; flap: number; /** The left one, where it differs */ flapL?: number; slat: number; stabL: number; stabR: number; ailL: number; ailR: number; rud: number; noz: number; vane: number; sweep: number; spin: number; steer: number; lamps: boolean; burn: number; brake: number; spoilL: number; spoilR: number; /** How far each leg is pushed in from where it stands at rest: nose, left, right, metres; minus hangs out. */ legs?: number[] }
+export interface Pose { gear: number; canopy: number; flap: number; /** The left one, where it differs */ flapL?: number; slat: number; stabL: number; stabR: number; ailL: number; ailR: number; rud: number; noz: number; /** The left engine, where it differs */ nozL?: number; burnL?: number; vane: number; sweep: number; spin: number; steer: number; lamps: boolean; burn: number; brake: number; spoilL: number; spoilR: number; /** How far each leg is pushed in from where it stands at rest: nose, left, right, metres; minus hangs out. */ legs?: number[] }
 export const REST: Pose = { gear: 1, canopy: 0, flap: 0, slat: 0, stabL: 0, stabR: 0, ailL: 0, ailR: 0, rud: 0, noz: 0, vane: 0, sweep: 20, spin: 0, steer: 0, lamps: false, burn: 0, brake: 0, spoilL: 0, spoilR: 0 };
 const D = Math.PI / 180;
 
@@ -85,13 +85,13 @@ export class JetModel {
     const nose = Math.min(1, g / .8), main = Math.min(1, g / .85), door = Math.min(1, g / .35);
     this.turn('gearN', (1 - nose) * (f14 ? 102 : 104)); if (this.parts.gearN) { const q = this.parts.gearN; if (nose > .98) { Q.setFromAxisAngle(AX.z, 0); } q.scale.setScalar(nose < .02 ? .001 : 1); if (nose > .98 && p.steer) { Q.setFromAxisAngle(V.set(0, 1, 0), -p.steer * D); q.quaternion.premultiply(Q); } }
     for (const s of ['L', 'R']) { const k = s === 'R' ? 1 : -1; this.turn('gear' + s, f22 ? (1 - main) * 98 * k * 1 : (1 - main) * 100 * k); this.parts['gear' + s]?.scale.setScalar(main < .02 ? .001 : 1);
-      this.turn('doorM' + s, door * (f14 ? 88 : -90) * k); this.turn('doorN' + s, door * 92 * k); this.turn('slat' + s, -p.slat * (f14 ? 17 : 28) * k * -1); this.turn('flap' + s, (k > 0 ? p.flap : p.flapL ?? p.flap) * k); this.turn('rud' + s, p.rud + (f14 ? 0 : p.brake * 25 * k)); this.turn('nozT' + s, (p.vane + p.noz * 6) * k); this.turn('nozB' + s, (p.vane - p.noz * 6) * k); this.turn('wing' + s, (p.sweep - 20) * -k); this.turn('wheel' + s, -p.spin * k); }
+      this.turn('doorM' + s, door * (f14 ? 88 : -90) * k); this.turn('doorN' + s, door * 92 * k); this.turn('slat' + s, -p.slat * (f14 ? 17 : 28) * k * -1); this.turn('flap' + s, (k > 0 ? p.flap : p.flapL ?? p.flap) * k); this.turn('rud' + s, p.rud + (f14 ? 0 : p.brake * 25 * k)); const noz = k > 0 ? p.noz : p.nozL ?? p.noz; this.turn('nozT' + s, (p.vane + noz * 6) * k); this.turn('nozB' + s, (p.vane - noz * 6) * k); this.turn('wing' + s, (p.sweep - 20) * -k); this.turn('wheel' + s, -p.spin * k); }
     this.turn('ailR', p.ailR); this.turn('ailL', -p.ailL); this.turn('stabR', p.stabR); this.turn('stabL', -p.stabL); this.turn('wheelN', -p.spin); this.turn('canopy', (this.id === 'f35' ? -p.canopy * 32 : p.canopy * (f14 ? 27 : 36)));
     if (this.id === 'f35') { this.turn('flapR', p.flap + p.ailR); this.turn('flapL', -((p.flapL ?? p.flap) + p.ailL)); }
     { const l = p.legs, k = Math.max(0, g - .85) / .15; this.own.uLeg.value.set(l ? l[0] * k : 0, l ? l[1] * k : 0, l ? l[2] * k : 0); }
     for (const d of this.doors) { const a = d.w === 'brake' ? p.brake * 55 : p[d.w]; d.g.visible = d.well.visible = a > .4; d.g.rotation.x = a * D * d.k; }
     for (const [k, m] of Object.entries(this.lamps)) m.emissiveIntensity = !p.lamps ? 0 : k === 'lampW' ? 9 * g : k === 'lampS' ? 14 * Math.max(0, 1 - ((t * .95) % 1) * 7) : 5;
-    this.heat.value = p.burn; for (const f of this.flames) { f.visible = p.burn > .02; if (!f.userData.core) { f.scale.z = (this.id === 'f35' ? 6 : 5) * (.3 + .7 * p.burn) * (1 + .04 * Math.sin(t * 61)); ((f as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.time.value = t; } }
+    const left = p.burnL ?? p.burn, heat = this.heat.value = Math.max(p.burn, left); for (const f of this.flames) { f.visible = (f.position.x < -.1 ? left : p.burn) > .02; if (!f.userData.core) { f.scale.z = (this.id === 'f35' ? 6 : 5) * (.3 + .7 * heat) * (1 + .04 * Math.sin(t * 61)); ((f as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.time.value = t; } }
   }
   surroundings(env: THREE.Texture | null, k = 1) { for (const m of [this.skin, this.glass]) if (m.envMap !== env) { m.envMap = env; m.needsUpdate = true; } this.skin.envMapIntensity = k * this.lift; }
   /** The dark jets take more of the light that the floor and the sky throw back, or nothing can be told apart on them in the shade. By judgement. */
