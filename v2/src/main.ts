@@ -202,7 +202,7 @@ function view(dt: number) {
   j.m.cut(mode === 'fly' && !chase, j.g.quaternion);
   const glass = j.m.glass, inn = !chase && (mode === 'fly' || mode === 'climb' && rise.k > .8); glass.opacity = inn ? (id === 'f14' ? .07 : .10) : id === 'f14' ? .2 : .36; glass.envMapIntensity = inn ? .35 : 1.5;
   if (mode !== 'climb') look.fov = fov; if (cam.near !== near || Math.abs(cam.fov - fov) > .01) { cam.near = near; cam.fov = fov; cam.updateProjectionMatrix(); } cam.updateMatrixWorld(); const sc = sky.sun.shadow.camera; if (sc.right !== span) { Object.assign(sc, { left: -span, right: span, top: span, bottom: -span }); sc.updateProjectionMatrix(); sky.sun.shadow.normalBias = span < 15 ? .01 : .035; }
-  const focus = mode === 'fly' || mode === 'end' ? (chase || mode === 'end' ? play!.f.pos : cam.position) : mode === 'garage' || mode === 'deco' ? j.g.position : mode === 'field' ? world(-900, 380) : cam.position; sky.follow(focus); sky.update(cam.position.y, scene); land.update(cam.position); base.update(cam.position, t); clouds.update(cam, t);
+  const focus = mode === 'fly' || mode === 'end' ? (chase || mode === 'end' ? play!.f.pos : cam.position) : mode === 'garage' || mode === 'deco' ? j.g.position : mode === 'field' ? world(-900, 380) : cam.position; sky.follow(focus); sky.update(cam.position.y, scene); land.update(cam.position, cam); base.update(cam.position, t); clouds.update(cam, t);
 }
 let before = 0, slow = 0, count = 0; const meter = { ms: 16, hold: false };
 function frame(now: number) {
