@@ -602,6 +602,9 @@ function groundMaterial(a: Assets) {
         c *= clamp(1.0 + grain * (1.0 - 0.75 * built * smoothstep(0.12, 0.5, close)), 0.3, 2.0);
         c = mix(c, c * vec3(0.93, 1.05, 0.86), clamp(a2.b * 2.0 * f2, -0.5, 0.5));
 
+        // No leaf or grass is as green as a billiard table: some red and blue is always in it. Nor is the soil here pink. The light stays as it was.
+        vec3 leafy = vec3(max(c.r, 0.82 * c.g), max(c.g, 0.79 * c.r), max(c.b, 0.42 * c.g)); c = mix(c, leafy * dot(c, vec3(0.3, 0.6, 0.1)) / max(dot(leafy, vec3(0.3, 0.6, 0.1)), 0.001), smoothstep(6500.0, 2000.0, d));
+
         if (d > 1500.0) c = aloft(c, d, cameraPosition.y);
 
         // Spring: the high ranges still carry snow. It lasts longest on the sides away from the sun and in the gullies; ribs and walls come out of it first.
