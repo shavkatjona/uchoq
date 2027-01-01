@@ -12,6 +12,7 @@ import { WIDE, cloudShade } from './sky';
 import { Builder, M } from './solid';
 import { villageShade } from './shadows';
 import town from './town.json';
+import { STEPS, corners, reaches } from './coarser';
 import { createTraffic } from './traffic';
 import { BLOCK, COS, SIN, LANES, TURN, houses, local, world } from './village';
 
@@ -23,14 +24,7 @@ const NEAR = 20_480, MID = 49_152, FAR = WIDE;
 function ground(span: number, cells: number, blocks: number, hole: number, material: ShaderMaterial) {
   const group = new Group();
   const size = cells / blocks, n = size + 1, step = span / cells;
-  const index = new Uint16Array(size * size * 6);
-  for (let j = 0, k = 0; j < size; j++) {
-    for (let i = 0; i < size; i++, k += 6) {
-      const a = j * n + i;
-      index.set([a, a + n, a + 1, a + 1, a + n, a + n + 1], k);
-    }
-  }
-  const shared = new BufferAttribute(index, 1);
+  const levels = STEPS.map((k) => new BufferAttribute(corners(size, k), 1));
   const v = new Vector3();
   for (let bj = 0; bj < blocks; bj++) {
     for (let bi = 0; bi < blocks; bi++) {
@@ -52,13 +46,22 @@ function ground(span: number, cells: number, blocks: number, hole: number, mater
       const g = new BufferGeometry();
       g.setAttribute('position', new BufferAttribute(pos, 3));
       g.setAttribute('normal', new BufferAttribute(nor, 3));
-      g.setIndex(shared);
+      g.setIndex(levels[0]);
       g.computeBoundingSphere();
       const mesh = new Mesh(g, material);
+      mesh.userData.reaches = reaches(pos, nor, size);
       mesh.matrixAutoUpdate = false;
       group.add(mesh);
     }
   }
+  /** Blocks far enough away are drawn with fewer triangles; `fine`: none of them, where another piece of ground is cut into this one. */
+  group.userData.update = (eye: Vector3, fine: boolean) => {
+    for (const m of group.children as Mesh[]) {
+      const ball = m.geometry.boundingSphere!, far = eye.distanceTo(ball.center) - ball.radius, from = m.userData.reaches as number[];
+      let k = 0; if (!fine) for (let i = 1; i < from.length; i++) if (far > from[i]) k = i;
+      if (m.geometry.index !== levels[k]) m.geometry.setIndex(levels[k]);
+    }
+  };
   return group;
 }
 
@@ -770,7 +773,8 @@ export function createTerrain(a: Assets, lone: Trees) {
   const group = new Group();
   const material = groundMaterial(a), cast = villageShade(); material.uniforms.thrown.value = cast.texture;
   const townAt = townMap(a), close = bushes(a, townAt), homes = houses(townAt), low = [...scrub(a, townAt), gardens(a, townAt)], masts = powerLines(townAt), cars = createTraffic(townAt);
-  group.add(cars.mesh, ground(FAR, 512, 16, NEAR / 2, material), ground(NEAR, 256, 8, 0, material), trees(a, lone), ...homes.meshes, close.mesh, ...low.map((l) => l.mesh), masts.group);
+  const land = [ground(FAR, 512, 16, NEAR / 2, material), ground(NEAR, 256, 8, 0, material)];
+  group.add(cars.mesh, ...land, trees(a, lone), ...homes.meshes, close.mesh, ...low.map((l) => l.mesh), masts.group);
   let lamps: Points | null = null;
   const finer = material.clone(); let patch: Group | null = null, wood: ReturnType<typeof spruces> | null = null, winter = false;
   // The clone reads the same pictures, not copies of them.
@@ -792,6 +796,6 @@ export function createTerrain(a: Assets, lone: Trees) {
     /** Lamps in the streets and windows, made when the first night falls */
     night(on: boolean) { if (on && !lamps) group.add(lamps = streetLamps(townAt)); if (lamps) lamps.visible = on; },
     /** `scale`: pixels of the picture for a point of the screen */
-    update(eye: Vector3, scale = 1, time = 0) { cast.update(); cars.update(eye, time); if (winter) cars.mesh.visible = false; if (lamps) (lamps.material as ShaderMaterial).uniforms.scale.value = scale; for (const l of [close, homes, masts, ...low]) l.update(eye); if (winter) wood?.update(eye); if (winter) { for (const l of [close, ...low]) l.mesh.visible = false; } },
+    update(eye: Vector3, scale = 1, time = 0) { for (const g of land) g.userData.update(eye, winter); cast.update(); cars.update(eye, time); if (winter) cars.mesh.visible = false; if (lamps) (lamps.material as ShaderMaterial).uniforms.scale.value = scale; for (const l of [close, homes, masts, ...low]) l.update(eye); if (winter) wood?.update(eye); if (winter) { for (const l of [close, ...low]) l.mesh.visible = false; } },
   };
 }
