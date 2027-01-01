@@ -3,7 +3,7 @@ import { RIVERS } from '../sim/rivers';
 import { groundHeight } from '../sim/terrain-height';
 import { withAir } from './air';
 import { Builder, M } from './solid';
-import { BLOCK, LANES, TURN, local, world } from './village';
+import { BLOCK, LANES, local, world } from './village';
 
 type P3 = [number, number, number];
 /** One bridge: on which line across the land, and where along it the two feet stand */
@@ -33,10 +33,10 @@ export function crossings(townAt: (x: number, z: number) => number, wet: (x: num
 
 /** A plain concrete bridge on piers, with a ramp at each end */
 function build(b: Builder, { v, from, to }: Span) {
-  const [x, z] = world((from + to) / 2, v), half = (to - from) / 2, g0 = groundHeight(...world(from, v)), g1 = groundHeight(...world(to, v)), top = half - RAMP, w = WIDE / 2;
+  const [x0, z0] = world(from, v), [x1, z1] = world(to, v), x = (x0 + x1) / 2, z = (z0 + z1) / 2, half = Math.hypot(x1 - x0, z1 - z0) / 2, g0 = groundHeight(...world(from, v)), g1 = groundHeight(...world(to, v)), top = half - RAMP, w = WIDE / 2;
   const old = { layer: M.PLAIN, tint: [0.86, 0.79, 0.66] as P3 }, road = { layer: M.PLAIN, tint: [0.26, 0.245, 0.22] as P3 }, rail = { layer: M.PLAIN, tint: [1.15, 1.06, 0.90] as P3 }, bank = { layer: M.PLAIN, tint: [0.46, 0.40, 0.27] as P3 };
   const y = (t: number) => (g0 + g1) / 2 + (g1 - g0) / 2 * t / half, deck = (t: number) => y(t) + HIGH;
-  b.at(x, z, TURN);
+  b.at(x, z, Math.atan2(z0 - z1, x1 - x0));
   b.quad([-top, deck(-top), w], [top, deck(top), w], [top, deck(top), -w], [-top, deck(-top), -w], road);
   for (const s of [-1, 1]) {
     const face = (a: P3, c: P3, d: P3, e: P3, k: Parameters<Builder['quad']>[4]) => (s > 0 ? b.quad(a, c, d, e, k) : b.quad(c, a, e, d, k));

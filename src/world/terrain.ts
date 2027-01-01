@@ -17,7 +17,7 @@ import { createTraffic } from './traffic';
 import { createSpans } from './spans';
 import { onLake } from '../sim/lakes';
 import { RIVERS } from '../sim/rivers';
-import { BLOCK, COS, SIN, LANES, TURN, houses, local, world } from './village';
+import { BLOCK, COS, SIN, LANES, TURN, GRID, houses, local, straight, world } from './village';
 
 /** Pixels across detail.webp */
 const DETAIL = 512;
@@ -240,7 +240,7 @@ function groundMaterial(a: Assets) {
     fragmentShader: `precision highp sampler2DArray;
       varying vec3 w, nrm; varying vec4 l; uniform sampler2DArray sheet;
       uniform float snow, thrift; uniform sampler2D near, mid, far, detail, land, town, field, cliff, shade, thrown, river;
-      ${AIR} ${SPILL} ${ALOFT}
+      ${AIR} ${SPILL} ${ALOFT} ${GRID}
       /** Bushes strewn over a slope: x how much of this spot is leaf, y how much is their shadow. Too small to see, they melt into an even tone. */
       // Outside the better pictures every stretch of farms has its own habits: which way the strips run, how narrow they are, what is mostly sown.
       vec3 habit(vec2 cell, float m){ return m < 23000.0 ? vec3(0.0, 1.0, 1.0) : vec3(step(0.5, fract(sin(dot(floor(cell / vec2(9.0, 5.0)), vec2(39.3, 11.1))) * 917.3)), 0.6 + 1.3 * fract(sin(dot(floor((cell + 3.0) / vec2(13.0, 7.0)), vec2(17.9, 53.7))) * 611.7), 0.45 + 1.7 * fract(sin(dot(floor((cell + 5.0) / vec2(11.0, 8.0)), vec2(71.1, 23.9))) * 373.1)); }
@@ -423,7 +423,7 @@ function groundMaterial(a: Assets) {
         // Rivers: a wide bed of gravel, and in it two or three threads of water that wander.
         vec2 course = m < 24500.0 ? texture2D(river, p / ${MID.toFixed(1)} + 0.5).rg * 255.0 - vec2(180.0, 255.0) : vec2(-180.0); float inside = course.x, ragged = inside + 34.0 * a3.g + 16.0 * a2.r + 4.0 * a1.g * f1, bed = smoothstep(-3.0 - pixel, 3.0 + pixel, ragged);
         float plain = (1.0 - lawn) * (1.0 - bed), charted = 1.0 - smoothstep(22000.0, 24000.0, m); // the map of the towns ends there, the fields go on
-        vec2 q2 = vec2(${COS.toFixed(6)} * p.x - ${SIN.toFixed(6)} * p.y, ${SIN.toFixed(6)} * p.x + ${COS.toFixed(6)} * p.y);
+        vec2 q2 = gridded(p);
         float lived = texture2D(land, p / ${MID.toFixed(1)} + 0.5).r * smoothstep(135.0, 165.0, beyond), built = smoothstep(0.25, 0.42, lived * (1.0 + (2.2 * a3.g + 1.6 * a2.g) * smoothstep(700.0, 1800.0, d))) * plain * charted;
         float close = 0.0, flat_ = 0.0;
         // What each of these branches adds fades to nothing at its border, so the coarse pixels there do not show.
@@ -433,7 +433,7 @@ function groundMaterial(a: Assets) {
           vec2 cell = floor(q2 / vec2(200.0, 320.0)); float pick = fract(sin(dot(cell, vec2(12.7, 78.2))) * 437.5), strips, strip, sown; vec3 own = habit(cell, m); vec2 in2 = q2 / vec2(200.0, 320.0) - cell;
           strips = 1.0 + floor(pick * 3.99 * own.y); strip = floor(mix(in2.x, in2.y, own.x) * strips); sown = pow(fract(pick * 31.0 + strip * 0.37), own.z);
           vec2 mid2 = (cell + mix(vec2((strip + 0.5) / strips, 0.5), vec2(0.5, (strip + 0.5) / strips), own.x)) * vec2(200.0, 320.0);
-          vec3 soft = textureLod(far, vec2(${COS.toFixed(6)} * mid2.x + ${SIN.toFixed(6)} * mid2.y, -${SIN.toFixed(6)} * mid2.x + ${COS.toFixed(6)} * mid2.y) / ${FAR.toFixed(1)} + 0.5, 0.5).rgb;
+          vec3 soft = textureLod(far, mapped(mid2) / ${FAR.toFixed(1)} + 0.5, 0.5).rgb;
           soft /= 1.0 + 2.2 * max(dot(soft, vec3(0.3, 0.6, 0.1)) - 0.12, 0.0);
           soft = mix(soft * (0.8 + 0.4 * fract(sown * 9.0)), sown < 0.3 ? vec3(0.085, 0.135, 0.035) : sown < 0.5 ? vec3(0.14, 0.17, 0.05) : sown < 0.72 ? vec3(0.172, 0.136, 0.098) : sown < 0.88 ? vec3(0.30, 0.24, 0.13) : vec3(0.045, 0.075, 0.025), mix(0.6, 0.4, smoothstep(6000.0, 14000.0, d)));
           c = mix(c, soft, 0.82 * plain * smoothstep(22000.0, 23500.0, m) * (1.0 - smoothstep(0.006, 0.03, slope)) * smoothstep(5000.0, 6500.0, d) * smoothstep(32000.0, 20000.0, d) * smoothstep(320.0, 110.0, pixel));
@@ -460,7 +460,7 @@ function groundMaterial(a: Assets) {
         // Every strip of a field has one crop: the colour the satellite saw in its middle, with a clean border.
         vec3 own = habit(cell, m); float strips = 1.0 + floor(pick * 3.99 * own.y), strip = floor(mix(in2.x / 200.0, in2.y / 320.0, own.x) * strips);
         vec2 mid2 = (cell + mix(vec2((strip + 0.5) / strips, 0.5), vec2(0.5, (strip + 0.5) / strips), own.x)) * vec2(200.0, 320.0);
-        vec2 at = vec2(${COS.toFixed(6)} * mid2.x + ${SIN.toFixed(6)} * mid2.y, -${SIN.toFixed(6)} * mid2.x + ${COS.toFixed(6)} * mid2.y);
+        vec2 at = mapped(mid2);
         vec3 soft = mix(textureLod(near, at / ${NEAR.toFixed(1)} + 0.5, 2.5).rgb, textureLod(mid, at / ${MID.toFixed(1)} + 0.5, 1.5).rgb, step(9800.0, max(abs(at.x), abs(at.y))));
         if (m > 22000.0) soft = mix(soft, textureLod(far, at / ${FAR.toFixed(1)} + 0.5, 0.5).rgb, smoothstep(22000.0, 23500.0, m));
         soft /= 1.0 + 2.2 * max(dot(soft, vec3(0.3, 0.6, 0.1)) - 0.12, 0.0);
@@ -794,7 +794,7 @@ function powerLines(townAt: (x: number, z: number) => number) {
   const STEP = 300, ROW = 2560;
   let last = NaN;
   const spot = (i: number, j: number) => {
-    const [x, z] = world(i * STEP + 40, j * ROW + 1290);
+    const [x, z] = straight.world(i * STEP + 40, j * ROW + 1290);
     // None near the airfield, and none under the way in to the runway
     return Math.abs(x) < 1100 && Math.abs(z) < 9000 || inGorge(x, z) || onLake(x, z, 30) || inRiver(x, z, 10) || townAt(x, z) > 0.5 || groundHeight(x, z) > 1500 ? null : [x, groundHeight(x, z), z];
   };
@@ -803,7 +803,7 @@ function powerLines(townAt: (x: number, z: number) => number) {
     update(eye: Vector3) {
       group.visible = eye.y - groundHeight(eye.x, eye.z) < 2200;
       if (!group.visible) return;
-      const [u, v] = local(eye.x, eye.z), ci = Math.round(u / STEP), cj = Math.round((v - 1290) / ROW);
+      const [u, v] = straight.local(eye.x, eye.z), ci = Math.round(u / STEP), cj = Math.round((v - 1290) / ROW);
       if (last === ci * 10_000 + cj) return;
       last = ci * 10_000 + cj;
       let n = 0, k = 0;
