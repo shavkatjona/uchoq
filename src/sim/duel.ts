@@ -73,6 +73,8 @@ export class Duel extends Gun {
   readonly decoys = new Flares([0.8, -0.85, 3.4]);
   /** Rounds that the others have fired */
   readonly shells: Ball[] = [];
+  /** Jets of an earlier act that are still on their way down */
+  readonly wrecks: Foe[] = [];
   /** Which fight, from 0. Also the place from which it can be taken up again. */
   mark = 0;
   downed = 0; time = 0;
@@ -123,7 +125,7 @@ export class Duel extends Gun {
     this.phase = 'fight'; this.mine = this.gunned = 0; this.mark = from; this.points = from ? this.bank[from] : 0; this.feats.length = 0; this.downed = FIGHTS.slice(0, from).reduce((n, l) => n + l.length, 0);
     this.wide = 0; this.time = this.lock = this.rest = this.news = this.thrown = 0; this.health = 1; this.torn.fill(0); this.target = null;
     this.left.radar = DUEL.radar; this.left.heat = DUEL.heat; this.bays.fill(0); this.chosen = 'radar'; this.decoys.reset(DUEL.flares);
-    this.missiles.length = this.shells.length = this.chutes.length = 0;
+    this.missiles.length = this.shells.length = this.chutes.length = this.foes.length = this.wrecks.length = 0;
     // The partner stays lost if he was lost before this act.
     if (from < 2) this.alone = false;
     this.told = { awake: false, saved: false, mine: false, luck: false }; this.peril = this.dry = 0; this.role = this.alone ? 'out' : 'wing';
@@ -163,7 +165,7 @@ export class Duel extends Gun {
 
   /** The first one flies beside the plane, the others come from ahead, seven kilometres away; the ace starts beyond the plane. */
   private enter(f: Flight) {
-    this.foes.length = 0; this.act = 0;
+    this.wrecks.push(...this.foes.filter((e) => !e.gone)); this.foes.length = 0; this.act = 0;
     const c = this.course(f).clone();
     FIGHTS[this.mark].forEach((kind, i) => {
       const side = (i ? -1 : 1) * (900 + this.random() * 500), far = 6800 + i * 600;
@@ -270,6 +272,8 @@ export class Duel extends Gun {
       e.decoys.update(dt, e);
       const far = e.pos.distanceTo(f.pos); if (e.life > 0 && far < 170 && !e.passed) { e.passed = true; on('pass', e.pos); } else if (far > 900) e.passed = false;
     }
+    for (const e of this.wrecks) for (let i = 0; i < n; i++) this.fly(e, dt / n, f, on);
+    while (this.wrecks[0]?.gone) this.wrecks.shift();
     this.see(dt, f);
     if (this.role !== 'out' || !this.mate.gone) { for (let i = 0; i < n; i++) this.follow(dt / n, f, on); this.mate.decoys.update(dt, this.mate); }
     for (const c of this.chutes) { c.age += dt; c.move.multiplyScalar(Math.max(0, 1 - dt * 1.1)); c.at.addScaledVector(c.move, dt); if (c.at.y > this.ground(c.at.x, c.at.z)) c.at.y -= (c.age < 1 ? 20 : 6) * dt; }
@@ -391,7 +395,7 @@ export class Duel extends Gun {
     if (e.ace && much >= 1 && e.life > 0.6) { much = 0.6; this.told.luck = true; e.after = 'you'; e.wait = 5; on('hit', e.pos); if (by === 'missile') this.feat("QUZG'UN IS HIT [QUZG'UN YARALANDI]", 'One more will do it [Yana bir zarba kerak]', WORTH.luck); }
     e.life -= much;
     if (e.life > 0.001) return;
-    e.life = 0; e.firing = false; this.downed++; if (by !== 'mate') this.mine++; if (by === 'gun') this.gunned++; e.roll = this.random() < 0.5 ? -1 : 1; on('kill', e.pos); this.eject(e);
+    e.life = 0; e.firing = false; this.downed++; if (by !== 'mate') this.mine++; if (by === 'gun') this.gunned++; e.roll = (this.random() < 0.5 ? -1 : 1) * (0.2 + 0.8 * this.random()); on('kill', e.pos); this.eject(e);
     if (this.target === e) { this.target = null; this.lock = 0; }
     const own = by !== 'mate', saves = own && e.after === 'mate' && this.role === 'chased';
     this.feat(!own ? 'BURGUT GOT ONE [BURGUT URIB TUSHIRDI]' : by === 'ground' ? 'BANDIT HIT THE GROUND [RAQIB YERGA URILDI]' : e.ace ? "QUZG'UN IS DOWN [QUZG'UN URIB TUSHIRILDI]" : 'SPLASH ONE [URIB TUSHIRILDI]',
@@ -521,10 +525,16 @@ export class Duel extends Gun {
     return true;
   }
 
-  /** Out of hand: it rolls, drops its nose and falls to the ground. */
+  /**
+   * Out of hand: no engine, torn skin, and a wing that still lifts a little. So it does not fall like a stone: it goes round and round on its way
+   * down, in a wide corkscrew when it rolls slowly, about its own axis when it rolls fast. How fast and how wide is by judgement.
+   */
   private tumble(e: Foe, dt: number, on: (what: Event, at: Vector3) => void) {
     const dir = this.dir.copy(e.vel).normalize();
-    e.falling += dt; e.vel.y -= G * dt * 1.15; e.vel.multiplyScalar(1 - dt * 0.05); e.pos.addScaledVector(e.vel, dt);
+    e.falling += dt; const v = e.vel.length(), wild = Math.abs(e.roll);
+    e.load += ((2.6 - 1.8 * wild) * Math.min(1.3, (v / 230) ** 2) - e.load) * Math.min(1, dt / 0.5);
+    e.up.addScaledVector(dir, -e.up.dot(dir)).normalize();
+    e.vel.addScaledVector(e.up, e.load * G * dt); e.vel.y -= G * dt; e.vel.multiplyScalar(1 - Math.min(0.5, 6 * (v / 250) ** 2 / Math.max(v, 1) * dt)); e.pos.addScaledVector(e.vel, dt);
     e.up.applyAxisAngle(dir, e.roll * dt * Math.min(3.4, e.falling * 1.6)); this.pose(e, dir, dt);
     if (e.pos.y < this.ground(e.pos.x, e.pos.z) + 2) { e.gone = true; on('wreck', e.pos); }
   }

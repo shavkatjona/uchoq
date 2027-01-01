@@ -79,6 +79,15 @@ describe('the fight in the air', () => {
     expect(e.vel.length()).toBeLessThan(145); expect(e.vel.length()).toBeGreaterThan(115);
   });
 
+  it('a jet that was hit goes on falling until the ground, also when the next ones come', () => {
+    const f = new Flight(), d = new Duel(() => 0, dice(3)), met: Event[] = []; d.start(f, PLANES.f35.gun);
+    const e = d.foes[0]; e.pos.y = 2600; (d as any).harm(e, 1, () => {}, 'heat');
+    let t = 0, fast = 0, slow = Infinity;
+    for (; t < 60 && !e.gone; t += 1 / 30) { f.pos.y = 2600; d.update(1 / 30, f, false, () => {}, (what) => met.push(what)); fast = Math.max(fast, e.vel.length()); slow = Math.min(slow, e.vel.length()); }
+    expect(d.mark).toBe(1); expect(t).toBeGreaterThan(12); expect(t).toBeLessThan(40); expect(met).toContain('wreck'); expect(d.wrecks).toHaveLength(0);
+    expect(fast).toBeLessThan(290); expect(slow).toBeGreaterThan(130);
+  });
+
   it('is taken up again at the fight that was lost', () => {
     const f = new Flight(), d = new Duel(groundHeight, dice(1)); d.start(f, PLANES.f35.gun, 2);
     expect([d.mark, d.downed, d.foes.length, d.missilesLeft]).toEqual([2, 3, 2, DUEL.radar + DUEL.heat]);
