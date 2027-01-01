@@ -1020,7 +1020,7 @@ function crashed(reason: CrashReason) {
     if (!wreck) { wreck = createBlast(); world.add(wreck.group); }
     wreck.group.visible = true; wreck.clear(); wreck.burst(v.copy(flight.pos).setY(drawnHeight(flight.pos.x, flight.pos.z) + 1), 'wreck');
   }
-  watch(belly ? 6 : 2.6, words);
+  watch(belly ? 11 : 2.6, words);
 }
 
 function landed() {
