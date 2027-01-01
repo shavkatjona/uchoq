@@ -250,7 +250,7 @@ export function createMenu(hooks: Hooks) {
   /** The first time a mode is flown, a card says how. The lesson itself says how: a newcomer is in the air after one press. */
   const unread = () => mission !== 'learn' && !(mission === 'landing' && shown()) && (!hooks.saved('stick') || !hooks.saved(`seen-${mission}`));
   /** What the button does: "Fly" only where the flight itself begins; a chapter is read first, and so is a card. */
-  const does = () => (chapter ? (chapter.chapter ? 'Continue [Davom etish]' : 'Open [Ochish]') : unread() ? 'Open [Ochish]' : 'Fly [Boshlash]');
+  const does = () => (chapter ? (chapter.chapter ? 'Continue [Davom etish]' : 'Start story [Hikoyani ochish]') : unread() ? 'How to fly [Qanday uchiladi]' : 'Fly [Boshlash]');
   function draw() {
     const e = entry(), id = jet(), p = PLANES[id];
     for (const { id: k, b } of jetButtons) { const on = k === id; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }
