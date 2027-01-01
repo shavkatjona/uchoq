@@ -34,7 +34,9 @@ function warning(f: Flight): [string, number] {
   if (f.wheelsForgotten) return ['GEAR', 15];
   if (f.gearTooFast) return [`GEAR ${Math.round(f.spec.gearSpeed * KNOTS / 10) * 10} KT`, 15];
   if (f.tooFast) return [blink(250) ? 'OVERSPEED' : '', 16];
-  if (f.lowFuel && !f.onGround) return [blink(700) ? 'FUEL LOW' : '', 13];
+  // A dead engine is worse than little fuel; both stand low on the glass, clear of the way down.
+  if ((f.flameout || f.starved) && !f.onGround) return [blink(700) ? 'ENG FAIL' : '', 13];
+  if (f.lowFuel && !f.onGround) return [blink(700) ? 'FUEL LO' : '', 13];
   return ['', 0];
 }
 
@@ -806,8 +808,8 @@ export function createHud(canvas: HTMLCanvasElement) {
       const [alarm, size] = warning(f);
       if (alarm) {
         font(size, 700);
-        // Little fuel is no matter of seconds: it stands lower, clear of what flies ahead.
-        const y = alarm === 'FUEL LOW' ? Math.max(nose.y, tl.y + 82 * u) + (tight ? 62 : 84) * u : Math.max(nose.y - 34 * u, tl.y + 48 * u), half = g.measureText(alarm).width / 2 + 4 * u;
+        // Little fuel or a dead engine is no matter of seconds: the word stands lower, clear of what flies ahead.
+        const y = size === 13 ? Math.max(nose.y, tl.y + 82 * u) + (tight ? 62 : 84) * u : Math.max(nose.y - 34 * u, tl.y + 48 * u), half = g.measureText(alarm).width / 2 + 4 * u;
         g.clearRect(cx - half, y - size * u, half * 2, (size + 5) * u); text(alarm, cx, y);
       }
       // Behind everything written so far, so that a cleared spot is shaded as well
