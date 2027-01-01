@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { raw, tex } from '../util';
-import { inAir, near } from './sky';
+import { inAir, near, SUN } from './sky';
 
 /** The trees of tools/trees.py seen from the side: nine pictures on one sheet, each turned to the eye and leaning back under it, lit by the way each tuft faces. */
 const CELLS = ['poplar', 'poplar2', 'elm', 'elm2', 'mulberry', 'apricot', 'willow', 'young', 'juniper'];
@@ -14,14 +14,24 @@ const THROUGH = 'outgoingLight += diffuseColor.rgb * uDay.x * (vec3(.05, .06, .0
 /** From an offset w in the world back to where the instance's own matrix brings it there. */
 const BACK = 'vec3(dot(instanceMatrix[0].xyz, w) / dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, w) / dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, w) / dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz))';
 /** The tree's own outline laid on the ground away from the sun, holes between the leaves and all. For flat ground; see shade() in kit.ts for where it gives way to the real shadow. */
-export const treeShade = async () => {
+export const treeShade = async (laid = false) => {
   const map = await tex('tex/trees.webp', { srgb: true, flip: true });
   return inAir(new THREE.MeshBasicMaterial({ map, blending: THREE.CustomBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -24, side: THREE.DoubleSide }), (s) => {
-    s.uniforms.near_ = near; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float cell; uniform vec3 uSun;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = (vec2(mod(cell, 3.), 2. - floor(cell / 3.)) + uv) / 3.;').replace('#include <begin_vertex>', `#include <begin_vertex>
+    s.uniforms.near_ = near; if (laid) s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += distance(cameraPosition, (modelMatrix * vec4(position, 1.)).xyz) * .0013;'); else s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float cell; uniform vec3 uSun;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = (vec2(mod(cell, 3.), 2. - floor(cell / 3.)) + uv) / 3.;').replace('#include <begin_vertex>', `#include <begin_vertex>
       { vec3 foot = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.)).xyz; vec2 sz = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz)), l = -uSun.xz / uSun.y, r = normalize(vec2(l.y, -l.x)); vec3 w = vec3(r.x, 0., r.y) * position.x * sz.x + vec3(l.x, 0., l.y) * position.y * sz.y; w.y = .02 + distance(cameraPosition, foot + w) * .0013; w = transpose(mat3(modelMatrix)) * w; transformed = ${BACK}; }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 near_;').replace('gl_FragColor.rgb = hazed(gl_FragColor.rgb, cameraPosition, vAir);', `{ vec3 d = vAir - near_.xyz; d -= uSun * dot(d, uSun); float a = smoothstep(.1, .75, texture2D(map, vMapUv, 1.).a); gl_FragColor = vec4(.008, .011, .018, .60 * a * uDay.x * smoothstep(.86, .99, length(d) / near_.w) * through(cameraPosition, vAir).g); }`);
-  }, 'treeshade');
+  }, laid ? 'treelaid' : 'treeshade');
 };
+const lx = -SUN.x / SUN.y, lz = -SUN.z / SUN.y, ll = Math.hypot(lx, lz);
+/** Collects the shadows of trees on uneven land; the same pick of pictures as the trees themselves. */
+export class Laid {
+  private P: number[] = []; private U: number[] = []; private I: number[] = [];
+  add(x: number, z: number, w: number, h: number, high: (x: number, z: number) => number) {
+    const f = (v: number) => ((v % 1) + 1) % 1, cell = Math.floor(f(x * .137) * 8), i = this.P.length / 3, rx = lz / ll * w / 2, rz = -lx / ll * w / 2, a = cell % 3, b = 2 - Math.floor(cell / 3);
+    for (const [s, t] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { const px = x + rx * s + lx * h * t, pz = z + rz * s + lz * h * t; this.P.push(px, high(px, pz) + .1, pz); this.U.push((a + (s + 1) / 2) / 3, (b + t) / 3); } this.I.push(i, i + 1, i + 2, i, i + 2, i + 3);
+  }
+  mesh(m: THREE.Material) { if (!this.I.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.U, 2)); g.setIndex(this.I); g.computeBoundingSphere(); const o = new THREE.Mesh(g, m); o.renderOrder = -.5; return o; }
+}
 let mat: Promise<THREE.Material> | undefined;
 export const treeMat = () => mat ??= (async () => {
   const [map, n] = await Promise.all([tex('tex/trees.webp', { srgb: true, flip: true }), tex('tex/trees-n.webp', { flip: true })]);
