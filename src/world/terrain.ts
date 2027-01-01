@@ -7,7 +7,7 @@ import { WINTER, loadWinter, type Assets } from '../assets';
 import { RUN, creek, floor, gorge, middle } from '../sim/gorge';
 import { groundHeight, inGorge, setGorge, type setRelief } from '../sim/terrain-height';
 import { AIR, ALOFT, SPILL, SUN_DIR, withAir, WEATHER } from './air';
-import { paved } from '../sim/field';
+import { blocked, paved } from '../sim/field';
 import { WIDE, cloudShade } from './sky';
 import { Builder, M } from './solid';
 import { villageShade } from './shadows';
@@ -731,7 +731,7 @@ function scrub(a: Assets, townAt: (x: number, z: number) => number) {
   const slopes = scattered(a, spread(4200, 1800), 1800, 1800, 900, 900, (i) => (i % 4 ? 6 : 1), (x, z, i) =>
     rough(x, z) && townAt(x, z) < 0.2 ? 1.1 + (i * 7919 % 100) / 100 * 2.2 : (Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) + Math.abs(groundHeight(x, z + 40) - groundHeight(x, z)) < 4.2 || groundHeight(x, z) > 2050 || onLake(x, z, 10) || inRiver(x, z) || townAt(x, z) > 0.2 ? 0 : 1.6 + (i * 7919 % 100) / 100 * 2.6));
   const tufts = scattered(a, spread(9000, 110), 110, 110, 55, 40, () => 7, (x, z, i) =>
-    (Math.abs(x) > 700 || Math.abs(z) > 2200 || paved(x, z, 3) ? 0 : 0.10 + (i * 7919 % 100) / 100 * 0.20), false, 1.3);
+    (Math.abs(x) > 700 || Math.abs(z) > 2200 || paved(x, z, 3) || blocked(x, z, 0.5) ? 0 : 0.10 + (i * 7919 % 100) / 100 * 0.20), false, 1.3);
   return [slopes, tufts];
 }
 

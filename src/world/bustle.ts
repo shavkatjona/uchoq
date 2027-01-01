@@ -2,7 +2,7 @@ import { SIGHT } from './nightsight';
 import { AdditiveBlending, BufferAttribute, BufferGeometry, CustomBlending, DoubleSide, Group, Mesh, MinEquation, OneFactor, ShaderMaterial, Vector4, type DataArrayTexture, type Vector3 } from 'three';
 import { STANDS } from '../sim/field';
 import { WEATHER } from './air';
-import { Builder, M, solidMaterial, type Skin } from './solid';
+import { HALL, Builder, M, solidMaterial, type Skin } from './solid';
 
 type Point = [number, number];
 /** A closed way round: straight legs with half circles between them would be too neat, so the corners are only cut */
@@ -87,6 +87,10 @@ export function createBustle(materials: DataArrayTexture, shade: Parameters<type
     add({ at: [330.6, z - 3.4 - (i % 2) * 0.6, 2.2 + i * 0.4] }, () => person(b, blue, null, i % 3 ? 'stand' : 'kneel', white));
     if (i % 2) add({ at: [322.5, z + 0.9, Math.PI + 0.2] }, () => person(b, olive, orange, 'stand', orange));
   });
+  // Three at work in the open hangar
+  b.indoors = true;
+  add({ at: [HALL[0] + 12, HALL[1] - 6.2, 2.1] }, () => person(b, blue, null, 'hold', white)); add({ at: [HALL[0] + 16.5, HALL[1] + 13.6, 0.4] }, () => person(b, sage, yellow, 'kneel', olive)); add({ at: [HALL[0] + 7.5, HALL[1] + 5.5, 2.7] }, () => person(b, olive, null, 'stand', olive));
+  b.indoors = false;
   // Others on their way between the jets, the hangars and the headquarters
   const paths = [way([[352, -230], [330, -190], [329, -120], [354, -96]]), way([[386, 20], [360, 34], [340, 92], [358, 128], [384, 100]]), way([[389, -222], [368, -206], [345, -150], [370, -100], [388, -120]])];
   paths.forEach((p, k) => { for (let i = 0; i < 2; i++) add({ way: p, speed: 1.35, from: k * 31 + i * (k === 1 ? 1.4 : 47), walks: true }, () => person(b, i ? sage : olive, k === 2 && i ? yellow : null, 'walk', i ? white : olive)); });
