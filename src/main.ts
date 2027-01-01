@@ -141,7 +141,7 @@ async function load(): Promise<[Assets, JetFiles]> {
     }
   }
 }
-const [assets, firstJet] = await load(), slowNet = performance.now() > 4000;
+const [assets, firstJet] = await load(), slowNet = performance.now() > 2500;
 const lone = setRelief(assets.world);
 /** The game opens with small copies of the big pictures; this is when the real ones are all in their place. On slow internet the menu's pictures go first. */
 const sharp = (slowNet ? menuPictures() : Promise.resolve()).then(() => sharpenAll(assets)), soon = (ms: number) => Promise.race([sharp, new Promise((done) => setTimeout(done, ms))]);
