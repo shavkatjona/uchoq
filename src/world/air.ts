@@ -90,6 +90,21 @@ float heaps(vec2 p, float far){
   p += 260.0 * vec2(heap(p / 700.0), heap(p.yx / 700.0 + 9.0));
   return 0.34 * heap(p / 3100.0) + 0.30 * puff(p / 1500.0 + 3.0) + 0.22 * puff(p.yx / 560.0 + 7.0) * exp(-far / 40000.0) + 0.14 * puff(p / 210.0 + 5.0) * exp(-far / 12000.0) + (far < 9000.0 ? 0.09 * (heap(p / 64.0) + 0.5 * heap(p.yx / 27.0) - 0.7) * exp(-far / 2500.0) : 0.0);
 }
+/** The sunlit top of a layer of cloud, this far below the eye; rough is how high its heaps stand. */
+vec3 sea(vec3 v, float above, float rough){
+  float far = above / max(-v.y, 0.001);
+  vec2 p = cameraPosition.xz + v.xz * far;
+  // The heaps stand up: those in front hide a little of what lies behind them.
+  p -= v.xz * (heaps(p / rough, far) - 0.5) * 420.0 * rough * rough / max(-v.y, 0.25) * exp(-far / 30000.0);
+  float h = heaps(p / rough, far), side = h - heaps((p + normalize(SUN.xz) * (110.0 + 0.012 * far) * rough) / rough, far);
+  vec3 c = mix(mix(vec3(0.72,0.755,0.80), vec3(0.42,0.50,0.63), rough * rough), vec3(0.98,0.96,0.93), smoothstep(0.12, 0.80, h + 1.7 * side));
+  return mix(skyColor(normalize(vec3(v.x, 0.035, v.z))), c, exp(-far / 75000.0));
+}
+/** The fog's colour: brighter towards its top, and from above a sea of low heaps in the sun, so that speed can be seen over it */
+vec3 mist(vec3 v, float eyeY){
+  vec3 c = FOGGY * mix(1.22, 1.0, smoothstep(-40.0, 260.0, %TOP% - eyeY));
+  return eyeY > %TOP% ? mix(c, sea(v, eyeY - %TOP%, 0.55), smoothstep(0.0, 90.0, eyeY - %TOP%)) : c;
+}
 /** What the rain cloud looks like from here: its grey lid from below, murk inside, a sunlit sea from above */
 vec3 murk(vec3 v, float eyeY){
   if (eyeY < %LID%) return skyColor(v);
@@ -99,36 +114,22 @@ vec3 murk(vec3 v, float eyeY){
     vec3 q = cameraPosition + v * 130.0; vec2 s = vec2(q.x + 0.7 * q.y, q.z - 0.6 * q.y) / 75.0;
     return grey * (1.0 + 0.16 * (0.65 * heap(s) + 0.35 * heap(s * 2.7 + 4.0) - 0.5) * smoothstep(0.0, 60.0, eyeY - %LID%)) + uFlash * 0.4;
   }
-  float far = (eyeY - %ROOF%) / max(-v.y, 0.001);
-  vec2 p = cameraPosition.xz + v.xz * far;
-  // The heaps stand up: those in front hide a little of what lies behind them.
-  p -= v.xz * (heaps(p, far) - 0.5) * 420.0 / max(-v.y, 0.25) * exp(-far / 30000.0);
-  float h = heaps(p, far), side = h - heaps(p + normalize(SUN.xz) * (110.0 + 0.012 * far), far);
-  vec3 c = mix(vec3(0.42,0.50,0.63), vec3(0.98,0.96,0.93), smoothstep(0.12, 0.80, h + 1.7 * side));
-  c = mix(grey, c, smoothstep(0.0, 120.0, eyeY - %ROOF%)) + uFlash * vec3(0.20,0.22,0.30) * h;
-  return mix(skyColor(normalize(vec3(v.x, 0.035, v.z))), c, exp(-far / 75000.0));
+  return mix(grey, sea(v, eyeY - %ROOF%, 1.0), smoothstep(0.0, 120.0, eyeY - %ROOF%)) + uFlash * vec3(0.10,0.11,0.15);
 }
+/** How much of a thing is left behind the fog or the rain cloud, and what is seen in its place */
+float clearly(float a, float b, float d){ return uFog > 0.0 ? fogged(a, b, d) : uDeck > 0.0 ? decked(a, b, d) : 1.0; }
+vec3 shroud(vec3 v, float eyeY){ return uFog > 0.0 ? mist(v, eyeY) : murk(v, eyeY); }
 /** Only the air: for things that three.js lights itself */
 vec3 veil(vec3 c, vec3 ray, float eyeY){
   float d = length(ray);
   vec3 v = ray / max(d, 0.001);
-  float seen = uDeck > 0.0 ? decked(eyeY, eyeY + ray.y, d) : 1.0;
-  if (seen < 0.005) return murk(v, eyeY);
+  float seen = clearly(eyeY, eyeY + ray.y, d);
+  if (seen < 0.005) return shroud(v, eyeY);
   float k = exp(-max(eyeY + ray.y * 0.5, 0.0) / 2700.0);
   vec3 t = exp(-d * k * (vec3(0.85, 1.35, 2.2) + 9.0 * uRain) * 1e-5 - pow(d / (66000.0 + 9.0 * max(eyeY - 1500.0, 0.0)), 4.0)); // high up one sees farther
   vec3 haze = skyColor(normalize(vec3(v.x, max(v.y, 0.0) * 0.5 + 0.035, v.z)));
   c = c * t + haze * (1.0 - t);
-  if (uFog > 0.0) {
-    vec3 mist = FOGGY * mix(1.22, 1.0, smoothstep(-40.0, 260.0, %TOP% - eyeY));
-    // From above its top is a sea with long low swells, so that speed can be seen over it.
-    if (eyeY > %TOP%) {
-      vec2 p = cameraPosition.xz + ray.xz * clamp((eyeY - %TOP%) / max(-ray.y, 0.01), 0.0, 1.0);
-      float far = exp(-d / 9000.0), wave = sin(p.x * 0.0031 + 1.7 * sin(p.y * 0.0017)) + sin(p.y * 0.0043 + 1.3 * sin(p.x * 0.0023 + 2.0)) + 0.6 * sin((p.x + p.y) * 0.0091 + 2.0 * sin(p.x * 0.004));
-      mist *= 1.0 + 0.050 * far * wave;
-    }
-    c = mix(mist, c, fogged(eyeY, eyeY + ray.y, d));
-  }
-  if (seen < 0.995) c = mix(murk(v, eyeY), c, seen);
+  if (seen < 0.995) c = mix(shroud(v, eyeY), c, seen);
   return c;
 }
 vec3 air(vec3 c, vec3 ray, float eyeY){

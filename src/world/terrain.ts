@@ -279,9 +279,9 @@ function groundMaterial(a: Assets) {
         vec3 ray = w - cameraPosition;
         float d = length(ray) * thrift, m = max(abs(p.x), abs(p.y)); // a weak phone sees the fine things only from closer by
         vec3 c = vec3(0.0);
-        // Under the rain cloud, seen from above: no need to work out ground that nobody sees
-        if (uDeck > 0.0 && decked(cameraPosition.y, w.y, length(ray)) < 0.005) {
-          gl_FragColor = vec4(murk(normalize(ray), cameraPosition.y), 1.0);
+        // Under the rain cloud or the fog, seen from above: no need to work out ground that nobody sees
+        if (clearly(cameraPosition.y, w.y, length(ray)) < 0.005) {
+          gl_FragColor = vec4(shroud(normalize(ray), cameraPosition.y), 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
           return;
