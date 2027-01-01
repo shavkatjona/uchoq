@@ -199,8 +199,9 @@ export class Flight {
   get wheelsForgotten() { return !this.onGround && !this.controls.gearDown && this.heightAboveGround < 250 && this.vel.y < -2 && this.indicated < this.spec.approach.speed * 1.25; }
   /** Too slow to fly on: far below the approach speed, or the wing at its limit and hardly carrying the jet. A hard turn at speed is neither. */
   get stalling() {
-    return !this.onGround && this.speed > 20 && ((this.alpha > this.spec.maxAlpha - 0.06 && this.load < 1.5)
-      || (this.heightAboveGround > 15 && this.indicated > 1 && this.indicated < this.spec.approach.speed * 0.75));
+    // Almost standing still in the air is the deepest stall of all. Only before the first step is there no speed to read.
+    return !this.onGround && ((this.speed > 20 && this.alpha > this.spec.maxAlpha - 0.06 && this.load < 1.5)
+      || (this.heightAboveGround > 15 && this.time > this.phase && this.indicated < this.spec.approach.speed * 0.75));
   }
 
   /** pitch and bank in radians, heading 0..2π */
