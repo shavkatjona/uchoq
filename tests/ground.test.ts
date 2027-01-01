@@ -106,7 +106,7 @@ it('the F-16 is slowed by its wing first', () => {
   const f = new Flight(); f.spec = PLANES.f16.flight; f.startOnFinal(300); const c = f.controls; c.throttle = 0.3; const heard = new Set<string>();
   for (let t = 0; t < 60 && !f.crash && !(f.touchdown && f.speed < 30); t += 1 / 60) {
     if (!f.touchdown) { c.pitch = Math.max(-1, Math.min(1, (f.heightAboveGround < 12 ? -1 - f.vel.y : (-3.5 - f.vel.y) * 0.6) * 0.35)); if (f.heightAboveGround < 8) c.throttle = 0; }
-    else { const h = hint(f, PLANES.f16, 'landing', 30); heard.add(h.slice(0, 16)); c.pitch = f.indicated * KNOTS > 90 ? 0.5 : 0; if (h.startsWith('Tap Brake')) c.brake = true; }
+    else { const h = hint(f, PLANES.f16, 'landing', 30); heard.add(h.slice(0, 20)); c.pitch = f.indicated * KNOTS > 90 ? 0.5 : 0; if (h.startsWith('Tap Brake')) c.brake = true; }
     f.update(1 / 60);
   }
   expect(f.crash).toBeFalsy(); expect([...heard].join('|')).toMatch(/Hold the nose up.*Let the nose down.*Tap Brake/);

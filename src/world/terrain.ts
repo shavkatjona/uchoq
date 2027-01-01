@@ -6,7 +6,7 @@ import {
 import { WINTER, loadWinter, type Assets } from '../assets';
 import { RUN, creek, floor, gorge, middle } from '../sim/gorge';
 import { groundHeight, inGorge, setGorge, type setRelief } from '../sim/terrain-height';
-import { AIR, SUN_DIR, withAir, WEATHER } from './air';
+import { AIR, SPILL, SUN_DIR, withAir, WEATHER } from './air';
 import { paved } from '../sim/field';
 import { WIDE, cloudShade } from './sky';
 import { Builder, M } from './solid';
@@ -212,7 +212,7 @@ function groundMaterial(a: Assets) {
     fragmentShader: `precision highp sampler2DArray;
       varying vec3 w, nrm; varying vec4 l; uniform sampler2DArray sheet;
       uniform float snow, thrift; uniform sampler2D near, mid, far, detail, land, town, field, cliff, shade, thrown;
-      ${AIR}
+      ${AIR} ${SPILL}
       /** Bushes strewn over a slope: x how much of this spot is leaf, y how much is their shadow. Too small to see, they melt into an even tone. */
       // Outside the better pictures every stretch of farms has its own habits: which way the strips run, how narrow they are, what is mostly sown.
       vec3 habit(vec2 cell, float m){ return m < 23000.0 ? vec3(0.0, 1.0, 1.0) : vec3(step(0.5, fract(sin(dot(floor(cell / vec2(9.0, 5.0)), vec2(39.3, 11.1))) * 917.3)), 0.6 + 1.3 * fract(sin(dot(floor((cell + 3.0) / vec2(13.0, 7.0)), vec2(17.9, 53.7))) * 611.7), 0.45 + 1.7 * fract(sin(dot(floor((cell + 5.0) / vec2(11.0, 8.0)), vec2(71.1, 23.9))) * 373.1)); }
@@ -490,6 +490,7 @@ function groundMaterial(a: Assets) {
           float v = mod(q2.y, ${BLOCK.toFixed(1)}), lane = min(min(abs(v - ${(LANES[0] + 3.6).toFixed(1)}), abs(v - ${(LANES[1] + 3.6).toFixed(1)})), min(abs(v - ${(LANES[2] + 3.6).toFixed(1)}), abs(v - ${(LANES[3] + 3.6).toFixed(1)}))), u = mod(q2.x, 64.0) - 32.0, r2 = u * u + lane * lane;
           pool = c * vec3(1.0, 0.60, 0.25) * 34.0 / (r2 + 60.0) * exp(-r2 / 420.0) * built;
         }
+        if (uNight > 0.0 && abs(p.x) < 200.0 && abs(p.y) < 2400.0) pool += c * spill(p);
         gl_FragColor = vec4(air(c, ray, cameraPosition.y) + veil(pool, ray, cameraPosition.y) * uNight, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
