@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { canvas, rng, tex } from '../util';
-import { world } from './field';
+import { MASTS, world } from './field';
 import { Blades, type Flat } from './blades';
 import { inAir } from './sky';
 import { Kit, casts, shade, skin, type Skin } from './kit';
@@ -72,7 +72,7 @@ function bank(k: Kit, pts: [number, number][], h: number, tone = 0x6f6a46) {
   k.at(0, 0, 0, () => { const first = k.corners; for (let i = 0; i < (ring ? N : N - 1); i++) { const a = rows[i], b = rows[(i + 1) % N]; for (let q = 0; q < 8; q++) k.quad(a[q], b[q], b[q + 1], a[q + 1], e); } k.smooth(first); k.still(); });
 }
 /** Fence of concrete slabs with wire on top. */
-function fence(k: Kit, pts: [number, number][]) { const s: Skin = { c: 0xb0aca1, k: 'fence' }; for (let i = 1; i < pts.length; i++) { const [a, b] = pts[i - 1], [c, d] = pts[i], L = Math.hypot(c - a, d - b), yaw = Math.atan2(d - b, c - a); k.at((a + c) / 2, (b + d) / 2, yaw, () => { k.box(0, 0, 0, L, 2.5, .16, s, grey); for (let x = -L / 2; x <= L / 2; x += 5) { k.box(x, 0, 0, .22, 2.6, .3, conc); k.bar([x, 2.5, 0], [x, 3, .3], .03, steel); } for (const q of [.5, .75, 1]) k.bar([-L / 2, 2.5 + .5 * q, .3 * q], [L / 2, 2.5 + .5 * q, .3 * q], .012, dark, 3); }); } }
+function fence(k: Kit, pts: [number, number][]) { const s: Skin = { c: 0xb0aca1, k: 'fence' }, wire: Skin = { c: 0x4d4741, k: 'steel' }, post: Skin = { c: 0x958f83, k: 'concrete' }; for (let i = 1; i < pts.length; i++) { const [a, b] = pts[i - 1], [c, d] = pts[i], L = Math.hypot(c - a, d - b), yaw = Math.atan2(d - b, c - a); k.at((a + c) / 2, (b + d) / 2, yaw, () => { k.box(0, 0, 0, L, 2.5, .16, s, grey); for (let x = -L / 2; x <= L / 2; x += 5) { k.box(x, 0, 0, .22, 2.6, .3, post); k.bar([x, 2.5, 0], [x, 3, .3], .03, steel); } for (const q of [.5, .75, 1]) k.bar([-L / 2, 2.5 + .5 * q, .3 * q], [L / 2, 2.5 + .5 * q, .3 * q], .006, wire, 3); }); } }
 function mast(k: Kit, u: number, v: number, h: number, yaw: number) { k.at(u, v, yaw, () => {
   const rod = (a: [number, number, number], b: [number, number, number], r = .02) => k.bar(a, b, r, steel, 3), glass_: Skin = { c: 0xdfe2dc, k: 'paint' }, shell: Skin = { c: 0x4a4e4f, k: 'paint' };
   k.box(0, 0, 0, 1.3, .5, 1.3, conc); k.drum([0, .5, 0], [0, .56, 0], .42, steel, 12); for (let i = 0; i < 6; i++) { const a = i * 1.047; k.bar([Math.cos(a) * .35, .56, Math.sin(a) * .35], [Math.cos(a) * .35, .64, Math.sin(a) * .35], .025, { c: 0x5a4636, k: 'steel' }, 5); }
@@ -98,7 +98,7 @@ export class Site {
     for (const [u, v, q] of [[-855, 690, 8.5], [-818, 676, 8.5], [-850, 648, 6.5], [-822, 642, 6.5]]) W.at(u, v, 0, () => { const s: Skin = { c: 0xc4c4bb, k: 'plate' }, N = 32, on = (a: number, e: number, y: number): [number, number, number] => [Math.cos(a) * e, y, Math.sin(a) * e]; W.box(0, 0, 0, q * 1.5, .25, q * 1.5, conc); W.bar([0, 0, 0], [0, .3, 0], q + .35, conc, N); W.bar([0, .3, 0], [0, 7.5, 0], q, s, N); W.drum([0, 7.5, 0], [0, 8.4, 0], q, s, N, .5); for (const y of [2.7, 5.1, 7.4]) W.bar([0, y, 0], [0, y + .1, 0], q + .06, s, N); W.drum([q * .5, 7.9, 0], [q * .5, 8.5, 0], .4, steel, 10); W.drum([0, 8.3, 0], [0, 9, 0], .18, steel, 8); for (let i = 0; i < 24; i++) { const a = i / 24 * 6.2832, b = (i + 1) / 24 * 6.2832; W.bar(on(a, q - .1, 7.5), on(a, q - .1, 8.55), .025, steel); for (const y of [8.05, 8.55]) W.bar(on(a, q - .1, y), on(b, q - .1, y), .02, steel, 3); } for (let i = 0; i < 26; i++) { const a = .3 + i * .9 / q * .62, y = .3 + i * .277, b = .3 + (i + 1) * .9 / q * .62; W.bar(on(a, q, y), on(a, q + .8, y), .06, steel); W.bar(on(a, q + .8, y), on(b, q + .8, y + .277), .04, steel); W.bar(on(a, q + .8, y + 1), on(b, q + .8, y + 1.277), .022, steel, 3); if (i % 3 === 0) W.bar(on(a, q + .8, y), on(a, q + .8, y + 1), .022, steel, 3); } W.bar([0, 1, q], [0, 1, q + 6], .14, pipe); });
     bank(W, [[-880, 620], [-796, 620], [-796, 712], [-880, 712], [-880, 620]], 1.5, 0x7d7452); hall(W, -934, 586, .2, 30, 14, 5, zinc, white, 1); house(W, -890, 594, .2, { w: 22, d: 10, n: 1, flat: true });
     fence(W, [[-1235, 470], [-1214, 475.3]]); fence(W, [[-1198, 479.4], [-1085, 508], [-905, 553], [-770, 588]]); fence(W, [[-640, 618], [-400, 682], [-180, 742]]);
-    for (const u of [-1180, -1090, -990, -819, -762]) mast(W, u, 361, 24, 0); for (const u of [-620, -500, -390]) mast(W, u, 400 + (u + 660) * .45 + 145, 22, .42);
+    for (const m of MASTS) mast(W, ...m);
     for (let i = 0; i < 9; i++) W.at(-1230 + i * 62, 455 + i * 15.5, 0, () => { W.bar([0, 0, 0], [0, 8.5, 0], .12, conc, 6, .08); W.bar([-.9, 8, 0], [.9, 8, 0], .05, steel); }); // poles along the road
     W.at(-772, 409, 0, () => { W.bar([0, 0, 0], [0, 11, 0], .07, white, 8, .04); W.box(0, 0, 0, 1.4, .3, 1.4, conc); W.drum([0, 11, 0], [0, 11.12, 0], .09, { c: 0xc9a227, k: 'steel' }, 8); });
     // ---- middle: tower, radar, the white sunshade over the flight line
@@ -129,7 +129,7 @@ export class Site {
     for (let u = -1440; u < -1210; u += 10) { add(u, 528.5 + .25 * (u + 1392), 1); add(u, 595 + .25 * (u + 1392), 1, .85); } for (let v = 384; v < 470; v += 5) { add(-1106.5, v, 0, .9); add(-1093.5, v, 0, .9); } for (let v = 420; v < 560; v += 7) add(-759.5, v, 2); for (let v = 500; v < 600; v += 6) add(-1448, v, 0);
     for (const [a, b, y, w, d] of FOOT) { if (a < -1460 || a > -690 || b < 410) continue; const c = Math.cos(y), s = Math.sin(y); for (let x = -w / 2 + 2; x < w / 2; x += 8.5) for (const e of [-1, 1]) { const z = e * (d / 2 + (e > 0 ? 6.2 : 7)); add(a + x * c - z * s, b + x * s + z * c, q() < .45 ? 2 : 1, .6 + q() * .3); } }
     await this.green.plant(l);
-    this.group.add(this.blades.make(await tex('land/near.webp', { srgb: true }), world, flats, FOOT));
+    this.group.add(this.blades.make(await tex('land/near.webp', { srgb: true }), world, flats, FOOT, l.map((t) => [t[0], t[1], t[2], t[3] ?? 1] as const)));
   }
   faces = 0; private halls: THREE.Object3D[] = []; things!: Things; private local = new THREE.Vector3();
   /** The flag of Uzbekistan by the squadron's door. */
