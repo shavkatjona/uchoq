@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PLANES, type PlaneId } from '../src/planes';
 import { Assist } from '../src/sim/assist';
+import { closing } from '../src/ui/hud';
 import { Flight, scoreLanding } from '../src/sim/flight';
 import { LOW, Low } from '../src/sim/low';
 import { RANKS, kept, rank } from '../src/sim/rank';
@@ -70,17 +71,19 @@ describe('easy flying', () => {
 describe('low flying', () => {
   /** Holds a height over the ground two seconds ahead */
   const fly = (high: number) => {
+    let warned = 0, steps = 0;
     const f = new Flight(), a = new Assist(), g = new Low(); f.spec = PLANES.f35.flight; g.start(f);
     for (let t = 0; t < 100 && g.phase === 'fly' && !f.crash; t += dt) {
       f.controls.throttle = 0.85; let up = -9;
       for (const s of [0.6, 1.5, 2.6, 4]) up = Math.max(up, Math.atan2(groundHeight(f.pos.x + f.vel.x * s, f.pos.z + f.vel.z * s) + high - f.pos.y, Math.hypot(f.vel.x, f.vel.z) * s));
       a.fly(f, 0, Math.max(-1, Math.min(1, (up - Math.asin(f.vel.y / f.speed)) * 6)), dt, false); f.update(dt); g.update(dt, f, () => {});
+      steps++; if (closing(f)) warned++;
     }
-    return { f, g };
+    return { f, g, warned: warned / steps };
   };
   it('pays more the lower one flies, and nothing high up', () => {
     const [low, middle, high] = [45, 85, 260].map(fly);
-    for (const x of [low, middle, high]) { expect(x.f.crash).toBe(null); expect(x.g.phase).toBe('done'); }
+    for (const x of [low, middle, high]) { expect(x.f.crash).toBe(null); expect(x.g.phase).toBe('done'); expect(x.warned).toBeLessThan(0.04); } // the arrows are no steady company
     expect(low.g.points).toBeGreaterThan(middle.g.points * 1.3); expect(high.g.points).toBeLessThan(middle.g.points * 0.25); expect(high.g.chain).toBe(1);
     expect([Math.round(low.g.points), Math.round(middle.g.points)].every((n) => n > 200 && n < 3500)).toBe(true);
   });
