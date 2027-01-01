@@ -35,6 +35,8 @@ export class Assist {
       x = clamp(x * (1 - out) + back * out, -1, 1);
       const under = clamp((-high - 28) / 50, 0, 1), over = clamp((high - 62) / 60, 0, 1); y = clamp(y * (1 - Math.max(under, over)) + under - over, -1, 1);
     }
+    // A thumb that pushes aside is never quite level: what it is off by is not meant, and in a steep bank it would throw the jet up or down.
+    if (!line) y = Math.sign(y) * Math.max(0, Math.abs(y) - 0.2 * Math.abs(x)) / (1 - 0.2 * Math.min(Math.abs(x), 1));
     // A climb costs speed. As it runs out the way up is made flatter, until what the engine gives is enough to hold it: the jet never hangs on its nose.
     const top = line || c.gearDown ? 0.95 : 0.02 + 0.93 * clamp((f.indicated - f.spec.approach.speed * 1.15 + this.gain * 2.5) / 60, 0, 1);
     if (this.was) this.gain += ((V - this.was) / Math.max(dt, 0.001) - this.gain) * Math.min(1, dt * 2); this.was = V;
@@ -44,10 +46,10 @@ export class Assist {
     let tilt = danger ? 0 : clamp(x, -1, 1) * (0.42 + 0.72 * quick + 0.17 * quick * Math.abs(x) ** 3);
     // Let go under load, the path goes on bending while the load runs out: it is kept where it comes to rest, not where the hand left it.
     const ease = f.spec.ride && !line ? (f.load * Math.cos(bank) - Math.cos(now)) * 9.81 / V * 0.5 * (1 - f.gear) : 0;
-    const want = danger ? 0.5 : Math.abs(y) > 0.04 ? (y > 0 && now > top ? top : null) : Math.min(top, (this.path ??= Math.abs(now) < 0.05 && !c.gearDown ? 0 : clamp(now + ease, -1.1, 1.1)));
+    const want = danger ? 0.5 : Math.abs(y) > 0.04 ? null : Math.min(top, (this.path ??= Math.abs(now) < 0.05 && !c.gearDown ? 0 : clamp(now + ease, -1.1, 1.1)));
     if (want === null || danger) this.path = want === null || Math.abs(y) > 0.04 ? null : 0; // saved from the ground it flies on level, not down the old way again
     // With the hand on the stick the path bends as fast as it asks, but never over the top.
-    const room = y > 0 ? clamp((top - now) * 3, 0, 1) : clamp((0.95 + now) * 3, 0, 1); let turn = want === null ? y * Math.abs(y) ** 0.4 * (0.10 + 0.20 * quick) * room : clamp((want - now) * 1.4, -0.12, danger ? 0.45 : 0.16);
+    const room = y > 0 ? clamp((top - now) * 3, -0.5, 1) : clamp((0.95 + now) * 3, 0, 1); let turn = want === null ? y * Math.abs(y) ** 0.4 * (0.10 + 0.20 * quick) * room * (y < 0 && !line ? Math.max(Math.cos(bank), 0.35) : 1) : clamp((want - now) * 1.4, -0.12, danger ? 0.45 : 0.16);
     // Wheels out and the ground close: the lower, the slower it may sink, down to a soft touch. A hand that rounds out more than that still decides.
     // Both are taken a second ahead, since the wing needs that long to answer.
     const h = f.heightAboveGround, soon = now + (f.load - Math.cos(now)) * 9.81 / V * 0.7, floor = save && c.gearDown && h < 45 ? Math.asin(clamp(-(1 + Math.max(0, h + f.vel.y * 1.1) * 0.2) / V, -1, 0)) : -2;
@@ -62,7 +64,7 @@ export class Assist {
     // What the wing must carry: the turn of the path, and the weight, more of it in a bank.
     const g = 9.81, lift = line ? V * turn / g + Math.cos(now) : Math.max(V * turn / g + Math.cos(now), PUSH);
     if (line) tilt = Math.atan2(across, Math.max(lift * g, 3));
-    const need = line ? (lift < 0.3 && Math.abs(across) < 12 ? Math.max(lift, -1.4) : Math.hypot(across / g, Math.max(lift, 0.3)) * clamp(Math.cos(tilt - bank), 0.2, 1)) : lift / Math.max(Math.cos(bank), 0.24), miss = need - f.load;
+    const need = line ? (lift < 0.3 && Math.abs(across) < 12 ? Math.max(lift, -1.4) : Math.hypot(across / g, Math.max(lift, 0.3)) * clamp(Math.cos(tilt - bank), 0.2, 1)) : Math.max(lift / Math.max(Math.cos(bank), 0.24), PUSH + 4 * (1 - Math.max(Math.cos(bank), 0))), miss = need - f.load;
     c.roll = clamp((tilt - bank) * (line ? 2.2 : 1.5) - f.rates.roll * 0.22, -1, 1);
     // A jet whose stick asks for load is asked for it outright; only what is left over has to be found by trying. Else it nods when let go.
     const wheels = line ? 0 : f.gear, asks = f.spec.ride && !line ? 1 - f.gear : 0, level = 1 / Math.max(Math.cos(bank), 0.24);

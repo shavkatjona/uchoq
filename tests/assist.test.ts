@@ -131,6 +131,16 @@ it.each(Object.keys(PLANES) as PlaneId[])('%s climbs on with the stick held back
   expect(f.pos.y).toBeGreaterThan(2200); expect(f.indicated).toBeGreaterThan(f.spec.approach.speed);
 });
 
+it.each(Object.keys(PLANES) as PlaneId[])('%s keeps turning level when the thumb slips a little up or down, and is not thrown down by a push in a steep bank', (id) => {
+  const fly = (y: number) => {
+    const f = new Flight(), a = new Assist(); f.spec = PLANES[id].flight; f.startInAir(3000, 230, 0.9); f.unrest = 0; let least = 9;
+    for (let i = 0; i < 480; i++) { a.fly(f, -1, i < 180 ? 0 : y, 1 / 60); f.update(1 / 60); least = Math.min(least, f.load); }
+    return { off: Math.abs(f.pos.y - 3000), load: f.load, least };
+  };
+  for (const y of [-0.15, 0.15]) { const r = fly(y); expect(r.off).toBeLessThan(40); expect(r.load).toBeGreaterThan(3); }
+  expect(fly(-1).least).toBeGreaterThan(-1.2);
+});
+
 describe('the steadying hand in the air fight', () => {
   const fly = (right: number, up: number, hand = 0) => { const f = new Flight(), s = new Steady(); f.startInAir(3000, 230, 0.8); for (let i = 0; i < 30; i++) { Object.assign(f.controls, { pitch: hand, roll: 0, yaw: 0 }); s.aim(f, right, up, 1 / 60); } return f.controls; };
   it('moves the nose towards a jet close to the ring, and leaves one far from it alone', () => {
