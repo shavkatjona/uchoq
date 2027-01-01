@@ -1,0 +1,6 @@
+import { expect, test } from 'vitest'; import { Flight } from '../src/sim/flight'; import { Hands } from '../src/sim/systems'; import { SPECS } from '../src/jets/specs'; import type { JetId } from '../src/jets/model';
+/** The same hands on the same keys, drawn at `hz` pictures a second: pull, roll, push, turn with the burner. */
+const flown = (id: JetId, hz: number, rough: number) => { const f = new Flight(SPECS[id], () => -9999), a = new Hands(), h = 1 / hz; f.rough = rough; f.fly(0, 2500, 0, 90, 380, .7); for (let i = 0; i < 20 * hz; i++) { const t = i * h + 1e-9, w = { p: t > 1 && t < 3 ? 1 : t > 8 && t < 9 ? -1 : t > 12 && t < 17 ? 1 : 0, r: t > 4 && t < 5 ? 1 : t > 10 && t < 10.5 ? -1 : 0, y: 0 }; a.step(h, w, false); f.c.pitch = a.p; f.c.roll = a.r; f.c.yaw = a.y; f.c.throttle = t > 10 ? 1 : .7; f.step(h); } return f; };
+test.each(['f14', 'f35', 'f22'] as JetId[])('%s flies the same at 20, 30, 60, 90, 120 and 144 pictures a second', (id) => {
+  const a = flown(id, 120, 1); for (const hz of [20, 30, 60, 90, 144]) { const b = flown(id, hz, 1), way = a.pos.distanceTo(b.pos), turned = a.q.angleTo(b.q) * 57.3, kt = Math.abs(a.vel.length() - b.vel.length()) * 1.944; expect(way, `${hz} a second`).toBeLessThan(20); expect(turned).toBeLessThan(3); expect(kt).toBeLessThan(3); }
+});

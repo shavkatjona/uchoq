@@ -43,12 +43,3 @@ try { const q = JSON.parse(localStorage.getItem('v2-pads') ?? '{}'); if ([0, 1, 
 export const keep = () => { try { localStorage.setItem('v2-pads', JSON.stringify(prefs)); } catch { /* private window */ } };
 /** The stick's answer: all of it at full travel in each choice, the difference lies near the middle. */
 export const shape = (x: number, sens = prefs.sens) => Math.sign(x) * Math.abs(x) ** [1.7, 1, .7][sens];
-
-/** A game pad: left stick flies, right stick moves the throttle, A brake, B camera, X wheels, Y flaps, the two upper keys the rudder. Only pads that the browser knows by their layout. */
-export interface Pad { x: number; y: number; gas: number; yaw: number; brake: boolean; hit: number[]; }
-let down: boolean[] = []; const NONE: Pad = { x: 0, y: 0, gas: 0, yaw: 0, brake: false, hit: [] };
-export function gamepad(): Pad {
-  let g: Gamepad | null | undefined; try { g = [...navigator.getGamepads?.() ?? []].find((q) => q?.connected && q.mapping === 'standard'); } catch { /* not allowed here */ } if (!g) { down = []; return NONE; }
-  const dead = (v = 0) => Math.abs(v) < .12 ? 0 : (v - Math.sign(v) * .12) / .88, now = g.buttons.map((b) => b.pressed), hit = now.flatMap((b, i) => b && !down[i] ? [i] : []); down = now;
-  return { x: dead(g.axes[0]), y: dead(g.axes[1]), gas: -dead(g.axes[3]), yaw: +!!now[5] - +!!now[4], brake: !!now[0], hit };
-}
