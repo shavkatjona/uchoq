@@ -106,6 +106,12 @@ describe('the fight in the air', () => {
     }
   });
 
+  it('victory is called only when the last jet has fallen', () => {
+    const f = new Flight(), d = new Duel(groundHeight, dice(3)); f.spec = PLANES.f35.flight; d.start(f, PLANES.f35.gun, 2);
+    expect(d.lastAct).toBe(true); d.update(1 / 30, f, false, () => {}, () => {}); (d as unknown as { news: number }).news = 0;
+    d.foes[0].life = 0; d.target = null; expect(d.alive.length).toBeGreaterThan(0); expect(d.hint(f, false)).not.toMatch(/Victory/);
+    for (const e of d.foes) e.life = 0; d.target = null; expect(d.hint(f, false)).toMatch(/Victory/);
+  });
   it('a hit is counted for the whole fight and its part named once', () => {
     const f = new Flight(), d = new Duel(() => 0, dice(3)); d.start(f, PLANES.f35.gun);
     const wing = new Vector3(4, 0, 0).applyQuaternion(f.quat).add(f.pos); (d as any).tear(wing, f);
