@@ -34,16 +34,16 @@ export class Guard {
   private clears(f: Flight, wait: number, lean: number) {
     let V = f.vel.length();
     const jet = f.spec, dt = 0.1, course = Math.atan2(f.vel.x, -f.vel.z), sin = Math.sin(course), cos = Math.cos(course);
-    // A pilot who already pulls harder than it would is left to it.
-    const V0 = V, hard = f.controls.pitch > 0.3 ? Math.max(PULL, f.load) : PULL, rate = (jet.roll[0] + jet.roll[1] * clamp((0.61 * f.indicated ** 2 - 4000) / 8000, 0, 1)) * 0.95, room = Math.min(6 + 0.03 * f.heightAboveGround, f.heightAboveGround * 0.4);
+    // A stick held forward goes on taking load off until then.
+    const V0 = V, push = f.controls.pitch < -0.05 ? f.controls.pitch * (1 - jet.minLoad) + 1 : null, rate = (jet.roll[0] + jet.roll[1] * clamp((0.61 * f.indicated ** 2 - 4000) / 8000, 0, 1)) * 0.95, room = Math.min(6 + 0.03 * f.heightAboveGround, f.heightAboveGround * 0.4);
     let { x, y, z } = f.pos, climb = Math.asin(clamp(f.vel.y / V, -1, 1)), load = f.load, left = Math.abs(lean);
     // What the engine gives now beyond the drag, and in a dive the weight, go on adding speed: the faster, the wider the way out.
     const gain = Math.max(f.force.dot(f.vel) / V / f.mass, 0);
     wait += Math.max(jet.answer[0] * Math.min(left * 2, 1), jet.answer[1]);
     for (let t = 0; t < 12; t += dt) {
-      if (t >= wait) {
+      if (t < wait) { if (push !== null) load = Math.max(Math.min(load, push), load - 2 * ONSET * dt); } else {
         left = Math.max(0, left - rate * dt);
-        load = left > 0.7 ? load + clamp(1 - load, -ONSET * dt, ONSET * dt) : Math.min(hard, f.most * (V / V0) ** 2, load + ONSET * dt);
+        load = left > 0.7 ? load + clamp(1 - load, -ONSET * dt, ONSET * dt) : Math.min(PULL, f.most * (V / V0) ** 2, load + ONSET * dt);
       }
       climb += (load * Math.cos(left) - Math.cos(climb)) * G / V * dt;
       V += (gain - 1.3 * Math.max(load - 1, 0) - Math.sin(climb) * G) * dt;

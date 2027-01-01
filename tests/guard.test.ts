@@ -27,6 +27,16 @@ describe('ground collision avoidance', () => {
     }
   });
   it('waits until the last moment: a gentle dive goes on to under 50 m', () => { for (const id of ['f16', 'f35'] as const) expect(dive(id, 200, 10, 0).low).toBeLessThan(50); });
+  it('also saves one who keeps pulling in a bank past the vertical, or pushes the nose down and never lets go, without handing the stick to and fro', () => {
+    for (const id of ['f16', 'f35'] as const) for (const [roll, pitch] of [[0, 1], [0, -1]] as const) {
+      const f = new Flight(), g = new Guard(); f.spec = PLANES[id].flight; f.startInAir(1200, 250, 0.9); let changes = 0, was = false, low = 1e9;
+      for (let t = 0; t < 20 && !f.crash; t += D) {
+        Object.assign(f.controls, { roll: pitch > 0 && t < 0.8 ? 1 : roll, pitch: pitch > 0 && t < 0.8 ? 0 : pitch });
+        const on = g.fly(f, D); if (on !== was) changes++; was = on; f.update(D); low = Math.min(low, f.heightAboveGround);
+      }
+      expect(f.crash, `${id} ${pitch}`).toBeNull(); expect(low).toBeGreaterThan(20); expect(changes).toBeLessThan(9);
+    }
+  });
   it('works on a slow screen', () => { expect(dive('f35', 200, 30, 70, 1 / 12).crash).toBeNull(); });
   it('the jets without it, and all with the wheels out, are left alone', () => {
     expect(dive('f18', 200, 20, 0).took).toBe(0); expect(dive('f22', 200, 20, 0).took).toBe(0);
