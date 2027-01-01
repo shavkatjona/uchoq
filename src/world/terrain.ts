@@ -440,7 +440,7 @@ function groundMaterial(a: Assets) {
         // Hills: the satellite blurs away what makes them hills. Gullies and spurs of two sizes are cut into every slope and lit by the sun.
         float hilly = smoothstep(0.004, 0.035, slope) * (1.0 - lawn) * (1.0 - built) * smoothstep(34000.0, 16000.0, d);
         if (hilly > 0.01) {
-          vec2 q3 = p + a3.rg * 130.0 + a4.gb * 420.0, to = normalize(SUN.xz); float cut = 0.0;
+          vec2 q3 = p + (textureLod(detail, p / 390.0, 4.0).rg - 0.5) * 34.0 + a3.rg * 48.0 + (textureLod(detail, p.yx / 3100.0, 5.0).gb - 0.5) * 300.0, to = normalize(SUN.xz); float cut = 0.0;
           #define SPUR(t, uv, lod) (1.0 - abs(2.6 * (textureLod(detail, uv, lod).t - 0.5)))
           vec2 u1 = q3 / 5200.0, u2 = q3.yx / 1900.0 + 0.4;
           // Only the broad forms of the picture are wanted, never finer than a pixel of the screen.
@@ -449,13 +449,13 @@ function groundMaterial(a: Assets) {
           cut += (s2 - SPUR(r, u2 + to.yx / 1900.0 * 45.0, l2)) * 1.0;
           // Small ribs, where neither the picture nor the grass close by has anything to show
           float ribbed = smoothstep(700.0, 1800.0, d) * smoothstep(13000.0, 8000.0, d) * smoothstep(0.02, 0.09, slope), s3 = 0.6;
-          if (ribbed > 0.01) { vec2 u3 = q3 / 640.0 + 0.7; float l3 = max(2.4, fine - 9.32); s3 = SPUR(b, u3, l3); cut += (s3 - SPUR(b, u3 + to / 640.0 * 16.0, l3)) * 0.8 * ribbed; }
+          if (ribbed > 0.01) { vec2 u3 = q3 / 640.0 + 0.7; float l3 = max(2.4, fine - 9.32); s3 = SPUR(g, u3, l3); cut += (s3 - SPUR(g, u3 + to / 640.0 * 16.0, l3)) * 0.55 * ribbed; }
           // Grass grows in the hollows, the backs are bleached; both paler than the satellite's stretched green
           float back = 0.45 * s1 + 0.4 * s2 + 0.15 * s3, tone = dot(c, vec3(0.3, 0.6, 0.1));
           // Stretched over a slope, the picture's dark spots are blots far larger than any bush: they are drawn together towards the middle tone.
           float calm = 0.75 * hilly * smoothstep(26000.0, 11000.0, d); tone = mix(tone, 0.125 * pow(max(tone, 0.004) / 0.125, 0.5), calm);
           c = mix(c, mix(vec3(0.80, 0.98, 0.50), vec3(1.22, 0.98, 0.62), smoothstep(0.45, 0.85, back)) * tone, mix(0.55 * hilly, 0.85, calm));
-          c *= clamp(1.0 + 2.4 * cut * hilly, 0.42, 1.75);
+          c *= clamp(1.0 + 2.0 * cut * hilly, 0.5, 1.6);
         }
         // Out here one satellite pixel covers 50 m, and its colours turn into gaudy blots close by.
         c = mix(c, dot(c, vec3(0.3, 0.6, 0.1)) * vec3(1.12, 1.0, 0.74), 0.55 * smoothstep(24000.0, 27000.0, m) * smoothstep(12000.0, 3000.0, d) * (1.0 - 0.7 * flat_));
