@@ -21,13 +21,16 @@ export class Assist {
   private gain = 0; private was = 0;
   /** Seconds since the hand let go, and whether the jet is on its way out of a dive */
   private free = 0; private out = false;
-  reset() { this.path = null; this.out = false; this.free = this.trim = this.gain = this.was = 0; }
+  /** Whether the jet has rolled onto its back to pull itself down */
+  private over = false;
+  reset() { this.over = false; this.path = null; this.out = false; this.free = this.trim = this.gain = this.was = 0; }
 
   /**
    * `x`, `y`: the hand, -1 to 1, right and pull. `save`: pulls away from the ground by itself.
+   * `roll`: with a `line`, a way down that is too steep for a push is flown as the leader does, on the back and pulling.
    * `line`: the middle of a gorge. There the jet banks and pulls harder, and is held off the walls and the floor: inside the free space the hand alone decides.
    */
-  fly(f: Flight, x: number, y: number, dt: number, save = true, line: ((z: number) => [x: number, y: number]) | null = null) {
+  fly(f: Flight, x: number, y: number, dt: number, save = true, line: ((z: number) => [x: number, y: number]) | null = null, roll = false) {
     f.guided = true;
     const c = f.controls, { bank } = f.attitude(), V = Math.max(f.speed, 30), now = Math.asin(clamp(f.vel.y / V, -1, 1)), quick = clamp((f.indicated - 60) / 90, 0, 1);
     if (line) {
@@ -73,10 +76,12 @@ export class Assist {
     const least = PUSH * clamp((FEED * 0.6 - f.drained) / (FEED * 0.12), 0, 1);
     const g = 9.81, lift = line ? V * turn / g + Math.cos(now) : Math.max(V * turn / g + Math.cos(now), least);
     if (line) tilt = Math.atan2(across, Math.max(lift * g, 3));
+    this.over = !!line && roll && lift < (this.over ? -0.2 : -1.2);
+    if (this.over) { tilt = Math.atan2(across, lift * g); if (Math.abs(tilt - bank) > Math.PI) tilt += Math.sign(bank) * 2 * Math.PI; }
     // Aside and down at once is a turn that goes down: the wing keeps pulling to the side and the bank grows past the vertical, instead of a push that stops the turn.
     const side = Math.tan(Math.abs(tilt)), slice = !line && !danger && y < 0 ? clamp((side - 0.2) * 2.5, 0, 1) : 0, down = Math.max(lift, side < 1.5 ? 0.45 - 0.5 * side : -0.2 * side);
     if (slice) tilt = Math.sign(tilt) * (Math.abs(tilt) + (Math.max(Math.atan2(side, down), Math.abs(tilt)) - Math.abs(tilt)) * slice);
-    const need = line ? (lift < 0.3 && Math.abs(across) < 12 ? Math.max(lift, -1.4) : Math.hypot(across / g, Math.max(lift, 0.3)) * clamp(Math.cos(tilt - bank), 0.2, 1)) : Math.max(lift, slice ? down : least) / Math.max(Math.cos(bank), 0.18) * (1 - slice) + Math.hypot(side, down) * clamp(Math.cos(tilt - bank), 0, 1) * slice, miss = need - f.load;
+    const need = this.over ? Math.min(Math.hypot(across / g, lift), 5.5) * clamp(Math.cos(tilt - bank), 0, 1) : line ? (lift < 0.3 && Math.abs(across) < 12 ? Math.max(lift, -1.4) : Math.hypot(across / g, Math.max(lift, 0.3)) * clamp(Math.cos(tilt - bank), 0.2, 1)) : Math.max(lift, slice ? down : least) / Math.max(Math.cos(bank), 0.18) * (1 - slice) + Math.hypot(side, down) * clamp(Math.cos(tilt - bank), 0, 1) * slice, miss = need - f.load;
     c.roll = clamp((tilt - bank) * (line ? 2.2 : 1.5) - f.rates.roll * 0.22, -1, 1);
     // A jet whose stick asks for load is asked for it outright; only what is left over has to be found by trying. Else it nods when let go.
     const wheels = line ? 0 : f.gear, asks = f.spec.ride && !line ? 1 - f.gear : 0;

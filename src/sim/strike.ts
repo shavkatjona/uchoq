@@ -9,6 +9,8 @@ export const STRIKE = { seconds: 110, bombs: 2, flares: 8, missiles: 5 };
 const CEILING = 330, SEEN = 5;
 /** A bomb can steer this far to the side of where it would have fallen, in metres. It bursts a target this near. */
 const STEER = 170, BLAST = 45, G = 9.81;
+/** Seconds after the last good moment in which a tap still counts: nobody's thumb is quicker than the word */
+const GRACE = 0.5;
 
 /** Where a failed mission can be taken up again: the beginning, behind the first bridges, before the ridge. One more lies after the hit. */
 const MARKS = [RUN.start, -43_500, -39_700], ESCAPE = MARKS.length;
@@ -79,6 +81,8 @@ export class Strike {
   why: Lost = 'late';
   /** Whether the jet has flown past the target with a bomb still on it */
   passed = false;
+  /** Seconds since a bomb would last have reached the target */
+  private stale = 9;
   visible = false;
   /** The furthest place reached, from which the mission can go on after a mistake: 0 is the beginning */
   mark = 0;
@@ -90,7 +94,7 @@ export class Strike {
     const spare = from ? this.left : STRIKE.seconds;
     setGorge(gorge());
     this.target.set(middle(RUN.target), 0, RUN.target); this.target.y = groundHeight(this.target.x, this.target.z);
-    this.passed = false; this.phase = 'run'; this.left = STRIKE.seconds; this.carried = STRIKE.bombs; this.bombs.length = 0;
+    this.passed = false; this.stale = 9; this.phase = 'run'; this.left = STRIKE.seconds; this.carried = STRIKE.bombs; this.bombs.length = 0;
     this.seen = this.most = this.pull = 0; this.near = Infinity; this.visible = this.open = false;
     this.missiles.length = this.launched = 0; this.wait = 1.2; this.decoys.reset(STRIKE.flares);
     SITES.forEach(([z, side], i) => { const x = middle(z) + side * 680; this.sites[i].set(x, groundHeight(x, z), z); });
@@ -137,6 +141,9 @@ export class Strike {
 
   private rail(z: number) { return pathHeight(z); }
   private slope(z: number) { return new Vector3(middle(z + 20) - middle(z - 20), this.rail(z + 20) - this.rail(z - 20), 40).normalize(); }
+
+  /** Whether the easy controls keep the jet to the leader's way: through the gorge, over the ridge and down to the target, until the bomb is gone */
+  led(f: Flight) { return this.phase === 'run' || (this.phase === 'attack' && !this.passed && f.pos.z < this.target.z && !this.bombs.some((b) => b.own)); }
 
   flare(f: Flight) { return this.phase !== 'done' && this.phase !== 'lost' && this.decoys.throw(f); }
 
@@ -203,7 +210,7 @@ export class Strike {
     f.shed(this.carried > 1 ? 1 : -1); f.stores = --this.carried;
     const t = Math.max(this.fall(f, this.spot), 0.1), help = this.target.clone().sub(this.spot);
     // Within reach its fins bring it onto the target; otherwise it simply falls.
-    if (help.length() < STEER) help.divideScalar(t); else help.set(0, 0, 0);
+    if (help.length() < STEER || this.stale < GRACE) help.divideScalar(t); else help.set(0, 0, 0);
     this.bombs.push({ at: f.pos.clone().add(new Vector3(0, -2, 0).applyQuaternion(f.quat)), way: f.vel.clone(), help, own: true });
     return true;
   }
@@ -216,6 +223,7 @@ export class Strike {
     if ((this.phase as string) === 'lost') return;
     this.pull = Math.max(this.pull, f.load);
     if (this.phase !== 'home') this.left = Math.max(0, this.left - dt);
+    this.stale = this.ready(f) ? 0 : this.stale + dt;
     const z = f.pos.z;
     this.news = Math.max(0, this.news - dt);
     const reached = this.phase === 'home' ? ESCAPE : this.phase === 'run' && z > (MARKS[this.mark + 1] ?? Infinity) && !f.crash ? this.mark + 1 : this.mark;
@@ -265,7 +273,7 @@ export class Strike {
     if (this.phase === 'attack' && !this.bombs.some((b) => b.own)) {
       // Flown past it: the way back is round to the side on which it lies.
       const x = this.target.x - f.pos.x, z = this.target.z - f.pos.z, far = Math.hypot(x, z);
-      if (x * f.vel.x + z * f.vel.z < -0.2 * far * f.speed) { const right = x * -f.vel.z + z * f.vel.x > 0; return desk ? `Target is behind you: turn back with ${right ? 'D' : 'A'} [Nishon orqada qoldi: ${right ? 'D' : 'A'} bilan qayrilib qayting]` : `Target is behind you: turn back ${right ? 'right' : 'left'} [Nishon orqada qoldi: ${right ? "o'ngga" : 'chapga'} qayrilib qayting]`; }
+      if (x * f.vel.x + z * f.vel.z < -0.2 * far * f.speed) { const right = x * -f.vel.z + z * f.vel.x > 0; return desk ? `Target is behind you: climb, then turn back with ${right ? 'D' : 'A'} [Nishon orqada qoldi: balandlang, keyin ${right ? 'D' : 'A'} bilan qayrilib qayting]` : `Target is behind you: climb and turn back ${right ? 'right' : 'left'} [Nishon orqada qoldi: balandlab, ${right ? "o'ngga" : 'chapga'} qayrilib qayting]`; }
     }
     if (this.phase === 'attack') return this.bombs.some((b) => b.own) ? (desk ? 'Bomb away! Now hold S [Bomba tashlandi! Endi S ni bosib turing]' : 'Bomb away! Pull the stick down [Bomba tashlandi! Dastakni pastga torting]') : this.ready(f) ? (desk ? 'Now! Press R [Hozir! R ni bosing]' : 'Now! Tap Drop [Hozir! Tashlashni bosing]') : 'Put the circle on the target [Doirachani nishon ustiga keltiring]';
     if (f.pos.z > RUN.ridge - 2600) return "Go over the ridge: the target is behind it [Do'nglikdan oshing: nishon uning ortida]";
