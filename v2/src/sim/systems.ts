@@ -7,7 +7,7 @@ export type Switch = 'batt' | 'apu' | 'engR' | 'engL' | 'gen' | 'air' | 'park' |
 /** Everything between the switches and the jet: power, the small turbine, starting the engines, canopy, warnings. */
 export class Systems {
   on: Record<Switch, boolean> = { batt: false, apu: false, engR: false, engL: false, gen: false, air: false, park: true, canopy: false, gear: true, flap: false, test: false, idleR: false, idleL: false };
-  power = false; apu = 0; canopy = 1; boot = 0; warn: string[] = []; stall = false; pull = false; /** Light test: how far it is, 0 when it does not run. */ test = 0; tested = false; /** Has been in the air since the start. */ flown = false; /** The last thing that was refused, in words. */ refuse = '';
+  power = false; apu = 0; canopy = 1; boot = 0; warn: string[] = []; stall = false; pull = false; /** Too fast for what hangs out. */ fast: '' | 'gear' | 'flap' = ''; /** Light test: how far it is, 0 when it does not run. */ test = 0; tested = false; /** Has been in the air since the start. */ flown = false; /** The last thing that was refused, in words. */ refuse = '';
   constructor(public id: JetId, public f: Flight) {}
   /** An engine as its switch names it; the F-35 has only one. */
   engine(k: 'engR' | 'engL') { const e = this.f.engines; return this.id === 'f35' ? e[0] : e[k === 'engL' ? 0 : 1]; }
@@ -19,14 +19,15 @@ export class Systems {
     if (k === 'idleR' || k === 'idleL') { const e = this.engine(k === 'idleR' ? 'engR' : 'engL'); if (on[k]) { if (!this.flown || !on.park || f.vel.length() > .5) return no('Dvigatel ishlab tursin: u faqat to‘xtash joyida o‘chiriladi'); on[k] = false; e.on = e.crank = false; return true; } if (!e.crank) return no('Avval shu dvigatelni aylantiring'); if (e.n < .19) return no('Aylanish 20 foizga yetsin. Yoqilg‘i erta berilsa, dvigatel qizib ketadi'); on[k] = true; return true; }
     if (f14 && (k === 'engR' || k === 'engL') && this.engine(k).on) return no('Bu dvigatel allaqachon ishlayapti');
     if (k === 'engR' || k === 'engL') {
-      const e = this.engine(k); if (on[k]) { if (!f.onGround) return no('Havoda dvigatel o‘chirilmaydi'); on[k] = false; e.on = e.crank = false; return true; }
+      const e = this.engine(k); if (e.dead) return no('Bu dvigatel ishdan chiqqan, uni qayta yoqib bo‘lmaydi'); if (on[k]) { if (!f.onGround) return no('Havoda dvigatel o‘chirilmaydi'); on[k] = false; e.on = e.crank = false; return true; }
       if (f14 ? !on.air : this.apu < .95) return no(f14 ? 'Avval havo manbasini yoqing: dvigatelni aynan shu havo aylantiradi' : `Avval ${this.id === 'f35' ? 'IPP' : 'APU'} to‘liq ishga tushsin`);
       if (f.engines.some((x) => x !== e && x.crank)) return no('Avval birinchi dvigatel barqaror ishlasin'); if (f.c.throttle > .05) return no('Gaz dastagini eng pastga tushiring'); on[k] = true; e.crank = true; return true;
     }
     if (k === 'apu' && !on.batt) return no('Avval akkumulyatorni yoqing'); if (k === 'batt' && on.batt && !this.running) { on.apu = false; }
     if (k === 'canopy') { if (!this.power) return no('Fonar uchun tok kerak'); if (f.tas > 30) return no('Uchishda fonar ochilmaydi'); }
     if (k === 'test') { if (!this.power) return no('Sinov uchun tok kerak'); if (this.test) return true; this.test = .001; on.test = true; return true; }
-    if (k === 'gear') { if (f.onGround && on.gear) return no('Samolyot yerda: shassi qulflangan'); if (!f.hyd) return no('Gidravlika bosimi yo‘q'); if (!on.gear && f.cas * KT > 300) return no('Shassi uchun tezlik katta: 300 tugundan kam bo‘lsin'); }
+    if (k === 'gear') { if (f.onGround && on.gear) return no('Samolyot yerda: shassi qulflangan'); if (!f.hyd) return no('Gidravlika bosimi yo‘q'); if (f.harm.gear >= 1) return no('Shassi eshiklari shikastlangan, shassi qimirlamaydi'); if (!on.gear && f.cas * KT > f.limits.gear) return no(`Shassi uchun tezlik katta: ${f.limits.gear} tugundan kam bo‘lsin`); }
+    if (k === 'flap' && f.harm.flap >= 1) return no('Zakrilka shikastlangan, u qimirlamaydi'); if (k === 'flap' && !on.flap && f.cas * KT > f.limits.flap) return no(`Zakrilka uchun tezlik katta: ${f.limits.flap} tugundan kam bo‘lsin`);
     if (k === 'flap' && !f.hyd) return no('Gidravlika bosimi yo‘q'); on[k] = !on[k]; return true;
   }
   /** As if the crew had done the whole start. */
@@ -37,7 +38,7 @@ export class Systems {
     f.hyd = f.engines.some((e) => e.n > .45) || (!f14 && this.apu > .95); this.canopy = toward(this.canopy, on.canopy ? 0 : 1, this.power ? dt / 5.5 : 0);
     f.c.gear = on.gear; f.c.flap = on.flap; f.c.park = on.park;
     if (!f.onGround && f.agl > 15) this.flown = true; if (this.test) { this.test += dt / 5; if (this.test >= 1) { this.test = 0; this.tested = true; on.test = false; } } const w: string[] = [], kt = f.cas * KT, air = !f.onGround; this.stall = air && f.alpha > f.s.stall * .0175 && f.tas > 20; this.pull = air && f.gear < .5 && f.vs < -12 && f.agl < -f.vs * 7 && f.agl < 900;
-    if (this.pull) w.push('PULL UP'); if (this.stall) w.push('STALL'); if (this.canopy > .01) w.push('CANOPY'); for (const [i, e] of f.engines.entries()) if (!e.on) w.push(f.engines.length > 1 ? `ENGINE ${'LR'[i]}` : 'ENGINE'); if (!f.hyd) w.push('HYD PRESS');
+    if (this.pull) w.push('PULL UP'); if (this.stall) w.push('STALL'); this.fast = air && kt > f.limits.gear && f.gear > .1 && f.harm.gear < 1 ? 'gear' : air && kt > f.limits.flap && f.flap > .1 && f.harm.flap < 1 ? 'flap' : ''; if (this.fast) w.push(this.fast === 'gear' ? 'GEAR SPEED' : 'FLAP SPEED'); if (f.harm.gear >= 1) w.push('GEAR DOOR'); if (f.harm.flap >= 1) w.push('FLAP'); if (this.canopy > .01) w.push('CANOPY'); for (const [i, e] of f.engines.entries()) if (!e.on) w.push(f.engines.length > 1 ? `ENGINE ${'LR'[i]}` : 'ENGINE'); if (!f.hyd) w.push('HYD PRESS');
     if (on.park && f.hyd) w.push('PARK BRAKE'); if (f.fuel < f.s.fuelMax * .12) w.push('FUEL LOW'); if (air && !on.gear && kt < 190 && f.agl < 300 && f.vs < -1) w.push('GEAR UP'); this.warn = w;
   }
 }
