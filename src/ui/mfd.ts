@@ -1,8 +1,9 @@
 import { MILE, kilopounds, miles, pounds } from './units';
 import { FEET, KNOTS, type Flight } from '../sim/flight';
 import { BEARING } from '../world/air';
+import { ground } from './chart';
 import { touch } from '../jet/touch';
-import { RUNWAY, groundHeight, landEnds } from '../sim/terrain-height';
+import { RUNWAY } from '../sim/terrain-height';
 
 const S = 320;
 const GREEN = '#5dff8c', DIM = '#2b7a45', AMBER = '#ffc145', RED = '#ff5340', CYAN = '#6fd7ff';
@@ -13,48 +14,23 @@ function screen(width = S, height = S) {
   return c;
 }
 
-export function relief(n = 200, span = 60_000) {
-  const c = document.createElement('canvas');
-  c.width = c.height = n;
-  const g = c.getContext('2d')!;
-  const img = g.createImageData(n, n);
-  for (let j = 0, k = 0; j < n; j++) {
-    for (let i = 0; i < n; i++, k += 4) {
-      const x = (i / n - 0.5) * span, z = (j / n - 0.5) * span;
-      // Past the measured land the map goes plain.
-      const known = Math.min(1, Math.max(0, (landEnds() - Math.max(Math.abs(x), Math.abs(z))) / 9000)), h = groundHeight(x, z) * known;
-      const shade = (groundHeight(x - 150, z) * known - h) / 150;
-      const t = Math.min(h / 2400, 1);
-      const v = 1 + Math.max(-0.5, Math.min(0.6, shade * 1.4));
-      img.data[k] = (14 + 74 * t) * v; img.data[k + 1] = (36 + 40 * t) * v; img.data[k + 2] = (28 + 22 * t) * v;
-      img.data[k + 3] = 255;
-    }
-  }
-  g.putImageData(img, 0, 0);
-  return { canvas: c, span };
-}
-
-let shared: ReturnType<typeof relief> | undefined;
-
 /** Moving map: the valley, the runway and its centre line, always with the nose up. */
 export function createMap(w: number, h: number) {
   const canvas = screen(w, h), b = canvas.getContext('2d')!;
-  const near = shared ??= relief();
-  let far: typeof near | undefined;
   return {
     canvas,
     draw(f: Flight, small = false) {
       const { heading } = f.attitude();
       const cx = w / 2, cy = h * (small ? 0.43 : 0.6), ring = small ? 82 : 98;
-      const reach = touch.range * 3 / 8, scale = ring / (reach * MILE), land = touch.range > 8 ? far ??= relief(240, 210_000) : near;
-      b.fillStyle = '#0e241c'; b.fillRect(0, 0, w, h);
+      const reach = touch.range * 3 / 8, scale = ring / (reach * MILE);
+      b.fillStyle = '#050c08'; b.fillRect(0, 0, w, h);
       b.save();
       b.translate(cx, cy); b.rotate(-heading); b.scale(scale, scale); b.translate(-f.pos.x, -f.pos.z);
-      b.drawImage(land.canvas, -land.span / 2, -land.span / 2, land.span, land.span);
+      b.globalAlpha = 0.6; ground(b, f, touch.range * MILE); b.globalAlpha = 1;
       b.strokeStyle = CYAN; b.lineWidth = Math.max(40, 1.4 / scale); b.setLineDash([260, 200]);
       b.beginPath(); b.moveTo(0, RUNWAY.halfLength); b.lineTo(0, 12_000); b.moveTo(0, -RUNWAY.halfLength); b.lineTo(0, -12_000); b.stroke();
       b.setLineDash([]);
-      b.strokeStyle = '#fff'; b.lineWidth = Math.max(230, 5 / scale);
+      b.strokeStyle = '#fff'; b.lineWidth = Math.max(230, 7 / scale);
       b.beginPath(); b.moveTo(0, RUNWAY.halfLength); b.lineTo(0, -RUNWAY.halfLength); b.stroke();
       b.restore();
 
