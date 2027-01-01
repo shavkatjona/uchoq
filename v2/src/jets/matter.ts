@@ -1,0 +1,63 @@
+import * as THREE from 'three';
+import { clamp, rng } from '../util';
+
+/**
+ * How the things inside a cockpit take the light. A small grid of cells holds how much of the sky each spot can see and from which side,
+ * so the foot well is dark, the top of the panel bright and the consoles in between, without baked pictures. Paint gets its grain, dust and worn edges here too.
+ */
+export class Matter {
+  private u = { uOpen: { value: null as THREE.Data3DTexture | null }, uLo: { value: new THREE.Vector3() }, uSize: { value: new THREE.Vector3(1, 1, 1) }, uBack: { value: new THREE.Matrix4() }, uGrain: { value: grain() } };
+  constructor(private root: THREE.Object3D) {}
+  /** Gives a material this light. `wear`: how far the paint is rubbed off the edges; `rough`: grain of the paint. */
+  coat<T extends THREE.MeshStandardMaterial>(m: T, wear = 0, rough = .5, fine = 7): T {
+    m.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, this.u, { uWear: { value: wear }, uRough: { value: rough }, uFine: { value: fine } });
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRoom, vOwn, vOwnN; uniform mat4 uBack;').replace('#include <project_vertex>', `#include <project_vertex>
+        vRoom = (uBack * mvPosition).xyz; vOwn = position; vOwnN = normal;
+        #ifdef USE_INSTANCING
+          vOwn = (instanceMatrix * vec4(position, 1.)).xyz;
+        #endif`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vRoom, vOwn, vOwnN; uniform mat4 uBack; uniform highp sampler3D uOpen; uniform sampler2D uGrain; uniform vec3 uLo, uSize; uniform float uWear, uRough, uFine; float gWorn = 0.; vec3 gSpot = vec3(.5);
+        vec3 spots(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.)); w /= w.x + w.y + w.z + 1e-4; return texture2D(uGrain, p.zy).rgb * w.x + texture2D(uGrain, p.xz).rgb * w.y + texture2D(uGrain, p.xy).rgb * w.z; }
+        float seen(vec4 o, vec3 d) { return clamp(o.a + dot((o.rgb - .5) * 2., d), 0., 1.); }`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+        { vec3 k = normalize(vOwnN + 1e-5); gSpot = spots(vOwn * uFine, k); vec3 big = spots(vOwn * 2.3, k);
+          float bend = length(fwidth(normalize(vNormal))) / max(length(fwidth(vOwn)), 1e-5), close = smoothstep(.0045, .0012, length(fwidth(vOwn)));
+          gWorn = uWear * smoothstep(70., 220., bend) * smoothstep(.40, .62, big.g * .6 + gSpot.b * .55) * close;
+          float dust = smoothstep(.45, .8, big.g) * max(k.y, 0.);
+          diffuseColor.rgb *= 1. + (gSpot.r - .5) * .30 * uRough + (big.g - .5) * .16 * uRough; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.30, .28, .25), dust * .035 * uRough);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .43, .43), gWorn); }`)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + (gSpot.g - .5) * .28 * uRough - gWorn * .25, .03, 1.);')
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { vec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition); float h = gSpot.r, hx = dFdx(h), hy = dFdy(h), near = smoothstep(.0012, .0003, length(fwidth(vOwn))); vec3 r1 = cross(py, normal), r2 = cross(normal, px); float q = dot(px, r1); normal = normalize(abs(q) * normal + sign(q) * .00085 * uRough * near * (hx * r1 + hy * r2)); }`)
+        .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+        { vec3 nr = normalize(mat3(uBack) * normal), rr = normalize(mat3(uBack) * reflect(-normalize(vViewPosition), normal));
+          vec4 o = texture(uOpen, clamp((vRoom + nr * .05 - uLo) / uSize, .012, .988)); float a = seen(o, nr), b = seen(o, rr);
+          reflectedLight.indirectDiffuse *= vec3(1.12, 1., .88) * (.5 + 2.5 * a); /* the eye gets used to the shade, and light comes back from the pilot and the sunny side */ reflectedLight.indirectSpecular *= .05 + 1.05 * b * b; }`);
+    };
+    m.customProgramCacheKey = () => 'matter'; return m;
+  }
+  /** Keeps the way from the eye's space back into the cockpit's; worked out in the computer's fine numbers, or it would tremble far from the field. */
+  private stamp = -1; private inv = new THREE.Matrix4();
+  follow(o: THREE.Object3D) { o.onBeforeRender = (g, _s, c) => { if (this.stamp === g.info.render.frame) return; this.stamp = g.info.render.frame; this.u.uBack.value.multiplyMatrices(this.inv.copy(this.root.matrixWorld).invert(), c.matrixWorld); }; }
+  /** Fills the grid from the pieces that stand still. */
+  measure(pieces: THREE.BufferGeometry[], lo: THREE.Vector3, hi: THREE.Vector3, c = .05) {
+    const X = Math.ceil((hi.x - lo.x) / c), Y = Math.ceil((hi.y - lo.y) / c), Z = Math.ceil((hi.z - lo.z) / c), full = new Uint8Array(X * Y * Z), at = (x: number, y: number, z: number) => x + X * (y + Y * z);
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3(); for (const g of pieces) { const p = g.attributes.position; for (let i = 0; i < p.count; i += 3) { a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1).sub(a); d.fromBufferAttribute(p, i + 2).sub(a); const n = Math.ceil(Math.max(b.length(), d.length()) / (c * .55)); for (let j = 0; j <= n; j++) for (let k = 0; k <= n - j; k++) { const s = j / n, t = k / n, x = Math.floor((a.x + b.x * s + d.x * t - lo.x) / c), y = Math.floor((a.y + b.y * s + d.y * t - lo.y) / c), z = Math.floor((a.z + b.z * s + d.z * t - lo.z) / c); if (x >= 0 && y >= 0 && z >= 0 && x < X && y < Y && z < Z) full[at(x, y, z)] = 1; } } }
+    const N = 40, rays: [number, number, number][] = Array.from({ length: N }, (_, i) => { const y = 1 - (i + .5) / N * 2, r = Math.sqrt(1 - y * y), f = i * 2.399963; return [Math.cos(f) * r, y, Math.sin(f) * r]; }), v = new Float32Array(X * Y * Z * 4);
+    for (let z = 0; z < Z; z++) for (let y = 0; y < Y; y++) for (let x = 0; x < X; x++) { const q = at(x, y, z); if (full[q]) { v[q * 4 + 3] = -1; continue; } let s = 0, sx = 0, sy = 0, sz = 0; for (const [rx, ry, rz] of rays) { let px = x + .5 + rx * .6, py = y + .5 + ry * .6, pz = z + .5 + rz * .6, hit = 0; for (;;) { const ix = Math.floor(px), iy = Math.floor(py), iz = Math.floor(pz); if (ix < 0 || iy < 0 || iz < 0 || ix >= X || iy >= Y || iz >= Z) break; if (full[at(ix, iy, iz)]) { hit = 1; break; } px += rx * .8; py += ry * .8; pz += rz * .8; } if (!hit) { s++; sx += rx; sy += ry; sz += rz; } } v[q * 4] = sx / N; v[q * 4 + 1] = sy / N; v[q * 4 + 2] = sz / N; v[q * 4 + 3] = s / N; }
+    // filled cells take what their free neighbours see
+    for (let pass = 0; pass < 2; pass++) { const w = v.slice(); for (let z = 0; z < Z; z++) for (let y = 0; y < Y; y++) for (let x = 0; x < X; x++) { const q = at(x, y, z) * 4; if (w[q + 3] >= 0) continue; let n = 0; const m = [0, 0, 0, 0]; for (const [i, j, k] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) { const e = x + i, f = y + j, h = z + k; if (e < 0 || f < 0 || h < 0 || e >= X || f >= Y || h >= Z) continue; const r = at(e, f, h) * 4; if (w[r + 3] < 0) continue; n++; for (let t = 0; t < 4; t++) m[t] += w[r + t]; } if (n) for (let t = 0; t < 4; t++) v[q + t] = m[t] / n; } }
+    const out = new Uint8Array(X * Y * Z * 4); for (let q = 0; q < X * Y * Z; q++) { const k = q * 4; for (let t = 0; t < 3; t++) out[k + t] = clamp(v[k + t] + .5) * 255; out[k + 3] = clamp(v[k + 3]) * 255; }
+    const t = new THREE.Data3DTexture(out, X, Y, Z); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; this.u.uOpen.value = t; this.u.uLo.value.copy(lo); this.u.uSize.value.set(X * c, Y * c, Z * c);
+  }
+}
+let one: THREE.Texture | null = null;
+/** Tiles of spots: red the grain of sprayed paint, green soft stains, blue scratches. */
+function grain() {
+  if (one) return one; const S = 256, r = rng(7), d = new Uint8Array(S * S * 4); const field = (n: number) => { const g = Float32Array.from({ length: n * n }, () => r()); return (x: number, y: number) => { const a = x / S * n, b = y / S * n, i = Math.floor(a), j = Math.floor(b), s = (q: number) => q * q * (3 - 2 * q), u = s(a - i), v = s(b - j), G = (p: number, q: number) => g[(p % n) + (q % n) * n]; return (G(i, j) * (1 - u) + G(i + 1, j) * u) * (1 - v) + (G(i, j + 1) * (1 - u) + G(i + 1, j + 1) * u) * v; }; };
+  const f = [field(96), field(48), field(4), field(9), field(20)], sc = new Float32Array(S * S); for (let i = 0; i < 70; i++) { let x = r() * S, y = r() * S; const a = r() * 6.28, l = 12 + r() * 60, k = .3 + r() * .7; for (let j = 0; j < l; j++) { x += Math.cos(a); y += Math.sin(a); sc[(Math.floor(x + S * 4) % S) + (Math.floor(y + S * 4) % S) * S] = k; } }
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const q = (x + y * S) * 4; d[q] = 255 * (f[0](x, y) * .6 + f[1](x, y) * .4); d[q + 1] = 255 * (f[2](x, y) * .5 + f[3](x, y) * .3 + f[4](x, y) * .2); d[q + 2] = 255 * clamp(f[3](x, y) * .5 + f[1](x, y) * .5 + sc[x + y * S] * .35); d[q + 3] = 255; }
+  const t = new THREE.DataTexture(d, S, S); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; return one = t;
+}

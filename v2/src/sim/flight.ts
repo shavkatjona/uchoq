@@ -13,7 +13,7 @@ const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), q1 = new Quate
 export class Flight {
   pos = new Vector3(); vel = new Vector3(); q = new Quaternion(); w = new Vector3(); // w in body axes
   c: Controls = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0, speedbrake: 0, gear: true, flap: false, park: true };
-  engines: Engine[]; fuel: number; gear = 1; flap = 0; slat = 0; sweep = 20; sb = 0; hyd = false; wind = new Vector3(.5, 0, 1.6); private gust = new Vector3(); private seed = 7;
+  engines: Engine[]; fuel: number; gear = 1; flap = 0; slat = 0; sweep = 20; sb = 0; hyd = false; wind = new Vector3(.5, 0, 1.6); private gust = new Vector3(); private patch = 0; private tip = 0; private seed = 7;
   // read by the instruments
   tas = 0; cas = 0; mach = 0; alpha = 0; beta = 0; nz = 1; nx = 0; ny = 0; wow = [true, true, true]; comp = [0, 0, 0]; agl = 0; heading = 0; pitch = 0; bank = 0; gamma = 0; track = 0; vs = 0; buffet = 0; elev = 0; ail = 0; rud = 0; steer = 0; spin = 0; qbar = 0; slip = 0;
   /** Wings made to lose their lift once the wheels carry the jet: F-14 spoilers, the others' rudders and ailerons against the wind. */ dump = 0; private rolled = 0;
@@ -29,6 +29,10 @@ export class Flight {
   park(x: number, z: number, headingDeg: number) { this.place(x, this.ground(x, z) - this.s.ground + this.s.cg[1] - .05, z, headingDeg); const k = this.c.park; this.c.park = true; for (let i = 0; i < 480; i++) this.tick(1 / 120); this.vel.set(0, 0, 0); this.w.set(0, 0, 0); this.pos.x = x; this.pos.z = z; this.c.park = k; this.touch.n = 0; }
   /** In the air, trimmed, engines running. */
   fly(x: number, y: number, z: number, headingDeg: number, kt: number, throttle = .6) { this.place(x, y, z, headingDeg); const a = .05; this.q.multiply(q1.setFromAxisAngle(v1.set(1, 0, 0), a)); this.vel.set(Math.sin(headingDeg * D2R), 0, -Math.cos(headingDeg * D2R)).multiplyScalar(kt * .5144); this.c.gear = false; this.gear = 0; this.c.park = false; this.hyd = true; this.c.throttle = throttle; this.wow = [false, false, false]; this.air = true; this.trim = this.aCmd = a; for (const e of this.engines) Object.assign(e, { on: true, n: .9, egt: 600, light: 1 }); }
+  /** What the wing can carry at most in this state, and the angle that gives a wanted lift. The curve runs straight for the first 60 percent, then bends over. */
+  private peak = 1.8; private slope = 4; private zero = 0;
+  private bentLift(x: number) { const c = this.peak, b = .6 * c, n = Math.abs(x); return n < b ? x : Math.sign(x) * (b + (c - b) * (1 - Math.exp(-(n - b) / (c - b)))); }
+  private angleFor(cl: number) { const c = this.peak, b = .6 * c, n = Math.abs(cl); return ((n < b ? cl : Math.sign(cl) * (b - (c - b) * Math.log(Math.max(.02, 1 - (n - b) / (c - b))))) - this.zero) / this.slope; }
   step(dt: number) { const n = Math.max(1, Math.ceil(dt * 240)); for (let i = 0; i < n && !this.crashed; i++) this.tick(dt / n); }
 
   private motors(dt: number, rho: number) {
@@ -37,7 +41,7 @@ export class Flight {
       const dry = e.on ? s.idle + (1 - s.idle) * clamp(lever / .8) ** .8 : e.crank ? .26 : 0;
       const rate = e.on ? (e.n < s.idle - .01 ? .032 : s.spool * (.25 + .75 * smooth(s.idle, 1, e.n)) * (dry < e.n ? 1.1 : 1)) : e.crank ? .024 : .05 * (.15 + e.n); e.n = toward(e.n, dry, rate * dt);
       e.light = toward(e.light, e.on ? 1 : 0, dt * .6); const want = e.on && e.n > .97 && lever > .82 ? clamp((lever - .82) / .18) * .8 + .2 : 0; e.burn = toward(e.burn, want, dt * (want > e.burn ? .9 : 2));
-      const p = clamp((e.n - s.idle) / (1 - s.idle)), idle = .045, f = idle + (1 - idle) * p ** 1.55, mil = s.mil * sig ** .82 * (1 - .32 * M + .36 * M * M) * (M > 1.6 ? 1 - (M - 1.6) * .35 : 1), ab = s.ab * sig ** .76 * (1 - .12 * M + .42 * M * M) * (M > s.mmax ? Math.max(0, 1 - (M - s.mmax) * 2.5) : 1);
+      const p = clamp((e.n - s.idle) / (1 - s.idle)), idle = .05 * clamp(1 - 1.3 * M), f = idle + (1 - idle) * p ** 1.55, mil = s.mil * sig ** .82 * (1 - .32 * M + .36 * M * M) * (M > 1.6 ? 1 - (M - 1.6) * .35 : 1), ab = s.ab * sig ** .9 * (1 - .12 * M + .30 * M * M) * (M > s.mmax ? Math.max(0, 1 - (M - s.mmax) * 2.5) : 1);
       e.thrust = e.on ? lerp(mil * f, Math.max(mil, ab), e.burn) * strain * clamp(e.n / s.idle) ** 2 : 0; e.flow = e.on ? e.thrust / G * lerp(.82, 1.95, e.burn) / 3600 + (e.n > .2 ? .10 : .03) : 0;
       const t = e.on ? 430 + 350 * p + 90 * e.burn + 260 * smooth(.25, .36, e.n) * (1 - smooth(.42, s.idle, e.n)) : 20 + 60 * e.n; e.egt += (t - e.egt) * (1 - Math.exp(-dt * (t > e.egt ? 1.1 : .25))); this.fuel = Math.max(0, this.fuel - e.flow * dt); if (this.fuel <= 0) e.on = false; sum += e.thrust;
     }
@@ -46,8 +50,10 @@ export class Flight {
 
   tick(dt: number) {
     const s = this.s, c = this.c; this.time += dt; const { rho, a: sound } = atmosphere(this.pos.y), m = this.mass, powered = this.hyd;
-    for (const k of ['x', 'y', 'z'] as const) this.gust[k] += (-this.gust[k] * .8 + this.rnd() * 9) * dt; const low = clamp(1 - this.agl / 2500) * .8 + .2;
-    v1.copy(this.vel).sub(this.wind).addScaledVector(this.gust, -low * (this.agl > 3 ? 1 : .2)); const qi = q1.copy(this.q).invert(), vb = v2.copy(v1).applyQuaternion(qi); const V = vb.length(); this.tas = V; this.mach = V / sound; this.qbar = .5 * rho * V * V; this.cas = Math.sqrt(2 * this.qbar / 1.225) * (1 - .09 * Math.max(0, this.mach - .4) * clamp(1 - rho / 1.2));
+    const low = clamp(1 - this.agl / 2500) * .8 + .2;
+    // Uneven air, met as it is flown through: whirls some 150 m long, about 0.9 m/s strong low down on a clear day, in patches, and a finer grain that tips one wing and then the other.
+    { const w = Math.max(this.tas, 12) / 150 * dt, n = .9 * Math.sqrt(6 * w); for (const k of ['x', 'y', 'z'] as const) this.gust[k] += -this.gust[k] * w + this.rnd() * n; this.patch += -this.patch * w * .12 + this.rnd() * Math.sqrt(6 * w * .12); this.tip += -this.tip * w * 4 + this.rnd() * Math.sqrt(24 * w); }
+    v1.copy(this.vel).sub(this.wind).addScaledVector(this.gust, -low * clamp(.8 + .45 * this.patch, .25, 1.9) * clamp(this.agl / 40, .2, 1)); v1.y -= this.tip * .55 * low * clamp(this.agl / 40); const qi = q1.copy(this.q).invert(), vb = v2.copy(v1).applyQuaternion(qi); const V = vb.length(); this.tas = V; this.mach = V / sound; this.qbar = .5 * rho * V * V; this.cas = Math.sqrt(2 * this.qbar / 1.225) * (1 - .09 * Math.max(0, this.mach - .4) * clamp(1 - rho / 1.2));
     const al = V > 3 ? Math.atan2(-vb.y, -vb.z) : 0, be = V > 3 ? Math.asin(clamp(vb.x / V, -1, 1)) : 0; this.alpha = al; this.beta = be; const aDeg = al / D2R;
     // moving parts
     if (powered) { this.gear = toward(this.gear, c.gear ? 1 : 0, dt / 6); const f = s.law === 'aoa' ? (c.flap ? 1 : 0) : (c.gear ? 1 : 0); this.flap = toward(this.flap, f * (this.cas > 130 ? 0 : 1), dt / 5); this.slat = toward(this.slat, Math.max(this.flap * .6, smooth(4, 16, aDeg) * (this.mach < .95 ? 1 : 0)), dt); this.sb = toward(this.sb, c.speedbrake, dt * 1.2); }
@@ -55,9 +61,9 @@ export class Flight {
     this.rolled = this.wow[1] && this.wow[2] && powered ? this.rolled + dt : 0; this.dump = toward(this.dump, this.rolled > .25 && c.throttle < .12 && this.cas > 18 ? 1 : 0, dt * 2.2);
     // ---- air
     const M = this.mach, qS = this.qbar * s.S, sw = (this.sweep - 20) / 48, pg = M < .9 ? 1 / Math.sqrt(1 - Math.min(.72, M * M * .8)) : 1.55, sup = M < .95 ? pg : M < 1.15 ? lerp(1.5, 1.28, (M - .95) / .2) : 1.28 / Math.sqrt(Math.max(1, (M * M - 1) * 3)), cla = s.cla * Math.min(1.45, sup) * (1 - .38 * (s.id === 'f14' ? sw : 0));
-    const stall = (s.stall + this.slat * 3) * D2R, x = al, lin = cla * x + s.flapCL * this.flap, past = smooth(stall * .78, stall * 1.45, Math.abs(x)), CL = lerp(lin, 1.35 * Math.sin(2 * clamp(x, -1.5, 1.5)) * Math.min(1, s.cla * .28), past) * (1 - (s.id === 'f14' ? .6 : .35) * this.dump);
+    const stall = (s.stall + this.slat * 3) * D2R, x = al; this.slope = cla; this.zero = s.flapCL * this.flap; this.peak = (s.clMax + .7 * this.zero) * (1 - .22 * smooth(.6, .95, M)); const lin = clamp(cla * x + this.zero, -4, 4), past = smooth(stall, stall * 1.5, Math.abs(x)), CL = lerp(this.bentLift(lin), 1.5 * Math.sin(2 * clamp(x, -1.57, 1.57)), past) * (1 - (s.id === 'f14' ? .6 : .35) * this.dump);
     const ge = 1 - .38 * Math.exp(-Math.max(0, this.agl) / (s.span * .22)), k = s.k * (1 + 1.2 * (s.id === 'f14' ? sw : 0)) * (M > 1 ? 1 + 1.1 * (M - 1) : 1) * ge, drag0 = s.cd0 + s.wave * smooth(.88, 1.12, M) * (M > 1.2 ? 1 - .22 * (M - 1.2) : 1) * (s.id === 'f14' ? 1.5 - .6 * sw : 1);
-    const CD = drag0 + k * Math.min(CL * CL, 2.6) * (1 - past * .6) + past * 1.35 * Math.sin(al) ** 2 + .030 * this.gear + (s.law === 'aoa' ? .095 : .055) * this.flap + .055 * this.sb + (s.id === 'f14' ? .045 : .06) * this.dump, CY = -.95 * be; this.buffet = past * .7 + smooth(.55, 1, Math.abs(al) / stall) * .5 * clamp(this.qbar / 6000) + .25 * this.sb * clamp(this.qbar / 15000) + .12 * this.gear * clamp(this.qbar / 7000);
+    const CD = drag0 + k * CL * lin * (1 - past) + past * 3 * Math.sin(al) ** 2 * (1 - .35 * Math.sin(al) ** 2) + .030 * this.gear + (s.law === 'aoa' ? .095 : .055) * this.flap + .055 * this.sb + (s.id === 'f14' ? .045 : .06) * this.dump, CY = -.95 * be; this.buffet = past * .7 + smooth(.55, 1, Math.abs(al) / stall) * .5 * clamp(this.qbar / 6000) + .25 * this.sb * clamp(this.qbar / 15000) + .12 * this.gear * clamp(this.qbar / 7000);
     const F = v3.set(0, 0, 0); if (V > .5) { const u = vb.clone().divideScalar(-V); F.addScaledVector(u, qS * CD); const L = new Vector3(0, -u.z, u.y).normalize().multiplyScalar(-1); if (L.y < 0 && Math.abs(al) < 1.57) L.negate(); F.addScaledVector(L, qS * CL); F.x += qS * CY; }
     const T = this.motors(dt, rho); F.z -= T; const aero = F.clone();
     // ---- computer and rudders
@@ -66,14 +72,18 @@ export class Flight {
     const Mq = (this.qbar * s.S * s.chord * .30 * s.pitch + T * s.vector * 6.4 * clamp(T / 60000)) * (powered ? 1 : 0), Ml = this.qbar * s.S * s.span * .055 * (powered ? 1 : 0), Mn = this.qbar * s.S * s.span * .060 * (powered ? 1 : 0); let dq: number, dp: number, dr: number; const Vs = Math.max(V, 35), aMax = s.aMax * D2R * (this.gear > .5 ? (s.id === 'f14' ? .72 : .46) : 1), stick = f.p;
     const sp0 = this.vel.length(); if (!this.air || (grd && this.agl < 1)) { this.air = !grd; { const lim = Mq * .95 / s.I[1]; dq = clamp(f.p > .02 || this.pitch > .03 ? 5 * (Math.max(0, f.p) * (s.id === 'f14' ? 10.5 : 12.5) * D2R - this.pitch) - 3.2 * qq : f.p * 2 - qq, -lim, lim); if (f.p <= .02 && this.pitch > .03) dq = clamp(dq, -.10, lim); } this.aCmd = this.trim = al; dp = clamp((f.r * .5 - p * 2.5 + Math.atan2(up.x, up.y) * 6) * auth, -2, 2); /* on its wheels the computer keeps the wings level */ dr = clamp((f.y * lerp(.5, .2, clamp(sp0 / 55)) - be * .12 - r * 2.5) * auth, -.5, .5); }
     else {
-      const bank = Math.atan2(-up.x, up.y), help = Math.abs(bank) < 1.0 && up.y > 0 ? 1 / Math.max(.72, Math.cos(bank)) : 1, flat = Math.cos(this.gamma) * (up.y > 0 ? help : up.y), one = (n: number) => (n * m * G - T * Math.sin(al)) / Math.max(1, qS);
-      const aOf = (n: number) => (one(n) - s.flapCL * this.flap) / cla; let want: number;
-      if (s.law === 'g') { const low = this.gear > .5, n = stick >= 0 ? lerp(flat, low ? 3 : s.gMax, stick) : lerp(flat, low ? 0 : s.gMin, -stick); /* softer with the wheels out */ want = aOf(n); const soft = aMax * .55; if (want > soft) want = soft + (aMax - soft) * (1 - Math.exp(-(want - soft) / (aMax - soft))); want = Math.max(want, -.22); }
+      const bank = Math.atan2(-up.x, up.y), lean = Math.abs(bank), hold = s.law === 'g' ? 1.13 : .55, /* let go, the jet holds its path in a bank as steep as the computer helps in; further round it holds one g towards its own roof */
+        flat = Math.cos(this.gamma) * lerp(1 / Math.cos(Math.min(lean, hold)), 1, smooth(hold, 1.75, lean)), one = (n: number) => (n * m * G - T * Math.sin(al)) / Math.max(1, qS);
+      const aOf = (n: number) => this.angleFor(one(n)); let want: number;
+      if (s.law === 'g') { const low = this.gear > .5, wing = (.94 * this.peak * qS + T * Math.sin(Math.max(0, al))) / (m * G), most = Math.max(flat + .2, Math.min(low ? 3 : s.gMax, wing)), // the stick's way is spread over what the wing can give at this speed; only its last part goes on to steeper angles, where the jet brakes on its own wing
+        n = stick >= 0 ? lerp(flat, most, clamp(stick / .88)) : lerp(flat, low ? 0 : s.gMin, -stick); /* softer with the wheels out */ want = aOf(n); /* too slow to hold itself up, the jet is let sink: the computer keeps the angle modest and only a stick held right back asks for the steepest */ const cap = aMax * (low ? lerp(.82, .97, clamp(stick)) : lerp(.42, .75, clamp(stick / .88))), soft = cap * .72; if (want > soft) want = soft + (cap - soft) * (1 - Math.exp(-(want - soft) / (cap - soft))); want = Math.max(want, -.22); if (!low) want += Math.max(0, aMax - want) * smooth(.88, 1, stick) * clamp((s.gMax - wing) / 2); }
       else { const base = clamp(aOf(flat), -.12, .30); this.trim += (base - this.trim) * (1 - Math.exp(-dt * (Math.abs(stick) < .06 ? .9 : .15))); const lim = clamp(aOf(s.gMax), .08, aMax); want = stick >= 0 ? lerp(this.trim, lim, stick) : lerp(this.trim, Math.max(-.2, aOf(s.gMin)), -stick); }
       if (this.agl < 7 && this.gear > .5) want = Math.min(want, (s.id === 'f14' ? 11.5 : 14) * D2R - Math.max(-.09, this.gamma)); // the tail is close to the ground
       this.aCmd += (want - this.aCmd) * (1 - Math.exp(-dt * (s.law === 'g' ? 9 : 5))); const ff = (nzAero - cosTh * (up.y / Math.max(.05, Math.hypot(up.x, up.y)))) * G / Vs, qDes = clamp(ff + (s.law === 'g' ? 3.1 : 2.1) * (this.aCmd - al), -1, 1.1); dq = (s.law === 'g' ? 7 : 4.6) * (qDes - qq);
       const lim = Mq / s.I[1]; dq = clamp(dq, -lim, lim) - Math.max(0, al - s.aMax * D2R) * this.qbar * s.S * s.chord * .5 / s.I[1];
       const pm = s.roll * D2R * clamp(this.cas / 190, .22, 1) * (this.gear > .5 ? .62 : 1) * (1 - .65 * smooth(14, 40, aDeg)) * (1 - .25 * Math.max(0, M - 1)) * (s.id === 'f14' ? .75 + .25 * sw : 1), pd = f.r * pm; dp = clamp((s.law === 'g' ? 6.5 : 3.6) * (pd - p), -Ml / s.I[0], Ml / s.I[0]);
+      // rough air tips the wings a little; near and beyond the wing's limit the air tears off in lumps and the jet wallows on them
+      { const t = this.time, lumps = smooth(.8, 1.35, al / stall) * clamp(this.qbar / 2500); dp += this.tip * .22 * low * clamp(V / 200, .3, 1.3) * clamp(this.agl / 40) + lumps * .9 * (Math.sin(t * 2.6) + .7 * Math.sin(t * 4.3 + 2) * Math.sin(t * .6)); dq += lumps * .16 * (Math.sin(t * 3.3 + 1) + .6 * Math.sin(t * 5.9)); }
       const coord = G / Vs * -up.x, rDes = coord + 1.6 * (be + f.y * 7 * D2R * clamp(150 / Vs, .2, 1)) + p * Math.tan(clamp(al, -.3, .7)); dr = clamp(3.4 * (rDes - r), -Mn / s.I[2], Mn / s.I[2]);
     }
     if (!powered) { dq += -al * 1.2 * auth; dr += be * 1.5 * auth; dp += -p * auth; }
