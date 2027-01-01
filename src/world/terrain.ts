@@ -1,7 +1,7 @@
 import { SIGHT } from './nightsight';
 import {
   BufferAttribute, BufferGeometry, Color, Group, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh,
-  DoubleSide, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshLambertMaterial, AdditiveBlending, Points, Quaternion, ShaderMaterial, Sphere, Vector3, Vector4,
+  DataTexture, DoubleSide, LinearFilter, LineBasicMaterial, RGFormat, LineSegments, Matrix4, Mesh, MeshLambertMaterial, AdditiveBlending, Points, Quaternion, ShaderMaterial, Sphere, Vector3, Vector4,
 } from 'three';
 import { WINTER, loadWinter, type Assets } from '../assets';
 import { RUN, creek, floor, gorge, middle } from '../sim/gorge';
@@ -14,7 +14,9 @@ import { villageShade } from './shadows';
 import town from './town.json';
 import { STEPS, corners, reaches } from './coarser';
 import { createTraffic } from './traffic';
+import { createSpans } from './spans';
 import { onLake } from '../sim/lakes';
+import { RIVERS } from '../sim/rivers';
 import { BLOCK, COS, SIN, LANES, TURN, houses, local, world } from './village';
 
 /** Pixels across detail.webp */
@@ -205,17 +207,39 @@ function conifers(at: Float32Array, look: Float32Array, reach: number, centre: V
 /** 1, and more on a phone that cannot keep up: the ground then drops its fine layers that many times nearer */
 export const THRIFT = { value: 1 };
 
+/** Two numbers for each spot: how far inside the gravel of a river it lies (180 is its edge, one step a metre; 0 is far from any), and 255 less the metres to the middle of the river. 32 m to a pixel. */
+const RIVER = 1536, riverBed = new Uint8Array(RIVER * RIVER * 2);
+function riverMap() {
+  const size = MID / RIVER, reach = 180;
+  for (const [w0, w1, ...p] of RIVERS) for (let k = 0; k + 3 < p.length; k += 2) {
+    const ax = p[k], az = p[k + 1], dx = p[k + 2] - ax, dz = p[k + 3] - az, long = dx * dx + dz * dz || 1, half = w0 + (w1 - w0) * k / p.length, far = half + reach;
+    const cell = (v: number) => Math.min(Math.max(Math.floor((v + MID / 2) / size), 0), RIVER - 1);
+    for (let j = cell(Math.min(az, az + dz) - far), to = cell(Math.max(az, az + dz) + far); j <= to; j++) for (let i = cell(Math.min(ax, ax + dx) - far), end = cell(Math.max(ax, ax + dx) + far); i <= end; i++) {
+      const x = (i + 0.5) * size - MID / 2 - ax, z = (j + 0.5) * size - MID / 2 - az, t = Math.min(Math.max((x * dx + z * dz) / long, 0), 1);
+      const off = Math.hypot(x - t * dx, z - t * dz), at = (j * RIVER + i) * 2;
+      if (reach + half - off > riverBed[at]) { riverBed[at] = reach + half - off; riverBed[at + 1] = Math.max(255 - off, 0); }
+    }
+  }
+  const t = new DataTexture(riverBed, RIVER, RIVER, RGFormat); t.minFilter = t.magFilter = LinearFilter; t.needsUpdate = true;
+  return t;
+}
+/** Is this spot in the bed of a river, or within `near` metres of it */
+function inRiver(x: number, z: number, near = 0) {
+  const i = Math.floor((x / MID + 0.5) * RIVER), j = Math.floor((z / MID + 0.5) * RIVER);
+  return i >= 0 && j >= 0 && i < RIVER && j < RIVER && riverBed[(j * RIVER + i) * 2] > 180 - near;
+}
+
 function groundMaterial(a: Assets) {
   // Read up to six times for one spot, so each reading has to be cheap.
   WINTER.rock.anisotropy = 2;
   return new ShaderMaterial({
-    uniforms: { ...WEATHER, thrift: THRIFT, near: { value: a.near }, mid: { value: a.mid }, far: { value: a.far }, detail: { value: a.detail }, land: { value: a.land }, town: { value: a.town }, field: { value: a.field }, sheet: { value: a.materials }, cliff: { value: WINTER.rock }, shade: { value: cloudShade() }, thrown: { value: null }, cut: { value: new Vector4() }, snow: { value: 0 } },
+    uniforms: { ...WEATHER, thrift: THRIFT, near: { value: a.near }, mid: { value: a.mid }, far: { value: a.far }, detail: { value: a.detail }, land: { value: a.land }, town: { value: a.town }, field: { value: a.field }, sheet: { value: a.materials }, cliff: { value: WINTER.rock }, shade: { value: cloudShade() }, thrown: { value: null }, river: { value: riverMap() }, cut: { value: new Vector4() }, snow: { value: 0 } },
     // Under a finer piece of ground the coarse one sinks out of sight.
     vertexShader: `attribute vec4 lie; varying vec3 w, nrm; varying vec4 l; uniform vec4 cut;
       void main(){ w = position; nrm = normal; l = lie; if (all(greaterThan(w.xz, cut.xy)) && all(lessThan(w.xz, cut.zw))) w.y -= 1500.0; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
     fragmentShader: `precision highp sampler2DArray;
       varying vec3 w, nrm; varying vec4 l; uniform sampler2DArray sheet;
-      uniform float snow, thrift; uniform sampler2D near, mid, far, detail, land, town, field, cliff, shade, thrown;
+      uniform float snow, thrift; uniform sampler2D near, mid, far, detail, land, town, field, cliff, shade, thrown, river;
       ${AIR} ${SPILL}
       /** Bushes strewn over a slope: x how much of this spot is leaf, y how much is their shadow. Too small to see, they melt into an even tone. */
       // Outside the better pictures every stretch of farms has its own habits: which way the strips run, how narrow they are, what is mostly sown.
@@ -336,23 +360,37 @@ function groundMaterial(a: Assets) {
         vec2 q = max(abs(p) - vec2(330.0, 1750.0), 0.0);
         // Its border is ragged; inside it nothing of the satellite's villages may show through.
         float beyond = length(q), lawn = 1.0 - smoothstep(0.0, 140.0, beyond + (190.0 * a3.g + 90.0 * a2.g) * smoothstep(0.0, 70.0, beyond));
-        vec3 grass = mix(vec3(0.120,0.126,0.043), vec3(0.19,0.165,0.075), clamp(0.45 + 1.1 * a3.g + 0.5 * a2.b + 0.9 * a4.r, 0.0, 1.0));
+        // Spring: green where the ground keeps its water, last year's straw on the rises between
+        float straw = clamp(0.40 + 1.9 * a3.g + 0.5 * a2.b + 1.5 * a4.r + 0.8 * (lawn > 0.0 ? textureLod(detail, p / 1150.0 + 0.2, 2.0).b - 0.5 : 0.0), 0.0, 1.0);
+        vec3 grass = mix(vec3(0.078,0.110,0.030), vec3(0.205,0.178,0.084), straw);
         // From close by, real blades of dry steppe grass. Far away the picture would be a flat grey anyway, so it is not read.
         vec2 dx = dFdx(p), dy = dFdy(p); float pixel = max(length(dx), length(dy)), blade = 1.0;
         if (d < 1800.0) {
           vec3 blades = mix(texture(sheet, vec3(p / 4.2, 10.0)).rgb, texture(sheet, vec3(p.yx / 11.7 + 0.3, 10.0)).rgb, 0.45);
           if (d < 80.0) blades = mix(blades, texture(sheet, vec3(p.yx / 1.9 + 0.1, 10.0)).rgb, 0.6 * smoothstep(80.0, 20.0, d));
           blade = mix(1.0, dot(blades, vec3(0.333)) / 0.135, smoothstep(1800.0, 900.0, d));
-          grass = mix(grass, blades * mix(vec3(0.70, 0.78, 0.51), vec3(1.0, 0.90, 0.74), clamp(0.45 + 1.5 * a3.g, 0.0, 1.0)), 0.75 * exp(-d / 500.0) * smoothstep(1800.0, 900.0, d));
+          grass = mix(grass, blades * mix(vec3(0.50, 0.70, 0.33), vec3(1.05, 0.95, 0.76), straw), 0.75 * exp(-d / 500.0) * smoothstep(1800.0, 900.0, d));
         }
-        // Bands left by the mower, along the runway
-        grass *= 1.0 + 0.09 * smoothstep(-0.25, 0.25, sin(p.x / 6.2 + 0.7 * a3.r)) * exp(-d / 2500.0);
+        if (lawn > 0.0) {
+          // Higher, darker tufts where the mower does not go; near the runway it is cut short and pale, in bands along it
+          float mown = (1.0 - smoothstep(52.0, 60.0, abs(p.x) + 2.0 * a2.r)) * step(abs(p.y), 1720.0), seen = exp(-d / 2500.0);
+          grass *= 1.0 - 0.27 * smoothstep(-0.04, 0.20, a2.r + 0.4 * a3.b) * (1.0 - mown) * seen;
+          grass = mix(grass, grass * vec3(1.14, 1.12, 1.08) * (1.0 + 0.13 * smoothstep(-0.25, 0.25, sin(p.x / 3.1 + 0.4 * a3.r))), mown * seen);
+          // Worn spots of bare earth, and the two ruts of the patrol's road round the field
+          float bare = 0.5 * smoothstep(0.15, 0.32, a3.b + 0.45 * a2.g + 0.2 * a1.b * f1) * (1.0 - mown);
+          vec2 ring_ = abs(abs(p) - vec2(238.0, 1830.0) - 7.0 * vec2(sin(p.y / 190.0), sin(p.x / 130.0))); float way = p.x < 0.0 && abs(p.y) < 1830.0 ? ring_.x : 1000.0;
+          if (abs(p.x) < 238.0) way = min(way, ring_.y);
+          bare = max(bare, 0.75 * (1.0 - smoothstep(0.35, 0.60 + pixel, abs(way - 0.95) + 0.5 * a1.g * f1)) * min(1.0, 1.4 / pixel));
+          grass = mix(grass, vec3(0.235, 0.190, 0.125) * (0.8 + 0.25 * blade), bare);
+        }
         c = mix(c, grass, lawn);
 
         float slope = 1.0 - normalize(nrm).y;
 
         // Flying low: the satellite's blur gives way to painted streets and roofs, or to crop rows and tracks.
-        float plain = 1.0 - lawn, charted = 1.0 - smoothstep(22000.0, 24000.0, m); // the map of the towns ends there, the fields go on
+        // Rivers: a wide bed of gravel, and in it two or three threads of water that wander.
+        vec2 course = m < 24500.0 ? texture2D(river, p / ${MID.toFixed(1)} + 0.5).rg * 255.0 - vec2(180.0, 255.0) : vec2(-180.0); float inside = course.x, ragged = inside + 34.0 * a3.g + 16.0 * a2.r + 4.0 * a1.g * f1, bed = smoothstep(-3.0 - pixel, 3.0 + pixel, ragged);
+        float plain = (1.0 - lawn) * (1.0 - bed), charted = 1.0 - smoothstep(22000.0, 24000.0, m); // the map of the towns ends there, the fields go on
         vec2 q2 = vec2(${COS.toFixed(6)} * p.x - ${SIN.toFixed(6)} * p.y, ${SIN.toFixed(6)} * p.x + ${COS.toFixed(6)} * p.y);
         float lived = texture2D(land, p / ${MID.toFixed(1)} + 0.5).r, built = smoothstep(0.25, 0.42, lived * (1.0 + (2.2 * a3.g + 1.6 * a2.g) * smoothstep(700.0, 1800.0, d))) * plain * charted;
         float close = 0.0, flat_ = 0.0;
@@ -436,7 +474,7 @@ function groundMaterial(a: Assets) {
           c *= 1.0 - 0.45 * tree.y * garden * far_ * smoothstep(2.2, 0.8, pixel);
         }
         // Unfarmed slopes: tufts of dry grass, thorn bushes and lone trees, sharp enough to judge height and speed by
-        float wild = (1.0 - flat_) * (1.0 - lawn) * (1.0 - built);
+        float wild = (1.0 - flat_) * (1.0 - lawn) * (1.0 - built) * (1.0 - bed);
         c *= mix(1.0, clamp(blade, 0.45, 1.7), 0.55 * wild * exp(-d / 900.0));
         // Stubble and clods on the fields, close by
         c *= mix(1.0, clamp(blade, 0.4, 1.8), 0.75 * flat_ * exp(-d / 420.0));
@@ -448,6 +486,16 @@ function groundMaterial(a: Assets) {
           // Gullies and stony ribs, borrowed from the same photograph at a larger size
           float ribs = dot(texture(sheet, vec3(p / 63.0, 10.0)).rgb, vec3(0.333)) / 0.135;
           c *= mix(1.0, clamp(ribs, 0.5, 1.6), 0.6 * seen * exp(-d / 9000.0));
+        }
+        if (inside > -90.0) {
+          float stones = dot(texture(sheet, vec3(p / 31.0, 11.0)).rgb, vec3(0.333)) / 0.246, bars = clamp(0.5 + 1.3 * a3.b + 0.9 * a2.g, 0.0, 1.0);
+          c = mix(c, vec3(0.085, 0.115, 0.045) * (0.7 + 0.6 * blade), 0.75 * smoothstep(-55.0, -6.0, ragged) * (1.0 - bed) * smoothstep(0.0, 0.25, a2.b + 0.16) * (1.0 - lawn)); // willows and reeds along the banks
+          c = mix(c, mix(mix(vec3(0.20, 0.175, 0.135), vec3(0.42, 0.385, 0.32), bars), c, 0.3) * mix(1.0, clamp(stones, 0.55, 1.5), exp(-d / 2500.0)), bed);
+          // Only the broad forms of the picture steer the water, so that a thread is never torn: two swing out from the middle and meet again.
+          float swing = 1.8 * (textureLod(detail, p / 1900.0, 4.5).b - 0.5) + 0.7 * (textureLod(detail, p.yx / 600.0, 4.5).r - 0.5), room = max(inside - course.y - 18.0, 0.0);
+          float thread = abs(-course.y - 10.0 - room * smoothstep(-0.25, 0.35, swing)) - 5.0 - 5.0 * a3.r - 3.0 * a2.b;
+          thread = (1.0 - smoothstep(-0.8 - pixel, 0.8 + pixel, thread)) * bed;
+          lake = mix(lake, vec3(0.115, 0.170, 0.150), step(wet, thread)); wet = max(wet, thread);
         }
         // Hills: the satellite blurs away what makes them hills. Gullies and spurs of two sizes are cut into every slope and lit by the sun.
         float hilly = smoothstep(0.004, 0.035, slope) * (1.0 - lawn) * (1.0 - built) * smoothstep(34000.0, 16000.0, d), carve = 0.0, edge = 0.0;
@@ -520,7 +568,7 @@ function groundMaterial(a: Assets) {
           // Ripples turn the mirror a little; seen flat it shows the sky, from above the colour of the water, and towards the sun it glitters.
           vec3 wave = normalize(vec3((a2.r + 0.7 * a1.g * f1 + 0.5 * a3.g) * 0.10, 1.0, (a2.b + 0.7 * a1.r * f1 + 0.5 * a3.b) * 0.10)), look = normalize(ray), up = reflect(look, wave); up.y = abs(up.y);
           float flat2 = 0.02 + 0.98 * pow(1.0 - clamp(-dot(look, wave), 0.0, 1.0), 5.0);
-          vec3 water = mix(lake * vec3(1.0, 0.72, 0.85) * mix(0.9, 0.55, max(uRain, uDawn)), skyColor(up), min(flat2, 0.75)) + vec3(1.0, 0.86, 0.66) * 1.6 * pow(max(dot(up, SUN), 0.0), 260.0) * (1.0 - uRain) * (1.0 - uNight);
+          vec3 water = mix(lake * vec3(1.0, 0.72, 0.85) * mix(0.9, 0.55, max(uRain, uDawn)), skyColor(up) / max(uLit, 0.004), min(flat2, 0.75)) + vec3(1.0, 0.86, 0.66) * 1.6 * pow(max(dot(up, SUN), 0.0), 260.0) * (1.0 - uRain) * (1.0 - uNight);
           c = mix(c, water, wet);
         }
         gl_FragColor = vec4(air(c, ray, cameraPosition.y) + veil(pool, ray, cameraPosition.y) * uNight, 1.0);
@@ -544,7 +592,7 @@ function bushes(a: Assets, townAt: (x: number, z: number) => number) {
     return row % 2 ? [(row * 5 % 23) * 200 + 5, (row * 3 % 14) * 320 + 20 + step * 7.4, 1] : [(row * 7 % 23) * 200 + 8 + step * 4.9, (row * 5 % 14) * 320 + 5, 1];
   });
   return scattered(a, home, wide, long, reach, reach, (i) => (home[i][2] ? (i % 4 ? 3 : 5) : [0, 1, 4, 6, 2][i % 5]), (x, z, i) => {
-    const poplar = home[i][2], bare = (Math.abs(x) < 640 && Math.abs(z) < 2600) || onLake(x, z, 15) || townAt(x, z) > 0.35 || (poplar && inGorge(x, z)) || (poplar && Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) > 2.5);
+    const poplar = home[i][2], bare = (Math.abs(x) < 640 && Math.abs(z) < 2600) || onLake(x, z, 15) || inRiver(x, z) || townAt(x, z) > 0.35 || (poplar && inGorge(x, z)) || (poplar && Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) > 2.5);
     return bare ? 0 : (poplar ? 11 : 4) + (i * 7919 % 100) / 100 * (poplar ? 8 : 6);
   });
 }
@@ -563,7 +611,7 @@ function gardens(a: Assets, townAt: (x: number, z: number) => number) {
   }
   return scattered(a, home, wide, wide, wide / 2, 1100, (i) => (home[i][2] ? 5 : [0, 1, 4, 0, 6][i % 5]), (x, z, i) => {
     // The way in to the runway stays clear.
-    if ((Math.abs(x) < 280 && Math.abs(z) < 2150) || (Math.abs(x) < 500 && Math.abs(z) < 1750) || inGorge(x, z) || onLake(x, z, 20)) return 0;
+    if ((Math.abs(x) < 280 && Math.abs(z) < 2150) || (Math.abs(x) < 500 && Math.abs(z) < 1750) || inGorge(x, z) || onLake(x, z, 20) || inRiver(x, z, 10)) return 0;
     const lived = townAt(x, z); if (lived < 0.34 && (lived + townAt(x + 110, z) + townAt(x - 110, z) + townAt(x, z + 110) + townAt(x, z - 110)) / 5 < 0.08 + 0.1 * (i % 7) / 7) return 0;
     return (home[i][2] ? 9 : 3.5) + (i * 7919 % 100) / 100 * (home[i][2] ? 6 : 4);
   });
@@ -573,7 +621,7 @@ function gardens(a: Assets, townAt: (x: number, z: number) => number) {
 function scrub(a: Assets, townAt: (x: number, z: number) => number) {
   const rnd = random(29), spread = (n: number, size: number) => Array.from({ length: n }, () => [rnd() * size, rnd() * size]);
   const slopes = scattered(a, spread(4200, 1800), 1800, 1800, 900, 900, (i) => (i % 4 ? 6 : 1), (x, z, i) =>
-    (Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) + Math.abs(groundHeight(x, z + 40) - groundHeight(x, z)) < 1.6 || onLake(x, z, 10) || townAt(x, z) > 0.2 ? 0 : 1.6 + (i * 7919 % 100) / 100 * 2.6));
+    (Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) + Math.abs(groundHeight(x, z + 40) - groundHeight(x, z)) < 1.6 || onLake(x, z, 10) || inRiver(x, z) || townAt(x, z) > 0.2 ? 0 : 1.6 + (i * 7919 % 100) / 100 * 2.6));
   const tufts = scattered(a, spread(9000, 110), 110, 110, 55, 40, () => 7, (x, z, i) =>
     (Math.abs(x) > 700 || Math.abs(z) > 2200 || paved(x, z, 3) ? 0 : 0.10 + (i * 7919 % 100) / 100 * 0.20), false, 1.3);
   return [slopes, tufts];
@@ -640,7 +688,7 @@ function powerLines(townAt: (x: number, z: number) => number) {
   const spot = (i: number, j: number) => {
     const [x, z] = world(i * STEP + 40, j * ROW + 1290);
     // None near the airfield, and none under the way in to the runway
-    return Math.abs(x) < 1100 && Math.abs(z) < 9000 || inGorge(x, z) || onLake(x, z, 30) || townAt(x, z) > 0.5 ? null : [x, groundHeight(x, z), z];
+    return Math.abs(x) < 1100 && Math.abs(z) < 9000 || inGorge(x, z) || onLake(x, z, 30) || inRiver(x, z, 10) || townAt(x, z) > 0.5 ? null : [x, groundHeight(x, z), z];
   };
   return {
     group,
@@ -801,9 +849,9 @@ type Trees = ReturnType<typeof setRelief>;
 export function createTerrain(a: Assets, lone: Trees) {
   const group = new Group();
   const material = groundMaterial(a), cast = villageShade(); material.uniforms.thrown.value = cast.texture;
-  const mapped = townMap(a), townAt = (x: number, z: number) => (onLake(x, z, 70) ? 0 : mapped(x, z)), close = bushes(a, townAt), homes = houses(townAt), low = [...scrub(a, townAt), gardens(a, townAt)], masts = powerLines(townAt), cars = createTraffic(townAt);
+  const mapped = townMap(a), townAt = (x: number, z: number) => (onLake(x, z, 70) || inRiver(x, z, 25) ? 0 : mapped(x, z)), close = bushes(a, townAt), homes = houses(townAt), low = [...scrub(a, townAt), gardens(a, townAt)], masts = powerLines(townAt), cars = createTraffic(townAt, (x, z) => inRiver(x, z, 10) || onLake(x, z, 15)), spans = createSpans(townAt, (x, z) => inRiver(x, z, 20));
   const land = [ground(FAR, 512, 16, NEAR / 2, material), ground(NEAR, 256, 8, 0, material)];
-  group.add(cars.mesh, ...land, trees(a, lone), ...homes.meshes, close.mesh, ...low.map((l) => l.mesh), masts.group);
+  group.add(cars.mesh, ...land, trees(a, lone.filter(([x, z]) => !inRiver(x, z) && !onLake(x, z, 10))), ...homes.meshes, close.mesh, ...low.map((l) => l.mesh), masts.group, spans.group);
   let lamps: Points | null = null;
   const finer = material.clone(); let patch: Group | null = null, wood: ReturnType<typeof spruces> | null = null, winter = false;
   // The clone reads the same pictures, not copies of them.
@@ -825,6 +873,6 @@ export function createTerrain(a: Assets, lone: Trees) {
     /** Lamps in the streets and windows, made when the first night falls */
     night(on: boolean) { if (on && !lamps) group.add(lamps = streetLamps(townAt)); if (lamps) lamps.visible = on; },
     /** `scale`: pixels of the picture for a point of the screen */
-    update(eye: Vector3, scale = 1, time = 0) { for (const g of land) g.userData.update(eye, winter); cast.update(); cars.update(eye, time); if (winter) cars.mesh.visible = false; if (lamps) (lamps.material as ShaderMaterial).uniforms.scale.value = scale; for (const l of [close, homes, masts, ...low]) l.update(eye); if (winter) wood?.update(eye); if (winter) { for (const l of [close, ...low]) l.mesh.visible = false; } },
+    update(eye: Vector3, scale = 1, time = 0) { for (const g of land) g.userData.update(eye, winter); cast.update(); cars.update(eye, time); spans.update(eye); spans.group.visible = !winter; if (winter) cars.mesh.visible = false; if (lamps) (lamps.material as ShaderMaterial).uniforms.scale.value = scale; for (const l of [close, homes, masts, ...low]) l.update(eye); if (winter) wood?.update(eye); if (winter) { for (const l of [close, ...low]) l.mesh.visible = false; } },
   };
 }
