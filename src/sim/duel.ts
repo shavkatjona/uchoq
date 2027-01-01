@@ -22,7 +22,7 @@ export type Arm = 'radar' | 'heat';
 /** A radar missile waits for the doors, is pushed down and falls clear before its motor lights; the other leaves its rail at once. Seconds. */
 const DOORS = 0.35, FALL = 0.45;
 /** Seconds the partner can shake off the jet on his tail, and seconds of fire the passenger plane can take */
-const CHASED = 60, TOUGH = 65;
+const CHASED = 60, TOUGH = 85;
 /** The passenger plane circles: how wide, how fast */
 const ROUND = 5500, CRUISE = 160;
 /** Gun: worth firing within so many metres, and how near a round has to pass */
@@ -623,6 +623,8 @@ export class Duel extends Gun {
     const z = this.zone(f, e), far = z.far, [who, whom] = this.role === 'chased' && e.after === 'mate' ? ["the one on Burgut's tail", 'Burgutning orqasidagini'] : e.after === 'plane' ? (e.ace ? ["Quzg'un", "Quzg'unni"] : ['the bogey', 'Begona samolyotni']) : ['the bandit', 'Raqibni'];
     if (this.waiting) return "Get closer: who is that next to the airliner? [Yaqinlashing: yo'lovchi samolyoti yonidagi kim?]";
     if (this.missiles.some((m) => m.own && m.foe === e && !m.after)) return 'Missile away! Wait for the hit [Uchdi! Tegishini kuting]';
+    // The one who shoots at the airliner leaves it as soon as a missile is after him: here early is better than sure.
+    if (this.ready(f) && e.after === 'plane' && this.mark > 0) return desk ? `Now! Press R: make ${who} leave Humo [Hozir! R ni bosing: ${whom} Humodan chalg'iting]` : `Now! Tap Missile: make ${who} leave Humo [Hozir! Raketani bosing: ${whom} Humodan chalg'iting]`;
     if (this.ready(f)) return z.far < z.sure ? (desk ? 'Now! Press R: missile [Hozir! R ni bosing: raketa]' : 'Now! Tap Missile [Hozir! Raketani bosing]') : 'In range, but closer is surer [Yetadi, lekin yaqinroqdan aniqroq tegadi]';
     if (this.onTarget(f)) return desk ? 'Hold Space: fire [Probelni bosib turing: oting]' : 'Hold Fire [Otishni bosib turing]';
     // Every fight is flown with the burner; without it a hard turn eats the speed and it does not come back.
@@ -630,6 +632,8 @@ export class Duel extends Gun {
       : this.hung >= 3 ? "Too slow to turn: throttle all the way up, ease the stick [Burilish uchun juda sekin: tortqini oxirigacha suring, dastakni bo'shating]" : 'Losing speed: throttle all the way up [Tezlik tushyapti: tortqini oxirigacha suring]';
     if (this.hung >= 3) return 'Too slow to turn: ease the stick, let the speed build [Burilish uchun juda sekin: dastakni bo\'shating, tezlik yig\'ilsin]';
     if (far < REACH && (!this.missilesLeft || far < z.least)) return 'Put the circle on the jet [Doirachani samolyot ustiga keltiring]';
+    // A chase over kilometres is won by the burner alone: after a turn with less power somebody has to say so.
+    if (far > Math.max(z.most, 3500) && f.controls.throttle < 0.85 && !slow && this.to.copy(e.pos).sub(f.pos).angleTo(f.vel) < 0.45) return desk ? `Far away: hold Shift, full throttle, catch ${who} [Uzoqda: Shift ni bosib turing, ${whom} quvib yeting]` : `Far away: throttle all the way up, catch ${who} [Uzoqda: tortqini oxirigacha suring, ${whom} quvib yeting]`;
     if (this.lock >= 1) return far > z.most ? 'Locked. Get closer [Ushlandi. Yaqinroq boring]' : 'Locked [Ushlandi]';
     if (this.lock > 0) return 'Keep your nose on him: the missile is locking on [Burunni unga qaratib turing: raketa nishonni ushlayapti]';
     if (slow) return 'Too fast to turn: reduce power and pull harder [Burilish uchun juda tez: tortqini kamaytirib, dastakni qattiqroq torting]';

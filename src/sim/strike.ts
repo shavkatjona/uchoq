@@ -277,6 +277,8 @@ export class Strike {
     }
     if (this.phase === 'attack') return this.bombs.some((b) => b.own) ? (desk ? 'Bomb away! Now hold S [Bomba tashlandi! Endi S ni bosib turing]' : 'Bomb away! Pull the stick down [Bomba tashlandi! Dastakni pastga torting]') : this.ready(f) ? (desk ? 'Now! Press R [Hozir! R ni bosing]' : 'Now! Tap Drop [Hozir! Tashlashni bosing]') : 'Put the circle on the target [Doirachani nishon ustiga keltiring]';
     if (f.pos.z > RUN.ridge - 2600) return "Go over the ridge: the target is behind it [Do'nglikdan oshing: nishon uning ortida]";
+    // Turns cost speed, and the throttle stands where the mission began.
+    if (this.phase === 'run' && f.speed < 165) return desk ? "Too slow: add power, hold Shift [Juda sekin: tortqini oshiring, Shift ni bosib turing]" : 'Too slow: add throttle [Juda sekin: tortqini oshiring]';
     if (elapsed < 7) return 'Follow the jet ahead, through the gates [Oldingi samolyot ortidan, ramkalar ichidan uching]';
     return elapsed < 14 && f.warned > 4 ? "Stay low: the radar will see you [Balandlamang: radar ko'rib qoladi]" : '';
   }
