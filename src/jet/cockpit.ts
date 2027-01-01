@@ -43,7 +43,7 @@ export interface PanelSpec {
 
 /** Head-up display on a glass plate, round gauges and two small screens. */
 export const CLASSIC: PanelSpec = {
-  boresight: { x: 557, y: 700 }, windowBottom: 1235, screensBottom: 1738, focal: 1.2375, wide: { top: 470, bottom: 1432 }, dials: { top: 1110, bottom: 1890 }, rails: 0, flood: '#2b3833', lit: 'cockpit-lit.webp', screens: [[106, 1483, 226, 244], [785, 1483, 226, 244]],
+  boresight: { x: 557, y: 700 }, windowBottom: 1235, screensBottom: 1738, focal: 1.2375, wide: { top: 470, bottom: 1432 }, dials: { top: 912, bottom: 1890 }, rails: 0, flood: '#2b3833', lit: 'cockpit-lit.webp', screens: [[106, 1483, 226, 244], [785, 1483, 226, 244]],
   parts: { map: [785, 1483, 226, 244], fuel: [921, 1296, 118, 118], state: [106, 1483, 226, 244] },
   symbols: {
     sight: true, chevrons: true,

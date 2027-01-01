@@ -97,6 +97,26 @@ export function classicPanel(left: HTMLCanvasElement, right: HTMLCanvasElement):
     needle(980, 1355, 57, (-0.75 + 1.5 * clamp(f.fuel / f.spec.fuel, 0, 1.03)) * T, f.lowFuel ? '#ff6a4a' : undefined); hub(980, 1355);
     for (const [x, y] of [[136, 1356], [287, 1356], [285, 1205], [828, 1357], [980, 1355]]) dome(x, y, 57);
 
+    // Beside the glass, never off in the F-16 (forum.dcs.world/topic/335032): a V when too slow for landing, a ring at the right angle to the air,
+    // a roof below (wiki.hoggitworld.com, "Instrument Panel"). Red, green and yellow are from memory. The box's painted bar gets covered.
+    g.fillStyle = '#0d0c0b'; g.fillRect(305, 1012, 27, 13);
+    const glow = (color: string, draw: () => void) => { g.save(); g.globalAlpha = f.power; g.strokeStyle = g.fillStyle = g.shadowColor = color; g.shadowBlur = 9 * g.getTransform().a; g.lineWidth = 4; draw(); g.restore(); };
+    if (f.power > 0) {
+      const off = (f.alpha - f.spec.approach.angle) * 180 / Math.PI;
+      if (off > 1) glow('#ff4a36', () => { g.beginPath(); g.moveTo(304, 935); g.lineTo(312, 949); g.lineTo(320, 935); g.stroke(); });
+      if (Math.abs(off) < 2) glow('#46ff7e', () => { g.beginPath(); g.arc(312, 968, 7.5, 0, 7); g.stroke(); });
+      if (off < -1) glow('#ffc53a', () => { g.beginPath(); g.moveTo(304, 1001); g.lineTo(312, 987); g.lineTo(320, 1001); g.stroke(); });
+      // The dark lamps on the panel: care on the left, danger on the right. Which one says what is by judgement.
+      const sign = (x: number, y: number, wide: number, color: string, a: string, b: string) => glow(color, () => {
+        g.beginPath(); g.roundRect(x, y, wide, 16, 2); g.fill(); g.shadowBlur = 0; g.fillStyle = '#140d06'; g.font = '700 8px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText(a, x + wide / 2, y + 4.5, wide - 3); g.fillText(b, x + wide / 2, y + 12, wide - 3);
+      });
+      const blink = performance.now() % 500 < 320, engine = f.flameout || f.starved, wheels = f.wheelsForgotten || f.gearJammed || f.gearTooFast;
+      if (f.lowFuel || engine || wheels || f.tooFast) sign(160, 1212, 39, '#ffb52e', 'MASTER', 'CAUTION');
+      if (engine && blink) sign(949, 1230, 34, '#ff4a36', 'ENG', 'FAIL');
+      if (wheels && blink) sign(949, 1250, 34, '#ff4a36', 'LDG', 'CONFIG');
+    }
+
     horizon(557, 1578, 68, pitch, bank);
     compass(555, 1807, 75, heading + BEARING);
 
