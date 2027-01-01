@@ -286,6 +286,8 @@ export function createHud(canvas: HTMLCanvasElement) {
     /** Without current the glass is empty; when it comes the symbols flicker up. */
     wake(power: number) { const o = power >= 1 ? '' : String(power * (Math.random() < 0.3 ? 0.5 : 1)); if (canvas.style.opacity !== o) canvas.style.opacity = o; },
 
+    /** Dims all that stands on it so far */
+    fade(left: number) { if (left < 1) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-in'; g.fillStyle = `rgba(0,0,0,${left.toFixed(2)})`; g.fillRect(0, 0, canvas.width, canvas.height); g.restore(); } },
     /** Plain numbers for the outside view: the same units as in the cockpit, and everyday ones below. */
     drawOutside(f: Flight, top: number) {
       boxes = []; tinted = null; outlined = false; g.clearRect(0, 0, w, h);
