@@ -459,12 +459,14 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
   const [lx, ly, lz] = look.lamps.red;
   lamp(0xff2a1c, -lx, ly, lz); lamp(0x2aff7a, lx, ly, lz);
   const tips = [...lamps.children];
+  /** No trailing edge goes further down than this, whatever is asked of it at once */
+  const lowest = 0.78;
   for (const p of look.lamps.white) lamp(0xfff4dd, ...p);
 
   // The nozzle's petals hinge at the root: the further back a point lies, the more it moves in or out.
   const petals = mesh('nozzle').geometry.getAttribute('position') as InterleavedBufferAttribute, rest = petals.data.array.slice() as Float32Array;
   let before = 0;
-  let burns = true, flash = 0, flex = 0, pace = 0;
+  let burns = true, flash = 0, toe = 0, flex = 0, pace = 0;
   const beam = new Vector3();
   let front = Infinity, back = -Infinity, set = 1;
   for (let i = 2; i < rest.length; i += STEP) { front = Math.min(front, rest[i]); back = Math.max(back, rest[i]); }
@@ -521,18 +523,21 @@ export function createJet(assets: JetFiles, look: LookSpec, gun?: Plane['gun']) 
         flat.copy(f.quat).invert(); underneath.position.set(0, groundHeight(f.pos.x, f.pos.z) + 0.03 - f.pos.y, 0).applyQuaternion(flat);
         underneath.quaternion.copy(flat).multiply(course.setFromAxisAngle(UP, -f.attitude().heading));
       }
+      // On the wheels with the flaps out the rudders stand inwards and press the tail down; they straighten while the nose comes up.
+      const inward = look.toe && f.onGround && f.flaps > 0.25 ? look.toe * clamp(1 - f.alpha / 0.21, 0, 1) * (1 - f.airbrake) : 0;
+      toe += clamp(inward - toe, -dt, dt);
       // Positive angles turn a trailing edge down on both sides.
       for (const [side, sign] of [['R', 1], ['L', -1]] as const) {
         // Without a separate air brake the flaps rise and both rudders turn outwards.
         const splay = twoFins ? f.airbrake : 0;
         // The F-22 has two on each wing: the outer pair rises and the inner one drops, which brakes without lifting the jet.
-        turn(`flap${side}`, s.flap - sign * s.aileron * (ailerons ? 0.7 : 1) + splay * (ailerons ? 0.5 : -0.45));
-        turn(`ail${side}`, s.flap * 0.6 - sign * s.aileron - splay * 0.6);
+        turn(`flap${side}`, Math.min(lowest, s.flap - sign * s.aileron * (ailerons ? 0.7 : 1) + splay * (ailerons ? 0.5 : -0.45)));
+        turn(`ail${side}`, Math.min(lowest, s.flap * (look.toe ? 0.6 + 0.4 * f.flaps : 0.6) - sign * s.aileron - splay * 0.6));
         turn(`slat${side}`, -Math.min(f.spec.lead, s.slat + splay * 0.2));
         turn(`stab${side}`, s.elevator - sign * s.aileron * 0.35);
         turn(`brakeU${side}`, -f.airbrake * 0.95);
         turn(`brakeD${side}`, f.airbrake * 0.95);
-        if (twoFins) turn(`rudder${side}`, sign * s.rudder + splay * 0.45);
+        if (twoFins) turn(`rudder${side}`, sign * s.rudder + splay * 0.45 - toe);
         // Legs fold after the doors have opened.
         const fold = 1 - (wheels.noseFirst ? down(f.gear, 0.14, 0.42) : down(f.gear, 0.12, 0.8));
         const leg = parts.get(`gear${side}`)!;
