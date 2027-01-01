@@ -3,6 +3,7 @@ import './hangar.css';
 import {
   ACESFilmicToneMapping, CircleGeometry, Color, DirectionalLight, HemisphereLight, Mesh, MeshBasicMaterial, PCFShadowMap, PMREMGenerator, PerspectiveCamera, Quaternion,
   Matrix4, Scene, Vector3, WebGLRenderer, type MeshStandardMaterial,
+  type Light, type Object3D,
 } from 'three';
 import { loadAssets, loadJet, loadWinter, sharpenAll, type Assets, type JetFiles } from './assets';
 import { Sound } from './audio';
@@ -1608,6 +1609,18 @@ function sense(dt: number) {
 
 /** Whether the world outside has something that the screen has not drawn yet */
 let unseen = true;
+/** The hangar stands open at once. Behind it the world is made ready piece by piece, one a frame, so that nothing stands still meanwhile; a flight that begins sooner simply makes the rest itself. */
+let pieces: Object3D[] | null = null, making: Promise<unknown>[] = [], made = false, painted = 0;
+function behind() {
+  if (++painted < 3) return false;
+  if (made) return true;
+  pieces ??= [...world.children.filter((o) => o.visible && !(o as Light).isLight), craft.jet.group];
+  const next = pieces.shift();
+  // The jet stands in the hangar now, and is lit there by other lamps.
+  if (next) making.push(renderer.compileAsync(next, eye, world).catch(() => { /* the first picture makes it */ }));
+  else if (making.length) { const all = making; making = []; void Promise.all(all).then(() => { made = true; }); }
+  return false;
+}
 /** Out of the hangar, into the world */
 function roll() { hall.give(reflections); world.add(craft.jet.group); eye.near = 3; }
 function indoors(dt: number) {
@@ -1720,7 +1733,7 @@ function frame(now: number) {
   sliding = mode === 'over' && watching && flight.crash ? flight.skate(dt) : 0;
   if (sliding > 4 && (dusty += dt) > 0.05) { dusty = 0; const r = flight.onPavement() ? 0.35 : 1; smoke.puff(v.copy(flight.pos).setY(groundHeight(flight.pos.x, flight.pos.z) + 0.3), push.copy(flight.vel).multiplyScalar(0.25).setY(1.5), 1.6 + r, 2.2, 4 * r + 1.5, 0.42 * r); }
   // In the hangar nothing else is drawn; the airfield is drawn once behind it whenever something of it is new, so that the flight begins without a stop.
-  if (mode === 'menu' && !unseen) { indoors(dt); return; }
+  if (mode === 'menu' && !(unseen && behind())) { indoors(dt); return; }
   if (craft.jet.group.parent !== world) roll();
   unseen = false;
   const { jet, cockpit, screens } = craft;
