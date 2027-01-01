@@ -134,6 +134,7 @@ export function solidMaterial(materials: DataArrayTexture, shade: { map: Texture
         vec3 n = normalize(nrm), ray = w - cameraPosition, v = normalize(ray);
         vec3 c = vTint;
         if (vKind.x > -0.5) c *= texture(sheet, vec3(vUv, floor(vKind.x + 0.5))).rgb;
+        vec3 bare = c;
         float sunny = max(dot(n, SUN), 0.0);
         if (sunny > 0.0) sunny = mix(sunny * sunlit(n), 0.25, uRain);
         vec3 light = vec3(1.0, 0.90, 0.76) * 1.55 * sunny + mix(vec3(0.27, 0.25, 0.20), vec3(0.42, 0.52, 0.68), n.y * 0.5 + 0.5) * 0.85;
@@ -147,6 +148,11 @@ export function solidMaterial(materials: DataArrayTexture, shade: { map: Texture
           vec3 wall = texture(sheet, vec3(vUv, floor(vKind.x + 0.5))).rgb; float pane = smoothstep(0.16, 0.05, wall.r) * step(abs(n.y), 0.5), cab = step(abs(vKind.x - ${M.CAB.toFixed(1)}), 0.5);
           vec2 room = floor(vec2(vUv.x * 3.0, vUv.y * 2.0)); float on = step(0.58, fract(sin(dot(room + floor(w.xz / 40.0), vec2(127.1, 311.7))) * 4375.85));
           lamp = veil(mix(vec3(0.30, 0.205, 0.105) * on * (0.6 + 0.4 * fract(room.x * 0.37)), vec3(0.035, 0.06, 0.05), cab) * pane, ray, cameraPosition.y);
+        }
+        if (uNight > 0.0) {
+          // The floodlights of the apron also fall on the walls that face them.
+          vec3 to = vec3(352.0, 25.0, clamp(floor(w.z / 110.0 + 0.5), -3.0, 3.0) * 110.0) - w; float r2 = dot(to, to);
+          lamp += veil(bare * vec3(0.95, 0.74, 0.46) * 1500.0 / (r2 + 2200.0) * exp(-r2 / 32000.0) * max(dot(n, to), 0.0) / sqrt(r2 + 1.0), ray, cameraPosition.y);
         }
         // The floodlights' glass over the apron
         if (uNight > 0.0 && w.y > 24.9 && w.y < 25.9 && vKind.y > 0.55 && vKind.y < 0.65) lamp = vec3(2.2, 1.9, 1.4);

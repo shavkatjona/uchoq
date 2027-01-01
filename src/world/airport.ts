@@ -8,7 +8,7 @@ import { columns, corners, summed } from '../pack';
 import type { PlaneId } from '../planes';
 import { EXITS, LINED, PAVED, SHELTERS, STANDS, TAXI, along, type Route, type Strip } from '../sim/field';
 import { RUNWAY } from '../sim/terrain-height';
-import { AIR, FOG_THICK, FOG_TOP, LID, SUN_DIR, WEATHER } from './air';
+import { AIR, SPILL, FOG_THICK, FOG_TOP, LID, SUN_DIR, WEATHER } from './air';
 import { createBustle } from './bustle';
 import { grit } from './grit';
 import { Builder, M, TALL, solidMaterial, type Skin } from './solid';
@@ -50,7 +50,7 @@ function paving(a: Assets) {
       void main(){ w = position; vSide = side; vSize = size; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `precision highp sampler2DArray;
       varying vec3 w, vSide, vSize; uniform sampler2DArray sheet; uniform sampler2D grain, stones; uniform vec4 jet; uniform vec3 wheel;
-      ${AIR}
+      ${AIR} ${SPILL}
       vec3 photo(float layer, vec2 p){ return texture(sheet, vec3(p, layer)).rgb; }
       /** The same picture at two sizes and turns, so the eye finds no repeat. */
       vec3 broken(float layer, vec2 p, float size, float n){
@@ -138,7 +138,8 @@ function paving(a: Assets) {
         if (kind == 4.0) alpha *= 0.85;
         // The same sun as on the grass around it
         c *= vec3(1.0, 0.93, 0.82) * 1.18;
-        gl_FragColor = vec4(air(c, ray, cameraPosition.y), alpha);
+        vec3 near = uNight > 0.0 && d < 6000.0 ? veil(c * spill(p), ray, cameraPosition.y) * uNight : vec3(0.0);
+        gl_FragColor = vec4(air(c, ray, cameraPosition.y) + near, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -553,12 +554,12 @@ function lights(points: number[], colors: number[], size: number, day = 1) {
         if (uDeck > 0.0) f *= exp(-d * clamp((cameraPosition.y - ${LID.toFixed(1)}) / max(cameraPosition.y - position.y, 1.0), 0.0, 1.0) / 200.0); // nothing shines through the rain cloud
         gl_PointSize = clamp(size * scale * 900.0 / d * (1.0 + 1.3 * uNight + uFog), 1.9 * scale * (1.0 + 0.35 * uNight), (9.0 + 9.0 * uNight + 9.0 * uFog) * scale);
         // Only a lamp near enough to be more than a dot has a glow round it; that glow stands before the ground, not half sunk in it.
-        glow = uFog * smoothstep(3.0, 9.0, gl_PointSize / scale); gl_PointSize *= 1.0 + 1.6 * glow; mv.xyz *= 1.0 - 4.0 * uFog / max(d, 12.0);
+        glow = max(uFog, 0.85 * uNight) * smoothstep(3.0, 9.0, gl_PointSize / scale); gl_PointSize *= 1.0 + 1.6 * glow; mv.xyz *= 1.0 - 4.0 * max(uFog, uNight) / max(d, 12.0);
         gl_Position = projectionMatrix * mv; gl_Position.z -= 0.0002 * gl_Position.w; }`,
-    fragmentShader: `varying vec3 c; varying float f, glow;
+    fragmentShader: `varying vec3 c; varying float f, glow; uniform float uNight;
       void main(){ float r = length(gl_PointCoord - .5) * 2.0, wide = max(1.0 - r, 0.0);
         // The droplets round a lamp catch its light: a small bright heart in a wide soft glow.
-        gl_FragColor = vec4(c * mix(smoothstep(1., .1, r) * 1.3, smoothstep(0.26, 0.06, r) * 0.9 + 0.30 * wide * wide * wide, glow) * f, 1.0); ${SIGHT} }`,
+        gl_FragColor = vec4(c * mix(smoothstep(1., .1, r) * 1.3, smoothstep(0.26, 0.06, r) * 0.9 + (0.30 - 0.18 * uNight) * wide * wide * wide, glow) * f, 1.0); ${SIGHT} }`,
   });
   const p = new Points(g, m);
   p.frustumCulled = false;
