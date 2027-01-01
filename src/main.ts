@@ -16,7 +16,7 @@ import { classicPanel } from './jet/gauges';
 import { createInside, FLOOD, ahead as hidden } from './jet/inside';
 import { createJet, CUT } from './jet/model';
 import { readings } from './jet/readings';
-import { HORNET, hornetPanel } from './jet/hornet';
+import { HORNET, clean, hornetPanel } from './jet/hornet';
 import { RAPTOR, raptorPanel } from './jet/raptor';
 import { PANORAMA, panoramaPanel } from './jet/panorama';
 import { touch } from './jet/touch';
@@ -448,9 +448,13 @@ function turnHead(dt: number) {
   const above = chase ? Math.max(0, chaseUp - 0.3) * (1 - round_) + round_ * clamp(chaseUp + Math.atan((0.4 * canvasHeight - view.boresight.y) / F), -0.6, 1.25) : free ? (1 - round_) * Math.max(0, want.y - reach.up) / F * 2 + round_ * clamp(want.y / F * 1.5, -0.6, 2) : 0;
   gaze.up += (Math.min(1.25, above) - gaze.up) * k; if (Math.abs(gaze.up) < 1e-4) gaze.up = 0;
   // Upright the picture reaches only a little past the screen: as soon as its edge comes into sight, the cockpit in depth has to stand behind it.
-  const spare = wide ? Infinity : Math.max(4, -ahead.left - 3), slid = Math.abs(head.x);
+  // Sideways the flat struts beside the picture give way to it, little by little.
+  const spare = wide ? 12 : Math.max(4, -ahead.left - 3), slid = Math.abs(head.x);
   if (tall !== (gaze.side !== 0 || gaze.up !== 0 || slid > (tall ? spare - 5 : spare))) stretch(!tall);
-  if (tall) craft.cockpit.blend(Math.max(smooth((slid - spare) / 10), smooth(Math.abs(gaze.side) / 0.12), smooth(Math.abs(gaze.up) / 0.12)));
+  if (tall) {
+    const turned = Math.max(smooth((slid - spare) / (wide ? 60 : 10)), smooth(Math.abs(gaze.side) / 0.12), smooth(Math.abs(gaze.up) / 0.12));
+    craft.cockpit.blend(turned); if (craft.room.userData.cord) craft.room.userData.cord.opacity = turned * 0.8;
+  }
   // The head sinks under load, nods with the brakes, is pressed back by the burner, and the whole seat trembles.
   const rough = roughness(), dip = Math.max(-11, pilot.sag + pilot.jolt - pull * 0.7 + wobble(clock * 17, 1) * rough * 1.5) * ahead.scale;
   const aside = head.x + (wobble(clock * 14, 2) * rough * 0.9 - pilot.sway) * ahead.scale;
@@ -485,7 +489,7 @@ function drawOwn() {
   under.forEach((o, i) => { kept[i] = o.visible; o.visible = o === jet.group || (o as DirectionalLight).isLight === true; });
   room.visible = true; const feet = room.getObjectByName('feet')!, bow = feet.children[0] as Mesh | undefined; feet.visible = !wide;
   if (bow) bow.morphTargetInfluences![0] = (view.lens / view.focal - 1) * (1 - smooth(Math.abs(gaze.side) / 1.1));
-  if (!wide) CUT.value.fromArray(hidden(craft.plane.id, craft.plane.look.eye)); FLOOD.value = WEATHER.uNight.value * 0.9; eye.near = 0.06; eye.far = 60; eye.updateProjectionMatrix();
+  CUT.value.fromArray(hidden(craft.plane.id, craft.plane.look.eye)); FLOOD.value = WEATHER.uNight.value * 0.9; eye.near = 0.06; eye.far = 60; eye.updateProjectionMatrix();
   renderer.clearDepth(); renderer.render(world, eye);
   eye.near = near; eye.far = far; eye.updateProjectionMatrix(); room.visible = false; FLOOD.value = 0; CUT.value.set(1e3, -1e3, 0);
   under.forEach((o, i) => { o.visible = kept[i]; });
@@ -1683,10 +1687,14 @@ stage.addEventListener('pointerup', (e) => {
   // In a fight the thumb comes down in a hurry: beside a weapon's button it meant the button.
   const missed = ['fire', 'rocket', 'decoy', 'track'].some((b) => { const r = $(b).getBoundingClientRect(); return r.width > 0 && Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2) < r.width / 2 + 18; });
   if (!quick || missed || mode !== 'flying' || outside || taught || flight.power <= 0.9) return;
-  // The F-16's left screen turns its page.
+  // The F-16's and F/A-18E's left screen turns its page.
   const swapped = craft.plane.id === 'f16' && touch.swapped, chart = swapped ? craft.cockpit.state : craft.cockpit.map;
   const [px, py] = craft.cockpit.under(e.clientX, e.clientY), [sl, st, sw, sh] = swapped ? craft.cockpit.map : craft.cockpit.state;
-  if (craft.plane.id === 'f16' && px > sl && px < sl + sw && py > st && py < st + sh) { touch.radar = !(touch.radar ?? (!flight.controls.gearDown && !flight.onGround)); touch.x = px; touch.y = py; touch.at = performance.now(); nextPanel = nextDials = 0; return; }
+  const id = craft.plane.id;
+  if ((id === 'f16' || id === 'f18') && px > sl && px < sl + sw && py > st && py < st + sh) {
+    if (id === 'f16') touch.radar = !(touch.radar ?? (!flight.controls.gearDown && !flight.onGround)); else touch.controls = !(touch.controls ?? clean(flight));
+    touch.x = px; touch.y = py; touch.at = performance.now(); nextPanel = nextDials = 0; return;
+  }
   if (touch.press(px, py, performance.now(), craft.plane.id === 'f35' ? undefined : chart)) nextPanel = nextDials = 0;
 });
 

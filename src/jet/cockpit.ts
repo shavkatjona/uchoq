@@ -132,7 +132,7 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
   const g = canvas.getContext('2d')!;
   let k = 1, rest = 0, small = false;
   const inv = new Quaternion(), sun = new Vector3(); const washed = { most: 0, mid: 0, tone: '' };
-  let melted = '', mood = 'x', lastShade = -1, url = '', shown = false, spilt = 0;
+  let melted = '', broad = false, mood = 'x', lastShade = -1, url = '', shown = false, spilt = 0;
   void panel.then((u) => { url = u; if (shown) wear(); });
   function wear() {
     if (image.src === url) return;
@@ -157,7 +157,7 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
       const stand = Math.min(controlsTop - spec.screensBottom * scale + LOWER * scale, 80);
       const top = wide ? height - spec.wide.bottom * scale : stand - Math.min(spec.raise ?? 64, Math.max(0, stand + spec.symbols.top * scale - clear)), lowered = Math.max(0, top - controlsTop + spec.screensBottom * scale);
       const left = (width - GRID.w * scale) / 2;
-      root.classList.toggle('wide', wide);
+      root.classList.toggle('wide', broad = wide);
       root.style.setProperty('--sides', spec.sides ?? '29%'); root.style.setProperty('--glass', spec.glass ?? '27.5%');
       root.classList.toggle('helmet', spec.symbols.helmet);
       rails.style.display = wide ? 'block' : 'none';
@@ -197,7 +197,11 @@ export function createCockpit(panel: Promise<string>, spec: PanelSpec, drawPanel
     /** While the head is turned the picture's sides melt into the cockpit drawn behind it. */
     melt(on: boolean) { root.classList.toggle('turned', on); },
     /** How far they have melted, 0 to 1: it must not happen at a stroke */
-    blend(k: number) { const edge = `rgba(0,0,0,${(1 - k).toFixed(2)})`; if (edge !== melted) root.style.setProperty('--edge', melted = edge); },
+    blend(k: number) {
+      // Sideways the picture's own edge goes first, the struts beside it take longer.
+      const edge = Math.max(0, 1 - k * (broad ? 4 : 1)).toFixed(2), struts = (1 - k).toFixed(2); if (edge + struts === melted) return;
+      melted = edge + struts; root.style.setProperty('--edge', `rgba(0,0,0,${edge})`); root.style.setProperty('--struts', struts);
+    },
 
     draw(f: Flight) {
       g.setTransform(1, 0, 0, 1, 0, 0);

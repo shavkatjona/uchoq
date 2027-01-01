@@ -20,7 +20,7 @@ export function createFlareScene() {
   const smoke = new Points(g, new ShaderMaterial({
     transparent: true, depthWrite: false, uniforms,
     // born: moment, lifetime, a number of its own, and 1 for a spark, 0.7 for a small one off dragged metal, -1 for the black smoke of a burning jet, 0.3 for the thread of damp air behind a wing's tip
-    vertexShader: `attribute vec4 born; attribute vec3 drift; uniform float high, now; varying vec4 l; varying vec3 ray, sun; varying float hot;
+    vertexShader: `attribute vec4 born; attribute vec3 drift; uniform float high, now; varying vec4 l; varying vec3 ray, sun; varying float hot, clump;
       ${AIR}
       void main(){ float t = now - born.x, k = t / born.y; vec3 p = position;
         float slow = 1.0 - exp(-t * 2.2);
@@ -34,9 +34,14 @@ export function createFlareScene() {
         // White smoke is thin: close to the eye one looks through it into the gaps. Without this the trail of one's own missile stood before
         // the jet like a white wall for seconds. How thin is by judgement.
         away *= 1.0 - 0.93 * (1.0 - spark) * (1.0 - step(0.5, soot)) * smoothstep(0.10, 0.36, px / high);
+        // Burning fuel gives smoke in billows, not in a smooth band: once the puffs have grown into each other, only some of them stay dense, and
+        // whole stretches are lighter or darker. All equally dense, they lay on each other as one flat black shape. Measures by judgement.
+        float grown = soot * smoothstep(0.25, 1.1, t); away *= 1.0 - grown * (0.9 - 0.9 * smoothstep(0.5, 0.75, fract(born.z * 7.31)));
+        away *= 1.0 - 0.45 * step(0.5, soot) * smoothstep(0.10, 0.5, px / high);
+        clump = 0.5 + 0.5 * sin(position.x * 0.13 + position.z * 0.17 + 1.7 * sin(position.y * 0.11 + position.x * 0.07));
         l = vec4(k, born.z, born.w, away * (1.0 - smoothstep(0.35, 1.0, k)) * min(1.0, t * 14.0)); hot = exp(-t * mix(9.0, 14.0, soot)) * (1.0 + 1.4 * soot) * (1.0 - thin);
         if (k < 0.0 || k > 1.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`,
-    fragmentShader: `varying vec4 l; varying vec3 ray, sun; varying float hot;
+    fragmentShader: `varying vec4 l; varying vec3 ray, sun; varying float hot, clump;
       ${AIR}
       void main(){ vec2 c = vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y) * 2.0 - 1.0; float r = length(c); if (r > 1.0) discard;
         if (l.z > 0.5) { gl_FragColor = vec4(mix(vec3(1.0, 0.85, 0.55), vec3(1.0, 0.35, 0.08), l.z > 0.9 ? l.x : 0.3 + 0.7 * l.x), (1.0 - r * r) * l.w);
@@ -44,7 +49,7 @@ export function createFlareScene() {
           float a = atan(c.y, c.x); r *= 1.0 + 0.13 * sin(a * 3.0 + l.y * 40.0) + 0.08 * sin(a * 7.0 - l.y * 90.0);
           float m = smoothstep(1.0, 0.25, r), lit = 0.62 + 0.38 * clamp(dot(vec3(c, sqrt(max(0.0, 1.0 - dot(c, c)))), sun), -0.4, 1.0);
           vec3 col = mix(vec3(0.56, 0.60, 0.68), vec3(1.0, 0.985, 0.95), lit) * 1.05 + vec3(1.0, 0.62, 0.28) * hot * 0.9;
-          if (l.z < -0.5) col = vec3(0.075, 0.07, 0.068) * (0.6 + 0.9 * lit) + vec3(1.5, 0.5, 0.08) * hot * hot * smoothstep(0.55, 1.0, l.y);
+          if (l.z < -0.5) col = vec3(0.075, 0.07, 0.068) * (0.4 + 1.9 * lit * lit) * (0.55 + 0.45 * clump + 0.55 * l.y) + vec3(1.5, 0.5, 0.08) * hot * hot * smoothstep(0.55, 1.0, l.y);
           gl_FragColor = vec4(air(col, ray, cameraPosition.y), m * l.w * mix(l.z < -0.5 ? 0.95 : 0.78, l.z < -0.5 ? 0.5 : 0.26, smoothstep(0.0, 0.8, l.x)));
         }
         #include <tonemapping_fragment>
@@ -57,7 +62,8 @@ export function createFlareScene() {
   const vertexShader = (glow: boolean) => `attribute vec2 look; uniform float high; varying float b;
     void main(){ vec4 p = viewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p; b = look.y;
       float px = look.x * projectionMatrix[1][1] * high / max(-p.z, 0.1);
-      gl_PointSize = ${glow ? 'clamp(px * 5.0, 22.0 * min(1.0, look.x * 1.4), 420.0) * step(0.62, look.x)' : 'clamp(px, 3.2 * min(1.0, look.x * 1.4), 200.0)'}; if (look.y <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`;
+      b *= ${glow ? 'mix(0.16, 1.0, smoothstep(0.1, 1.0, px * 5.0 / (high * 0.045)))' : '1.0'}; // far away the glares of a whole volley lie on top of each other: faint enough to stay a handful of sparkling points and not a white disc
+      gl_PointSize = ${glow ? 'clamp(px * 5.0, high * 0.017, 420.0) * step(0.62, look.x)' : 'clamp(px, 3.2 * min(1.0, look.x * 1.4), 200.0)'}; if (look.y <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`;
   const flame = new Points(fg, new ShaderMaterial({
     transparent: true, depthWrite: false, uniforms, vertexShader: vertexShader(false),
     // White where it burns, a rim of yellow
