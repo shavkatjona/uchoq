@@ -434,6 +434,13 @@ function groundMaterial(a: Assets) {
         bool corn = sown < 0.5 || (sown > 0.72 && sown < 0.88);
         float rows = (crop.r - 0.45) * (0.25 + 0.5 * fract(pick * 7.0)) * (corn ? 0.16 : 0.60) * exp(-d / 420.0) + ((crop.g - 0.5) * 1.3 + (crop.b - 0.5) * 0.9 * smoothstep(150.0, 900.0, d)) * smoothstep(-200.0, 900.0, d);
         if (corn && d < 3000.0) { float u = pick < 0.5 ? q2.x : q2.y; rows -= 0.42 * line(abs(abs(mod(u + 0.5 * a2.g, 16.0) - 8.0) - 0.9), 0.28, fwidth(u)) * smoothstep(3000.0, 1200.0, d); }
+        float dug = 0.0;
+        if (d < 1100.0) {
+          // Close by, what rushes past: uneven growth with thin spots, and the earth ditches that bring the water across the rows, every 40 m.
+          float v = pick < 0.5 ? q2.y : q2.x, near_ = smoothstep(1100.0, 250.0, d), ditch = abs(mod(v + 1.6 * a2.b + 0.5 * a1.g, 40.0) - 20.0), wv = fwidth(v);
+          dug = line(ditch, 0.45 + 0.3 * a1.r, wv) * near_;
+          rows += near_ * (0.60 * a2.b + 0.55 * a1.b * f1 + 0.20 * line(abs(ditch - 1.5), 0.8, wv) - 0.22 * smoothstep(0.08, 0.24, a2.r * 0.8 + 0.6 * a1.r * f1)); rows = max(rows, -0.55);
+        }
         vec2 rim = min(in2, vec2(200.0, 320.0) - in2);
         float edge = min(rim.x, rim.y) + a2.r * 1.5;
         float track = (1.0 - smoothstep(1.8, 2.6, edge)) * (1.0 - 0.6 * smoothstep(0.45, 0.3, edge)), verge = smoothstep(2.4, 3.2, edge) * (1.0 - smoothstep(4.5, 7.0, edge));
@@ -441,6 +448,7 @@ function groundMaterial(a: Assets) {
         vec3 farm = mix(c, mix(soft, c, 0.18), flat_) * (1.0 + rows * (0.4 + 0.6 * flat_));
         // The satellite's camera made dry fields orange: from low down the soil here is a pale greyish brown.
         farm = mix(farm, dot(farm, vec3(0.3, 0.6, 0.1)) * vec3(1.20, 0.98, 0.70), 0.75 * smoothstep(1.16, 1.45, farm.r / max(farm.g, 0.002)) * smoothstep(3000.0, 1200.0, d));
+        farm = mix(farm, vec3(0.150, 0.118, 0.080), dug * flat_ * 0.8);
         farm = mix(farm, vec3(0.30, 0.245, 0.165) * (0.8 + crop.g * 0.4), track * flat_ * 0.8 * min(1.0, 4.0 / pixel));
         farm = mix(farm, vec3(0.075, 0.095, 0.035) * (0.6 + crop.g), verge * flat_ * 0.7);
         c = mix(c, farm, (1.0 - built) * plain * mix(smoothstep(8000.0, 5200.0, d), smoothstep(-0.03, 0.03, exp(-d / 5200.0) - 0.25 - 0.26 * clamp(0.5 + 1.6 * (textureLod(detail, cell / 31.0, 4.0).g - 0.5), 0.0, 1.0) - 0.04 * fract(pick * 53.0)), charted)); // whole fields at a time, district by district: two patterns half seen through each other look like a net
@@ -457,7 +465,7 @@ function groundMaterial(a: Assets) {
             float lot = fract(sin(floor(along / 310.0) * 12.99 + n1 * 7.7) * 437.5), part = (i == 0 ? r1.x - (id.x + 0.5) * G.x : r1.y - (id.y + 0.5) * G.y) > 0.0 ? step(0.30, lot) : step(lot, 0.62);
             float gap = floor(along / 9.0), tall = 2.6 + 1.9 * fract(sin(gap * 3.7 + n1) * 91.7), rows = part * mix(smoothstep(tall + 0.6, tall - 0.6, length(vec2(off - 13.5, along - (gap + 0.5) * 9.0))), 0.62 * line(abs(off - 13.5), 4.5, w1), smoothstep(1.5, 5.0, pixel));
             c = mix(c, vec3(0.045, 0.070, 0.026) * (0.8 + 0.8 * a1.g), rows * here * 0.85 * smoothstep(400.0, 1000.0, d));
-            c = mix(c, vec3(0.19, 0.175, 0.155), line(off, 4.0, w1) * here * 0.8);
+            c = mix(c, vec3(0.19, 0.175, 0.155), line(off, 2.8 + 0.8 * a2.r, w1) * here * 0.8);
           }
           float bend = sin(p.x / 2300.0 + 1.3 * sin(p.y / 1900.0)) + sin(p.y / 2000.0 + 1.1 * sin(p.x / 1500.0 + 2.0)) + 0.10 * sin(p.x / 310.0 + p.y / 430.0), wet = abs(bend) * 1300.0 + 40.0 * a3.r, w2 = max(fwidth(bend) * 1300.0, 0.3);
           if (wet < 160.0 + 2.0 * w2) {
@@ -488,6 +496,14 @@ function groundMaterial(a: Assets) {
           // Gullies and stony ribs, borrowed from the same photograph at a larger size
           float ribs = dot(texture(sheet, vec3(p / 63.0, 10.0)).rgb, vec3(0.333)) / 0.135;
           c *= mix(1.0, clamp(ribs, 0.5, 1.6), 0.6 * seen * exp(-d / 9000.0));
+          // Herds have trodden every grassy slope into small steps along its height lines, and here and there a worn path runs along it.
+          if (d < 2200.0 && slope > 0.008) {
+            float fall = sqrt(slope * (2.0 - slope)) / (1.0 - slope), h = w.y + 0.55 * a2.g + 0.18 * a1.r * f1 + 3.0 * a3.r, wide = max(fwidth(w.y), 0.02);
+            float stair = abs(fract(h / 1.1) - 0.5) * 1.1, herd = smoothstep(0.12, 0.26, fall) * smoothstep(0.95, 0.6, fall) * clamp(0.65 + 1.8 * a3.b + 0.8 * a2.r, 0.0, 1.0) * wild;
+            c *= 1.0 + herd * 0.80 * clamp(0.75 + 1.9 * a2.b + 0.8 * a1.b * f1, 0.0, 1.0) * (0.26 - smoothstep(0.10 + 0.5 * wide, 0.34 + 0.8 * wide, stair)) * smoothstep(0.75, 0.25, wide) * exp(-d / 900.0);
+            float path = abs(fract((w.y + 7.0 * a3.g + 0.8 * a2.b) / 17.0) - 0.5) * 17.0 / fall, w3 = wide / fall;
+            c = mix(c, vec3(0.30, 0.25, 0.175), herd * 0.62 * line(path, 0.55, w3) * smoothstep(-0.06, 0.10, a3.r + 0.5 * a4.b));
+          }
         }
         if (inside > -90.0) {
           float stones = dot(texture(sheet, vec3(p / 31.0, 11.0)).rgb, vec3(0.333)) / 0.246, bars = clamp(0.5 + 1.3 * a3.b + 0.9 * a2.g, 0.0, 1.0);
@@ -518,7 +534,7 @@ function groundMaterial(a: Assets) {
           // Grass grows in the hollows, the backs are bleached; both paler than the satellite's stretched green
           float back = 0.45 * s1 + 0.4 * s2 + 0.15 * s3, tone = dot(c, vec3(0.3, 0.6, 0.1));
           // Stretched over a slope, the picture's dark spots are blots far larger than any bush: they are drawn together towards the middle tone.
-          float calm = 0.75 * hilly * smoothstep(26000.0, 11000.0, d); tone = mix(tone, 0.125 * pow(max(tone, 0.004) / 0.125, 0.5), calm);
+          float calm = 0.75 * hilly * smoothstep(26000.0, 11000.0, d); tone = mix(tone, 0.125 * pow(max(tone, 0.004) / 0.125, mix(0.5, 0.20, by)), mix(calm, hilly, by));
           c = mix(c, mix(vec3(0.80, 0.98, 0.50), vec3(1.22, 0.98, 0.62), smoothstep(0.45, 0.85, back)) * tone, mix(0.55 * hilly, 0.85, calm));
           carve = cut * hilly; c *= clamp(1.0 + 2.0 * carve, 0.5, 1.6);
         }
@@ -603,7 +619,7 @@ function bushes(a: Assets, townAt: (x: number, z: number) => number) {
     return row % 2 ? [(row * 5 % 23) * 200 + 5, (row * 3 % 14) * 320 + 20 + step * 7.4, 1] : [(row * 7 % 23) * 200 + 8 + step * 4.9, (row * 5 % 14) * 320 + 5, 1];
   });
   return scattered(a, home, wide, long, reach, reach, (i) => (home[i][2] === 1 ? (i % 4 ? 3 : 5) : [0, 1, 4, 6, 2][(i * 7 >> 2) % 5]), (x, z, i) => {
-    const poplar = home[i][2] === 1, steep = Math.hypot(groundHeight(x + 40, z) - groundHeight(x, z), groundHeight(x, z + 40) - groundHeight(x, z)), bare = (Math.abs(x) < 640 && Math.abs(z) < 2600) || onLake(x, z, 15) || inRiver(x, z) || townAt(x, z) > 0.35 || (!home[i][2] && steep < 5.5 && i % 16) || (poplar && inGorge(x, z)) || (poplar && Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) > 2.5);
+    const poplar = home[i][2] === 1, steep = Math.hypot(groundHeight(x + 40, z) - groundHeight(x, z), groundHeight(x, z + 40) - groundHeight(x, z)), bare = (Math.abs(x) < 640 && Math.abs(z) < 2600) || onLake(x, z, 15) || inRiver(x, z) || townAt(x, z) > 0.35 || (!home[i][2] && steep < 5.5 && i % 16) || groundHeight(x, z) > 2050 || (poplar && inGorge(x, z)) || (poplar && Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) > 2.5);
     return bare ? 0 : (poplar ? 11 : 4) + (i * 7919 % 100) / 100 * (poplar ? 8 : 6);
   });
 }
@@ -632,7 +648,7 @@ function gardens(a: Assets, townAt: (x: number, z: number) => number) {
 function scrub(a: Assets, townAt: (x: number, z: number) => number) {
   const rnd = random(29), spread = (n: number, size: number) => Array.from({ length: n }, () => [rnd() * size, rnd() * size]);
   const slopes = scattered(a, spread(4200, 1800), 1800, 1800, 900, 900, (i) => (i % 4 ? 6 : 1), (x, z, i) =>
-    (Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) + Math.abs(groundHeight(x, z + 40) - groundHeight(x, z)) < 4.2 || onLake(x, z, 10) || inRiver(x, z) || townAt(x, z) > 0.2 ? 0 : 1.6 + (i * 7919 % 100) / 100 * 2.6));
+    (Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) + Math.abs(groundHeight(x, z + 40) - groundHeight(x, z)) < 4.2 || groundHeight(x, z) > 2050 || onLake(x, z, 10) || inRiver(x, z) || townAt(x, z) > 0.2 ? 0 : 1.6 + (i * 7919 % 100) / 100 * 2.6));
   const tufts = scattered(a, spread(9000, 110), 110, 110, 55, 40, () => 7, (x, z, i) =>
     (Math.abs(x) > 700 || Math.abs(z) > 2200 || paved(x, z, 3) ? 0 : 0.10 + (i * 7919 % 100) / 100 * 0.20), false, 1.3);
   return [slopes, tufts];
@@ -699,7 +715,7 @@ function powerLines(townAt: (x: number, z: number) => number) {
   const spot = (i: number, j: number) => {
     const [x, z] = world(i * STEP + 40, j * ROW + 1290);
     // None near the airfield, and none under the way in to the runway
-    return Math.abs(x) < 1100 && Math.abs(z) < 9000 || inGorge(x, z) || onLake(x, z, 30) || inRiver(x, z, 10) || townAt(x, z) > 0.5 ? null : [x, groundHeight(x, z), z];
+    return Math.abs(x) < 1100 && Math.abs(z) < 9000 || inGorge(x, z) || onLake(x, z, 30) || inRiver(x, z, 10) || townAt(x, z) > 0.5 || groundHeight(x, z) > 1500 ? null : [x, groundHeight(x, z), z];
   };
   return {
     group,
