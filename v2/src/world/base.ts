@@ -119,7 +119,7 @@ export class Base {
     so.position.set(-1060, 6.3, 60); so.rotation.set(0, .5, -1.25); this.sock = so; g.add(so);
   }
   update(eye: THREE.Vector3, t: number) {
-    { const h = world(HANGAR.u, HANGAR.v); this.shop.group.visible = Math.hypot(eye.x - h.x, eye.y, eye.z - h.z) < 600; } // small things in the hangar are not drawn from afar
+    { const h = world(HANGAR.u, HANGAR.v); this.shop.group.visible = Math.hypot(eye.x - h.x, eye.y, eye.z - h.z) < 600; const [u, v] = field(eye); this.shop.near(u - HANGAR.u, v - HANGAR.v); } // small things in the hangar are not drawn from afar
     for (const p of this.papi) { const d = eye.clone().sub(p.at), on = d.x * p.dir.x + d.z * p.dir.z, e = Math.atan2(d.y - 3.2, Math.hypot(d.x, d.z)) * 57.3; p.m.forEach((m, k) => { m.visible = on > 0; const w = clamp((e - (3.5 - k * .33)) / .06 + .5); m.color.setRGB(1.4, .12 + w * 1.25, .06 + w * 1.15).multiplyScalar(Math.exp(-sheet.uMist.value.x * .5 * d.length())); }); }
     // it hangs in still air and stands straight out from about 8 m/s
     if (this.sock) { const { x, z } = this.wind, k = clamp(Math.hypot(x, z) / 8); this.sock.rotation.set(0, Math.atan2(-z, x) - A + Math.sin(t * .9) * .09, -Math.PI + k * Math.PI / 2 + (Math.sin(t * 2.1) * .07 + Math.sin(t * 3.7) * .04) * (.4 + k)); }

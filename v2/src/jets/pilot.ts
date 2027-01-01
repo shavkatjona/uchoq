@@ -81,7 +81,10 @@ export class Pilot {
   /** Sends a hand to a switch; `then` runs when the finger is on it. */
   reach(a: Act, then: () => void) { const p = a.g.getWorldPosition(new THREE.Vector3()); this.root.worldToLocal(p); const h = this.arms[p.x > 0 ? 0 : 1]; if (h.job) { h.done(); } h.job = a; h.at.copy(p); h.done = then; if (h.k > .9) h.k = .6; return h; }
   get busy() { return this.arms.some((a) => a.job); }
-  update(dt: number) {
+  private air = 0; private load = 1;
+  update(dt: number, g = 1) {
+    // breathing, quicker under load; the arms sag when they weigh more
+    this.load += (g - this.load) * Math.min(1, dt * 4); this.air += dt * (1.5 + .35 * clamp(Math.abs(this.load - 1), 0, 6)); const lift = Math.sin(this.air) * .0045 - clamp(this.load - 1, -2, 8) * .0045;
     for (const a of this.arms) {
       if (a.job && !this.root.visible) { a.done(); a.job = null; }
       const go = a.job ? 1 : 0; a.k = clamp(a.k + (go ? 1 : -1) * dt / (go ? .38 : .5)); const e = smooth(0, 1, a.k); if (a.job && a.k >= 1) { a.done(); a.job = null; }
@@ -90,7 +93,7 @@ export class Pilot {
       if (away) { // the finger points from the shoulder to the switch, the hand falls onto it from above
         B.copy(a.at).sub(a.shoulder).normalize(); B.y -= .25; B.normalize(); Q.setFromRotationMatrix(M.lookAt(U.set(0, 0, 0), B, UP)); a.poke.quaternion.copy(Q); a.poke.scale.set(a.side, 1, 1); C.set(.026 * a.side, -.003, .212).applyQuaternion(Q); B.copy(a.at).add(C); B.y += .012; const arc = Math.sin(Math.PI * e) * .07; A.lerp(B, e); A.y += arc; a.poke.position.copy(A).sub(C); }
       // elbow from the two lengths
-      const l1 = .31, l2 = .275; B.copy(A).sub(a.shoulder); const d = Math.min(B.length(), (l1 + l2) * .999); B.normalize(); U.copy(a.pole).addScaledVector(B, -a.pole.dot(B)).normalize(); const c = (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d); C.copy(a.shoulder).addScaledVector(B, l1 * c).addScaledVector(U, l1 * Math.sqrt(Math.max(0, 1 - c * c)));
+      const l1 = .31, l2 = .275; a.shoulder.y = -.30 + lift; B.copy(A).sub(a.shoulder); const d = Math.min(B.length(), (l1 + l2) * .999); B.normalize(); U.copy(a.pole).addScaledVector(B, -a.pole.dot(B)).normalize(); const c = (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d); C.copy(a.shoulder).addScaledVector(B, l1 * c).addScaledVector(U, l1 * Math.sqrt(Math.max(0, 1 - c * c)));
       const lay = (m: THREE.Mesh, from: THREE.Vector3, to: THREE.Vector3) => { m.position.copy(from); m.quaternion.setFromRotationMatrix(M.lookAt(to, from, UP)); }; lay(a.low, A, C); lay(a.high, C, a.shoulder); a.high.scale.set(1.18, 1.18, l1 / .275); a.low.scale.z = A.distanceTo(C) / .275;
     }
   }
