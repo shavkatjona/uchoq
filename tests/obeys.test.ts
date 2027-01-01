@@ -17,7 +17,7 @@ function land(id: keyof typeof PLANES, far: number, run: number) {
 
 function follow(f: Flight, id: keyof typeof PLANES, mission: 'landing' | 'free') {
   const late: string[] = [];
-  const c = f.controls; let text = '';
+  const c = f.controls; let text = '', before = '';
   for (let i = 0; i < (mission === 'free' ? 900 : 400) * 60; i++) {
     if (mission === 'free') f.fuel = 600;
     if (i % 6 === 0) { late.push(hint(f, PLANES[id], mission, 60 + i / 60)); text = late.length > 6 ? late.shift()! : ''; }
@@ -30,6 +30,7 @@ function follow(f: Flight, id: keyof typeof PLANES, mission: 'landing' | 'free')
     c.roll = f.onGround ? (/left stick/.test(text) ? -0.25 : /right stick/.test(text) ? 0.25 : 0) : x;
     c.pitch = (/raise the nose|hold the nose|climb straight/i.test(text) || (/climb( to|$)|and climb/.test(text) && f.vel.y < 5)) && pitch < 0.24 ? (little ? 0.14 : 0.22) : (/stick up/.test(text) && pitch > 0.02) || (/come down/.test(text) && f.vel.y > -6) ? -0.14 : 0;
     if (f.onGround && /brake/i.test(text)) c.brake = true;
+    if (!f.onGround && /tap Brake/.test(text) && !/tap Brake/.test(before)) c.brake = !c.brake; before = text;
     f.update(1 / 60);
     if (f.crash) return false;
     if (f.onGround && f.speed < 3) offs.push(Math.abs(f.pos.x));
@@ -50,7 +51,7 @@ test('whoever only does what the words say gets down on the runway most of the t
 /** The same beginner far from the field with little fuel, at his own speed and bank; he lets the height go up a little in turns. */
 function home(id: keyof typeof PLANES, far: number, k: number, speed: number, lean: number, at?: [number, number]) {
   Math.random = seeded(k + 1); const f = new Flight(); f.spec = PLANES[id].flight; f.startInAir(900, speed, 0.6); const c = f.controls, start = k * 0.785 + 0.3; f.pos.set(Math.cos(start) * far, 900, Math.sin(start) * far); if (at) f.pos.set(at[0], 900, at[1]);
-  const late: string[] = []; let level = 900, keep = speed, text = '', changes = 0, t = 0;
+  const late: string[] = []; let level = 900, keep = speed, text = '', changes = 0, t = 0, before = '';
   for (let i = 0; i < 900 * 60; i++) {
     f.fuel = 600; t = i / 60;
     if (i % 6 === 0) { late.push(hint(f, PLANES[id], 'free', 60 + t)); const now = late.length > 6 ? late.shift()! : ''; if (now.replace(/\d+ NM/g, '') !== text.replace(/\d+ NM/g, '')) changes++; text = now; }
@@ -59,6 +60,7 @@ function home(id: keyof typeof PLANES, far: number, k: number, speed: number, le
     if (text.includes('come down')) level = f.pos.y - 60; else if (to) level = Math.max(level, f.pos.y);
     if (/throttle back|let it slow/.test(text)) keep = Math.min(keep, 128); else if (/add throttle/.test(text)) keep = Math.max(keep, 110);
     c.roll = Math.max(-0.5, Math.min(0.5, (to - bank) * 1.5)); c.pitch = Math.max(-0.3, Math.min(0.5, (level - f.pos.y) * 0.002 - f.vel.y * 0.02 + (1 / Math.cos(Math.min(1.2, Math.abs(bank))) - 1) * 0.25)); c.throttle = Math.max(0.1, Math.min(0.95, 0.35 + (keep - f.speed) * 0.03));
+    if (/tap Brake/.test(text) && !/tap Brake/.test(before)) c.brake = !c.brake; before = text;
     f.update(1 / 60); if (f.crash) break;
   }
   return { in: false, down: false, t, ft: f.pos.y * 3.281, kt: f.indicated * 1.944, togo: f.pos.z, changes };
@@ -81,4 +83,10 @@ test('from beside the line of the runway the words lead straight onto it, not to
     // Up to 311 s before
     expect(r.in, `${id} ${at}`).toBe(true); expect(r.t, `${id} ${at}`).toBeLessThan(170); expect(r.togo, `${id} ${at}`).toBeGreaterThan(8500);
   }
+});
+
+test('a jet that comes home at 460 kt is slowed with the speed brake and does not have to go round', () => {
+  const t = ([[12_000, 15_000], [-7000, 17_000], [3000, 20_000], [-12_000, 9000]] as [number, number][]).map((at) => home('f35', 0, 0, 236, 0.7, at).t);
+  // 290 s and more before the words knew the brake
+  expect(t.reduce((a, b) => a + b, 0) / t.length, t.join()).toBeLessThan(180);
 });
