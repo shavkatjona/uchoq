@@ -42,7 +42,7 @@ export class Land {
           vec2 p = vW.xz; float D = distance(cameraPosition, vW), m = max(abs(p.x), abs(p.y)); vec2 w = vec2(n21(p * .11) + .5 * n21(p * .27 + 9.), n21(p * .11 + 40.) + .5 * n21(p * .27 + 30.)) - .75;
           float kn = 1. - smoothstep(4700., 5080., m), km = 1. - smoothstep(23500., 25300., m), cl = 1. - smoothstep(600., 3000., D);
           vec3 c = texture2D(far, p / ${(2 * RF).toFixed(1)} + .5).rgb; if (km > 0.) c = mix(c, texture2D(mid, (p + w * 14. * cl) / ${(2 * RM).toFixed(1)} + .5).rgb, km); if (kn > 0.) c = mix(c, texture2D(near, (p + w * 6. * cl) / 10240. + .5).rgb, kn);
-          { float red = smoothstep(1.35, 2.1, c.r / max(c.g, .004)) * kn * (1. - smoothstep(900., 1500., distance(p, vec2(-960., -230.)))); c = mix(c, vec3(.30, .255, .195) * (.5 + 1.4 * dot(c, vec3(.33))), red); }
+          { float red = max(smoothstep(1.6, 2.1, c.r / max(c.g, .004)), smoothstep(1.05, 1.22, c.r / max(c.g, .004)) * smoothstep(.74, .92, c.b / max(c.g, .004))) * kn * (1. - smoothstep(900., 1500., distance(p, vec2(-960., -230.)))); c = mix(c, vec3(.30, .255, .195) * (.5 + 1.4 * dot(c, vec3(.33))), red); }
           float green = smoothstep(-.012, .035, c.g - max(c.r, c.b * 1.25)); vec3 dn = vec3(0., 0., 1.); float det = 1. - smoothstep(250., 1500., D);
           float big = n21(p * .021) * .55 + n21(p * .083) * .3 + n21(p * .33) * .15; c *= mix(1., .74 + .52 * big, .75 * (1. - smoothstep(1500., 9000., D)));
           if (det > 0.) { vec2 q = p / 2.6; vec3 a = mix(texture2D(soil, q).rgb / vec3(.265, .182, .105), texture2D(grass, q * .8).rgb / vec3(.105, .135, .036), green), b = mix(texture2D(soil, q * .137).rgb / vec3(.265, .182, .105), texture2D(grass, q * .11).rgb / vec3(.105, .135, .036), green);

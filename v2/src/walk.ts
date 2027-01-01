@@ -7,7 +7,7 @@ const EYE = 1.72, W = 39.3, F = HANGAR.v - 16, K = HANGAR.v + 16;
 /** The pilot on foot: from the squadron's door to the ladder, in the frame of the field (u east-ish, v north-ish). */
 export class Walk {
   pos = new THREE.Vector3(); yaw = 0; pitch = -.04; v = new THREE.Vector2(); private beat = 0; private side = 1; onStep = () => {}; moved = 0;
-  constructor(public spec: Spec, public bay: number) { const p = world(-832, 396); this.pos.set(p.x, EYE, p.z); this.look(world(-900, 372, 3)); }
+  constructor(public spec: Spec, public bay: number) { const p = world(-838, 348); this.pos.set(p.x, EYE, p.z); this.look(world(HANGAR.u - HANGAR.bays[bay], HANGAR.v - 6, 2.4)); }
   look(p: THREE.Vector3) { const d = p.clone().sub(this.pos); this.yaw = Math.atan2(-d.x, -d.z); this.pitch = Math.atan2(d.y, Math.hypot(d.x, d.z)); }
   /** Keeps clear of walls and jets. */
   private free(u: number, v: number) {
