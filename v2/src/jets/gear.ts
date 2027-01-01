@@ -7,7 +7,8 @@ type V3 = [number, number, number];
 /** How far a spot is from the pilot's body, minus inside. */
 export type Skin = (x: number, y: number, z: number) => number;
 const WEB = 0x54533f, VEST = 0x34372b, DARK = 0x1d1f1b, HOSE = 0x23251f, SLEEVE = 0x3d4232, METAL = 0x8d9092, BRASS = 0x6d6a5c;
-const paint = (g: THREE.BufferGeometry, c: number) => { const q = g.index ? g.toNonIndexed() : g, n = q.attributes.position.count, k = new THREE.Color(c), a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([k.r, k.g, k.b], i * 3); q.setAttribute('color', new THREE.BufferAttribute(a, 3)); q.deleteAttribute('uv'); return q; };
+/** One colour for all corners; three corners for each triangle, without places on a picture. */
+export const tinted = (g: THREE.BufferGeometry, c: number) => { const q = g.index ? g.toNonIndexed() : g, n = q.attributes.position.count, k = new THREE.Color(c), a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([k.r, k.g, k.b], i * 3); q.setAttribute('color', new THREE.BufferAttribute(a, 3)); q.deleteAttribute('uv'); return q; };
 /** What a pilot wears over the suit: vest with pockets, harness of woven straps with its buckles, the hoses for oxygen and for the trousers.
  *  Drawn after what such gear has in common; the cut of each air force's own vest is not copied. `wall`: where the hoses end, on the left. */
 export function gear(skin: Skin, wall: V3): { cloth: THREE.BufferGeometry; metal: THREE.BufferGeometry } {
@@ -24,28 +25,28 @@ export function gear(skin: Skin, wall: V3): { cloth: THREE.BufferGeometry; metal
   const lay = (g: THREE.BufferGeometry, p: THREE.Vector3, h: number, turn = 0) => { const u = up(p), x = new THREE.Vector3(0, 1, 0).cross(u).normalize(), y = u.clone().cross(x), m = new THREE.Matrix4().makeBasis(x, y, u).setPosition(p.clone().addScaledVector(u, h)); return g.rotateZ(turn).applyMatrix4(m); };
   const box = (w: number, h: number, d: number, q = .003) => new RoundedBoxGeometry(w, h, d, w * h > .004 ? 2 : 1, Math.min(q, d * .45));
   /** A frame that a strap runs through, with its bar. */
-  const buckle = (p: THREE.Vector3, w: number, h: number, turn = 0) => { const f: [number, number, number, number][] = [[0, h / 2, w, .006], [0, -h / 2, w, .006], [-w / 2, 0, .006, h + .006], [w / 2, 0, .006, h + .006], [0, 0, w, .007]]; for (const [x, y, a, b] of f) metal.push(paint(lay(box(a, b, .005, .002).translate(x, y, 0), p, .0095, turn), METAL)); };
+  const buckle = (p: THREE.Vector3, w: number, h: number, turn = 0) => { const f: [number, number, number, number][] = [[0, h / 2, w, .006], [0, -h / 2, w, .006], [-w / 2, 0, .006, h + .006], [w / 2, 0, .006, h + .006], [0, 0, w, .007]]; for (const [x, y, a, b] of f) metal.push(tinted(lay(box(a, b, .005, .002).translate(x, y, 0), p, .0095, turn), METAL)); };
   // straps over the shoulders and down to the belt
   for (const s of [-1, 1]) {
     strap([on(-.34, s * 64, 52), on(-.35, s * 50, 34), on(-.37, s * 36, 16), on(-.42, s * 30, 0), on(-.48, s * 27, 0), on(-.55, s * 25, 0)], .044, WEB);
-    { const p = on(-.355, s * 45, 27); metal.push(paint(lay(box(.048, .026, .008, .003), p, .0115, s * -.35), METAL), paint(lay(box(.022, .013, .005, .002).translate(0, 0, .005), p, .012, s * -.35), DARK)); }
+    { const p = on(-.355, s * 45, 27); metal.push(tinted(lay(box(.048, .026, .008, .003), p, .0115, s * -.35), METAL), tinted(lay(box(.022, .013, .005, .002).translate(0, 0, .005), p, .012, s * -.35), DARK)); }
     buckle(on(-.455, s * 28.5), .050, .024, s * -.06);
     // pockets of the vest: flap with a stud, a bulge below it
-    { const p = on(-.475, s * 62), q = on(-.415, s * 66); cloth.push(paint(lay(box(.092, .096, .026, .010), p, .007), VEST), paint(lay(box(.098, .034, .007, .003).translate(0, .036, .016), p, .007), SLEEVE)); metal.push(paint(lay(new THREE.CylinderGeometry(.0045, .0045, .003, 12).rotateX(Math.PI / 2).translate(0, .026, .021), p, .007), DARK)); void q; }
+    { const p = on(-.475, s * 62), q = on(-.415, s * 66); cloth.push(tinted(lay(box(.092, .096, .026, .010), p, .007), VEST), tinted(lay(box(.098, .034, .007, .003).translate(0, .036, .016), p, .007), SLEEVE)); metal.push(tinted(lay(new THREE.CylinderGeometry(.0045, .0045, .003, 12).rotateX(Math.PI / 2).translate(0, .026, .021), p, .007), DARK)); void q; }
   }
   // round the chest and round the hips
   strap([-70, -45, -22, 0, 22, 45, 70].map((a) => on(-.395, a, 4)), .036, WEB, .0052); buckle(on(-.395, 0, 4), .030, .044, 0);
   strap([-100, -72, -44, -18, 0, 18, 44, 72, 100].map((a) => on(-.575 - Math.abs(a) * .0002, a)), .050, WEB, .0045, .004);
-  { const p = on(-.575, 0); metal.push(paint(lay(box(.068, .054, .014, .005), p, .013), METAL), paint(lay(box(.050, .018, .006, .003).translate(0, .010, .009), p, .013), BRASS)); }
+  { const p = on(-.575, 0); metal.push(tinted(lay(box(.068, .054, .014, .005), p, .013), METAL), tinted(lay(box(.050, .018, .006, .003).translate(0, .010, .009), p, .013), BRASS)); }
   // the zip of the suit between the straps
-  { const z = [on(-.34, 0, 62), on(-.35, 0, 40), on(-.37, 0, 18)]; strap(z, .016, VEST, .0015, .0015); strap(z, .0035, 0x3c3e3e, .0035, .0010); { const p = on(-.345, 0, 47); metal.push(paint(lay(box(.007, .022, .003, .001), p, .008), METAL)); } }
+  { const z = [on(-.34, 0, 62), on(-.35, 0, 40), on(-.37, 0, 18)]; strap(z, .016, VEST, .0015, .0015); strap(z, .0035, 0x3c3e3e, .0035, .0010); { const p = on(-.345, 0, 47); metal.push(tinted(lay(box(.007, .022, .003, .001), p, .008), METAL)); } }
   /** A ribbed hose. */
   const hose = (pts: V3[], rad: number, step: number, c: number, deep = .11) => { const line = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), n = Math.round(line.getLength() / step) * 2, R = 8, g = new THREE.TubeGeometry(line, n, rad, R, false), p = g.attributes.position, mid = new THREE.Vector3(), q = new THREE.Vector3(); for (let i = 0; i <= n; i++) { line.getPointAt(i / n, mid); const k = 1 + deep * [-1, .9][i % 2]; for (let j = 0; j <= R; j++) { q.fromBufferAttribute(p, i * (R + 1) + j).sub(mid).multiplyScalar(k).add(mid); p.setXYZ(i * (R + 1) + j, q.x, q.y, q.z); } } g.computeVertexNormals(); /* the grooves between the ribs lie in the shade */ const k = new THREE.Color(c), a = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const f = Math.floor(i / (R + 1)) % 2 ? 1.5 : .25; a.set([k.r * f, k.g * f, k.b * f], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); cloth.push(g.toNonIndexed()); };
   // oxygen: from the mask to the block on the harness, from there to the wall
-  { const p = on(-.37, -19, 20), u = up(p), a = p.clone().addScaledVector(u, .030); metal.push(paint(lay(box(.040, .060, .030, .008), p, .018), DARK), paint(lay(new THREE.CylinderGeometry(.0165, .0165, .012, 20).translate(0, .034, .004), p, .018), METAL), paint(lay(new THREE.CylinderGeometry(.0165, .0165, .012, 20).translate(0, -.034, .004), p, .018), METAL));
+  { const p = on(-.37, -19, 20), u = up(p), a = p.clone().addScaledVector(u, .030); metal.push(tinted(lay(box(.040, .060, .030, .008), p, .018), DARK), tinted(lay(new THREE.CylinderGeometry(.0165, .0165, .012, 20).translate(0, .034, .004), p, .018), METAL), tinted(lay(new THREE.CylinderGeometry(.0165, .0165, .012, 20).translate(0, -.034, .004), p, .018), METAL));
     hose([[-.118, -.110, .190], [-.138, -.160, .135], [-.136, -.215, .070], [-.106, -.262, .018], [a.x - .010, a.y + .055, a.z + .006], [a.x, a.y + .034, a.z + .002]], .0125, .0062, HOSE);
     hose([[a.x, a.y - .036, a.z], [a.x - .022, a.y - .095, a.z - .012], [a.x - .085, a.y - .165, a.z + .012], [(a.x - .09 + wall[0]) / 2, wall[1] + .035, wall[2] - .02], wall], .0125, .0062, HOSE);
     hose([[wall[0], wall[1] - .035, wall[2] - .05], [wall[0] + .05, wall[1] - .03, wall[2] - .07], [-.215, -.60, .0], [-.172, -.645, .02]], .0105, .009, SLEEVE, .07);
-    for (const y of [0, -.035]) metal.push(paint(new THREE.CylinderGeometry(.018, .020, .016, 20).rotateZ(Math.PI / 2).translate(wall[0] - .004, wall[1] + y, wall[2] + (y ? -.05 : 0)), METAL)); }
+    for (const y of [0, -.035]) metal.push(tinted(new THREE.CylinderGeometry(.018, .020, .016, 20).rotateZ(Math.PI / 2).translate(wall[0] - .004, wall[1] + y, wall[2] + (y ? -.05 : 0)), METAL)); }
   return { cloth: mergeGeometries(cloth)!, metal: mergeGeometries(metal.map((g) => { g.deleteAttribute('uv'); return g; }))! };
 }

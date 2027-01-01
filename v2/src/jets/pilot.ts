@@ -13,7 +13,7 @@ const SUIT = 0x484a38, GSUIT = 0x3a3c2f, GLOVE = 0x454838, PALM = 0x77705f, BOOT
 const hash = (x: number, y: number, z: number) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); };
 const noise = (x: number, y: number, z: number) => { const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), f = (q: number) => q * q * (3 - 2 * q), u = f(x - i), v = f(y - j), w = f(z - k), l = (a: number, b: number, t: number) => a + (b - a) * t; return l(l(l(hash(i, j, k), hash(i + 1, j, k), u), l(hash(i, j + 1, k), hash(i + 1, j + 1, k), u), v), l(l(hash(i, j, k + 1), hash(i + 1, j, k + 1), u), l(hash(i, j + 1, k + 1), hash(i + 1, j + 1, k + 1), u), v), w); };
 /** Skin over limbs: how far a spot is from it, and the colour of the nearest limb. */
-function flesh(limbs: Limb[], blend: number, more: (x: number, y: number, z: number) => number = () => 0) {
+export function flesh(limbs: Limb[], blend: number, more: (x: number, y: number, z: number) => number = () => 0) {
   const all = limbs.map((l) => { const ux = l.b[0] - l.a[0], uy = l.b[1] - l.a[1], uz = l.b[2] - l.a[2]; return { ...l, ux, uy, uz, uu: 1 / (ux * ux + uy * uy + uz * uz), x: l.a[0], y: l.a[1], z: l.a[2], d: 0 }; }); let use = all; const near = { c: 0 };
   /** Only the limbs that can matter within `r` of a spot. */
   const only = (x: number, y: number, z: number, r: number) => { use = all; let m = 1e9; for (const l of all) { const px = x - l.x, py = y - l.y, pz = z - l.z, t = clamp((px * l.ux + py * l.uy + pz * l.uz) * l.uu); l.d = Math.sqrt((px - l.ux * t) ** 2 + (py - l.uy * t) ** 2 + (pz - l.uz * t) ** 2) - (l.r + (l.s - l.r) * t); if (l.d < m) m = l.d; } use = all.filter((l) => l.d < m + 2.2 * r + blend * 1.2); return f(x, y, z); };
@@ -21,7 +21,7 @@ function flesh(limbs: Limb[], blend: number, more: (x: number, y: number, z: num
   return { near, f, only, get use() { return use; }, set use(u: typeof all) { use = u; }, g: (x: number, y: number, z: number) => { const d = f(x, y, z); return Math.abs(d) < .03 ? d + more(x, y, z) : d; } };
 }
 /** Turns such a skin into triangles: one corner for each cell that the skin passes through. */
-function mesh(s: ReturnType<typeof flesh>, lo: V3, hi: V3, c: number, tone: (p: V3, n: V3, c: number) => number = (_p, _n, k) => k) {
+export function mesh(s: ReturnType<typeof flesh>, lo: V3, hi: V3, c: number, tone: (p: V3, n: V3, c: number) => number = (_p, _n, k) => k) {
   const X = Math.ceil((hi[0] - lo[0]) / c) + 1, Y = Math.ceil((hi[1] - lo[1]) / c) + 1, Z = Math.ceil((hi[2] - lo[2]) / c) + 1, v = new Float32Array(X * Y * Z).fill(1), B = 5, kept = new Map<number, typeof s.use>(); const at = (x: number, y: number, z: number) => x + X * (y + Y * z);
   for (let z = 0; z < Z; z += B) for (let y = 0; y < Y; y += B) for (let x = 0; x < X; x += B) { const r = B * c * .87 + .012, d = s.only(lo[0] + (x + B / 2) * c, lo[1] + (y + B / 2) * c, lo[2] + (z + B / 2) * c, r); if (Math.abs(d) > r) { if (d < 0) for (let k = z; k < Math.min(Z, z + B); k++) for (let j = y; j < Math.min(Y, y + B); j++) for (let i = x; i < Math.min(X, x + B); i++) v[at(i, j, k)] = -1; continue; } kept.set(at(x, y, z), s.use); for (let k = z; k < Math.min(Z, z + B); k++) for (let j = y; j < Math.min(Y, y + B); j++) for (let i = x; i < Math.min(X, x + B); i++) v[at(i, j, k)] = s.g(lo[0] + i * c, lo[1] + j * c, lo[2] + k * c); }
   const id = new Int32Array(X * Y * Z).fill(-1), pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [], K = new THREE.Color();
