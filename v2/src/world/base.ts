@@ -1,0 +1,103 @@
+import * as THREE from 'three';
+import { canvas, clamp, glb, tex } from '../util';
+import { inAir } from './sky';
+import { A, field, HANGAR, OX, OZ, world } from './field';
+import { ROUTES } from '../flow';
+import { Site } from './site';
+export * from './field';
+
+/** From the satellite picture (400 points of 10 m, shown four times as large) to the field. */
+const px = (x: number, y: number) => field({ x: x * 2.5 - 2000, z: y * 2.5 - 2000 });
+
+const PAVE: [number, number][][] = [
+  [[283, 766], [478, 720], [494, 706], [496, 745], [480, 768], [352, 797], [346, 830], [332, 862], [330, 890], [296, 896], [294, 800], [284, 796]],
+  [[487, 690], [618, 600], [634, 625], [508, 712]],
+  [[500, 700], [634, 606], [640, 614], [506, 712]],
+];
+const WAYS: [number, [number, number][]][] = [
+  [17, [[492, 708], [512, 745], [539, 832]]], [20, [[625, 612], [778, 522], [800, 522], [900, 545], [1035, 582]]], [15, [[1035, 582], [1039, 640], [1042, 716]]], [15, [[1035, 582], [1130, 562], [1247, 540]]], [18, [[1247, 540], [1262, 600], [1269, 664]]],
+  [42, [[355, 992], [1300, 764]]], [34, [[314, 890], [310, 955], [352, 993]]], [34, [[1269, 664], [1305, 728], [1292, 766]]],
+];
+const MARKS = /* glsl */`
+uniform sampler2D digits; varying vec2 vP;
+float h31(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float n31(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h31(i), h31(i + vec2(1, 0)), f.x), mix(h31(i + vec2(0, 1)), h31(i + vec2(1, 1)), f.x), f.y); }
+float band(float x, float a, float b, float w) { return clamp((x - a) / w + .5, 0., 1.) * clamp((b - x) / w + .5, 0., 1.); }`;
+
+export class Base {
+  group = new THREE.Group(); site!: Site; hangar!: THREE.Group; probe: THREE.Texture | null = null; papi: { at: THREE.Vector3; dir: THREE.Vector3; m: THREE.MeshBasicMaterial[] }[] = []; private sock!: THREE.Object3D; private lampMat!: THREE.MeshBasicMaterial;
+  async load() {
+    const g = this.group; g.position.set(OX, 0, OZ); g.rotation.y = A;
+    const [con, conN, floor, floorR, sheet, sheetN, light, hg] = await Promise.all([tex('tex/concrete.webp', { srgb: true, repeat: true }), tex('tex/concrete-n.webp', { repeat: true }), tex('tex/floor.webp', { srgb: true, repeat: true }), tex('tex/floor-r.webp', { repeat: true }), tex('tex/sheet.webp', { srgb: true, repeat: true }), tex('tex/sheet-n.webp', { repeat: true }), tex('land/hangar-light.webp'), glb('land/hangar.glb')]);
+    // ---- paving: slabs of 6 m, tar in the joints, stains; the runway draws its own paint
+    const [c, d] = canvas(512, 256); d.fillStyle = '#fff'; d.font = '700 250px "Arial Narrow", Arial, sans-serif'; d.textAlign = 'center'; d.textBaseline = 'middle'; for (const [i, t] of ['07', '25'].entries()) { d.save(); d.translate(128 + i * 256, 134); d.scale(.82, 1); d.fillText(t, 0, 0); d.restore(); }
+    const digits = new THREE.CanvasTexture(c); digits.anisotropy = 8;
+    const slab = (runway: boolean, tone: number) => inAir(new THREE.MeshStandardMaterial({ map: con, normalMap: conN, roughness: .9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }), (s) => {
+      s.uniforms.digits = { value: digits };
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vP;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvP = vec2(position.x, -position.z); { float far_ = distance(cameraPosition, (modelMatrix * vec4(position, 1.)).xyz); transformed.y += far_ * .0011; }`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${MARKS}`).replace('#include <map_fragment>', `
+        vec2 cell = floor(vP / 6.), f6 = abs(fract(vP / 6.) - .5) * 6.; float fw = max(fwidth(vP.x), fwidth(vP.y)), tone = h31(cell), joint; vec2 fj = max(fwidth(vP), vec2(.012)), jo = clamp((f6 - 2.985) / fj + .5, 0., 1.) * min(vec2(1.), .075 / fj); joint = max(jo.x, jo.y);
+        vec3 t1 = texture2D(map, vP / 4.1 + h31(cell + 7.) * 9.).rgb; vec3 c = t1 * ${tone.toFixed(2)} * (.84 + .2 * tone) * (.82 + .36 * n31(vP * .045) * n31(vP * .21 + 5.) * 1.6); float rep = step(.955, h31(cell + 3.3)); c = mix(c, c * vec3(.62, .62, .64), rep * .8);
+        c = mix(c, vec3(.028), joint * .75); float oil = smoothstep(.72, .95, n31(vP * .33)) * smoothstep(.5, .9, n31(vP * 1.7)); c *= 1. - .35 * oil; float wet = 0.;
+        ${runway ? `float U = abs(vP.x), V = abs(vP.y), e = 1240. - U, w = max(fw * 1.2, .06); // e: metres from the near end
+          float rub = exp(-pow((e - 330.) / 260., 2.)) * (exp(-pow((V - 3.) / 2.6, 2.)) + .5 * exp(-pow(V / 6., 2.))) * (.55 + .7 * n31(vec2(vP.x * .03, vP.y * 2.4))); c *= 1. - .68 * clamp(rub, 0., 1.);
+          float p = band(mod(vP.x + 15., 50.), 0., 30., w) * band(V, -1., .45, w) * step(95., e); // middle line
+          p = max(p, band(V, 18.6, 19.5, w)); p = max(p, band(e, 6., 36., w) * band(mod(V - 1.8, 3.6), .0, 1.8, w) * band(V, 1.8, 17.9, w));
+          p = max(p, band(e, 300., 345., w) * band(V, 5., 11., w)); p = max(p, band(mod(e, 150.), 0., 22.5, w) * step(140., e) * step(e, 480.) * (1. - step(290., e) * step(e, 340.)) * band(mod(V - 5., 3.), 0., 1.8, w) * band(V, 5., e < 200. ? 13.8 : 10.8, w));
+          vec2 q = vec2(vP.y * (vP.x < 0. ? -1. : 1.), e - 48.); if (abs(q.x) < 9. && q.y > 0. && q.y < 18.) p = max(p, texture2D(digits, vec2((q.x / 18. + .5 + (vP.x < 0. ? 0. : 1.)) * .5, q.y / 18.)).a);
+          p *= .55 + .5 * n31(vP * 2.3) * n31(vP * .7 + 3.) + .25 * n31(vP * 9.); p *= 1. - .55 * clamp(rub, 0., 1.); c = mix(c, vec3(.74, .73, .69), clamp(p, 0., .93));` : ''}
+        diffuseColor.rgb = c;`);
+    }, `slab${runway}${tone}`);
+    const rw = new THREE.PlaneGeometry(2480, 40, 62, 1).rotateX(-Math.PI / 2), rm = new THREE.Mesh(rw, slab(true, .62)); rm.receiveShadow = true; rm.renderOrder = -.9; g.add(rm);
+    const old = slab(false, .74), fresh = slab(false, 1.02), lay = (pts: (readonly [number, number])[], m: THREE.Material) => { const s = new THREE.Shape(pts.map(([u, v]) => new THREE.Vector2(u, v))); const q = new THREE.Mesh(this.fine(new THREE.ShapeGeometry(s)).rotateX(-Math.PI / 2), m); q.receiveShadow = true; q.renderOrder = -1; g.add(q); };
+    for (const p of PAVE) lay(p.map(([x, y]) => px(x, y)), old);
+    for (const [w, p] of WAYS) { const q = new THREE.Mesh(this.ribbon(p.map(([x, y]) => px(x, y)), w), w > 30 ? fresh : old); q.receiveShadow = true; q.renderOrder = -1; g.add(q); }
+    // the hangar's own forecourt and the yellow line to the runway
+    lay([[-945, 300], [-855, 300], [-855, 430], [-945, 430]], old);
+    lay([[-857, 326], [-812, 326], [-812, 413], [-857, 413]], old);
+    const yellow = inAir(new THREE.MeshStandardMaterial({ color: 0xd9a514, roughness: .8, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16 }), (s) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += distance(cameraPosition, (modelMatrix * vec4(position, 1.)).xyz) * .0015;'); }, 'line');
+    for (const r of ROUTES) { const q = new THREE.CatmullRomCurve3(r.map(([u, v]) => new THREE.Vector3(u, v, 0)), false, 'centripetal').getSpacedPoints(190), l = new THREE.Mesh(this.ribbon(q.map((p) => [p.x, p.y] as const), .3), yellow); l.receiveShadow = true; l.renderOrder = -.8; g.add(l); }
+    { const [hu, hv] = [-1230, 52]; for (const o of [0, .6, 1.5, 2.1]) { const dash = o > 1; const l: THREE.BufferGeometry[] = []; for (let i = -8; i < 8; i++) { const q = new THREE.PlaneGeometry(dash ? .55 : 1.02, .22).rotateX(-Math.PI / 2); q.translate(hu + i + .5, 0, -(hv - o)); l.push(q); } for (const q of l) { const m = new THREE.Mesh(q, yellow); m.renderOrder = -.8; g.add(m); } } }
+    this.lights(g); this.sockAt(g); this.site = new Site(this.glow()); g.add(this.site.group);
+    // ---- hangar
+    this.hangar = hg; hg.position.set(HANGAR.u, .0, -HANGAR.v); hg.rotation.y = Math.PI; g.add(hg);
+    const lm = THREE.ShaderChunk.lights_fragment_maps.replace('vec4 lightMapTexel = texture2D( lightMap, vLightMapUv );', 'vec4 lightMapTexel = texture2D( lightMap, vLightMapUv ); lightMapTexel.rgb *= lightMapTexel.rgb;');
+    light.channel = 1; const mats: Record<string, THREE.MeshStandardMaterial> = {
+      floor: new THREE.MeshStandardMaterial({ map: floor, roughnessMap: floorR, roughness: 1, envMapIntensity: 1 }), wall: new THREE.MeshStandardMaterial({ map: con, color: 0xc9cec8, roughness: .8, envMapIntensity: 0, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide }), sheet: new THREE.MeshStandardMaterial({ map: sheet, normalMap: sheetN, color: 0xb9c0c2, roughness: .6, envMapIntensity: 0, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide }),
+      steel: new THREE.MeshStandardMaterial({ color: 0x7f8a8e, roughness: .55, envMapIntensity: 0 }), yellow: new THREE.MeshStandardMaterial({ color: 0xd8a010, roughness: .6, envMapIntensity: 0 }), red: new THREE.MeshStandardMaterial({ color: 0xa31612, roughness: .4, envMapIntensity: 0 }), door: new THREE.MeshStandardMaterial({ color: 0x6f8088, roughness: .55, envMapIntensity: 0 }), lamp: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4de, emissiveIntensity: 7 }) };
+    for (const t of [floor, floorR]) { t.repeat.set(1 / 13, 1 / 13); } sheet.repeat.set(.5, .5); sheetN.repeat.set(1, 1);
+    hg.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; const k = (m.material as THREE.Material).name, q = mats[k]; if (k !== 'lamp') { q.lightMap = light; q.lightMapIntensity = 4 * 2.5 * Math.PI * .86; q.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', lm); if (k === 'floor') s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ vec2 f = abs(fract(vMapUv * 13. / 6.) - .5); float j = smoothstep(.494, .4985, max(f.x, f.y)); diffuseColor.rgb *= 1. - .5 * j; float d = abs(abs(mod(vMapUv.x * 13. + 13., 26.) - 13.)); float y = step(abs(d), .11); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .36, .02), y * .8); }'); }; q.customProgramCacheKey = () => 'hg' + k; } m.material = q; m.castShadow = k === 'sheet' || k === 'door' || k === 'wall'; m.receiveShadow = true; });
+    return this;
+  }
+  /** What shiny things inside the hangar see round them. */
+  look(gl: THREE.WebGLRenderer, scene: THREE.Scene) {
+    const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }), cam = new THREE.CubeCamera(.3, 6000, rt); cam.position.copy(world(HANGAR.u + 8, HANGAR.v - 4, 2.2)); scene.add(cam); const tm = gl.toneMapping; gl.toneMapping = THREE.NoToneMapping; gl.shadowMap.needsUpdate = true; cam.update(gl, scene); gl.toneMapping = tm; scene.remove(cam);
+    const g = new THREE.PMREMGenerator(gl); this.probe = g.fromCubemap(rt.texture).texture; rt.dispose(); g.dispose(); this.hangar.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; if (m?.map && m.roughnessMap) { m.envMap = this.probe; m.needsUpdate = true; } }); return this.probe;
+  }
+  private fine(g: THREE.BufferGeometry) { return g; }
+  private ribbon(p: (readonly [number, number])[], w: number) {
+    const P: number[] = [], I: number[] = []; let n = 0; const q: (readonly [number, number])[] = []; p.forEach((a, i) => { if (i) { const b = p[i - 1], k = Math.ceil(Math.hypot(a[0] - b[0], a[1] - b[1]) / 60); for (let j = 1; j < k; j++) q.push([b[0] + (a[0] - b[0]) * j / k, b[1] + (a[1] - b[1]) * j / k]); } q.push(a); });
+    for (let i = 0; i < q.length; i++) { const a = q[Math.max(0, i - 1)], b = q[Math.min(q.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); P.push(q[i][0] - dy / l * w / 2, 0, -(q[i][1] + dx / l * w / 2), q[i][0] + dy / l * w / 2, 0, -(q[i][1] - dx / l * w / 2)); if (i) { I.push(n - 2, n - 1, n, n, n - 1, n + 1); } n += 2; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(P.flatMap((_, i) => i % 3 === 2 ? [P[i - 2], P[i]] : []), 2)); g.setIndex(I); g.computeVertexNormals(); return g;
+  }
+  private lights(g: THREE.Group) {
+    const P: number[] = [], C: number[] = [], add = (u: number, v: number, y: number, c: [number, number, number]) => { P.push(u, y, -v); C.push(...c); };
+    for (let u = -1240; u <= 1240; u += 60) for (const s of [-1, 1]) add(u, s * 21.5, .35, [1, .95, .8]); for (let v = -18; v <= 18; v += 3) { add(-1243, v, .3, [.1, 1, .35]); add(1243, v, .3, [1, .12, .08]); }
+    for (const s of [-1, 1]) for (let d = 60; d <= 720; d += 60) for (const v of d === 300 ? [-12, -9, -6, -3, 0, 3, 6, 9, 12] : [-1.5, 0, 1.5]) add(s * (1240 + d), v, 1, [1, .96, .85]);
+    const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+    g.add(new THREE.Points(q, new THREE.ShaderMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'varying vec3 c; void main() { c = color; vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p; gl_PointSize = clamp(900. / -p.z, 1.6, 9.); }', fragmentShader: 'varying vec3 c; void main() { float r = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(c * 1.2, .75 * smoothstep(1., .1, r)); }' })));
+    const post = new THREE.InstancedMesh(new THREE.CylinderGeometry(.07, .12, .34, 8), inAir(new THREE.MeshStandardMaterial({ color: 0xc98f1c, roughness: .6 })), 84); const M = new THREE.Matrix4(); let i = 0; for (let u = -1240; u <= 1240; u += 60) for (const s of [-1, 1]) post.setMatrixAt(i++, M.makeTranslation(u, .17, -s * 21.5)); post.count = i; post.frustumCulled = false; g.add(post);
+    // slope lamps: red below the path of 3 degrees, white above
+    for (const s of [1, -1]) { const m: THREE.MeshBasicMaterial[] = []; for (let k = 0; k < 4; k++) { const b = new THREE.Mesh(new THREE.BoxGeometry(.9, .45, 1.1), new THREE.MeshStandardMaterial({ color: 0xc06a14 })); const u = -s * (1240 - 330), v = s * (35 + k * 9); b.position.set(u, .55, -v); g.add(b); const a = new THREE.MeshBasicMaterial({ color: 0xff2010, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, map: this.glow(), toneMapped: false }); const l = new THREE.Sprite(a as unknown as THREE.SpriteMaterial); (l as THREE.Object3D & { material: unknown }).material = new THREE.SpriteMaterial({ map: this.glow(), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, sizeAttenuation: false }); l.scale.setScalar(.011); l.position.set(u - s * .7, .6, -v); g.add(l); m.push((l as THREE.Sprite).material as unknown as THREE.MeshBasicMaterial); } this.papi.push({ at: world(-s * (1240 - 330), 0, .6), dir: new THREE.Vector3(-s * Math.cos(A), 0, s * Math.sin(A)), m }); }
+  }
+  private glowT: THREE.Texture | null = null;
+  glow() { if (this.glowT) return this.glowT; const [c, d] = canvas(64, 64), r = d.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, '#fff'); r.addColorStop(.25, 'rgba(255,255,255,.75)'); r.addColorStop(1, 'rgba(255,255,255,0)'); d.fillStyle = r; d.fillRect(0, 0, 64, 64); return this.glowT = new THREE.CanvasTexture(c); }
+  private sockAt(g: THREE.Group) {
+    const so = new THREE.Mesh(new THREE.CylinderGeometry(.26, .48, 3, 14, 5, true).translate(0, 1.6, 0), inAir(new THREE.MeshStandardMaterial({ color: 0xe8641a, roughness: .9, side: THREE.DoubleSide }))), pole = new THREE.Mesh(new THREE.CylinderGeometry(.05, .09, 6.5, 10).translate(0, 3.25, 0), inAir(new THREE.MeshStandardMaterial({ color: 0xd9d5ca, roughness: .7 }))); pole.position.set(-1060, 0, 60); g.add(pole);
+    so.position.set(-1060, 6.3, 60); so.rotation.set(0, .5, -1.25); this.sock = so; g.add(so);
+  }
+  update(eye: THREE.Vector3, t: number) {
+    for (const p of this.papi) { const d = eye.clone().sub(p.at), on = d.x * p.dir.x + d.z * p.dir.z, e = Math.atan2(d.y, Math.hypot(d.x, d.z)) * 57.3; p.m.forEach((m, k) => { m.visible = on > 0; const w = clamp((e - (3.5 - k * .33)) / .06 + .5); m.color.setRGB(1.4, .12 + w * 1.25, .06 + w * 1.15); }); }
+    this.site.update(t); if (this.sock) this.sock.rotation.z = -1.25 + Math.sin(t * 2.1) * .07 + Math.sin(t * 3.7) * .04;
+  }
+}

@@ -1,6 +1,6 @@
 import { FEET, GEAR_LENGTH, KNOTS, type Flight } from '../sim/flight';
 import type { Plane } from '../planes';
-import { LINED, STOP, bendAhead, type Route } from '../sim/field';
+import { LINED, STOP, bendAhead, nextExit, type Route } from '../sim/field';
 import { RUNWAY, inbound } from '../sim/terrain-height';
 
 export type Mission = 'takeoff' | 'landing' | 'free' | 'range' | 'strike' | 'duel' | 'race' | 'escort' | 'refuel' | 'low' | 'learn';
@@ -58,6 +58,10 @@ export function hint(f: Flight, plane: Plane, mission: Mission, elapsed: number,
     if (f.touchdown && c.throttle > 0.8 && kt > 80) return by('Going around: gently pull the stick down [Qayta uchyapsiz: dastakni ohista pastga torting]', 'Going around: gently press S [Qayta uchyapsiz: S ni ohista bosing]');
     // Rolling out: which way back, seen from where the wheels will be in three seconds
     const off = side + f.vel.x * dir * 3;
+    // Slow enough to turn off: who wants to may roll on to the stand.
+    const exit = f.touchdown && way?.open && kt < 38 && kt > 6 && c.throttle <= 0.3 && f.pos.x > -23 && f.pos.x < 30 ? nextExit(f.pos.z, f.attitude().heading) : null;
+    if (exit && exit.far < 260 && Math.sin(f.attitude().heading) > 0.6) return "Roll on, off the runway [Yuravering: yo'lakdan chiqyapsiz]";
+    if (exit && exit.far < 260) { const right = exit.side > 0; return exit.far > 70 ? `Exit in ${Math.round(exit.far / 50) * 50} m on the ${right ? 'right' : 'left'}: turn off there, or stop [Yon yo'l ${Math.round(exit.far / 50) * 50} m dan keyin ${right ? "o'ngda" : 'chapda'}: o'sha yerda buriling yoki to'xtang]` : `Exit on the ${right ? 'right' : 'left'}: turn off slowly, or stop [Yon yo'l ${right ? "o'ngda" : 'chapda'}: sekin buriling yoki to'xtang]`; }
     // The F-16 is slowed by its own wing first: nose up at twelve degrees down to about 90 kt, if the runway is long enough for it.
     const aloft = f.touchdown && plane.id === 'f16' && !c.brake && c.throttle <= 0.05 && f.attitude().pitch > 0.1 && left > (f.speed ** 2 - 2100) / 2 + 400;
     if (aloft && kt > 90 && Math.abs(off) > 6 && off * side > 0) return by(`Hold the nose up, a little ${off > 0 ? 'left' : 'right'} stick: off the centerline [Burunni baland tuting, dastakni biroz ${off > 0 ? 'chapga' : "o'ngga"} suring: yo'lak o'rtasidan chetlashdingiz]`, `Hold the nose up, tap ${off > 0 ? 'A' : 'D'}: off the centerline [Burunni baland tuting, ${off > 0 ? 'A' : 'D'} ni qisqa bosing: yo'lak o'rtasidan chetlashdingiz]`);
