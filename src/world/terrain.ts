@@ -1,3 +1,4 @@
+import { SIGHT } from './nightsight';
 import {
   BufferAttribute, BufferGeometry, Color, Group, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh,
   DoubleSide, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshLambertMaterial, AdditiveBlending, Points, Quaternion, ShaderMaterial, Sphere, Vector3, Vector4,
@@ -753,7 +754,7 @@ function streetLamps(townAt: (x: number, z: number) => number) {
         // Beyond some kilometres a lamp is smaller than a pixel: it keeps its size and loses light. The warm air makes it twinkle.
         gl_PointSize = clamp(6500.0 / d, 1.7, 12.0) * scale; c = tint * clamp(6500.0 / d, 0.34, 1.6) * exp(-d / 34000.0) * (0.85 + 0.15 * sin(position.x * 3.1 + cameraPosition.x * 0.05 + cameraPosition.z * 0.07));
         gl_Position = projectionMatrix * mv; gl_Position.z -= 0.0004 * gl_Position.w; }`,
-    fragmentShader: 'varying vec3 c; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(c * (0.35 * smoothstep(1.0, 0.0, r) + smoothstep(0.45, 0.1, r)), 1.0); }',
+    fragmentShader: 'varying vec3 c; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(c * (0.35 * smoothstep(1.0, 0.0, r) + smoothstep(0.45, 0.1, r)), 1.0);' + SIGHT + '}',
   }));
   p.frustumCulled = false; p.renderOrder = 7;
   return p;

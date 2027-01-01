@@ -128,7 +128,9 @@ h2{font:800 var(--title)/1 var(--head);text-wrap:balance}
 .chip{min-height:54px;padding:6px 10px;text-align:left;background:var(--paper-up);border-bottom:3px solid #ffffff2e;font-weight:600;line-height:1.1}.chip[aria-pressed=true]{border-color:var(--tag)}
 #pick-count{padding:14px calc(var(--r) + var(--side)) 8px calc(var(--l) + var(--side));font-weight:600;color:var(--soft)}
 #pick-found{padding-bottom:var(--b)}
-#menu:has(~#pick:not([hidden])){visibility:hidden}
+#menu:has(~#pick:not([hidden])):not(:has(~#brief:not([hidden]))){visibility:hidden}
+/* How to fly stands before the jet; the missions wait behind it for Back. */
+#stage:has(#brief:not([hidden])) #pick{visibility:hidden}
 
 /* Sideways: what is chosen on the left, the lists on the right */
 .wide:not(.desk) #pick{grid-template:auto minmax(0,1fr) auto/42% minmax(0,1fr)}

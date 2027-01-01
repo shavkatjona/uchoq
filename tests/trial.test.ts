@@ -16,6 +16,10 @@ describe('the harder landings', () => {
     expect([f.crash, Math.round(f.touchdown?.sinkRate ?? 99) < 5, f.speed < 3]).toEqual([null, true, true]);
     expect(f.rpm).toBeLessThan(0.05);
   });
+  it.each(all)('%s sinks faster with a dead engine than with an idling one', (id) => {
+    const down = (dead: boolean) => { const f = new Flight(); f.spec = PLANES[id].flight; f.startInAir(4000, 150, 0); f.rpm = 0; f.flameout = dead; for (let t = 0; t < 30; t += dt) { f.controls.pitch = 0; f.update(dt); } return f.pos.y * 9.81 + f.speed ** 2 / 2; };
+    expect(down(true)).toBeLessThan(down(false) - 150);
+  });
   it.each(all)('%s can be landed in the strong side wind', (id) => {
     for (const side of [1, -1]) {
       const f = new Flight(), who = new Teacher(); f.spec = PLANES[id].flight; f.setWind(CROSS.speed, side * CROSS.from); who.begin(f);

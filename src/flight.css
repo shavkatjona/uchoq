@@ -20,6 +20,12 @@
 #stage.strip:not(.wide) #hint{position:absolute;left:50%;top:calc(var(--strip)*-1 - 6px);translate:-50% 0;width:calc(100cqw - 204px);min-height:calc(var(--strip) - 4px);font-size:14px;line-height:1.16;padding:3px 6px 3px 9px}
 #stage.strip:not(.wide) #top{justify-content:flex-end}#stage.strip:not(.wide) #pause{margin-right:auto}
 
+/* Night vision of the F-35's helmet, under the pause button */
+#tubes{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at var(--x) var(--y),#0000 calc(var(--r)*.9),#010503b0 calc(var(--r)*.98),#010302f0 calc(var(--r)*1.04))}#tubes[hidden]{display:none}
+#nvc{position:absolute;z-index:1;top:calc(var(--t) + 60px);left:10px;height:44px;min-width:44px;padding:0 11px;display:flex;align-items:center;gap:8px;border-radius:10px;background:var(--glass);box-shadow:var(--edge);font-size:15px;font-weight:600}
+#nvc[hidden],#nvc.known span,.wide:not(.desk) #nvc span,#stage:not(.desk) #nvc kbd{display:none}#nvc svg{width:22px;height:22px}#nvc .uz{font-size:12px}#nvc[aria-pressed=true]{color:#8dffae;box-shadow:0 0 0 2px #59f08a}
+.wide #nvc{left:calc(var(--l) + 12px)}#stage.strip:not(.wide) #nvc{top:calc(var(--t) + 62px)}
+
 /* What is said on the radio, in words */
 #radio{position:absolute;top:calc(var(--t) + 58px);left:10px;right:10px;width:max-content;max-width:calc(100% - 20px);margin:0 auto;padding:4px 11px;border-radius:8px;background:#0c1013a6;pointer-events:none;text-align:center;font-weight:500;font-size:15px;line-height:1.25;text-shadow:0 1px 2px #000;text-wrap:balance}
 #radio.solid{background:#0c1013f2}#radio b{margin-right:.45em;font-weight:700;color:var(--amber)}#radio b::after{content:":"}#radio[data-who=You] b{color:#8fd0ff}#radio[data-who=Burgut] b{color:#a8e58c}

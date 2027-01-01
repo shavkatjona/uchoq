@@ -23,6 +23,7 @@
 <body>
 <div id="stage">
   <canvas id="view"></canvas>
+  <div id="tubes" hidden></div>
   <div id="cockpit" hidden>
     <canvas id="ghost" width="224" height="144" hidden></canvas>
     <img id="panel" alt="">
@@ -52,6 +53,7 @@
       <button id="full" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
       <button id="camera" aria-label="Camera"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
     </div>
+    <button id="nvc" hidden aria-pressed="false" aria-label="Night vision"><svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg><span>Night vision <i class="uz" lang="uz">[Tungi ko'rish]</i></span><kbd>N</kbd></button>
     <button id="fire" hidden><span>Fire</span><svg class="gun" viewBox="0 0 24 24"><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="6.5"/></svg><svg class="flare" viewBox="0 0 24 24"><path d="M12 5v14M6 8.5l12 7M6 15.5l12-7M12 1.5v0M12 22.5v0M3 6.5v0M21 6.5v0M3 17.5v0M21 17.5v0"/></svg><b id="fire-count"></b><kbd>Space</kbd></button>
     <button id="rocket" hidden><span>Missile</span><svg class="missile" viewBox="0 0 24 24"><path d="M12 1.5c2 2 2.5 4 2.5 6V18h-5V7.5c0-2 .5-4 2.5-6zM9.5 13l-4 4v3l4-2M14.5 13l4 4v3l-4-2M12 20.5v2"/></svg><svg class="bomb" viewBox="0 0 24 24"><path d="M12 22c-3-2.5-4-5.5-4-8.5S9.5 8 10 6.5h4c.5 1.5 2 4 2 7s-1 6-4 8.5zM10 6.5L7.5 2h9L14 6.5M12 2v4.5"/></svg><b id="rocket-count"></b><kbd>R</kbd></button>
     <button id="decoy" hidden><span>Flares <i class="uz" lang="uz">[Tuzoq]</i></span><svg viewBox="0 0 24 24"><path d="M12 5v14M6 8.5l12 7M6 15.5l12-7M12 1.5v0M12 22.5v0M3 6.5v0M21 6.5v0M3 17.5v0M21 17.5v0"/></svg><b id="decoy-count"></b><kbd>T</kbd></button>

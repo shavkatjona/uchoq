@@ -1,3 +1,4 @@
+import { SIGHT } from '../world/nightsight';
 import {
   Quaternion,
   AdditiveBlending, BufferGeometry, CircleGeometry, Color, CylinderGeometry, DoubleSide, FramebufferTexture, FrontSide, Group, InterleavedBuffer,
@@ -94,7 +95,7 @@ function plume(radius: number) {
             + vec3(1.0, 0.80, 0.60) * hot * 2.6 + vec3(1.0, 0.40, 0.12) * rim * fade * 0.28 * step(0.0, p.z);
         }
         float flick = 0.94 + 0.06 * sin(uTime * 53.0) * sin(uTime * 37.0);
-        gl_FragColor = vec4(1.0 - exp(-sum * go * uPower * flick), 1.0);
+        gl_FragColor = vec4(1.0 - exp(-sum * go * uPower * flick), 1.0); ${SIGHT}
       }`,
   }));
   mesh.scale.set(radius, radius, 1);
