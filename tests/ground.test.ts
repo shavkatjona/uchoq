@@ -103,6 +103,12 @@ it('the coach counts the runway that is left', () => {
   f.pos.z = -300; expect(hint(f, PLANES.f35, 'landing', 30)).toMatch(/Settle down/); f.wet = true; expect(hint(f, PLANES.f35, 'landing', 30)).toMatch(/Not enough runway/);
 });
 
+it('at flying speed the coach says rotate, also beside the centerline', () => {
+  const f = new Flight(); f.spec = PLANES.f16.flight; f.startOnRunway(); f.controls.throttle = 1; f.controls.brake = false; f.update(1 / 60); f.pos.x = 12;
+  f.vel.set(0, 0, -50); f.update(1 / 60); expect(hint(f, PLANES.f16, 'takeoff', 30)).toMatch(/Off the centerline/);
+  f.vel.set(0, 0, -80); f.update(1 / 60); expect(hint(f, PLANES.f16, 'takeoff', 30)).toMatch(/^Rotate/);
+});
+
 it('a skip after touchdown does not change the words', () => {
   const f = new Flight(); f.spec = PLANES.f35.flight; f.startOnFinal(300); f.controls.throttle = 0; f.controls.flaps = 1; f.controls.gearDown = true; f.update(1 / 60);
   f.vel.set(0, 0.2, -60); f.pos.set(0, 3, 700); f.onGround = false; f.airTime = 0.4; f.touchdown = { sinkRate: 1 } as NonNullable<typeof f.touchdown>;
