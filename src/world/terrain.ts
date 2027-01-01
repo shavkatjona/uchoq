@@ -403,7 +403,7 @@ function groundMaterial(a: Assets) {
           vec2 mid2 = (cell + mix(vec2((strip + 0.5) / strips, 0.5), vec2(0.5, (strip + 0.5) / strips), own.x)) * vec2(200.0, 320.0);
           vec3 soft = textureLod(far, vec2(${COS.toFixed(6)} * mid2.x + ${SIN.toFixed(6)} * mid2.y, -${SIN.toFixed(6)} * mid2.x + ${COS.toFixed(6)} * mid2.y) / ${FAR.toFixed(1)} + 0.5, 0.5).rgb;
           soft /= 1.0 + 2.2 * max(dot(soft, vec3(0.3, 0.6, 0.1)) - 0.12, 0.0);
-          soft = mix(soft * (0.8 + 0.4 * fract(sown * 9.0)), sown < 0.3 ? vec3(0.085, 0.135, 0.035) : sown < 0.5 ? vec3(0.14, 0.17, 0.05) : sown < 0.72 ? vec3(0.20, 0.135, 0.08) : sown < 0.88 ? vec3(0.30, 0.24, 0.13) : vec3(0.045, 0.075, 0.025), mix(0.6, 0.4, smoothstep(6000.0, 14000.0, d)));
+          soft = mix(soft * (0.8 + 0.4 * fract(sown * 9.0)), sown < 0.3 ? vec3(0.085, 0.135, 0.035) : sown < 0.5 ? vec3(0.14, 0.17, 0.05) : sown < 0.72 ? vec3(0.172, 0.136, 0.098) : sown < 0.88 ? vec3(0.30, 0.24, 0.13) : vec3(0.045, 0.075, 0.025), mix(0.6, 0.4, smoothstep(6000.0, 14000.0, d)));
           c = mix(c, soft, 0.82 * plain * smoothstep(22000.0, 23500.0, m) * (1.0 - smoothstep(0.006, 0.03, slope)) * smoothstep(5000.0, 6500.0, d) * smoothstep(32000.0, 20000.0, d) * smoothstep(320.0, 110.0, pixel));
         }
         if (d < 8000.0 && plain > 0.0) {
@@ -427,18 +427,20 @@ function groundMaterial(a: Assets) {
         if (m > 22000.0) soft = mix(soft, textureLod(far, at / ${FAR.toFixed(1)} + 0.5, 0.5).rgb, smoothstep(22000.0, 23500.0, m));
         soft /= 1.0 + 2.2 * max(dot(soft, vec3(0.3, 0.6, 0.1)) - 0.12, 0.0);
         float sown = pow(fract(pick * 31.0 + strip * 0.37), own.z);
-        vec3 kind = sown < 0.3 ? vec3(0.085, 0.135, 0.035) : sown < 0.5 ? vec3(0.14, 0.17, 0.05) : sown < 0.72 ? vec3(0.20, 0.135, 0.08) : sown < 0.88 ? vec3(0.30, 0.24, 0.13) : vec3(0.045, 0.075, 0.025);
-        soft = mix(soft * (0.8 + 0.4 * fract(sown * 9.0)), kind, 0.6);
+        vec3 kind = sown < 0.3 ? vec3(0.085, 0.135, 0.035) : sown < 0.5 ? vec3(0.14, 0.17, 0.05) : sown < 0.72 ? vec3(0.172, 0.136, 0.098) : sown < 0.88 ? vec3(0.30, 0.24, 0.13) : vec3(0.045, 0.075, 0.025);
+        soft = mix(soft * (0.8 + 0.4 * fract(sown * 9.0)), kind, sown > 0.5 && sown < 0.72 ? 0.80 : 0.6);
         vec3 crop = texture2D(field, (pick < 0.5 ? q2 : q2.yx) / 128.0).rgb;
         // Cotton and ploughed land lie in rows. Corn stands close like a fur, and only the tractor's two wheels leave lines in it, every 16 m.
         bool corn = sown < 0.5 || (sown > 0.72 && sown < 0.88);
-        float rows = (crop.r - 0.45) * (0.25 + 0.5 * fract(pick * 7.0)) * (corn ? 0.16 : 0.85) * exp(-d / 420.0) + ((crop.g - 0.5) * 1.3 + (crop.b - 0.5) * 0.9 * smoothstep(150.0, 900.0, d)) * smoothstep(-200.0, 900.0, d);
+        float rows = (crop.r - 0.45) * (0.25 + 0.5 * fract(pick * 7.0)) * (corn ? 0.16 : 0.60) * exp(-d / 420.0) + ((crop.g - 0.5) * 1.3 + (crop.b - 0.5) * 0.9 * smoothstep(150.0, 900.0, d)) * smoothstep(-200.0, 900.0, d);
         if (corn && d < 3000.0) { float u = pick < 0.5 ? q2.x : q2.y; rows -= 0.42 * line(abs(abs(mod(u + 0.5 * a2.g, 16.0) - 8.0) - 0.9), 0.28, fwidth(u)) * smoothstep(3000.0, 1200.0, d); }
         vec2 rim = min(in2, vec2(200.0, 320.0) - in2);
         float edge = min(rim.x, rim.y) + a2.r * 1.5;
         float track = (1.0 - smoothstep(1.8, 2.6, edge)) * (1.0 - 0.6 * smoothstep(0.45, 0.3, edge)), verge = smoothstep(2.4, 3.2, edge) * (1.0 - smoothstep(4.5, 7.0, edge));
         flat_ = plain * (1.0 - built) * (1.0 - smoothstep(0.004, 0.02, slope));
         vec3 farm = mix(c, mix(soft, c, 0.18), flat_) * (1.0 + rows * (0.4 + 0.6 * flat_));
+        // The satellite's camera made dry fields orange: from low down the soil here is a pale greyish brown.
+        farm = mix(farm, dot(farm, vec3(0.3, 0.6, 0.1)) * vec3(1.20, 0.98, 0.70), 0.75 * smoothstep(1.16, 1.45, farm.r / max(farm.g, 0.002)) * smoothstep(3000.0, 1200.0, d));
         farm = mix(farm, vec3(0.30, 0.245, 0.165) * (0.8 + crop.g * 0.4), track * flat_ * 0.8 * min(1.0, 4.0 / pixel));
         farm = mix(farm, vec3(0.075, 0.095, 0.035) * (0.6 + crop.g), verge * flat_ * 0.7);
         c = mix(c, farm, (1.0 - built) * plain * mix(smoothstep(8000.0, 5200.0, d), smoothstep(-0.03, 0.03, exp(-d / 5200.0) - 0.25 - 0.26 * clamp(0.5 + 1.6 * (textureLod(detail, cell / 31.0, 4.0).g - 0.5), 0.0, 1.0) - 0.04 * fract(pick * 53.0)), charted)); // whole fields at a time, district by district: two patterns half seen through each other look like a net
@@ -586,13 +588,22 @@ function random(seed: number) {
 function bushes(a: Assets, townAt: (x: number, z: number) => number) {
   // Whole numbers of fields fit in the box, so that rows of poplars always stand along a track.
   const count = 6000, reach = 2300, wide = 23 * 200, long = 14 * 320;
+  let group = [0, 0, 0, 0];
   const rnd = random(17), home = Array.from({ length: count }, (_, i) => {
-    if (i % 5 > 2) return [rnd() * wide, rnd() * long, 0];
+    if (i % 5 > 2) {
+      // No farmer leaves a tree in the middle of his corn: most stand in ragged groups along the edge of a field, and the free ones grow only where nothing is sown.
+      const n = (Math.floor(i / 5) * 2 + i % 5 - 3) % 16;
+      if (n > 9) return [rnd() * wide, rnd() * long, 0];
+      if (!n) group = [rnd(), 12 + rnd() * 130, Math.floor(rnd() * 23) * 200, Math.floor(rnd() * 14) * 320];
+      group[1] += 3 + rnd() * rnd() * 34;
+      const off = (rnd() < 0.8 ? 6 : -6) + (rnd() - 0.5) * 3.5;
+      return group[0] < 0.6 ? [group[2] + off, group[3] + group[1], 2] : [group[2] + group[1] * 0.62, group[3] + off, 2];
+    }
     const row = Math.floor(i / 5 / 13), step = (Math.floor(i / 5) % 13) * 3 + i % 5;
     return row % 2 ? [(row * 5 % 23) * 200 + 5, (row * 3 % 14) * 320 + 20 + step * 7.4, 1] : [(row * 7 % 23) * 200 + 8 + step * 4.9, (row * 5 % 14) * 320 + 5, 1];
   });
-  return scattered(a, home, wide, long, reach, reach, (i) => (home[i][2] ? (i % 4 ? 3 : 5) : [0, 1, 4, 6, 2][i % 5]), (x, z, i) => {
-    const poplar = home[i][2], bare = (Math.abs(x) < 640 && Math.abs(z) < 2600) || onLake(x, z, 15) || inRiver(x, z) || townAt(x, z) > 0.35 || (poplar && inGorge(x, z)) || (poplar && Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) > 2.5);
+  return scattered(a, home, wide, long, reach, reach, (i) => (home[i][2] === 1 ? (i % 4 ? 3 : 5) : [0, 1, 4, 6, 2][(i * 7 >> 2) % 5]), (x, z, i) => {
+    const poplar = home[i][2] === 1, steep = Math.hypot(groundHeight(x + 40, z) - groundHeight(x, z), groundHeight(x, z + 40) - groundHeight(x, z)), bare = (Math.abs(x) < 640 && Math.abs(z) < 2600) || onLake(x, z, 15) || inRiver(x, z) || townAt(x, z) > 0.35 || (!home[i][2] && steep < 5.5 && i % 16) || (poplar && inGorge(x, z)) || (poplar && Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) > 2.5);
     return bare ? 0 : (poplar ? 11 : 4) + (i * 7919 % 100) / 100 * (poplar ? 8 : 6);
   });
 }
@@ -621,7 +632,7 @@ function gardens(a: Assets, townAt: (x: number, z: number) => number) {
 function scrub(a: Assets, townAt: (x: number, z: number) => number) {
   const rnd = random(29), spread = (n: number, size: number) => Array.from({ length: n }, () => [rnd() * size, rnd() * size]);
   const slopes = scattered(a, spread(4200, 1800), 1800, 1800, 900, 900, (i) => (i % 4 ? 6 : 1), (x, z, i) =>
-    (Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) + Math.abs(groundHeight(x, z + 40) - groundHeight(x, z)) < 1.6 || onLake(x, z, 10) || inRiver(x, z) || townAt(x, z) > 0.2 ? 0 : 1.6 + (i * 7919 % 100) / 100 * 2.6));
+    (Math.abs(groundHeight(x + 40, z) - groundHeight(x, z)) + Math.abs(groundHeight(x, z + 40) - groundHeight(x, z)) < 4.2 || onLake(x, z, 10) || inRiver(x, z) || townAt(x, z) > 0.2 ? 0 : 1.6 + (i * 7919 % 100) / 100 * 2.6));
   const tufts = scattered(a, spread(9000, 110), 110, 110, 55, 40, () => 7, (x, z, i) =>
     (Math.abs(x) > 700 || Math.abs(z) > 2200 || paved(x, z, 3) ? 0 : 0.10 + (i * 7919 % 100) / 100 * 0.20), false, 1.3);
   return [slopes, tufts];
