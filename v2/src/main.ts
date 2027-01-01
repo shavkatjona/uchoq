@@ -12,7 +12,7 @@ import { Flight } from './sim/flight';
 import { Hands, Systems, type Switch } from './sim/systems';
 import { Autopilot } from './sim/autopilot';
 import { cruise, Robot } from './sim/robot';
-import { beam, Flow, ROUTES } from './flow';
+import { beam, Flow, HOME, ROUTES } from './flow';
 import { breeze, Tower } from './tower';
 import { Smoke } from './world/smoke';
 import { climb, Parked, Walk } from './walk';
@@ -50,6 +50,24 @@ async function build() {
   garage(); view(0); await gl.compileAsync(scene, cam).catch(() => 0); ($('#loadb') as HTMLElement).style.width = '100%'; frame(performance.now()); $('#load').classList.add('off');
 }
 /** A place on the hangar's floor, metres to the right of a parked jet's nose and behind it. */
+/** Where the chief goes at each step: out before the left wing to wave the jet on, later to the place where it has to stop. */
+function chiefStep(s: string) {
+  const c = people.chief, { f, j, w } = play!, by = (x: number, ahead: number) => { const h = f.heading * D2R; return new THREE.Vector3(f.pos.x + Math.cos(h) * x + Math.sin(h) * ahead, 0, f.pos.z + Math.sin(h) * x - Math.cos(h) * ahead); };
+  if (s === 'canopy' || s === 'check' || s === 'taxi') { c.goal.copy(spot(j, -11.2, -25)); c.face.copy(spot(j, 0, 3)); }
+  if (s === 'home') { const r = HOME[w.bay], [a, b] = [r[r.length - 2], r[r.length - 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), at = (d: number) => world(b[0] + (b[0] - a[0]) / l * d, b[1] + (b[1] - a[1]) / l * d); c.put(at(24).setY(0), at(-30).setY(0)); }
+  if (s === 'open') { c.sign = ''; c.goal.copy(by(-3.6, f.s.cg[0] - 2.5)); c.face.copy(by(0, f.s.cg[0] - f.s.eye[2])); }
+}
+/** What he shows now. */
+function marshal() {
+  const c = people.chief, { f, w } = play!, s = w.step.id, h = f.heading * D2R, dx = c.near.x - f.pos.x, dz = c.near.z - f.pos.z, ahead = dx * Math.sin(h) - dz * Math.cos(h);
+  if (s === 'taxi') { if (c.sign || !waved) { if (ahead > f.s.cg[0] - 6) { c.sign = 'ahead'; c.face.copy(f.pos); } else { c.sign = ''; waved = true; c.salute(c.near.clone()); } } return; }
+  if (s === 'home' || s === 'stand') {
+    const l = w.left(); if (l > 130) { c.sign = ''; return; } const r = HOME[w.bay], e = world(...r[r.length - 1]), off = turn(f.heading, Math.atan2(e.x - f.pos.x, f.pos.z - e.z) / D2R);
+    c.sign = l < 6 || s === 'stand' && f.vel.length() < .5 ? 'stop' : l < 24 ? 'slow' : l < 70 && Math.abs(off) > 14 ? (off > 0 ? 'right' : 'left') : 'ahead'; return;
+  }
+  if (s === 'parkin') c.sign = 'stop'; else if (s === 'offL' || s === 'offR') c.sign = 'cut'; else c.sign = '';
+}
+let waved = false;
 const spot = (j: Own, x: number, z: number) => { const h = 166.6 * D2R, a = SPECS[j.id].cg[0] - z; return new THREE.Vector3(j.home.x + Math.cos(h) * x + Math.sin(h) * a, 0, j.home.z + Math.sin(h) * x - Math.cos(h) * a); };
 /** Puts a jet back to its place in the hangar. */
 function park(j: Own) { const s = SPECS[j.id], f = new Flight(s, (x, z) => land.height(x, z)); f.park(j.home.x, j.home.z, 166.6); j.g.position.copy(f.pos); j.g.quaternion.copy(f.q); j.m.root.position.set(0, -s.cg[1], -s.cg[0]); j.m.set({ ...REST, canopy: j.id === id && mode !== 'load' ? 1 : 0 }); j.m.root.visible = true; j.parked.reset(); return f; }
@@ -125,7 +143,7 @@ interface Play { j: Own; f: Flight; s: Systems; w: Flow; cock: Cockpit; ap: Auto
 let play: Play | null = null, chase = false, far = 1, paused = false, ends = 0; const box: Record<string, HTMLElement> = {}; const ring = new THREE.Sprite(new THREE.SpriteMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const d = c.getContext('2d')!; d.strokeStyle = '#000'; d.lineWidth = 15; d.beginPath(); d.arc(64, 64, 52, 0, 7); d.stroke(); d.strokeStyle = '#f5c518'; d.lineWidth = 9; d.beginPath(); d.arc(64, 64, 52, 0, 7); d.stroke(); return new THREE.CanvasTexture(c); })(), depthTest: false, depthWrite: false, toneMapped: false })); ring.renderOrder = 30;
 function cockpit(j: Own) { /* the chief walks round to where the pilot sees him */ if (mode === 'climb') { people.chief.goal.copy(spot(j, -4.6, -6.5)); people.chief.face.copy(spot(j, 0, 4)); } if (!j.cock) { j.cock = new Cockpit(j.id); const e = SPECS[j.id].eye; j.cock.root.position.set(e[0], e[1], e[2]); j.m.root.add(j.cock.root); j.cock.attach(j.m); } for (const k of IDS) if (jets[k].cock) jets[k].cock!.show(k === j.id); j.m.crew(false); j.cock.pilot.root.visible = false; ring.visible = false; return j.cock; }
 function start(at: 'seat' | 'runway' | 'final') {
-  if (mode !== 'climb') people.chief.put(spot(jets[id], at === 'seat' ? -4.6 : -10.2, at === 'seat' ? -6.5 : -2.5), spot(jets[id], 0, 4));
+  waved = false; if (mode !== 'climb') people.chief.put(spot(jets[id], at === 'seat' ? -4.6 : -10.2, at === 'seat' ? -6.5 : -2.5), spot(jets[id], 0, 4));
   const j = jets[id], sp = SPECS[id], f = at === 'seat' ? park(j) : new Flight(sp, (x, z) => land.height(x, z)); f.onRunway = (x, z) => { const [u, v] = field({ x, z }); return Math.abs(v) < 21 && Math.abs(u) < 1245 || (u < -700 && v > -10) || (v > 60 && v < 330); }; smoke.clear(); { const q = breeze(); f.wind.set(q.x, 0, q.z); base.wind = q; } const s = new Systems(id, f), w = new Flow(s, f), c = cockpit(j); play = { j, f, s, w, cock: c, ap: new Autopilot(), hands: new Hands(), auto: false, gas: false, fast: false, robot: null, lever: 0, talk: tower() }; w.bay = j.bay; for (const k of IDS) { const q = jets[k]; if (k !== id) { q.parked.show(false); } } for (const g of j.parked.tags) { g.off = true; g.m.visible = false; } j.m.root.visible = true;
   if (at !== 'seat') { j.parked.show(false); s.ready(); f.c.park = false; s.on.park = false; if (at === 'runway') { const p = world(-1150, 0); f.c.flap = s.on.flap; f.flap = 1; f.park(p.x, p.z, 76.6); } else { const p = world(1240 + 13600, 260); s.on.gear = false; s.on.flap = false; f.fly(p.x, 760, p.z, 256.6, 235, .35); f.fuel = sp.fuel * .7; play.lever = .35; } for (const a of Object.values(c.acts)) { a.v = a.want = s.on[a.id as Switch] ? 1 : 0; a.set(a.v); } }
   chase = false; paused = false; ends = 0; look.rest = look.turned = 0; look.yaw = look.pitch = 0; look.aim = null; look.zoom = 0; trails.clear(); sight.clear(); c.root.add(ring); ring.visible = false; mode = 'fly'; flyPage(); w.onStep = step; w.go(at === 'seat' ? w.steps[0].id : at === 'runway' ? 'roll' : 'down');
@@ -140,7 +158,7 @@ let braking = false;
 const smoke = new Smoke();
 const tower = () => new Tower((s, l) => { const b = box.radio; if (!b) return; b.innerHTML = `<b>${esc(s.who)}:</b> ${esc(s.text)}`; b.classList.remove('off'); sound.radio(l * .8); }, () => box.radio?.classList.add('off'));
 function step(s: Flow['step']) {
-  if (!play) return; play.talk.step(play.w, s.id, t); if (play.w.i) sound.good(); look.aim = null; look.zoom = 0; look.rest = look.turned = 0; if (!s.sw) look.idle = 99; if (s.id === 'final') { if (play.auto) auto(); } { const c = people.chief; if (s.id === 'taxi') { c.salute(spot(play.j, -10.2, -2.5)); } if (s.id === 'parkin') { c.goal.copy(spot(play.j, -4.6, -3.5)); c.face.copy(spot(play.j, 0, 3)); } } if (s.id === 'park') { play.j.parked.show(false); } if (s.sw && play.f.onGround) setTimeout(() => { if (play?.w.step === s && !chase) aim(); }, 900); liveText = ''; told = '';
+  if (!play) return; play.talk.step(play.w, s.id, t); if (play.w.i) sound.good(); look.aim = null; look.zoom = 0; look.rest = look.turned = 0; if (!s.sw) look.idle = 99; if (s.id === 'final') { if (play.auto) auto(); } chiefStep(s.id); if (s.id === 'park') { play.j.parked.show(false); } if (s.sw && play.f.onGround) setTimeout(() => { if (play?.w.step === s && !chase) aim(); }, 900); liveText = ''; told = '';
   const c = box.card; c.classList.remove('bad'); c.innerHTML = `<small>${s.part}<span>${play.w.i + 1}/${play.w.steps.length}</span></small><h3>${s.do}</h3><p>${s.why}</p><p class="live"></p>`; if (s.sw) c.append(el('button', '', 'Qayerda?', () => { if (chase) swap(); aim(); })); if (['vacate', 'home', 'stand'].includes(s.id)) c.append(el('button', '', 'Shu yerda tugatish', () => { play!.w.over = true; })); keysFor(s); keysOff = t + 9; }
 function aim() { const s = play?.w.step.sw; if (!s) return; look.aim = s; look.idle = 0; }
 function keysFor(s: Flow['step']) { const k = box.keys; if (!k) return; const g = play!.f.onGround, m = (a: string, b: string) => `<span><b>${a}</b>${b}</span>`; k.innerHTML = s.sw && g ? m('Bosish', 'tugmani yoqish') + m('Sichqoncha', 'qarash') : g && s.id !== 'check' ? m('Shift / Ctrl', 'gaz') + m('A D', 'burilish') + m('B', 'tormoz') + m('S', 'dastakni tortish') : m('S W', 'burun yuqori, past') + m('A D', 'og‘ish') + m('Shift / Ctrl', 'gaz') + m('G', 'shassi') + (id === 'f14' ? m('F', 'zakrilka') : '') + m('P', 'avtopilot') + m('C', 'kamera'); }
@@ -228,7 +246,7 @@ function frame(now: number) {
 }
 function tick(dt: number) {
   if (!paused) t += dt; if (dirty && chosen) { dirty = false; const s = chosen; void jets[id].paint.build(s).then(() => { jets[id].paint.save(); }); }
-  if (!paused && (mode === 'walk' || mode === 'climb' || mode === 'fly' && play!.f.pos.distanceTo(people.chief.near) < 400)) { const c = people.chief; if (mode === 'walk') c.face.copy(walker!.pos); c.update(dt); }
+  if (!paused && (mode === 'walk' || mode === 'climb' || mode === 'fly' && play!.f.pos.distanceTo(people.chief.near) < 400)) { const c = people.chief; if (mode === 'walk') c.face.copy(walker!.pos); if (mode === 'fly') marshal(); c.update(dt); }
   if (paused) { if (play) sound.update(null, 0, 0, '', t, false); }
   else if (mode === 'walk') { const w = walker!, x = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + pad.x, y = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - pad.y; w.update(dt, x, y, keys.has('ShiftLeft') || Math.hypot(pad.x, pad.y) > .96); const j = jets[id]; j.parked.update(t); for (const g of j.parked.tags) if (!g.off && Math.hypot(live(g.at).x - w.pos.x, live(g.at).z - w.pos.z) < 2.5) { g.off = true; g.m.visible = false; sound.click(); sound.good(); } { let n: THREE.Vector3 | null = null, q = 1e9; for (const g of j.parked.tags) { const d = live(g.at).distanceTo(w.pos); if (!g.off && d < q) { q = d; n = g.at; } } if (n) ring.position.copy(n).add(v0.set(0, -.2, 0)); else ring.position.copy(j.parked.foot).add(v0.set(.5, 2.1, 0)); } ring.visible = true; ring.scale.setScalar(.05 * ring.getWorldPosition(v1).distanceTo(w.pos) * (1 + .12 * Math.sin(t * 5))); walkCard(); sound.update(null, 0, 0, '', t, true); }
   else if (mode === 'climb') { rise.k += dt / 5.2; const r = Math.floor(clamp(rise.k - .12, 0, .45) * 15); if (r > rise.rungs) { rise.rungs = r; sound.ladder(); } jets[id].cock!.glow(HALL, base.probe); jets[id].cock!.update(new Flight(SPECS[id], () => 0), { brg: 0, nm: 0, name: '', course: 0, dme: 0, loc: 0, gs: 0, ils: false }, sys, dt, cam.quaternion, ''); if (rise.k >= 1) start('seat'); }
@@ -237,5 +255,5 @@ function tick(dt: number) {
 }
 addEventListener('visibilitychange', () => { if (document.hidden && mode === 'fly') pause(); });
 // for looking at the game while it is built
-if (import.meta.env.DEV) Object.assign(window, { G: { meter, tick, gl, scene, cam, jets, look, orbit, get play() { return play; }, get walker() { return walker; }, get mode() { return mode; }, set chase(v: boolean) { chase = v; snap = true; }, set fov(v: number) { look.zoom = v; }, pick: (k: JetId) => { id = k; garage(); }, start, walk, board, garage, deco, fields, tap, robot: () => { play!.robot = new Robot(play!.w, play!.j.bay); }, run(s: number, h = 1 / 30) { for (let i = 0; i < s / h; i++) tick(h); }, draw() { gl.render(scene, cam); return { calls: gl.info.render.calls, tri: gl.info.render.triangles }; } } });
+if (import.meta.env.DEV) Object.assign(window, { G: { people, meter, tick, gl, scene, cam, jets, look, orbit, get play() { return play; }, get walker() { return walker; }, get mode() { return mode; }, set chase(v: boolean) { chase = v; snap = true; }, set fov(v: number) { look.zoom = v; }, pick: (k: JetId) => { id = k; garage(); }, start, walk, board, garage, deco, fields, tap, robot: () => { play!.robot = new Robot(play!.w, play!.j.bay); }, run(s: number, h = 1 / 30) { for (let i = 0; i < s / h; i++) tick(h); }, draw() { gl.render(scene, cam); return { calls: gl.info.render.calls, tri: gl.info.render.triangles }; } } });
 void build().then(() => { (window as unknown as { ready: boolean }).ready = true; }).catch((e) => { console.error(e); $('#loadt').innerHTML = 'Yuklab bo‘lmadi. Internetni tekshirib, sahifani yangilang.'; }); void toward; void turn;
