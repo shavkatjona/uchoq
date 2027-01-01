@@ -951,9 +951,9 @@ function goOn() {
 
 /** The way through the gorge, for the easy controls */
 const GORGE = (z: number): [number, number] => [middle(z), pathHeight(z)];
-/** After a crash: a jet that levels itself, and in the gorge keeps off the walls */
-function offer() {
-  if (fell < 1 || easy() || taught) return [];
+/** After a crash, or a flight in which hardly anything went right: a jet that levels itself, and in the gorge keeps off the walls */
+function offer(hard = fell > 0) {
+  if (!hard || easy() || taught) return [];
   const box = el('div', '', 'offer'), b = el('button', 'Turn on easy controls [Oson boshqaruvni yoqish]', 'plain') as HTMLButtonElement; b.type = 'button';
   b.addEventListener('click', () => { save('easy', '1'); told(); fell = 0; const on = goOn(); if (on) on.go(); else start(mission); });
   box.append(el('p', "Hard to control? With easy controls the jet levels itself, you only point the way. [Boshqarish qiyin bo'lyaptimi? Oson boshqaruvda samolyot o'zi tekislanadi, siz faqat yo'nalishni ko'rsatasiz.]"), b);
@@ -1085,7 +1085,7 @@ function practised() {
   score.append(el('small', ' balloons [ ta shar]'));
   const dl = document.createElement('dl');
   dl.append(line('Personal best [Eng yaxshi natija]', `${Math.max(best, range.burst)}`));
-  dialog("Time's up [Vaqt tugadi]", [score, graded('range', range.burst, 25, 'balloons [shar]'), ...medals.award({ mode: 'range', burst: range.burst, rockets: RANGE.rockets - range.rockets }), ...(record ? [el('p', 'New personal best [Yangi rekord]', 'record')] : []), dl], false, undefined, 'Fly again [Yana bir marta]');
+  dialog("Time's up [Vaqt tugadi]", [score, graded('range', range.burst, 25, 'balloons [shar]'), ...medals.award({ mode: 'range', burst: range.burst, rockets: RANGE.rockets - range.rockets }), ...(record ? [el('p', 'New personal best [Yangi rekord]', 'record')] : []), ...offer(range.burst < 4), dl], false, undefined, 'Fly again [Yana bir marta]');
 }
 
 const LOST: Record<Lost, [string, string]> = {
@@ -1219,11 +1219,11 @@ function fought() {
     mode = 'over';
     if (duel.why === 'plane') {
       thump('heavy');
-      watch(5, () => dialog("Humo had to make an emergency landing [Humo majburiy qo'nishga ketdi]", [el('p', "Quzg'un damaged it badly. Go for the bandit next to HUMO first: when you get close, he leaves Humo and turns on you. [Quzg'un uni qattiq shikastladi. Avval HUMO yonidagi raqibga uching: siz yaqinlashsangiz, u Humoni qo'yib, sizga buriladi.]"), ...honours], false, goOn()));
+      watch(5, () => dialog("Humo had to make an emergency landing [Humo majburiy qo'nishga ketdi]", [el('p', "Quzg'un damaged it badly. Go for the bandit next to HUMO first: when you get close, he leaves Humo and turns on you. [Quzg'un uni qattiq shikastladi. Avval HUMO yonidagi raqibga uching: siz yaqinlashsangiz, u Humoni qo'yib, sizga buriladi.]"), ...honours, ...offer(duel.downed < 4)], false, goOn()));
       return;
     }
     sound.crash(); thump('heavy'); rivals.show('kill', flight.pos);
-    watch(2.4, () => dialog(duel.why === 'hit' ? 'Missile hit [Raketa tegdi]' : 'You were shot down [Samolyotingiz urib tushirildi]', [el('p', duel.why === 'hit' ? 'When the missile gets close, drop flares and break hard. [Raketa yaqinlashganda tuzoq tashlang va keskin buriling.]' : "The bandit got on your six. When you see him, break hard at once: he can't hold his aim. [Raqib orqangizga o'tib oldi. Uni ko'rsangiz, darhol keskin buriling: u nishonga ololmay qoladi.]"), ...honours], false, goOn()));
+    watch(2.4, () => dialog(duel.why === 'hit' ? 'Missile hit [Raketa tegdi]' : 'You were shot down [Samolyotingiz urib tushirildi]', [el('p', duel.why === 'hit' ? 'When the missile gets close, drop flares and break hard. [Raketa yaqinlashganda tuzoq tashlang va keskin buriling.]' : "The bandit got on your six. When you see him, break hard at once: he can't hold his aim. [Raqib orqangizga o'tib oldi. Uni ko'rsangiz, darhol keskin buriling: u nishonga ololmay qoladi.]"), ...honours, ...offer(duel.downed < 4)], false, goOn()));
     return;
   }
   mode = 'over';
@@ -1245,7 +1245,7 @@ let pressed = false, beep = 0;
 function struck() {
   mode = 'over'; ended = clock;
   if (strike.phase === 'lost') { if (strike.why === 'hit') { sound.crash(); thump('heavy'); outside = snap = true; aim(); } const late = strike.why === 'late' && strike.passed ? 'Line up with the target early: from the ridge there are ten seconds to it. [Nishonga oldindan to\'g\'rilaning: tizmadan unga o\'n soniya qoladi.]' : LOST[strike.why][1];
-    dialog(LOST[strike.why][0], [el('p', late)], false, goOn()); return; }
+    dialog(LOST[strike.why][0], [el('p', late), ...offer(true)], false, goOn()); return; }
   // The hit is shown again, since the pilot had it behind the tail.
   outside = true; aim(); ground.clear(strike); ground.burst(strike.target, 'hit'); sound.blast(true);
   $('flight').hidden = true; hud.clear(); replay = 7.5;
@@ -1261,7 +1261,7 @@ function raced() {
   dl.append(line("Gates flown [O'tilgan halqalar]", `${RACE.rings - missed}/${RACE.rings}`), ...(missed ? [line("Penalty for missed gates [O'tkazib yuborilgani uchun]", `+${missed * RACE.fine} s`)] : []), line('Top speed [Eng katta tezlik]', `${Math.round(race.fast * 3.6)} km/h`));
   if (best) dl.append(line(record ? 'Previous best time [Avvalgi eng yaxshi vaqt]' : 'Best time [Eng yaxshi vaqt]', `${comma(best.time)} s`));
   const score = el('p', comma(time), 'score'); score.append(el('small', ' seconds [soniya]'));
-  watch(2.2, () => dialog('Finish! [Marra!]', [score, graded('race', Math.round(100 - time), 50, 'seconds [soniya]'), ...honours, ...(record ? [el('p', best ? 'New personal best [Yangi rekord]' : 'First time set [Birinchi natija yozildi]', 'record')] : []), dl, el('p', record ? "Next time this run will fly beside you as a ghost jet. [Keyingi safar shu parvozingiz yoningizda shaffof samolyot bo'lib uchadi.]" : "The ghost jet is your best run. Try to catch it again. [Shaffof samolyot sizning eng tez parvozingiz. Uni yana quvib ko'ring.]")], false, undefined, 'Race again [Yana poyga]'));
+  watch(2.2, () => dialog('Finish! [Marra!]', [score, graded('race', Math.round(100 - time), 50, 'seconds [soniya]'), ...honours, ...(record ? [el('p', best ? 'New personal best [Yangi rekord]' : 'First time set [Birinchi natija yozildi]', 'record')] : []), dl, el('p', record ? "Next time this run will fly beside you as a ghost jet. [Keyingi safar shu parvozingiz yoningizda shaffof samolyot bo'lib uchadi.]" : "The ghost jet is your best run. Try to catch it again. [Shaffof samolyot sizning eng tez parvozingiz. Uni yana quvib ko'ring.]"), ...offer(race.missed > 5)], false, undefined, 'Race again [Yana poyga]'));
 }
 
 /** Beside the big aircraft: led home, filled up, or not */

@@ -141,6 +141,16 @@ it.each(Object.keys(PLANES) as PlaneId[])('%s keeps turning level when the thumb
   expect(fly(-1).least).toBeGreaterThan(-1.2);
 });
 
+it.each(Object.keys(PLANES) as PlaneId[])('%s turns while it goes down with the stick in the lower corner, and a steep turn is there within two seconds', (id) => {
+  const fly = (x: number, y: number, s: number) => {
+    const f = new Flight(), a = new Assist(); f.spec = PLANES[id].flight; f.startInAir(4500, 220, 0.9); f.unrest = 0; let turned = 0, was = f.attitude().heading;
+    for (let t = 0; t < s; t += 1 / 60) { a.fly(f, x, y, 1 / 60); f.update(1 / 60); const h = f.attitude().heading; turned += Math.atan2(Math.sin(h - was), Math.cos(h - was)); was = h; expect(Math.abs(f.attitude().bank)).toBeLessThan(1.85); }
+    return { f, turned };
+  };
+  for (const side of [-1, 1]) { const { f, turned } = fly(side * 0.7, -0.7, 8); expect(turned * side).toBeGreaterThan(0.9); expect(f.vel.y).toBeLessThan(-30); expect(f.load).toBeGreaterThan(2.5); }
+  expect(fly(1, 0, 2).f.load).toBeGreaterThan(2.8);
+});
+
 describe('the steadying hand in the air fight', () => {
   const fly = (right: number, up: number, hand = 0) => { const f = new Flight(), s = new Steady(); f.startInAir(3000, 230, 0.8); for (let i = 0; i < 30; i++) { Object.assign(f.controls, { pitch: hand, roll: 0, yaw: 0 }); s.aim(f, right, up, 1 / 60); } return f.controls; };
   it('moves the nose towards a jet close to the ring, and leaves one far from it alone', () => {

@@ -562,3 +562,10 @@ it('the engine needs time: four seconds or so to the burner from idle, a moment 
   const lit = (from: number) => { const f = new Flight(); f.startInAir(3000, 150, from); let t = 0; for (f.controls.throttle = 1; t < 9 && f.afterburner < 0.06; t += 1 / 60) f.update(1 / 60); return t; };
   expect(lit(0)).toBeGreaterThan(3); expect(lit(0)).toBeLessThan(4.8); expect(lit(0.92)).toBeGreaterThan(0.5); expect(lit(0.92)).toBeLessThan(1.3);
 });
+
+it('target practice marks the balloon that can be reached first, not a nearer one far to the side', () => {
+  const f = new Flight(), r = new Range(() => 0, () => 0.5); f.startInAir(1000, 200, 0.8); r.start(f, PLANES.f35.gun);
+  const put = (i: number, far: number, deg: number) => { const a = f.attitude().heading + deg * Math.PI / 180; r.balloons[i].at.set(f.pos.x + Math.sin(a) * far, f.pos.y, f.pos.z - Math.cos(a) * far); };
+  r.balloons.forEach((_, i) => put(i, 3000 + i * 100, 20)); put(1, 350, 40); put(2, 900, 3); expect(r.marked(f)).toBe(r.balloons[2]);
+  put(3, 800, 2); expect(r.marked(f)).toBe(r.balloons[2]); put(3, 300, 1); expect(r.marked(f)).toBe(r.balloons[3]); // and the mark does not jump about over a small difference
+});
