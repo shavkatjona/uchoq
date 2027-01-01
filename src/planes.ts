@@ -26,6 +26,8 @@ export interface FlightSpec {
   flapLift: number;
   /** How far the leading edge can go down, and how far the computer lowers the trailing edge by itself in a turn, in radians */
   lead: number; trail: number;
+  /** How far the flaps hang at full, radians; twenty degrees where nothing is given */
+  droop?: number;
   /** Drag at rest, drag due to lift, and the wall near the speed of sound */
   drag: number;
   liftDrag: number;
@@ -82,6 +84,8 @@ export interface FlightSpec {
 export interface LookSpec {
   /** Metres from the nose to the centre of gravity */
   cg: number;
+  /** Ailerons that hang as low as the flaps, and rudders turned inwards on the wheels, radians */
+  toe?: number;
   /** How far the wing tips rise for each g, m */
   flex: number;
   /** x: with two engines, how far each stands from the middle */
@@ -168,6 +172,8 @@ export const PLANES: Record<PlaneId, Plane> = {
   // journalist (Flight International): 8.1 degrees on approach at 121 to 132 kt, nose up at 120 kt, 225 degrees a second in roll,
   // 150 with bombs, 380 to 605 kt low down in 29 s, 35 degrees to the air held to within one at 105 kt, sinking 6,000 ft/min; stick held back it settles at 48 degrees and 70 kt;
   // light shaking from 17 degrees; 180 degrees round on the pedals in 25 s; 12,500 ft/min without the burner.
+  // Flaps and ailerons hang 30 degrees at half and 40 at full; on the wheels the rudders stand 40 degrees inwards, straight again at 12
+  // degrees to the air (the Navy's manual A1-F18EA-NFM-000, as quoted in the Infinite Flight forum; the manual itself was not read).
   // Wing tips: nearly 16 in. up in NASA's loads test of an F/A-18A wing at up to 70% of its limit (ntrs.nasa.gov/citations/20020063604): about 8 cm
   // for each g, a little less here for the later wing. The other three jets are chosen: stiffer and shorter wings, not published.
   // Speed is fitted to the reports of the US Government Accountability Office (NSIAD-96-98, NSIAD-00-158), 60% fuel: 0.8 to 1.2 Mach in
@@ -178,7 +184,7 @@ export const PLANES: Record<PlaneId, Plane> = {
     id: 'f18', name: 'F/A-18E', approach: [113, 127], rotate: 122, sound: { whine: 0.9, tone: 0.88, roar: 1.35, idle: 0.1, fan: 0.9, horn: 'f18' },
     flight: {
       engines: 2, dryMass: 14_552, fuel: 6668, startFuel: 4500, wingArea: 46.5, wingSpan: 13.6, dryThrust: 116_000, burnerThrust: 196_000, burn: [0.2, 2.45, 7.1],
-      liftSlope: 3.6, vortexLift: 0.9, lead: 0.593, trail: 0.2, flapLift: 0.75, drag: 0.0244, liftDrag: 0.155, waveDrag: 0.0502, waveFall: 2.08, ram: [0.334, 0.463], dragRise: 0.829, dump: 0.2, brakeDrag: 0.06, gearSpeed: 128.6, flapSpeed: [123, 190],
+      liftSlope: 3.6, vortexLift: 0.9, lead: 0.593, trail: 0.2, droop: 0.7, flapLift: 0.75, drag: 0.0244, liftDrag: 0.155, waveDrag: 0.0502, waveFall: 2.08, ram: [0.334, 0.463], dragRise: 0.829, dump: 0.2, brakeDrag: 0.06, gearSpeed: 128.6, flapSpeed: [123, 190],
       leastShown: 48, topSpeed: 401, soft: 3, hard: 7.5, tail: 0.27,
       feet: { main: 1.13, side: 1.56, nose: -4.54, tail: [6.3, 0.51] },
       pedal: 0.9, maxAlpha: 0.84, maxLoad: 7.5, minLoad: -3, roll: [2.2, 1.73], answer: [0.18, 0.2],
@@ -186,7 +192,7 @@ export const PLANES: Record<PlaneId, Plane> = {
       ride: { settle: 0.48, hold: 2.6, chop: 0.95, buffet: [0.28, 1.1] }, approach: { speed: 62.5, pitch: 0.092, throttle: 0.44, fuel: 2200, angle: 0.141 },
     },
     look: {
-      cg: 10.6, flex: 0.065, nozzle: { x: 0.575, y: -0.03, core: 15.62, flame: 17.27, radius: 0.44, swing: 1.6 },
+      cg: 10.6, flex: 0.065, toe: 0.7, nozzle: { x: 0.575, y: -0.03, core: 15.62, flame: 17.27, radius: 0.44, swing: 1.6 },
       wing: [1.4, 8.96, 13.49, 6.36, 11.59, 13.39], lamps: { red: [6.62, 0.16, 11.9], white: [[1.41, 1.35, 15.1]] },
       glass: { color: 0x20262a, opacity: 0.38, metalness: 0.5 },
       gear: { mainIn: 0.55, mainUp: 0.35, main: -1.5, noseUp: 0.35, nose: 1.5, noseFirst: false },

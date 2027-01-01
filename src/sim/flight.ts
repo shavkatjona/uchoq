@@ -246,7 +246,7 @@ export class Flight {
     this.time = this.through = this.phase;
     this.stores = 0;
     this.strut = 0;
-    this.bow = 0; this.surfaces = { flap: controls.flaps * 0.35, aileron: 0, elevator: 0, rudder: 0, slat: 0 };
+    this.bow = 0; this.surfaces = { flap: this.hang(controls.flaps), aileron: 0, elevator: 0, rudder: 0, slat: 0 };
   }
 
   startOnRunway() {
@@ -551,6 +551,9 @@ export class Flight {
     this.gust.y += s.up + s.torn * 1.6 * (Math.sin(t * 2.3) + 0.7 * Math.sin(t * 5.1 + 1)); this.gust.x += s.torn * 1.3 * Math.sin(t * 1.9 + 2);
   }
 
+  /** How far the flaps hang, radians: the first half of the way takes them through three quarters of the angle where they go down far */
+  private hang(flaps: number) { const { droop } = this.spec; return droop ? droop * flaps * (2 - flaps) : flaps * 0.35; }
+
   /** The flight computer moves the surfaces at the speed of real hydraulics. */
   private steer(dt: number, want: { pitch: number; roll: number; yaw: number }, V: number, q: number) {
     const s = this.surfaces, gain = clamp(9000 / Math.max(q, 2500), 0.16, 1.6), step = 1.1 * dt;
@@ -561,7 +564,7 @@ export class Flight {
     s.slat = approach(s.slat, still ? -0.03 : clamp((1.38 * deg - 6.3 * this.mach ** 2 + 1.45 + (this.gear > 0.5 ? 5 * this.flaps : 0)) / 57.3, -0.035, lead), 0.3 * dt);
     // The trailing edge helps in the middle of the range and is flat again above 26 degrees (NASA); how much it helps is by judgement.
     const help = this.onGround ? 0 : trail * smooth((deg - 3) / 7) * smooth((26 - deg) / 10) * clamp((0.9 - this.mach) / 0.2, 0, 1);
-    s.flap = approach(s.flap, Math.max(this.flaps * 0.35, help), 0.31 * dt);
+    s.flap = approach(s.flap, Math.max(this.hang(this.flaps), help), (this.spec.droop ?? 0.35) * 0.9 * dt);
     this.bow = approach(this.bow, clamp(Math.max(this.alpha - 0.05, 0) * 2.2 + (this.gear > 0.5 ? 0.18 * this.flaps : 0) - (this.onGround && V < 30 ? 0.03 : 0), -0.03, SLAT), 0.5 * dt);
     s.aileron = approach(s.aileron, clamp((want.roll * 0.17 + (want.roll - this.rates.roll) * 0.25) * gain, -0.36, 0.36), step);
     // Right roll: the right trailing edge goes up.
