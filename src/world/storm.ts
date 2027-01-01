@@ -1,5 +1,5 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshBasicMaterial, Vector3 } from 'three';
-import { WEATHER } from './air';
+import { LID, WEATHER } from './air';
 import { groundHeight } from '../sim/terrain-height';
 
 const PARTS = 260;
@@ -44,7 +44,7 @@ export function createStorm(thunder: (far: number) => void) {
       if (on && (wait -= dt) < 0) { wait = 9 + Math.random() * 17; strike(eye); }
       if (!on) { since = 9; wait = Math.max(wait, 5); }
       const k = since < 0.8 ? swell(since) : 0;
-      WEATHER.uFlash.value = k * 0.75; m.opacity = Math.min(1, k * 1.5); mesh.visible = seen && k > 0.02;
+      WEATHER.uFlash.value = k * 0.75; m.opacity = Math.min(1, k * 1.5); mesh.visible = seen && k > 0.02 && eye.y < LID + 150;
     },
   };
 }
