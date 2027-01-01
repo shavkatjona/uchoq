@@ -167,7 +167,7 @@ if __name__ == '__main__':
         u = np.linspace(-1, 1, 25); t = np.linspace(0, 1, 9); U_, T = np.meshgrid(u, t); rim = crown.v[(crown.v[:, 2] < slope(crown.v) + .016)]; side = lambda x: np.array([rim[np.argmin(np.abs(rim[:, 0] - a) - .4 * rim[:, 1])][1] for a in x]); x0 = .069 * u; y0 = fy - .007 - 6.2 * x0 ** 2 - 90 * x0 ** 4; X = x0 * (1 + .04 * T); Y = y0 + T * (.066 * np.sqrt(np.clip(1 - .96 * U_ ** 2, 0, 1))); Z = fz - .012 * T - 4.6 * X ** 2 * (.7 + T); P_ = np.stack([X, Y, Z], 2)[::-1]
         for l in (0, .004): o = sheet(P_, np.zeros(P_.shape[:2], bool), 'cover') if False else None
         m_ = bpy.data.meshes.new('brim'); h_, w_ = P_.shape[:2]; top_ = P_.reshape(-1, 3); q = [(a * w_ + c, a * w_ + c + 1, (a + 1) * w_ + c + 1, (a + 1) * w_ + c) for a in range(h_ - 1) for c in range(w_ - 1)]; m_.from_pydata(top_.tolist(), [], q); o = bpy.data.objects.new('brim', m_); sc.collection.objects.link(o); z = o.modifiers.new('s', 'SOLIDIFY'); z.thickness = .004; z.offset = 0; o['mat'] = 'cover'; bpy.context.view_layer.objects.active = o; o.select_set(True); bpy.ops.object.modifier_apply(modifier='s'); o = gear(o, 'head', 1.); o.data.materials[0] = cm; parts.append(o)
-        bald = hair.v[:, 2] > slope(hair.v) + .012; hair.F = [f for f in hair.F if not any(bald[i] for i, _ in f)]; hair.tight()
+        bald = hair.v[:, 2] > slope(hair.v) + .020; hair.F = [f for f in hair.F if not any(bald[i] for i, _ in f)]; hair.tight()
     else: bald = None
     if kind != 'pilot': parts.append(obj('hair', hair, mat('hair', tex(hair, '.png'), rough=.6, alpha=True), 1.1))
     if kind == 'chief':
