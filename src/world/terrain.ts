@@ -445,7 +445,7 @@ function groundMaterial(a: Assets) {
           c *= mix(1.0, clamp(ribs, 0.5, 1.6), 0.6 * seen * exp(-d / 9000.0));
         }
         // Hills: the satellite blurs away what makes them hills. Gullies and spurs of two sizes are cut into every slope and lit by the sun.
-        float hilly = smoothstep(0.004, 0.035, slope) * (1.0 - lawn) * (1.0 - built) * smoothstep(34000.0, 16000.0, d);
+        float hilly = smoothstep(0.004, 0.035, slope) * (1.0 - lawn) * (1.0 - built) * smoothstep(34000.0, 16000.0, d), carve = 0.0;
         if (hilly > 0.01) {
           vec2 q3 = p + (textureLod(detail, p / 390.0, 4.0).rg - 0.5) * 34.0 + a3.rg * 48.0 + (textureLod(detail, p.yx / 3100.0, 5.0).gb - 0.5) * 300.0, to = normalize(SUN.xz); float cut = 0.0;
           #define SPUR(t, uv, lod) (1.0 - abs(2.6 * (textureLod(detail, uv, lod).t - 0.5)))
@@ -462,7 +462,7 @@ function groundMaterial(a: Assets) {
           // Stretched over a slope, the picture's dark spots are blots far larger than any bush: they are drawn together towards the middle tone.
           float calm = 0.75 * hilly * smoothstep(26000.0, 11000.0, d); tone = mix(tone, 0.125 * pow(max(tone, 0.004) / 0.125, 0.5), calm);
           c = mix(c, mix(vec3(0.80, 0.98, 0.50), vec3(1.22, 0.98, 0.62), smoothstep(0.45, 0.85, back)) * tone, mix(0.55 * hilly, 0.85, calm));
-          c *= clamp(1.0 + 2.0 * cut * hilly, 0.5, 1.6);
+          carve = cut * hilly; c *= clamp(1.0 + 2.0 * carve, 0.5, 1.6);
         }
         // Out here one satellite pixel covers 50 m, and its colours turn into gaudy blots close by.
         c = mix(c, dot(c, vec3(0.3, 0.6, 0.1)) * vec3(1.12, 1.0, 0.74), 0.55 * smoothstep(24000.0, 27000.0, m) * smoothstep(12000.0, 3000.0, d) * (1.0 - 0.7 * flat_));
@@ -485,6 +485,14 @@ function groundMaterial(a: Assets) {
         c *= mix(vec3(1.0), mix(vec3(0.97, 0.93, 0.82), vec3(0.62, 0.73, 0.50), thicket), scrubby);
         c *= clamp(1.0 + grain * (1.0 - 0.75 * built * smoothstep(0.12, 0.5, close)), 0.3, 2.0);
         c = mix(c, c * vec3(0.93, 1.05, 0.86), clamp(a2.b * 2.0 * f2, -0.5, 0.5));
+
+        // Spring: the high ranges still carry snow. It lasts longest on the sides away from the sun and in the gullies; ribs and walls come out of it first.
+        if (w.y > 1500.0) {
+          vec3 up = normalize(nrm); vec2 q4 = p + a3.rg * 120.0;
+          float gully = textureLod(detail, q4 / 2300.0, max(3.0, log2(max(pixel, 0.01) * ${DETAIL.toFixed(1)}) - 11.17)).g - 0.5;
+          float over = w.y - 2150.0 - 900.0 * dot(up.xz, vec2(-0.30, 0.95)) + 1500.0 * gully + 260.0 * a3.b + 420.0 * a4.r, white = smoothstep(-90.0, 260.0, over) * (1.0 - 0.9 * smoothstep(0.26, 0.46, slope + 0.34 * a3.g + 0.12 * a2.g + 0.35 * max(carve, 0.0) - 0.00005 * max(over, 0.0)));
+          c = mix(c, mix(vec3(0.40, 0.47, 0.58), vec3(0.66, 0.69, 0.73), 0.62 + 0.38 * sin(clamp(2.0 * carve + 0.7 * a3.b, -1.5, 1.5))), white * 0.94);
+        }
 
         // Most of the shading is in the picture already, so the sun only adds a little shape.
         // The low sun of the dawn grazes the plain and picks out every slope that faces it.
