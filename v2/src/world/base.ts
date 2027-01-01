@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { canvas, clamp, glb, rng, tex } from '../util';
+import { canvas, clamp, glb, tex } from '../util';
 import { inAir } from './sky';
 import { A, field, HANGAR, OX, OZ, world } from './field';
 import { ROUTES } from '../flow';
+import { Site } from './site';
 export * from './field';
 
 /** From the satellite picture (400 points of 10 m, shown four times as large) to the field. */
@@ -27,7 +28,7 @@ import { Shop } from './shop';
 export class Base {
   /** Cabinets, carts and signs in the hangar. */ shop = new Shop();
   /** Where the air goes, metres a second east and south. */ wind = { x: 0, z: 2 };
-  group = new THREE.Group(); hangar!: THREE.Group; probe: THREE.Texture | null = null; papi: { at: THREE.Vector3; dir: THREE.Vector3; m: THREE.MeshBasicMaterial[] }[] = []; private sock!: THREE.Object3D; private lampMat!: THREE.MeshBasicMaterial;
+  group = new THREE.Group(); site!: Site; hangar!: THREE.Group; probe: THREE.Texture | null = null; papi: { at: THREE.Vector3; dir: THREE.Vector3; m: THREE.MeshBasicMaterial[] }[] = []; private sock!: THREE.Object3D; private lampMat!: THREE.MeshBasicMaterial;
   async load() {
     const g = this.group; g.position.set(OX, 0, OZ); g.rotation.y = A;
     const [con, conN, floor, floorR, sheet, sheetN, light, hg] = await Promise.all([tex('tex/concrete.webp', { srgb: true, repeat: true }), tex('tex/concrete-n.webp', { repeat: true }), tex('tex/floor.webp', { srgb: true, repeat: true }), tex('tex/floor-r.webp', { repeat: true }), tex('tex/sheet.webp', { srgb: true, repeat: true }), tex('tex/sheet-n.webp', { repeat: true }), tex('land/hangar-light.webp'), glb('land/hangar.glb')]);
@@ -38,7 +39,7 @@ export class Base {
       s.uniforms.digits = { value: digits };
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vP;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvP = vec2(position.x, -position.z); { float far_ = distance(cameraPosition, (modelMatrix * vec4(position, 1.)).xyz); transformed.y += far_ * .0011; }`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${MARKS}`).replace('#include <map_fragment>', `
-        vec2 cell = floor(vP / 6.), f6 = abs(fract(vP / 6.) - .5) * 6.; float fw = max(fwidth(vP.x), fwidth(vP.y)), tone = h31(cell), joint = 1. - clamp((3. - max(f6.x, f6.y) - .02) / max(.03, fw), 0., 1.); joint *= min(1., .05 / max(fw, .05) * 1.6);
+        vec2 cell = floor(vP / 6.), f6 = abs(fract(vP / 6.) - .5) * 6.; float fw = max(fwidth(vP.x), fwidth(vP.y)), tone = h31(cell), joint; vec2 fj = max(fwidth(vP), vec2(.012)), jo = clamp((f6 - 2.985) / fj + .5, 0., 1.) * min(vec2(1.), .075 / fj); joint = max(jo.x, jo.y);
         vec3 t1 = texture2D(map, vP / 4.1 + h31(cell + 7.) * 9.).rgb; vec3 c = t1 * ${tone.toFixed(2)} * (.84 + .2 * tone) * (.82 + .36 * n31(vP * .045) * n31(vP * .21 + 5.) * 1.6); float rep = step(.955, h31(cell + 3.3)); c = mix(c, c * vec3(.62, .62, .64), rep * .8);
         c = mix(c, vec3(.028), joint * .75); float oil = smoothstep(.72, .95, n31(vP * .33)) * smoothstep(.5, .9, n31(vP * 1.7)); c *= 1. - .35 * oil; float wet = 0.;
         ${runway ? `float U = abs(vP.x), V = abs(vP.y), e = 1240. - U, w = max(fw * 1.2, .06); // e: metres from the near end
@@ -50,7 +51,7 @@ export class Base {
           p *= .55 + .5 * n31(vP * 2.3) * n31(vP * .7 + 3.) + .25 * n31(vP * 9.); p *= 1. - .55 * clamp(rub, 0., 1.); c = mix(c, vec3(.74, .73, .69), clamp(p, 0., .93));` : ''}
         diffuseColor.rgb = c;`);
     }, `slab${runway}${tone}`);
-    const rw = new THREE.PlaneGeometry(2480, 40, 62, 1).rotateX(-Math.PI / 2), rm = new THREE.Mesh(rw, slab(true, .62)); rm.receiveShadow = true; rm.renderOrder = 0; g.add(rm);
+    const rw = new THREE.PlaneGeometry(2480, 40, 62, 1).rotateX(-Math.PI / 2), rm = new THREE.Mesh(rw, slab(true, .62)); rm.receiveShadow = true; rm.renderOrder = -.9; g.add(rm);
     const old = slab(false, .74), fresh = slab(false, 1.02), lay = (pts: (readonly [number, number])[], m: THREE.Material, hole?: [number, number][]) => { const s = new THREE.Shape(pts.map(([u, v]) => new THREE.Vector2(u, v))); if (hole) s.holes.push(new THREE.Path(hole.map(([u, v]) => new THREE.Vector2(u, v)))); const q = new THREE.Mesh(this.fine(new THREE.ShapeGeometry(s)).rotateX(-Math.PI / 2), m); q.receiveShadow = true; q.renderOrder = -1; g.add(q); };
     for (const p of PAVE) lay(p.map(([x, y]) => px(x, y)), old);
     for (const [w, p] of WAYS) { const q = new THREE.Mesh(this.ribbon(p.map(([x, y]) => px(x, y)), w), w > 30 ? fresh : old); q.receiveShadow = true; q.renderOrder = -1; g.add(q); }
@@ -58,9 +59,9 @@ export class Base {
     lay([[-945, 300], [-855, 300], [-855, 430], [-945, 430]], old, [[HANGAR.u - 39, HANGAR.v - 16], [HANGAR.u - 39, HANGAR.v + 16], [HANGAR.u + 39, HANGAR.v + 16], [HANGAR.u + 39, HANGAR.v - 16]]); // the hangar has its own floor
     lay([[-857, 326], [-812, 326], [-812, 413], [-857, 413]], old);
     const yellow = inAir(new THREE.MeshStandardMaterial({ color: 0xd9a514, roughness: .8, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16 }), (s) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += distance(cameraPosition, (modelMatrix * vec4(position, 1.)).xyz) * .0015;'); }, 'line');
-    for (const r of ROUTES) { const q = new THREE.CatmullRomCurve3(r.map(([u, v]) => new THREE.Vector3(u, v, 0)), false, 'centripetal').getSpacedPoints(190), l = new THREE.Mesh(this.ribbon(q.map((p) => [p.x, p.y] as const), .3), yellow); l.receiveShadow = true; g.add(l); }
-    { const [hu, hv] = [-1230, 52]; for (const o of [0, .6, 1.5, 2.1]) { const dash = o > 1; const l: THREE.BufferGeometry[] = []; for (let i = -8; i < 8; i++) { const q = new THREE.PlaneGeometry(dash ? .55 : 1.02, .22).rotateX(-Math.PI / 2); q.translate(hu + i + .5, 0, -(hv - o)); l.push(q); } for (const q of l) g.add(new THREE.Mesh(q, yellow)); } }
-    this.lights(g); await this.buildings(g, sheet, sheetN);
+    for (const r of ROUTES) { const q = new THREE.CatmullRomCurve3(r.map(([u, v]) => new THREE.Vector3(u, v, 0)), false, 'centripetal').getSpacedPoints(190), l = new THREE.Mesh(this.ribbon(q.map((p) => [p.x, p.y] as const), .3), yellow); l.receiveShadow = true; l.renderOrder = -.8; g.add(l); }
+    { const [hu, hv] = [-1230, 52]; for (const o of [0, .6, 1.5, 2.1]) { const dash = o > 1; const l: THREE.BufferGeometry[] = []; for (let i = -8; i < 8; i++) { const q = new THREE.PlaneGeometry(dash ? .55 : 1.02, .22).rotateX(-Math.PI / 2); q.translate(hu + i + .5, 0, -(hv - o)); l.push(q); } for (const q of l) { const m = new THREE.Mesh(q, yellow); m.renderOrder = -.8; g.add(m); } } }
+    this.lights(g); this.sockAt(g); this.site = new Site(this.glow()); g.add(this.site.group);
     // ---- hangar
     this.hangar = hg; hg.position.set(HANGAR.u, .0, -HANGAR.v); hg.rotation.y = Math.PI; g.add(hg); await this.shop.load();
     const lm = THREE.ShaderChunk.lights_fragment_maps.replace('vec4 lightMapTexel = texture2D( lightMap, vLightMapUv );', 'vec4 lightMapTexel = texture2D( lightMap, vLightMapUv ); lightMapTexel.rgb *= lightMapTexel.rgb;');
@@ -94,20 +95,9 @@ export class Base {
   }
   private glowT: THREE.Texture | null = null;
   glow() { if (this.glowT) return this.glowT; const [c, d] = canvas(64, 64), r = d.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, '#fff'); r.addColorStop(.25, 'rgba(255,255,255,.75)'); r.addColorStop(1, 'rgba(255,255,255,0)'); d.fillStyle = r; d.fillRect(0, 0, 64, 64); return this.glowT = new THREE.CanvasTexture(c); }
-  private async buildings(g: THREE.Group, sheet: THREE.Texture, sheetN: THREE.Texture) {
-    const mat = (c: number, r = .8, more: THREE.MeshStandardMaterialParameters = {}) => inAir(new THREE.MeshStandardMaterial({ color: c, roughness: r, ...more })), box = (u: number, v: number, y: number, a: number, b: number, h: number, m: THREE.Material, rot = 0) => { const q = new THREE.Mesh(new THREE.BoxGeometry(a, h, b), m); q.position.set(u, y + h / 2, -v); q.rotation.y = rot; q.castShadow = q.receiveShadow = true; g.add(q); return q; };
-    const white = mat(0xd9d5ca), grey = mat(0x8d9092), glass = mat(0x1a2a33, .08, { metalness: .6 }), dark = mat(0x3c4146);
-    // control tower north of the middle of the runway
-    { const u = -40, v = 215; box(u, v, 0, 7, 7, 17, white); box(u, v, 17, 9.5, 9.5, .6, grey); const c = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 4.4, 3.4, 8), glass); c.position.set(u, 19.3, -v); g.add(c); const r = new THREE.Mesh(new THREE.CylinderGeometry(5.7, 5.7, .5, 8), white); r.position.set(u, 21.2, -v); g.add(r); box(u, v, 21.4, .25, .25, 6, dark); box(u + 14, v + 4, 0, 20, 11, 4.2, white); for (let i = 0; i < 5; i++) for (let k = 0; k < 4; k++) box(u, v - 3.55, 2 + k * 3.8, 1.2, .1, 1.5, glass).position.x += (i - 2) * 1.3; }
-    // squadron buildings behind the apron
-    for (const [u, v, a, b, h] of [[-800, 420, 46, 13, 7.5], [-745, 470, 32, 12, 4.2], [-1010, 440, 40, 14, 7.5], [-1060, 470, 30, 12, 4]]) { box(u, v, 0, a, b, h, white); box(u, v, h, a + .8, b + .8, .35, grey); for (let f = 0; f < Math.round(h / 3.6); f++) for (let i = 0; i < a / 3.4 - 1; i++) box(u - a / 2 + 2.6 + i * 3.4, v - b / 2, 1.1 + f * 3.5, 1.5, .12, 1.5, glass); }
-    // arched shelters along the taxiway in the north, at their real places
-    const pts = [[826, 503], [848, 510], [830, 548], [865, 560], [893, 566], [915, 572], [938, 578], [968, 545], [995, 553], [985, 590], [1060, 548], [1110, 552], [1150, 530], [1205, 528], [1070, 600], [1115, 610]]; const ag = new THREE.CylinderGeometry(9, 9, 24, 20, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).rotateX(0), am = inAir(new THREE.MeshStandardMaterial({ color: 0xa7877c, roughness: .85, side: THREE.DoubleSide }));
-    const sg = new THREE.ExtrudeGeometry((() => { const s = new THREE.Shape(); s.absarc(0, 0, 9.5, 0, Math.PI, false); s.lineTo(9.5, 0); return s; })(), { depth: 24, bevelEnabled: false, curveSegments: 20 }); void ag; const im = new THREE.InstancedMesh(sg, am, pts.length), fm = new THREE.InstancedMesh(new THREE.BoxGeometry(13, 5.6, .5), dark, pts.length), M = new THREE.Matrix4(); pts.forEach(([x, y], i) => { const [u, v] = px(x, y), s = y < 540 || (x > 1000 && y < 580) || x === 968 || x === 995; M.makeRotationY(s ? Math.PI : 0).setPosition(u, 0, -v); im.setMatrixAt(i, M); M.setPosition(u, 2.8, -v + (s ? .1 : -.1)); fm.setMatrixAt(i, M); }); im.frustumCulled = fm.frustumCulled = false; im.castShadow = true; g.add(im, fm);
-    // lamp masts, fence, wind sock
-    for (const u of [-1100, -1030, -820, -740]) { box(u, 352, 0, .5, .5, 20, grey); box(u, 351.6, 19.4, 4, .5, 1.1, dark); }
-    const pole = box(-1060, -60, 0, .18, .18, 6.5, white); void pole; const so = new THREE.Mesh(new THREE.CylinderGeometry(.26, .48, 3, 14, 5, true).translate(0, 1.6, 0), mat(0xe8641a, .9, { side: THREE.DoubleSide })); so.position.set(-1060, 6.3, 60); so.rotation.set(0, .5, -1.25); this.sock = so; g.add(so);
-    void sheet; void sheetN; void rng;
+  private sockAt(g: THREE.Group) {
+    const so = new THREE.Mesh(new THREE.CylinderGeometry(.26, .48, 3, 14, 5, true).translate(0, 1.6, 0), inAir(new THREE.MeshStandardMaterial({ color: 0xe8641a, roughness: .9, side: THREE.DoubleSide }))), pole = new THREE.Mesh(new THREE.CylinderGeometry(.05, .09, 6.5, 10).translate(0, 3.25, 0), inAir(new THREE.MeshStandardMaterial({ color: 0xd9d5ca, roughness: .7 }))); pole.position.set(-1060, 0, 60); g.add(pole);
+    so.position.set(-1060, 6.3, 60); so.rotation.set(0, .5, -1.25); this.sock = so; g.add(so);
   }
   update(eye: THREE.Vector3, t: number) {
     for (const p of this.papi) { const d = eye.clone().sub(p.at), on = d.x * p.dir.x + d.z * p.dir.z, e = Math.atan2(d.y, Math.hypot(d.x, d.z)) * 57.3; p.m.forEach((m, k) => { m.visible = on > 0; const w = clamp((e - (3.5 - k * .33)) / .06 + .5); m.color.setRGB(1.4, .12 + w * 1.25, .06 + w * 1.15); }); }
