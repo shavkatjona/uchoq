@@ -26,6 +26,17 @@ const INK = '#f1f4f5', DIM = '#aeb9c0', AMBER = '#ffb53d', RED = '#ff6a4a', OK =
 type Cell = { name: string; value: string; unit?: string; more?: string; color?: string };
 const minutes = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
+/** From where to where a glass reaches at one height: it narrows towards the hood */
+export function across(outline: [number, number][], y: number): [number, number] {
+  let from = Infinity, to = -Infinity;
+  outline.forEach(([x0, y0], i) => {
+    const [x1, y1] = outline[(i + 1) % outline.length];
+    if (y0 === y1 || y < Math.min(y0, y1) || y > Math.max(y0, y1)) return;
+    const x = x0 + (x1 - x0) * (y - y0) / (y1 - y0); from = Math.min(from, x); to = Math.max(to, x);
+  });
+  return from < to ? [from, to] : [-Infinity, Infinity];
+}
+
 /** The one warning that matters most now, and its size */
 function warning(f: Flight): [string, number] {
   const blink = (ms: number) => Math.floor(performance.now() / ms) % 2 > 0;
@@ -682,11 +693,11 @@ export function createHud(canvas: HTMLCanvasElement) {
         const r = 5.5 * u;
         // Where the glass ends the marker stops and flashes: it no longer tells the true way.
         if (!glass.helmet) {
-          const low = view.top + Math.max(...glass.outline.map(([, y]) => y)) * view.scale - 5 * r, x = clamp(p.x, tl.x + 4 * r, br.x - 4 * r), y = clamp(p.y, tl.y + 34 * u, low);
+          const low = view.top + Math.max(...glass.outline.map(([, y]) => y)) * view.scale - 5 * r, y = clamp(p.y, tl.y + 34 * u, low), [from, to] = across(glass.outline, (y - view.top) / view.scale), x = clamp(p.x, Math.max(tl.x, view.left + from * view.scale) + 3.2 * r, Math.min(br.x, view.left + to * view.scale) - 3.2 * r);
           held = Math.hypot(p.x - x, p.y - y) > 1; p.x = x; p.y = y;
         }
         places.path = [p.x - 2.8 * r, p.y - 2.2 * r, 5.6 * r, 3.6 * r];
-        if (!held || Math.floor(performance.now() / 160) % 2) {
+        if (!held || Math.floor(performance.now() / 160) % 4) {
         g.beginPath(); g.arc(p.x, p.y, r, 0, 7);
         g.moveTo(p.x - r, p.y); g.lineTo(p.x - 2.6 * r, p.y);
         g.moveTo(p.x + r, p.y); g.lineTo(p.x + 2.6 * r, p.y);
