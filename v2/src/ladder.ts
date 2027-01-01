@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { lit, misty } from './world/sky';
 import type { Spec } from './jets/specs';
 import type { Chief } from './world/people';
 
 const YEL = 0xd29a0c, BLK = 0x17181a, ALU = 0x9aa0a2, V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), up = V(0, 1, 0);
-let mat: THREE.MeshStandardMaterial | null = null;
+/** One for all ladders; it sees what people see round them (People.look). */
+export const STEPS = lit(misty(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .48, metalness: .25 })));
 /** The crew ladder: box rails, grooved steps that lie level, rubber feet, a padded bar on the cockpit's edge, grab rails. Own frame: y along the rails, +x toward the jet. */
 function shape(len: number, lean: number) {
   const l: THREE.BufferGeometry[] = [], put = (g: THREE.BufferGeometry, c: number) => { const q = g.index ? g.toNonIndexed() : g, n = q.attributes.position.count, a = new Float32Array(n * 3), k = new THREE.Color(c); for (let i = 0; i < n; i++) a.set([k.r, k.g, k.b], i * 3); q.setAttribute('color', new THREE.BufferAttribute(a, 3)); q.deleteAttribute('uv'); l.push(q); };
@@ -25,7 +27,7 @@ export class Ladder {
   root = new THREE.Group(); private at = V(0, 0, 0); private q = new THREE.Quaternion(); private len: number; private where: 'jet' | 'chief' | 'floor' = 'jet'; private from = V(0, 0, 0); private fq = new THREE.Quaternion(); private k = 1; private lay = V(0, 0, 0); private lq = new THREE.Quaternion();
   constructor(s: Spec, private jet: THREE.Object3D) {
     const y = s.ground, top = s.eye[1] - .42, x0 = -2.15, x1 = s.id === 'f14' ? -.86 : -1.12, d = V(x1 - x0, top - y, 0); this.len = d.length(); this.at.set(x0, y, s.eye[2] + .1); this.q.setFromUnitVectors(up, d.normalize());
-    const g = new THREE.Mesh(shape(this.len, Math.atan2(x1 - x0, top - y)), mat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .48, metalness: .25 })); g.castShadow = g.receiveShadow = true; this.root.add(g); jet.add(this.root); this.home();
+    const g = new THREE.Mesh(shape(this.len, Math.atan2(x1 - x0, top - y)), STEPS); g.castShadow = g.receiveShadow = true; this.root.add(g); jet.add(this.root); this.home();
   }
   /** Back at the jet, at once. */
   home() { this.where = 'jet'; this.k = 1; this.jet.add(this.root); this.root.position.copy(this.at); this.root.quaternion.copy(this.q); }

@@ -11,7 +11,7 @@ export function card(cell = -1) { const g = new THREE.BufferGeometry(); g.setAtt
 export const tall = (x: number) => Math.floor((((x * .137) % 1) + 1) % 1 * 8) < 2;
 export const POPLAR = .27;
 /** Light that comes through leaves when the sun is behind them; `q` is the colour. */
-const THROUGH = 'outgoingLight += diffuseColor.rgb * uDay.x * (vec3(.05, .06, .02) + vec3(.40, .44, .14) * pow(clamp(dot(normalize(vAir - cameraPosition), uSun), 0., 1.), 3.));';
+const THROUGH = 'outgoingLight += diffuseColor.rgb * uBeam * uDay.x * (vec3(.05, .06, .02) + vec3(.40, .44, .14) * pow(clamp(dot(normalize(vAir - cameraPosition), uSun), 0., 1.), 3.));';
 /** From an offset w in the world back to where the instance's own matrix brings it there. */
 const BACK = 'vec3(dot(instanceMatrix[0].xyz, w) / dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, w) / dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, w) / dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz))';
 /** The tree's own outline laid on the ground away from the sun, holes between the leaves and all. For flat ground; see shade() in kit.ts for where it gives way to the real shadow. */
@@ -20,7 +20,7 @@ export const treeShade = async (laid = false) => {
   return inAir(new THREE.MeshBasicMaterial({ map, blending: THREE.CustomBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -24, ...LAID, side: THREE.DoubleSide }), (s) => {
     s.uniforms.near_ = near; if (laid) s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += distance(cameraPosition, (modelMatrix * vec4(position, 1.)).xyz) * .0013;'); else s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float cell; uniform vec3 uSun;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = (vec2(mod(cell, 3.), 2. - floor(cell / 3.)) + uv) / 3.;').replace('#include <begin_vertex>', `#include <begin_vertex>
       { vec3 foot = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.)).xyz; vec2 sz = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz)), l = -uSun.xz / uSun.y, r = normalize(vec2(l.y, -l.x)); vec3 w = vec3(r.x, 0., r.y) * position.x * sz.x + vec3(l.x, 0., l.y) * position.y * sz.y; w.y = .02 + distance(cameraPosition, foot + w) * .0013; w = transpose(mat3(modelMatrix)) * w; transformed = ${BACK}; }`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 near_;').replace('gl_FragColor.rgb = hazed(gl_FragColor.rgb, cameraPosition, vAir);', `{ vec3 d = vAir - near_.xyz; d -= uSun * dot(d, uSun); float a = smoothstep(.1, .75, texture2D(map, vMapUv, 1.).a); gl_FragColor = vec4(.008, .011, .018, .60 * a * uDay.x * smoothstep(.86, .99, length(d) / near_.w) * through(cameraPosition, vAir).g); }`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 near_;').replace('gl_FragColor.rgb = hazed(gl_FragColor.rgb, cameraPosition, vAir);', `{ vec3 d = vAir - near_.xyz; d -= uSun * dot(d, uSun); float a = smoothstep(.1, .75, texture2D(map, vMapUv, 1.).a); gl_FragColor = vec4(vec3(.008, .011, .018) * (uNight.x > .5 || uNight.y > .5 ? 0. : 1.), .60 * a * uDay.x * smoothstep(.86, .99, length(d) / near_.w) * through(cameraPosition, vAir).g); }`);
   }, laid ? 'treelaid' : 'treeshade');
 };
 const lx = -SUN.x / SUN.y, lz = -SUN.z / SUN.y, ll = Math.hypot(lx, lz);

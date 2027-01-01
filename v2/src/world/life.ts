@@ -106,7 +106,7 @@ export class Life {
       void main() { float k = float(gl_InstanceID % ${PUFFS}) / ${PUFFS}., g = fract(k + t / 34. + at.w), h = fract(at.w * 7.3 + k * 5.7), R = 1.4 + 8.5 * g; v = position.xy; n = h * 50.; a = smoothstep(0., .04, g) * pow(1. - g, 1.4); vec3 w = vec3(at.x + 30. * g * g + 14. * g + sin(g * 7. + n) * 1.6 * g, at.y + 34. * (1. - exp(-g * 2.2)), at.z + 20. * g * g + cos(g * 6. + n) * 1.6 * g), s = normalize(vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0])), u = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
         w += (s * position.x * 1.2 + u * position.y) * R; vP = w; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
       fragmentShader: `varying vec2 v; varying vec3 vP; varying float a, n;\n${AIR}
-      void main() { vec2 q = v * 2.3 + n; float k = sin(q.x + 1.7 * sin(q.y * 1.3)) * sin(q.y + 1.9 * sin(q.x * 1.1 + 2.)) * .5 + .5, r = length(v) + .4 * (k - .5), d = 1. - smoothstep(.1, .95, r); if (d <= 0.) discard; gl_FragColor = vec4(hazed(vec3(.72, .76, .82) * (.75 + .25 * k + .15 * v.y) * (1. - .45 * uDay.z), cameraPosition, vP), a * d * .7);
+      void main() { vec2 q = v * 2.3 + n; float k = sin(q.x + 1.7 * sin(q.y * 1.3)) * sin(q.y + 1.9 * sin(q.x * 1.1 + 2.)) * .5 + .5, r = length(v) + .4 * (k - .5), d = 1. - smoothstep(.1, .95, r); if (d <= 0.) discard; gl_FragColor = vec4(hazed(vec3(.72, .76, .82) * uVault * (.75 + .25 * k + .15 * v.y) * (1. - .45 * uDay.z), cameraPosition, vP), a * d * .7);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` })); this.smoke.frustumCulled = false; this.smoke.renderOrder = 5; this.group.add(this.smoke);
