@@ -1025,6 +1025,8 @@ function glance(turned_: boolean) {
   // Upright the radio's words stand at the height of the panel's edge, also while the head is turned: the figures stay above them.
   visor.style.left = small ? `${Math.round(view.boresight.x)}px` : '';
   visor.style.top = small ? `${Math.round(view.boresight.y)}px` : wide ? '' : `${Math.round(Math.min(canvasHeight * 0.4, hood() - 88))}px`;
+  const place = beside(mission) && meet.phase === 'hold' && meet.missing.length() < 300 ? `${meet.sign()}  ${Math.floor(meet.held)}/20 s` : '', note = visor.querySelector('small')!;
+  if (note.textContent !== place) note.textContent = place;
   const to = Math.round(((flight.attitude().heading + BEARING - gaze.side) * 180 / Math.PI + 720) % 360) || 360, climb = Math.round(flight.vel.y * FEET * 60 / 50) * 50;
   [`${String(to).padStart(3, '0')}°`, String(Math.round(flight.indicated * KNOTS)), String(Math.round(flight.altitude * FEET / 10) * 10), `G ${flight.load.toFixed(1)}`, `${climb > 0 ? '+' : ''}${climb}`]
     .forEach((s, i) => { if (figures[i].textContent !== s) figures[i].textContent = s; });
@@ -1879,7 +1881,7 @@ function frame(now: number) {
     if (mission === 'low') hud.drawLow(low, flight, skyTop(), inside ? view : null);
     if (inside && weather === 'fog' && craft.plane.id === 'f35') hud.drawRunway(flight, eye, canvasHeight, view);
     if (mission === 'race') hud.drawRace(race, flight, eye, canvasHeight, skyTop(), inside ? view : null);
-    if (beside(mission)) hud.drawMeet(meet, flight, eye, canvasHeight, skyTop(), inside ? view : null);
+    if (beside(mission)) hud.drawMeet(meet, flight, eye, canvasHeight, skyTop(), inside ? view : null, !visor.hidden && !!view.symbols.helmet);
     if (mission === 'duel') {
       hud.drawDuel(duel, flight, eye, canvasHeight, skyTop(), inside ? view : null);
       const set = (id: string, text: string) => { if ($(id).textContent !== text) $(id).textContent = text; };

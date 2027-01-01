@@ -405,7 +405,7 @@ export function createHud(canvas: HTMLCanvasElement) {
     },
 
     /** Beside a big aircraft: where it is, how far, and near the place to be held three scales with a word for the hand */
-    drawMeet(m: Meet, f: Flight, eye: PerspectiveCamera, high: number, top: number, view: View | null) {
+    drawMeet(m: Meet, f: Flight, eye: PerspectiveCamera, high: number, top: number, view: View | null, aside = false) {
       const place = placing(eye, high), escort = m.kind === 'escort', bottom = view ? view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale - 42 : high;
       g.save();
       g.beginPath(); g.rect(0, 0, w, bottom); apart();
@@ -430,8 +430,9 @@ export function createHud(canvas: HTMLCanvasElement) {
       const third = escort ? m.phase === 'follow' ? { name: 'FOLLOWING', value: `${Math.round(m.along)}`, unit: 's' } : m.phase === 'rock' ? { name: 'ROCK WINGS', value: `${m.swings}/3` } : { name: 'ON STATION', value: `${Math.floor(m.held)}/${hold}`, unit: 's' } : { name: 'FUEL', value: `${Math.round(Math.min(1, m.held / hold) * 100)}`, unit: '%' };
       // Upright in the cockpit the three scales stand in the same place, with both figures beside the word.
       const scales = near && m.phase === 'hold' && m.missing.length() < (escort ? 300 : 90), together = scales && !!view && w <= h;
-      const under = together ? 0 : cells([{ name: 'RANGE', value: m.far > 950 ? (m.far / 1000).toFixed(1) : String(Math.round(m.far)), unit: m.far > 950 ? 'km' : 'm' }, { ...third, color: m.good ? OK : INK }], x, y, across / 2);
-      if (scales) {
+      // With the head turned the plate would hang slanted at the edge: the helmet says it then (`glance` in main.ts).
+      const under = aside && scales ? 0 : together ? 0 : cells([{ name: 'RANGE', value: m.far > 950 ? (m.far / 1000).toFixed(1) : String(Math.round(m.far)), unit: m.far > 950 ? 'km' : 'm' }, { ...third, color: m.good ? OK : INK }], x, y, across / 2);
+      if (scales && !aside) {
         // Three scales: the dot has to come to the middle. Right and left, up and down, forward and back
         const word = m.sign(), wide = 210, cx = w / 2, cy = w > h ? Math.max(top + 118, high * 0.26, ...boxes.map((b) => b[1] + b[3] + 4)) : view ? bottom - 58 : under + 6;
         plate(cx - wide / 2, cy, wide, 46);
