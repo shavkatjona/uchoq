@@ -133,4 +133,4 @@ function rolling(f: Flight, way: Route, by: (touch: string, keys: string) => str
 }
 
 /** Hints that cannot wait: their box turns red. */
-export const urgent = (text: string) => /^(Terrain!|Low speed!|Overspeed|Sink rate!|You're (graying|blacking) out|Missile (launch|close)!|Now! (Tap Flares|Press (Space|T): flares)|Behind you!|Roll upright!|Radar sees you!)/.test(text);
+export const urgent = (text: string) => /^(Terrain!|Low speed!|Overspeed|Sink rate!|You're (graying|blacking) out|Missile (launch|close)!|Now! (Tap Flares|Press (Space|T): flares)|Behind you!|Roll upright!|(Nose|(Left|Right) wing|Tail) hit:|Radar sees you!)/.test(text);

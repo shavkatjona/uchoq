@@ -739,6 +739,11 @@ export class Flight {
       // `bend` has kept those limits already, and may turn the nose faster than the path for a moment.
       qc = jet.ride ? qc + (most - qc) * this.gear : most;
 
+      // In a fast roll with the stick held right back or forward the air comes at the wing from a new side, and the load would run one or two g past
+      // the limit. The computer takes the angle back as soon as it does.
+      const past = this.carried - clamp(this.carried, jet.minLoad - 0.1, jet.maxLoad + 0.1);
+      qc -= clamp(past / Math.max(this.perAngle, 2) / 0.07, -0.6, 0.6);
+
       // The nose follows the air, and drops when the wing stops flying.
       // Rolling turns the jet about its path, not about its nose, so it does not slide sideways.
       rc += (this.beta * 1.4 + this.rates.roll * Math.tan(clamp(this.alpha, -0.3, 0.9))) * authority;
