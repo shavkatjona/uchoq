@@ -77,8 +77,8 @@ export function createVapour(detail: Texture) {
   const LAYERS = 6;
   const sheet = (kind: number) => new ShaderMaterial({
     transparent: true, depthWrite: false, side: DoubleSide, defines: { LAST: (LAYERS - 1).toFixed(1) }, uniforms: { ...uniforms, power: { value: 0 }, kind: { value: kind }, flex: { value: 0 } },
-    vertexShader: 'uniform float kind, flex; varying vec2 u, q; varying vec3 n, v; varying float tall; void main(){ u = uv; tall = 0.0; if (kind < 0.5) { tall = floor(uv.x * 0.5 + 0.01); u.x -= tall * 2.0; tall /= LAST; } q = position.xz + position.y * vec2(1.7, 2.3); vec4 p = modelViewMatrix * vec4(position + vec3(0.0, kind < 0.5 ? flex * u.x * u.x * (1.5 - 0.5 * u.x) : 0.0, 0.0), 1.0); v = -p.xyz; n = normalMatrix * normal; gl_Position = projectionMatrix * p; }',
-    fragmentShader: `varying vec2 u, q; varying vec3 n, v; varying float tall; uniform sampler2D grain; uniform float power, time, kind; uniform vec3 uLit;
+    vertexShader: 'uniform float kind, flex; varying vec2 u, q; varying vec3 n, v; varying float tall; varying vec3 axis; void main(){ u = uv; axis = normalMatrix * vec3(0.0, 0.0, 1.0); tall = 0.0; if (kind < 0.5) { tall = floor(uv.x * 0.5 + 0.01); u.x -= tall * 2.0; tall /= LAST; } q = position.xz + position.y * vec2(1.7, 2.3); vec4 p = modelViewMatrix * vec4(position + vec3(0.0, kind < 0.5 ? flex * u.x * u.x * (1.5 - 0.5 * u.x) : 0.0, 0.0), 1.0); v = -p.xyz; n = normalMatrix * normal; gl_Position = projectionMatrix * p; }',
+    fragmentShader: `varying vec2 u, q; varying vec3 n, v; varying float tall; varying vec3 axis; uniform sampler2D grain; uniform float power, time, kind; uniform vec3 uLit;
       void main(){
         float m, shade = 1.0, slant = abs(dot(normalize(n), normalize(v)));
         if (kind < 0.5) {
@@ -97,13 +97,13 @@ export function createVapour(detail: Texture) {
           // A bell that opens backwards and ends as if cut with a knife: the shock there dries the air at once. u.y runs from the front
           // edge over the bell (to 0.5) and then down the cut face to the body; the face is round, so its lumps are laid out flat.
           float face = step(0.5, u.y), rim = face > 0.5 ? 2.0 - u.y * 2.0 : u.y * 2.0;
-          vec2 disc = vec2(cos(u.x * 6.2832), sin(u.x * 6.2832)) * rim;
-          vec2 g = face > 0.5 ? disc * 0.33 + time * vec2(0.9, 1.7) : vec2(u.x * 2.0, u.y * 0.5 - time * 2.6);
-          float lump = texture2D(grain, g).g * 0.6 + texture2D(grain, g * 2.3 + time * 0.8).r * 0.4;
-          shade = 0.74 + 0.30 * smoothstep(0.25, 0.65, lump) + 0.10 * sin(u.x * 6.2832) * rim;
-          float ragged = texture2D(grain, normalize(disc + 1e-4) * 0.16 + time * 0.3).r - 0.5;
-          m = (face > 0.5 ? 1.0 - smoothstep(0.80, 1.0, rim + ragged * 0.3) : 1.25 * smoothstep(0.0, 0.55, rim) * (1.0 - smoothstep(0.86, 1.0, rim + ragged * 0.3)) )
-            * smoothstep(0.08, 0.46, lump) * mix(0.5, 1.0, smoothstep(0.1, 0.5, rim));
+          // The air there is smooth: soft streaks along its way, and an edge that fades. A sheet seen along its edge is not there.
+          float a = texture2D(grain, vec2(u.x * 2.0, rim * 0.10 - time * 1.1), 3.5).g, b = texture2D(grain, vec2(u.x * 5.0, rim * 0.22 - time * 1.7), 2.5).r;
+          // From the side it is cut off sharply at the back; from behind no rim shows.
+          float aft = smoothstep(0.45, 0.85, abs(dot(normalize(axis), normalize(v))));
+          float lump = smoothstep(0.28, 0.68, a * 0.62 + b * 0.38), edge = rim + (a - 0.5) * 0.22;
+          shade = 0.84 + 0.16 * lump + 0.10 * sin(u.x * 6.2832) * rim;
+          m = (face > 0.5 ? smoothstep(0.10, 0.30, rim) * (1.0 - smoothstep(0.58, 1.0, edge)) : smoothstep(0.0, 0.5, rim) * (1.0 - smoothstep(mix(0.90, 0.55, aft), 1.0, mix(rim, edge, aft)))) * mix(0.55, 1.0, lump) * smoothstep(0.04, 0.45, slant);
         } else {
           // A whirl from the root of the wing: a firm core that swells and frays towards the tail
           float w = abs(u.x * 2.0 - 1.0), a = texture2D(grain, vec2(u.x * 0.2, u.y * 0.9 - time * 2.6)).g;
