@@ -114,9 +114,10 @@ export class Flow {
   }
   /** Metres to the place before the hangar, along the yellow line. */
   left() { const r = HOME[this.bay], [u, v] = field(this.f.pos); let best = 1e9, left = 0, sum = 0; for (let i = r.length - 1; i > 0; i--) { const [a, b] = [r[i - 1], r[i]], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy), t = clamp(((u - a[0]) * dx + (v - a[1]) * dy) / (l * l)), d = Math.hypot(u - a[0] - dx * t, v - a[1] - dy * t); if (d < best) { best = d; left = sum + l * (1 - t); } sum += l; } return left; }
-  /** What the yellow line does next: words for the next bend within 130 m, or nothing. */
+  /** What the yellow line does next: words for the next bend within 130 m, or nothing; where it is, when the jet has left it. */
   bend(r: [number, number][]) {
     const [u, v] = field(this.f.pos); let best = 1e9, k = 1, q = 0; for (let i = 1; i < r.length; i++) { const [a, b] = [r[i - 1], r[i]], dx = b[0] - a[0], dy = b[1] - a[1], t = clamp(((u - a[0]) * dx + (v - a[1]) * dy) / (dx * dx + dy * dy)), d = Math.hypot(u - a[0] - dx * t, v - a[1] - dy * t); if (d < best - .01) { best = d; k = i; q = (1 - t) * Math.hypot(dx, dy); } }
+    if (best > 11) { /* far off the line: the way to a point on it some 15 m further on */ const [a, b] = [r[k - 1], r[k]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), s = Math.min(1, 1 - (q - 15) / l), e = turn(this.f.heading, Math.atan2(a[0] + (b[0] - a[0]) * s - u, a[1] + (b[1] - a[1]) * s - v) / D2R + 76.6 - 90), d = Math.round(best / 5) * 5; return `, ${this.f.paved.every((x) => x) ? '' : 'o‘tga chiqdingiz, '}sariq chiziq ${d} m ${Math.abs(e) < 30 ? 'oldinda' : Math.abs(e) > 140 ? 'orqada' : e > 0 ? 'o‘ngda' : 'chapda'}`; }
     const dir = (i: number) => Math.atan2(r[i][0] - r[i - 1][0], r[i][1] - r[i - 1][1]) / D2R; for (let i = k, d = q; i < r.length - 1 && d < 130; i++) { const e = turn(dir(i), dir(Math.min(r.length - 1, i + 2))) ; if (Math.abs(e) > 30) return d < 15 ? `, hozir ${e > 0 ? 'o‘ngga' : 'chapga'}` : `, ${Math.round(d / 10) * 10} m dan keyin ${e > 0 ? 'o‘ngga' : 'chapga'}`; d += Math.hypot(r[i + 1][0] - r[i][0], r[i + 1][1] - r[i][1]); }
     return '';
   }
