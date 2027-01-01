@@ -2,7 +2,7 @@ import {
   BackSide, BufferAttribute, CanvasTexture, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial,
   SphereGeometry, Vector3, type Texture,
 } from 'three';
-import { AIR, FOG_THICK, FOG_TOP, SUN_DIR, WEATHER } from './air';
+import { AIR, FOG_THICK, FOG_TOP, LID, ROOF, SUN_DIR, WEATHER } from './air';
 
 export function createSky(detail: Texture) {
   const material = new ShaderMaterial({
@@ -38,6 +38,10 @@ export function createSky(detail: Texture) {
         // Beyond the edge of the map the haze goes on below the horizon; the ground is seen only far down in it.
         c = mix(c, vec3(0.20, 0.19, 0.13) * uLit, smoothstep(-0.08, -0.5, v.y));
         if (uFog > 0.0) c = mix(FOGGY * mix(1.25, 1.0, smoothstep(-40.0, 260.0, ${FOG_TOP.toFixed(1)} - cameraPosition.y)), c, cameraPosition.y > ${FOG_TOP.toFixed(1)} ? smoothstep(-0.03, 0.02, v.y) : exp(-(${FOG_TOP.toFixed(1)} - cameraPosition.y) / max(v.y, 0.0005) / ${FOG_THICK.toFixed(1)}));
+        if (uDeck > 0.0 && cameraPosition.y > ${LID.toFixed(1)}) {
+          float y = cameraPosition.y, deep = v.y > 0.0 ? max(${ROOF.toFixed(1)} - y, 0.0) : min(y, ${ROOF.toFixed(1)}) - ${LID.toFixed(1)};
+          c = mix(murk(v, y), c, exp(-deep / max(abs(v.y), 0.0005) / 130.0));
+        }
         // Over the snow of the mission the sky is paler and colder.
         c = mix(c, dot(c, vec3(0.25, 0.55, 0.20)) * vec3(0.84, 1.10, 1.17) + vec3(0.0, 0.012, 0.014), 0.62 * winter);
         gl_FragColor = vec4(c, 1.0);
@@ -165,7 +169,7 @@ export function createClouds(sheet: Texture) {
         c = c * mix(1.0, 0.030, uNight) * mix(vec3(1.0), vec3(0.75, 0.9, 1.25), uNight) + uFlash * 0.5 * t.r;
         c += vec3(1.0, 0.9, 0.74) * uLit * pow(mu, 8.0) * (1.0 - t.a) * 1.4 * (1.0 - uRain);
         // From down in the fog nothing of them is seen.
-        gl_FragColor = vec4(veil(c, ray, cameraPosition.y), t.a * fade * (1.0 - 0.45 * uRain) * (uFog > 0.0 ? smoothstep(0.02, 0.6, fogged(cameraPosition.y, w.y, length(ray))) : 1.0));
+        gl_FragColor = vec4(veil(c, ray, cameraPosition.y), t.a * fade * (1.0 - 0.45 * uRain) * (uFog > 0.0 ? smoothstep(0.02, 0.6, fogged(cameraPosition.y, w.y, length(ray))) : 1.0) * (uDeck > 0.0 && cameraPosition.y < ${ROOF.toFixed(1)} ? smoothstep(0.02, 0.6, decked(cameraPosition.y, w.y, length(ray))) : 1.0));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

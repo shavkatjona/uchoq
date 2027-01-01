@@ -279,6 +279,13 @@ function groundMaterial(a: Assets) {
         vec3 ray = w - cameraPosition;
         float d = length(ray) * thrift, m = max(abs(p.x), abs(p.y)); // a weak phone sees the fine things only from closer by
         vec3 c = vec3(0.0);
+        // Under the rain cloud, seen from above: no need to work out ground that nobody sees
+        if (uDeck > 0.0 && decked(cameraPosition.y, w.y, length(ray)) < 0.005) {
+          gl_FragColor = vec4(murk(normalize(ray), cameraPosition.y), 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          return;
+        }
         if (snow < 0.5 || l.z < 1.0) {
         c = texture2D(far, p / ${FAR.toFixed(1)} + 0.5).rgb;
         c = mix(texture2D(mid, p / ${MID.toFixed(1)} + 0.5).rgb, c, smoothstep(20500.0, 24000.0, m));

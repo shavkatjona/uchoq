@@ -7,7 +7,7 @@ import { columns, corners, summed } from '../pack';
 import type { PlaneId } from '../planes';
 import { EXITS, LINED, PAVED, SHELTERS, STANDS, TAXI, along, type Route, type Strip } from '../sim/field';
 import { RUNWAY } from '../sim/terrain-height';
-import { AIR, FOG_THICK, FOG_TOP, SUN_DIR, WEATHER } from './air';
+import { AIR, FOG_THICK, FOG_TOP, LID, SUN_DIR, WEATHER } from './air';
 import { createBustle } from './bustle';
 import { grit } from './grit';
 import { Builder, M, TALL, solidMaterial, type Skin } from './solid';
@@ -541,14 +541,15 @@ function lights(points: number[], colors: number[], size: number, day = 1) {
   g.setAttribute('tint', new BufferAttribute(new Float32Array(colors), 3));
   const m = new ShaderMaterial({
     transparent: true, depthWrite: false, blending: AdditiveBlending,
-    uniforms: { size: { value: size }, scale: { value: 1 }, uNight: WEATHER.uNight, uFog: WEATHER.uFog, uRain: WEATHER.uRain, uDawn: WEATHER.uDawn },
-    vertexShader: `attribute vec3 tint; varying vec3 c; uniform float size, scale, uNight, uFog, uRain, uDawn; varying float f, glow;
+    uniforms: { size: { value: size }, scale: { value: 1 }, uNight: WEATHER.uNight, uFog: WEATHER.uFog, uRain: WEATHER.uRain, uDawn: WEATHER.uDawn, uDeck: WEATHER.uDeck },
+    vertexShader: `attribute vec3 tint; varying vec3 c; uniform float size, scale, uNight, uFog, uRain, uDawn, uDeck; varying float f, glow;
       void main(){ c = tint; vec4 mv = modelViewMatrix * vec4(position, 1.0);
         float d = -mv.z; f = exp(-d / mix(16000.0, 26000.0, uNight)) * (1.0 + uNight * 0.5);
         // By day a row of lamps far off is a faint sparkle, not a bright bar: each is much smaller than the pixel it is drawn on.
         f *= mix(1.0, ${day.toFixed(2)} * clamp(1500.0 / d, 0.22, 1.0), clamp(1.0 - uNight - uFog - 0.55 * uRain - 0.5 * uDawn, 0.0, 1.0));
         // A lamp is seen through fog about three times as far as a painted line.
         if (uFog > 0.0) f *= 2.2 * exp(-d * clamp((${FOG_TOP.toFixed(1)} - position.y) / max(cameraPosition.y - position.y, 1.0), 0.0, 1.0) / ${(FOG_THICK * 0.95).toFixed(1)});
+        if (uDeck > 0.0) f *= exp(-d * clamp((cameraPosition.y - ${LID.toFixed(1)}) / max(cameraPosition.y - position.y, 1.0), 0.0, 1.0) / 200.0); // nothing shines through the rain cloud
         gl_PointSize = clamp(size * scale * 900.0 / d * (1.0 + 1.3 * uNight + uFog), 1.9 * scale * (1.0 + 0.35 * uNight), (9.0 + 9.0 * uNight + 9.0 * uFog) * scale);
         // Only a lamp near enough to be more than a dot has a glow round it; that glow stands before the ground, not half sunk in it.
         glow = uFog * smoothstep(3.0, 9.0, gl_PointSize / scale); gl_PointSize *= 1.0 + 1.6 * glow; mv.xyz *= 1.0 - 4.0 * uFog / max(d, 12.0);
