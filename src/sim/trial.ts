@@ -7,8 +7,8 @@ export const TRIALS: [string, Trial][] = [["On my own [O'zim]", ''], ['Crosswind
 export const isTrial = (s: string | null): s is Trial => s === 'cross' || s === 'glide';
 /** Metres a second, and how far round from the runway's own direction it blows. About 22 knots, what these jets are still allowed to land in. */
 export const CROSS = { speed: 11.5, from: 1.4 };
-/** Knots at which a jet without an engine comes furthest, and metres it glides for each metre of height, wheels up and wheels down. Measured in this flight model. */
-export const BEST = 240, FAR = [8, 4.2];
+/** Knots at which a jet without an engine comes furthest, and metres it glides for each metre of height, wheels up and wheels down: what the worst glider of the four, the F-35, still does against a light wind. Measured in this flight model. */
+export const BEST = 240, FAR = [7, 3.6];
 /** From this far out the wheels may come down */
 export const WHEELS = 1700;
 

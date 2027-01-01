@@ -199,8 +199,9 @@ export class Flight {
   get wheelsForgotten() { return !this.onGround && !this.controls.gearDown && this.heightAboveGround < 250 && this.vel.y < -2 && this.indicated < this.spec.approach.speed * 1.25; }
   /** Too slow to fly on: far below the approach speed, or the wing at its limit and hardly carrying the jet. A hard turn at speed is neither. */
   get stalling() {
-    return !this.onGround && this.speed > 20 && ((this.alpha > this.spec.maxAlpha - 0.06 && this.load < 1.5)
-      || (this.heightAboveGround > 15 && this.indicated > 1 && this.indicated < this.spec.approach.speed * 0.75));
+    // Almost standing still in the air is the deepest stall of all. Only before the first step is there no speed to read.
+    return !this.onGround && ((this.speed > 20 && this.alpha > this.spec.maxAlpha - 0.06 && this.load < 1.5)
+      || (this.heightAboveGround > 15 && this.time > this.phase && this.indicated < this.spec.approach.speed * 0.75));
   }
 
   /** pitch and bank in radians, heading 0..2π */
@@ -442,7 +443,8 @@ export class Flight {
     const lit = (this.turning(0) + this.turning(1)) / 2;
     this.fuel = Math.max(0, this.fuel - lit * (jet.burn[0] + jet.burn[1] * this.rpm + jet.burn[2] * this.afterburner) * dryLapse * dt);
     const dry = Math.min(this.rpm / AB_GATE, 1);
-    const military = ((this.fuel > 0 ? 2500 * lit : 0) + (jet.dryThrust - 2500) * Math.pow(dry, 1.4)) * dryLapse;
+    // A dead engine gives nothing at all: it only turns in the wind.
+    const military = ((this.fuel > 0 && !this.flameout ? 2500 * lit : 0) + (jet.dryThrust - 2500) * Math.pow(dry, 1.4)) * dryLapse;
     this.force.addScaledVector(this.fwd, military + (jet.burnerThrust * wetLapse - military) * this.afterburner);
 
     if (this.recoil) this.force.addScaledVector(this.fwd, -this.recoil);
