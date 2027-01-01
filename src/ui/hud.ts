@@ -401,8 +401,8 @@ export function createHud(canvas: HTMLCanvasElement) {
       if (f.onGround || far > 14_000) return;
       const place = placing(eye, high), at = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([a, b]) => place(dir.set(a * RUNWAY.halfWidth, 0, b * RUNWAY.halfLength)));
       if (at.some((p) => p.behind)) return;
-      g.save(); g.beginPath(); g.rect(0, 0, w, view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale - 42); g.clip();
-      g.strokeStyle = ink; g.shadowColor = edge; g.shadowBlur = blur; g.lineWidth = 2; g.lineJoin = 'round';
+      g.save(); g.beginPath(); g.rect(0, 0, w, view.top + Math.max(...view.symbols.outline.map((p) => p[1])) * view.scale - 42); apart();
+      g.strokeStyle = ink; g.shadowColor = edge; g.shadowBlur = blur; /* far off both sides fall together */ g.lineWidth = clamp(Math.hypot(at[1].x - at[0].x, at[1].y - at[0].y) / 5, 1, 2); g.lineJoin = 'round';
       g.beginPath(); at.forEach((p, i) => { if (i) g.lineTo(p.x, p.y); else g.moveTo(p.x, p.y); }); g.closePath(); g.stroke();
       g.restore();
     },
@@ -753,7 +753,13 @@ export function createHud(canvas: HTMLCanvasElement) {
       const vs = Math.round(readings.climb * FEET * 60 / 50) * 50;
       text(`${vs > 0 ? '+' : ''}${vs}`, br.x - 5 * u, boxY + 25 * u, 'right');
       // Radar height: straight down to the ground below, which is not always as low as the runway.
-      if (f.heightAboveGround < 450) text(`R ${Math.round(Math.max(0, readings.above) * FEET)}`, br.x - 5 * u, boxY + 38 * u, 'right');
+      // On a narrow glass it goes over to the left while the runway or the flight path marker is where it stands.
+      if (f.heightAboveGround < 450) {
+        const under = (d: Vector3) => { const p = project(d); return d.dot(f.vel) > 0 && p.x > br.x - 58 * u && p.y > boxY + 16 * u && p.y < boxY + 62 * u; };
+        const away = tight && f.controls.gearDown && !f.onGround && (under(dir.copy(f.vel).normalize()) || [1, -1].some((end) => under(dir.set(0, 0, RUNWAY.halfLength * end).sub(f.pos).normalize())));
+        const words = `R ${Math.round(Math.max(0, readings.above) * FEET)}`, y = boxY + (away && glass.peak && readings.peak >= PEAK_FROM ? 51 : 38) * u;
+        if (away) { g.clearRect(lx - 2 * u, y - 11 * u, 42 * u, 13 * u); text(words, lx, y, 'left'); } else text(words, br.x - 5 * u, y, 'right');
+      }
 
       // Heading tape
       const top = tl.y + 22 * u, deg = (heading + BEARING) / DEG;
@@ -792,7 +798,9 @@ export function createHud(canvas: HTMLCanvasElement) {
       // Against snow a pilot lowers the dark visor: a shade behind the signs, without an edge, so that green can be read on white.
       if (snowy) {
         const r = gw * 0.72, y = view.boresight.y + 32 * u, shade = g.createRadialGradient(cx, y, r * 0.35, cx, y, r);
-        shade.addColorStop(0, 'rgba(6,16,20,.42)'); shade.addColorStop(1, 'rgba(6,16,20,0)');
+        // At dawn and over fog a light one does, and on final next to none: it would turn the runway's lamps grey.
+        const pale = WEATHER.uDawn.value + WEATHER.uFog.value > 0, deep = !pale ? 0.42 : f.controls.gearDown ? 0.05 : WEATHER.uFog.value > 0 ? 0.36 : 0.18;
+        shade.addColorStop(0, `rgba(6,16,20,${deep})`); shade.addColorStop(1, 'rgba(6,16,20,0)');
         g.save(); g.translate(0, y * 0.2); g.scale(1, 0.8); g.fillStyle = shade; g.fillRect(cx - r, y - r, 2 * r, 2 * r); g.restore();
       }
 

@@ -1,4 +1,4 @@
-import { pounds, pph } from '../ui/units';
+import { kilopounds, pounds, pph } from '../ui/units';
 import { FEET, KNOTS, clamp } from '../sim/flight';
 import { readings } from './readings';
 import type { DrawPanel, PanelSpec } from './cockpit';
@@ -19,7 +19,7 @@ type G = CanvasRenderingContext2D;
 
 export function raptorPanel(map: HTMLCanvasElement): DrawPanel {
   const burn = fuelFlow();
-  return (g, f) => {
+  return (g, f, few) => {
     const { pitch, bank, heading } = f.attitude();
     const kt = f.indicated * KNOTS, ft = f.altitude * FEET;
     const flow = burn(f), low = f.lowFuel, moving = f.gear > 0.01 && f.gear < 0.99;
@@ -75,6 +75,15 @@ export function raptorPanel(map: HTMLCanvasElement): DrawPanel {
 
     // Right: the jet from above with its wheels, flaps, brake and burner
     screen(717, 1215, 174, 173, () => {
+      if (few) {
+        // On an upright phone the lower screen lies behind the buttons and this one is a thumb wide: what it has to say in four large lines
+        const row = (i: number, name: string, value: string, color: string) => { const y = 1237 + 43.2 * i; text(name, 724, y + 1, 21, DIM, 'left'); text(value, 885, y, 32, color, 'right'); if (i) { g.fillStyle = LINE; g.fillRect(722, y - 22, 164, 2); } };
+        row(0, 'FUEL', kilopounds(f.fuel), low ? RED : WHITE);
+        row(1, f.afterburner > 0.05 ? 'AB' : 'RPM', String(Math.round(60 + 40 * f.rpm)), f.afterburner > 0.05 ? AMBER : WHITE);
+        row(2, 'GEAR', moving ? '...' : f.gear > 0.5 ? 'DN' : 'UP', moving ? AMBER : f.gear > 0.5 ? GREEN : WHITE);
+        if (f.controls.brake) row(3, 'BRK', 'ON', AMBER); else row(3, 'FLAP', `${Math.round(f.flaps * 100)}%`, f.flaps > 0.01 ? GREEN : WHITE);
+        return;
+      }
       g.save(); g.translate(804, 1272); g.scale(0.62, 0.62); shape(g); g.fillStyle = '#12262e'; g.fill(); g.strokeStyle = BLUE; g.lineWidth = 3; g.stroke();
       if (f.afterburner > 0.05) { g.fillStyle = AMBER; for (const x of [-8, 8]) { g.beginPath(); g.moveTo(x - 5, 66); g.lineTo(x + 5, 66); g.lineTo(x, 72 + 14 * f.afterburner); g.fill(); } }
       g.restore();
