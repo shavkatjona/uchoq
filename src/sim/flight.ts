@@ -621,7 +621,7 @@ export class Flight {
   /**
    * How badly the nose, the left wing, the right wing and the tail are torn by rounds, 0 to 1: the game says it from outside. A hole of a fifth of
    * the wing's depth, tried in a wind tunnel, took up to 0.15 of lift and added up to 0.03 of drag (ICAS 2012, paper 273, read from its plots).
-   * Seven rounds in one place count as about that here. What the computer leaves of the roll, and what the engine loses, are guesses.
+   * Seven rounds in one place count as about that here, one as a third of it. What the computer leaves of the roll, and what the engine loses, are guesses.
    */
   readonly hurt = [0, 0, 0, 0];
   /** What the gun pushes back with at this moment, N */
