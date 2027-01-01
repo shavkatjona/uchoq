@@ -30,6 +30,7 @@ export function tex(url: string, o: { srgb?: boolean; repeat?: boolean; flip?: b
   return t;
 }
 const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), glbs = new Map<string, Promise<THREE.Group>>();
+export const raw = (url: string) => track(get(url).then((r) => r.arrayBuffer()));
 export function glb(url: string) { let g = glbs.get(url); if (!g) glbs.set(url, g = track(get(url).then((r) => r.arrayBuffer()).then((b) => gl.parseAsync(b, '')).then((x) => x.scene))); return g; }
 export const bin = (url: string, packed: boolean) => track(get(url).then(async (r) => {
   const b = new Uint8Array(await r.arrayBuffer());
