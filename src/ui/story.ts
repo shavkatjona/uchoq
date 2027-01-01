@@ -1,7 +1,7 @@
 import './story.css';
 import { fileUrl } from '../files';
-import { CHAPTERS, SEASONS, endOf, finished, pictureOf, standing, voiceOf, type Said } from '../story';
-import { both, en, put } from '../words';
+import { CHAPTERS, SEASONS, endOf, finished, named, pictureOf, standing, voiceOf, type Said } from '../story';
+import { both, label, put } from '../words';
 import type { Hands } from './hands';
 import { lead as controlsOf } from './menu';
 
@@ -48,7 +48,7 @@ export function createStory({ saved, save, fly, desk, voice, honour, share }: Ho
       rows[0].parentElement!.classList.add('told-aloud'); rows[i].classList.add('now');
       const box = page.querySelector('.scroll')!.getBoundingClientRect(), row = rows[i].getBoundingClientRect();
       if (row.bottom > box.bottom) rows[i].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      timer = window.setTimeout(step, standing(en(lines[i][1]), at) * 1000, i + 1);
+      timer = window.setTimeout(step, standing(lines[i][1], at) * 1000, i + 1);
     };
     step(0);
   }
@@ -64,7 +64,7 @@ export function createStory({ saved, save, fly, desk, voice, honour, share }: Ho
     void read();
   }
   const talk = (lines: Said[]) => el('div', 'talk', ...lines.map(([who, text], i) => {
-    const p = el('p', who ? '' : 'told', ...(who ? [el('b', '', who)] : []), el('span', '', text));
+    const p = el('p', who ? '' : 'told', ...(who ? [el('b', '', named(who))] : []), el('span', '', text));
     p.dataset.who = who; p.style.setProperty('--at', String(i)); return p;
   }));
   const close = () => { page.hidden = true; scene = null; hush(); };
@@ -82,7 +82,7 @@ export function createStory({ saved, save, fly, desk, voice, honour, share }: Ho
     list.hidden = true;
     const now: Hands = saved('stick') === 'up' ? 'up' : 'down', { mission } = CHAPTERS[n], inside: Node[] = [controlsOf(mission, desk(), now)];
     if (asking) {
-      const box = el('div', 'from'); box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', 'To raise the nose');
+      const box = el('div', 'from'); box.setAttribute('role', 'radiogroup'); label(box, "To raise the nose [Burunni ko'tarish uchun]");
       for (const [name, way] of [['Down, like a pilot [Pastga tortaman]', 'down'], ['Up [Tepaga suraman]', 'up']] as const) {
         const b = el('button', '', name) as HTMLButtonElement; b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(now === way));
         b.addEventListener('click', () => { save('stick', way); hands(n, true); }); box.append(b);

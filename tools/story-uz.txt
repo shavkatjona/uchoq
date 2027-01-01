@@ -1,0 +1,68 @@
+# The spoken lines of the story: name|who|text. See tools/build_story.py
+1b1|Burgut|Men Burgutman, sherigingiz. Samolyotingiz tayyor.
+1b2|Hisor|Chaqiruv nomingiz Lochin bir. Bu nom uch yildan beri bo'sh turgan edi.
+1b4|Burgut|Keyin aytaman. Avval uching.
+1a0|Hisor|Barakalla, Lochin bir. Toza ko'tarildingiz.
+1a2|Burgut|Eng zo'r uchuvchimiz. Bir kuni tog' ortiga ketdi va qaytmadi.
+2b0|Burgut|Ko'tarilish oson. Uchuvchini qo'nishidan taniydilar.
+2b1|Hisor|Lochin bir, yo'lak bo'sh. Shoshilmang, biz kutamiz.
+2a0|Hisor|Siz qo'nayotganda radarda bir dog' ko'rindi. Tog' tomonda kimdir juda past uchib o'tdi.
+2a2|Burgut|Bizda bunday past uchadigan odam yo'q. Bittasi bor edi.
+3b0|Burgut|U radardan pastda uchyapti. Uni topish uchun biz ham shunday uchishni o'rganamiz.
+3b2|Burgut|Daraxtlar uchi ko'ringuncha.
+3a0|Hisor|Lochin bir, pastda uchganingizda aloqa ikki marta uzildi. Lekin radiongiz soz.
+3a1|Burgut|Demak, kimdir aloqani ataylab bo'g'yapti.
+4b0|Hisor|Yo'lovchi samolyoti yigirma daqiqadan beri javob bermayapti. Yo'lidan ham chiqib ketgan.
+4b2|Hisor|Ehtiyot bo'ling. U sizni eshitmaydi, faqat ko'radi.
+4a1|Captain|Yonimizdan qora samolyot o'tdi. Shundan keyin radio jim bo'lib qoldi.
+4a2|Burgut|Aloqani bo'g'adigan stansiya bor. Uni topamiz.
+5b0|Burgut|Signal qayerdan kelayotganini topish uchun soatlab uchish kerak. Bitta bak yetmaydi.
+5b1|Buloq|Men Buloq. Yoqilg'i yetarli. Ohista keling, qolganini birga qilamiz.
+5a2|Burgut|Avvalgi Lochin ham oxirgi marta o'sha daraga uchgan edi.
+6b0|Burgut|Daradan bir marta uchib o'tib, hammasini suratga olamiz. Sekin uchgan odam ko'rinib qoladi.
+6b1|Hisor|Yo'lni halqalar bilan belgiladik. Ko'priklarga ehtiyot bo'ling.
+6a2|Quzg'un|Chiroyli uchding, Lochin. Nomimni yaxshi olib yuribsan.
+7b1|Burgut|Avvalgi Lochin bir. Endi o'zini Quzg'un deb ataydi.
+7b2|Hisor|Bugun Humo bir o'sha tog' ustidan o'tadi. Bortida bir yuz oltmish yo'lovchi bor.
+7b3|Burgut|Demak, u ham keladi. Uchdik!
+7a0|Hisor|Humo eson-omon ketdi. Quzg'un parashyutda tushdi, uni topdik.
+7a1|Quzg'un|Meni yengding, Lochin. Lekin stansiya hali ishlayapti.
+7a3|Quzg'un|Avval qo'nib ol. Qorong'i tushyapti.
+8b1|Hisor|Lochin bir, hamma chiroqlarni yoqdik. Shularga qarab keling.
+8a0|Quzg'un|Uch yil oldin meni o'sha darada urib tushirishdi. Sizlar qidirib kelmadingiz.
+8a1|Burgut|Qirq kun qidirdik. Stansiya signalingni bo'g'ib qo'ygan ekan.
+8a2|Quzg'un|Ular menga boshqacha aytishgan edi.
+8a3|Quzg'un|Binoning tomi har kuni bir marta ochiladi. Qachonligini aytaman.
+9b0|Burgut|Bugun F/A-18E da uchamiz, bombalar shunga osilgan. Men oldinda, siz ortimda.
+9b1|Quzg'un|Radar past uchganni ko'rmaydi. Oxirgi do'nglikdan oshganda shoshilma, u yerda hamma adashadi.
+9b3|Quzg'un|Chunki bu nom endi seniki.
+9a0|Hisor|Aloqa tozalandi! Hamma samolyotlarni eshityapman!
+9a1|Burgut|Stansiya jim. Uyga ketdik, Lochin.
+10b1|Quzg'un|Lochin, meni eshit. Tezlikni ushla, burunni ko'tarma. Samolyot sirpanib yetib boradi.
+10a1|Burgut|Bu nom uch yil egasini kutdi. Endi egasi bor.
+10a2|Hisor|Uyga xush kelibsiz, Lochin bir.
+11b1|Quzg'un|Bu stansiya emas. Signal juda zaif, kimdir uni qo'lda uryapti.
+11b2|Burgut|Uni balandda yaxshiroq eshitamiz. Bugun yangi samolyotda uchasiz: F-22.
+11a0|Hisor|Lochin bir, balandda signal tiniq eshitildi. Hammasini yozib oldik.
+11a1|Quzg'un|Bu qo'lni taniyman. Qaldirg'och shunday urardi. Mening sherigim.
+11a3|Quzg'un|Ha. Uni halok bo'lgan deb o'ylagandim.
+12b1|Hisor|Lochin bir, yo'lak bu yerdan ham ko'rinmayapti. Asboblarga ishoning.
+12a0|Burgut|Yozuvni o'qidik. Ikki so'z ekan: tirikman, kutyapman.
+12a1|Quzg'un|Uch yil. Uch yil kutibdi.
+12a2|Hisor|Signal eski aerodromdan kelyapti. Hamma uni tashlandiq deb o'ylardi.
+13b0|Burgut|Eski aerodrom atrofida begona radarlar bor. Tepaliklar orasidan, past borasiz.
+13b2|Quzg'un|Ustidan o'tib, qanotingni silkit. Qaldirg'och tushunadi.
+13a1|Quzg'un|Yolg'iz ekanmi?
+14b0|Hisor|U yerda yigirma uch kishi qolib ketgan. Radarlar ularni ham payqadi, vaqt oz.
+14b1|Burgut|Radioda aytib bo'lmaydi. Daradan tez o'tib, ularga xalta tashlab kelasiz.
+14b3|Burgut|Xarita va bitta so'z: uchinglar.
+14a1|Hisor|Radarda yangi nuqta! Eski aerodromdan samolyot ko'tarildi!
+14a2|Quzg'un|Bu Qaldirg'och. Uchyapti!
+15b0|Hisor|Samolyot juda eski, radiosi ham yo'q. Tog'lar orasida adashib qolishi mumkin.
+15b1|Quzg'un|O'zim borardim, lekin hali ucholmayman. Uni uyga olib kel, Lochin.
+15a0|Hisor|Qaldirg'och yo'lakda! Yigirma uch yo'lovchi, hammasi omon!
+15a1|Burgut|Lochin, bo'ron yetib keldi. Shamol yondan uryapti, siz ham qo'ning.
+16b1|Qaldirg'och|Lochin bir, men Qaldirg'och. Siz meni olib keldingiz, endi men sizni kutaman.
+16a1|Qaldirg'och|Uch yil signal berdim. Birinchi bo'lib siz eshitdingiz.
+16a2|Quzg'un|Kechir, Qaldirg'och. Men seni izlamadim.
+16a3|Qaldirg'och|Endi yonimdasan. Shuning o'zi yetadi.
