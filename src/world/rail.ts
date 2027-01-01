@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, CustomBlending, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneMinusSrcAlphaFactor, Points, ShaderMaterial, SrcAlphaFactor, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, CustomBlending, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneMinusSrcAlphaFactor, ShaderMaterial, SrcAlphaFactor, type Vector3 } from 'three';
 import { drawnHeight } from '../sim/terrain-height';
 import { AIR, WEATHER } from './air';
 import { Path } from './path';
@@ -62,18 +62,17 @@ const earth = () => new ShaderMaterial({
     void main(){
       vec3 ray = w - cameraPosition; float px = 0.5 * max(length(dFdx(w.xz)), length(dFdy(w.xz))), big = puffs(w.xz * 0.11), mid_ = puffs(w.xz * 0.47 + 9.0), small = mix(0.5, puffs(w.xz * 2.9), smoothstep(0.8, 0.15, px));
       vec3 c = mix(vec3(0.29, 0.245, 0.18), vec3(0.125, 0.125, 0.055), smoothstep(0.42, 0.62, 0.55 * big + 0.45 * mid_)) * (0.72 + 0.28 * mid_ + 0.3 * small);
-      float far = smoothstep(500.0, 2500.0, length(ray)); c = mix(c, vec3(0.145, 0.140, 0.072), 0.75 * far);
-      c = mix(c, vec3(0.27, 0.23, 0.17), within(abs(f.x - 9.5 - 2.0 * (big - 0.5)), -1.0, 0.45, px) * 0.6 * (1.0 - far)); // the path that everybody takes
-      gl_FragColor = vec4(air(lit(soaked(c, 0.55), vec3(0.0, 1.0, 0.0), 1.0), ray, cameraPosition.y), f.y * smoothstep(21.5, 18.0, f.x + 3.0 * (mid_ - 0.5)) * (1.0 - 0.35 * far));
+      c = mix(c, vec3(0.27, 0.23, 0.17), within(abs(f.x - 9.5 - 2.0 * (big - 0.5)), -1.0, 0.45, px) * 0.6); // the path that everybody takes
+      gl_FragColor = vec4(air(lit(soaked(c, 0.55), vec3(0.0, 1.0, 0.0), 1.0), ray, cameraPosition.y), f.y * smoothstep(21.5, 18.0, f.x + 3.0 * (mid_ - 0.5)));
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
 });
 
-const gravel = (head: { value: number }) => new ShaderMaterial({
-  side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -60, uniforms: { ...WEATHER, ...overcast(), head },
+const gravel = () => new ShaderMaterial({
+  side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -60, uniforms: { ...WEATHER, ...overcast() },
   vertexShader: `${DULL} attribute vec3 face; varying vec3 w, m, f; void main(){ w = position; m = normal; f = face; dull = overcast(w); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
-  fragmentShader: `uniform float head; varying vec3 w, m, f;
+  fragmentShader: `varying vec3 w, m, f;
     ${AIR}${WALLS}
     void main(){
       vec3 ray = w - cameraPosition; float o = abs(f.y), px = 0.5 * max(length(dFdx(w.xz)), length(dFdy(w.xz))), small = mix(0.5, puffs(w.xz * 3.1), smoothstep(0.8, 0.15, px)), big = puffs(w.xz * 0.13);
@@ -83,11 +82,9 @@ const gravel = (head: { value: number }) => new ShaderMaterial({
       c = mix(c, vec3(0.30, 0.29, 0.27), within(o, -1.0, 1.35, px) * within(abs(mod(f.x, 0.58) - 0.29), -1.0, 0.13, px) * smoothstep(0.35, 0.08, px) * 0.8);
       float rail = within(abs(o - 0.76), -1.0, 0.045, px) * min(1.0, 0.07 / max(px, 0.07) + 0.10); c = mix(c, vec3(0.24, 0.20, 0.17), rail);
       c = soaked(c, 0.62);
-      // What the engine's lamp lights before it
-      float ahead = f.x - head, beam = uNight * smoothstep(0.0, 9.0, ahead) * exp(-max(ahead, 0.0) / 55.0) * exp(-o * o / (5.0 + 0.10 * max(ahead, 0.0)));
       // The tops of the rails are bright: they carry the sky's light a long way.
       vec3 v = normalize(ray), r = reflect(v, vec3(0.0, 1.0, 0.0)); vec3 shine = skyColor(vec3(r.x, abs(r.y), r.z)) * rail * (0.10 + 0.6 * pow(1.0 - max(-v.y, 0.0), 3.0)) + rail * vec3(1.0, 0.92, 0.79) * 1.2 * pow(max(dot(r, SUN), 0.0), 60.0) * (1.0 - murk(w.y));
-      gl_FragColor = vec4(air(lit(c, normalize(m), 1.0) + shine, ray, cameraPosition.y) + veil(c * vec3(1.0, 0.90, 0.70) * beam * (2.2 + 5.0 * rail), ray, cameraPosition.y) - veil(vec3(0.0), ray, cameraPosition.y), 1.0);
+      gl_FragColor = vec4(air(lit(c, normalize(m), 1.0) + shine, ray, cameraPosition.y), 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
@@ -140,22 +137,12 @@ const rolling = () => new ShaderMaterial({
 
 /** The line with one long goods train on it, 50 km/h, which comes from one end, leaves at the other and some while later comes again */
 export function createRail(townAt: (x: number, z: number) => number) {
-  const group = new Group(), head = { value: 0 }, line = new Mesh(bank(townAt), gravel(head)), sides = new Mesh(verge(townAt), earth()), g = wagon(), many = WAGONS.length, at = new InstancedBufferAttribute(new Float32Array(many * 4), 4), size = new InstancedBufferAttribute(new Float32Array(many * 4), 4), train = new Mesh(g, rolling());
+  const group = new Group(), line = new Mesh(bank(townAt), gravel()), sides = new Mesh(verge(townAt), earth()), head = { value: 0 }, g = wagon(), many = WAGONS.length, at = new InstancedBufferAttribute(new Float32Array(many * 4), 4), size = new InstancedBufferAttribute(new Float32Array(many * 4), 4), train = new Mesh(g, rolling());
   line.renderOrder = 0.4; sides.renderOrder = 0.3; line.geometry.computeBoundingSphere();
   g.setAttribute('at', at); g.setAttribute('size', size); g.instanceCount = 0; train.frustumCulled = false;
-  // The engine's lamp from afar, seen by whoever is before it
-  const star = new Points(new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(3), 3)), new ShaderMaterial({
-    transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: { ...WEATHER, way: { value: new Vector3() } },
-    vertexShader: `uniform vec3 way; varying float much; varying vec3 w; void main(){ w = position; vec3 to = cameraPosition - w; float d = length(to); much = smoothstep(-0.05, 0.5, dot(to / d, way)); vec4 p = projectionMatrix * viewMatrix * vec4(w, 1.0); gl_Position = p; gl_PointSize = much > 0.0 ? clamp(7000.0 / d, 12.0, 70.0) : 0.0; }`,
-    fragmentShader: `varying float much; varying vec3 w; ${AIR} void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; vec3 ray = w - cameraPosition, c = vec3(1.0, 0.93, 0.76) * (exp(-r * r * 12.0) * 3.0 + 0.3 * exp(-r * 4.0)) * max(1.0 - r, 0.0) * much; gl_FragColor = vec4(max(veil(c, ray, cameraPosition.y) - veil(vec3(0.0), ray, cameraPosition.y), 0.0), 1.0);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-    }`,
-  }));
-  star.frustumCulled = false; star.renderOrder = 3;
   const middle = RAIL.at(RAIL.length / 2);
   return {
-    group: group.add(sides, line, train, star), head,
+    group: group.add(sides, line, train), head,
     update(eye: Vector3, time: number) {
       const far = Math.hypot(eye.x - middle.x, eye.z - middle.z); line.visible = far < 17_000; sides.visible = far < 11_000; head.value = headAt(time);
       let s = headAt(time), n = 0;
@@ -165,8 +152,6 @@ export function createRail(townAt: (x: number, z: number) => number) {
         const a = RAIL.at(mid + 4), b = RAIL.at(mid - 4), h = heightAt(mid);
         at.setXYZW(n, (a.x + b.x) / 2, h + 0.15, (a.z + b.z) / 2, Math.atan2(b.z - a.z, a.x - b.x)); size.setXYZW(n++, c.long, c.high, c.wide, c.sort);
       }
-      const lit = head.value > 20 && head.value < RAIL.length - 8; star.visible = far < 12_000 && lit && WEATHER.uNight.value > 0;
-      if (star.visible) { const p = RAIL.at(head.value + 0.4), q = star.geometry.getAttribute('position') as BufferAttribute; q.setXYZ(0, p.x, heightAt(head.value) + 4.0, p.z); q.needsUpdate = true; (star.material as ShaderMaterial).uniforms.way.value.set(Math.cos(p.turn), 0, -Math.sin(p.turn)); }
       g.instanceCount = n; train.visible = n > 0; at.needsUpdate = size.needsUpdate = true;
     },
   };
