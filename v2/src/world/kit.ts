@@ -1,0 +1,115 @@
+import * as THREE from 'three';
+import { inAir, near, SUN } from './sky';
+import { A } from './field';
+
+/** What a face is made of; the shader paints each in metres, so nothing repeats and no picture is loaded. */
+export const K = { plain: 0, wall: 1, sheet: 2, concrete: 3, glass: 4, steel: 5, brick: 6, felt: 7, door: 8, fence: 9, cloth: 10, earth: 11, mesh: 12 } as const;
+export type Kind = keyof typeof K;
+/** colour, kind, and for walls: metres from window to window and from floor to floor. */
+export interface Skin { c: number; k?: Kind; a?: number; b?: number }
+type V3 = [number, number, number];
+/** Where a thing's top throws its shadow, per metre of height, in the world's own axes. */
+export const SX = -SUN.x / SUN.y, SZ = -SUN.z / SUN.y;
+const sunL = SUN.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -A), LX = -sunL.x / sunL.y, LZ = -sunL.z / sunL.y;
+/** Outline of a cloud of points. */
+export function hull(l: [number, number][]) {
+  const q = l.sort((a, b) => a[0] - b[0] || a[1] - b[1]), cr = (o: number[], a: number[], b: number[]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), half = (l: [number, number][]) => { const h: [number, number][] = []; for (const p of l) { while (h.length > 1 && cr(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop(); h.push(p); } h.pop(); return h; };
+  return [...half(q), ...half(q.slice().reverse())];
+}
+
+/** Collects faces of things that never move into one mesh, and the outlines of their shadows into another. Local frame: x = u, z = -v. */
+export class Kit {
+  private P: number[] = []; private N: number[] = []; private C: number[] = []; private S: number[] = []; private D: number[] = []; private I: number[] = []; private sp: number[] = []; private si: number[] = []; private hull: [number, number][] = [];
+  private m = new THREE.Matrix4(); private stack: THREE.Matrix4[] = []; private v = new THREE.Vector3(); private col = new THREE.Color(); private seed = 1;
+  /** Everything inside f stands at u, v, turned by yaw (from u towards v), and throws one shadow. */
+  at(u: number, v: number, yaw: number, f: () => void, y = 0) { this.stack.push(this.m.clone()); this.m.multiply(new THREE.Matrix4().makeRotationY(yaw).setPosition(u, y, -v)); const top = this.stack.length === 1; if (top) this.hull = []; this.seed = (this.seed * 16807) % 2147483647; f(); if (top) this.cast(); this.m.copy(this.stack.pop()!); return this; }
+  private p(a: V3) { return this.v.set(a[0], a[1], a[2]).applyMatrix4(this.m); }
+  /** Four corners, anticlockwise from outside; the first two along the bottom. */
+  quad(a: V3, b: V3, c: V3, d: V3, s: Skin, off: [number, number] = [0, 0]) {
+    const q = [a, b, c, d].map((x) => this.p(x).clone()), e = q[1].clone().sub(q[0]), f = q[3].clone().sub(q[0]), g = q[2].clone().sub(q[1]), W = e.length() || q[2].distanceTo(q[3]), H = Math.max(f.length(), g.length()), n = e.lengthSq() > 1e-8 ? e.clone().cross(q[2].clone().sub(q[0])) : q[2].clone().sub(q[0]).cross(f); n.normalize(); this.col.set(s.c); const i = this.P.length / 3, ud: [number, number][] = [[0, 0], [W, 0], [W, H], [0, H]];
+    q.forEach((x, k) => { this.P.push(x.x, x.y, x.z); this.N.push(n.x, n.y, n.z); this.C.push(this.col.r, this.col.g, this.col.b); this.S.push(ud[k][0] + off[0], ud[k][1] + off[1], W, H); this.D.push(K[s.k ?? 'plain'], s.a ?? 0, s.b ?? 0, (this.seed % 997) / 997); this.hull.push([x.x + LX * x.y, x.z + LZ * x.y]); });
+    this.I.push(i, i + 1, i + 2, i, i + 2, i + 3); return this;
+  }
+  /** A box standing on y; x and z are its middle. Without `all`, its lower side is left out. */
+  box(x: number, y: number, z: number, w: number, h: number, d: number, side: Skin, top: Skin = side, all = false) {
+    const a = x - w / 2, b = x + w / 2, c = z - d / 2, e = z + d / 2, t = y + h;
+    this.quad([a, y, e], [b, y, e], [b, t, e], [a, t, e], side); this.quad([b, y, c], [a, y, c], [a, t, c], [b, t, c], side); this.quad([b, y, e], [b, y, c], [b, t, c], [b, t, e], side); this.quad([a, y, c], [a, y, e], [a, t, e], [a, t, c], side); this.quad([a, t, e], [b, t, e], [b, t, c], [a, t, c], top); if (all) this.quad([a, y, c], [b, y, c], [b, y, e], [a, y, e], side); return this;
+  }
+  /** Bar from a to b with a square or many-sided section. */
+  bar(a: V3, b: V3, r: number, s: Skin, n = 4, r2 = r) {
+    const p = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(p), l = d.length(); d.normalize(); const u = Math.abs(d.y) < .9 ? new THREE.Vector3(0, 1, 0).cross(d).normalize() : new THREE.Vector3(1, 0, 0).addScaledVector(d, -d.x).normalize(), w = d.clone().cross(u), at = (i: number, t: number): V3 => { const g = (i + .5) / n * Math.PI * 2, q = t ? r2 : r, k = p.clone().addScaledVector(d, t * l).addScaledVector(u, Math.cos(g) * q).addScaledVector(w, Math.sin(g) * q); return [k.x, k.y, k.z]; };
+    const first = this.P.length; for (let i = 0; i < n; i++) this.quad(at(i, 0), at(i + 1, 0), at(i + 1, 1), at(i, 1), s, [i * 2 * Math.PI * r / n, 0]);
+    if (n > 5) { const inv = this.m, x = new THREE.Vector3(), c0 = p.clone().applyMatrix4(inv), dd = d.clone().transformDirection(inv); for (let i = first; i < this.P.length; i += 3) { x.set(this.P[i], this.P[i + 1], this.P[i + 2]).sub(c0); x.addScaledVector(dd, -x.dot(dd)).normalize(); this.N[i] = x.x; this.N[i + 1] = x.y; this.N[i + 2] = x.z; } }
+    return this;
+  }
+  /** Upright or lying drum with ends. */
+  drum(a: V3, b: V3, r: number, s: Skin, n = 14, r2 = r, cap = s) { this.bar(a, b, r, s, n, r2); const p = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(p).normalize(), u = Math.abs(d.y) < .9 ? new THREE.Vector3(0, 1, 0).cross(d).normalize() : new THREE.Vector3(1, 0, 0), w = d.clone().cross(u), e = (c: V3, q: number, f: number) => { const at = (i: number): V3 => { const g = (i * f + .5) / n * Math.PI * 2, k = new THREE.Vector3(...c).addScaledVector(u, Math.cos(g) * q).addScaledVector(w, Math.sin(g) * q); return [k.x, k.y, k.z]; }; for (let i = 0; i < n; i += 2) this.quad(at(i), at(i + 1), at(i + 2), c, cap); }; e(b, r2, 1); e(a, r, -1); return this; }
+  /** Roof with two slopes over a house w by d that ends at height y; the ridge runs along x. Gable ends included. */
+  gable(w: number, d: number, y: number, rise: number, roof: Skin, end: Skin, over = .5) {
+    const a = w / 2, b = d / 2, o = over, k = rise / b, e = y - o * k, A_ = a + o, t = .16;
+    for (const s of [1, -1]) { this.quad([-s * A_, e + t, s * (b + o)], [s * A_, e + t, s * (b + o)], [s * A_, y + rise + t, 0], [-s * A_, y + rise + t, 0], roof); this.quad([s * A_, e, s * (b + o)], [-s * A_, e, s * (b + o)], [-s * A_, y + rise, 0], [s * A_, y + rise, 0], { c: 0x6d6a64 }); this.quad([-s * A_, e, s * (b + o)], [s * A_, e, s * (b + o)], [s * A_, e + t, s * (b + o)], [-s * A_, e + t, s * (b + o)], { c: 0xb9b6ae });
+      const g = (x: number, m: Skin) => this.quad([s * x, y, s * b], [s * x, y, -s * b], [s * x, y + rise, 0], [s * x, y + rise, 0], m); g(a, end); for (const q of [1, -1]) this.quad([s * A_, e, s * q * (b + o) * 1], [s * A_, y + rise, 0], [s * A_, y + rise + t, 0], [s * A_, e + t, s * q * (b + o)], { c: 0xb9b6ae }); }
+    return this;
+  }
+  /** Shadow on the ground: the outline of everything put down since `at` began, seen from the sun. */
+  private cast() {
+    if (this.hull.length < 3) return;
+    const h = hull(this.hull), i = this.sp.length / 3; for (const p of h) this.sp.push(p[0], 0, p[1]); for (let k = 1; k + 1 < h.length; k++) this.si.push(i, i + k + 1, i + k); this.hull = [];
+  }
+  /** What stands here so far throws no shadow. */
+  still() { this.hull = []; }
+  /** Only the shadow of a box w by h by d. */
+  only(w: number, h: number, d: number) { this.hull = []; for (const x of [-w / 2, w / 2]) for (const z of [-d / 2, d / 2]) for (const y of [0, h]) { const q = this.p([x, y, z]); this.hull.push([q.x + LX * q.y, q.z + LZ * q.y]); } }
+  get faces() { return this.I.length / 3; }
+  build(skin: THREE.Material, shade: THREE.Material) {
+    const o = new THREE.Group(), g = new THREE.BufferGeometry(), f = (n: string, a: number[], k: number) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, k)); f('position', this.P, 3); f('normal', this.N, 3); f('color', this.C, 3); f('face', this.S, 4); f('stuff', this.D, 4); g.setIndex(this.I); const m = new THREE.Mesh(g, skin); m.castShadow = m.receiveShadow = true; o.add(m);
+    if (this.si.length) { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(this.sp, 3)); q.setIndex(this.si); const s = new THREE.Mesh(q, shade); s.renderOrder = -.5; o.add(s); }
+    return o;
+  }
+}
+/** One material for everything built. */
+export function skin() {
+  return inAir(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85 }), (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 face, stuff; varying vec4 vF; flat varying vec4 vK;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvF = face; vK = stuff;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec4 vF; flat varying vec4 vK; float kRough, kMetal; vec2 kBump;
+      float h31(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      float n31(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h31(i), h31(i + vec2(1, 0)), f.x), mix(h31(i + vec2(0, 1)), h31(i + vec2(1, 1)), f.x), f.y); }
+      float bnd(float x, float a, float b, float w) { return clamp((x - a) / w + .5, 0., 1.) * clamp((b - x) / w + .5, 0., 1.); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      { vec2 p = vF.xy, q = p + vK.w * 91.7; float W = vF.z, H = vF.w; int k = int(vK.x + .5); vec2 fw = max(fwidth(p), vec2(.004)); float f = max(fw.x, fw.y); vec3 c = diffuseColor.rgb; kRough = .88; kMetal = 0.; kBump = vec2(0.);
+        float fine = 1. - smoothstep(.02, .35, f), dirt = n31(q * .35) * .6 + n31(q * 1.3) * .4, run = n31(vec2(q.x * 2.7, q.y * .18));
+        if (k == 1 || k == 6) { // plaster or brick with rows of windows
+          c *= .88 + .2 * dirt; c *= 1. - .22 * smoothstep(.55, .95, run) * smoothstep(0., H, p.y); 
+          if (k == 6) { vec2 b = vec2(p.x / .26, p.y / .077); b.x += .5 * mod(floor(b.y), 2.); vec2 g = fract(b); float mort = max(1. - bnd(g.x, .03, .97, fw.x / .26), 1. - bnd(g.y, .08, .92, fw.y / .077)), on = 1. - smoothstep(.02, .06, f); c *= mix(1., .8 + .4 * h31(floor(b)), on); c = mix(c, vec3(.42, .40, .37), mort * .7 * on + (1. - on) * .16); }
+          else c *= 1. + .07 * (n31(q * 14.) - .5) * fine;
+          c = mix(c, vec3(.17, .165, .155) * (.8 + .4 * dirt), 1. - smoothstep(.48 - fw.y, .52 + fw.y, p.y)); c *= mix(1., .72, smoothstep(.9, .5, p.y) * .6 * n31(vec2(q.x * .9, 4.)));
+          if (vK.y > 0. && W > vK.y * .8) { float n = max(1., floor((W - .7) / vK.y)), m = (W - n * vK.y) * .5, x = (p.x - m) / vK.y, ix = floor(x), iy = floor(p.y / vK.z), fx = (fract(x) - .5) * vK.y, fy = p.y - iy * vK.z; 
+            if (x > 0. && x < n && (iy + .9) * vK.z < H) { float hw = min(.78, vK.y * .33), rnd = h31(vec2(ix, iy) + vK.w * 37.), o = bnd(fx, -hw, hw, fw.x) * bnd(fy, .92, 2.42, fw.y), g = bnd(abs(fx - hw * .18), .035, 9., fw.x) * bnd(fx, -hw + .07, hw - .07, fw.x) * bnd(fy, .99, 2.35, fw.y) * (1. - bnd(fy, 1.9, 1.96, fw.y) * step(fx, hw * .18));
+              float sill = bnd(fx, -hw - .1, hw + .1, fw.x) * bnd(fy, .84, .92, fw.y); c = mix(c, vec3(.5, .5, .49), sill); c *= 1. - .45 * bnd(fx, -hw - .05, hw + .1, fw.x) * bnd(fy, .74, .84, fw.y); c *= 1. - .25 * bnd(fx, -hw, hw, fw.x + .1) * smoothstep(.1, .84, fy) * step(fy, .84) * n31(vec2(q.x * 7., iy));
+              vec3 fr = rnd > .35 ? vec3(.72, .72, .70) : vec3(.33, .40, .44); vec3 in_ = vec3(.022, .026, .03); float cur = step(.45, rnd) * step(.3, fract(rnd * 17.)); in_ = mix(in_, mix(vec3(.30, .28, .23), vec3(.20, .24, .22), fract(rnd * 31.)) * (.75 + .25 * sin(fx * 34.) * fine), cur * step(fract(rnd * 53.) * 1.1, abs(fx) / hw + .25) * .8);
+              in_ *= mix(1., .35, bnd(fy, 2.12, 2.42, .2)); c = mix(c, mix(fr, in_, g), o); kRough = mix(kRough, mix(.5, .07, g), o); } }
+          c *= mix(1., .7, smoothstep(H - .35, H - .05, p.y) * .5); }
+        else if (k == 2) { float r = p.x / .2; float a = 1. - smoothstep(.02, .12, fw.x); kBump.x = cos(r * 6.2831853) * .75 * a; float seam = bnd(mod(p.x, 1.1), 0., .025, fw.x), lap = bnd(mod(p.y, 5.8), 0., .05, fw.y); c *= (1. - .35 * seam * a - .25 * lap) * (.82 + .3 * dirt) * (.93 + .14 * h31(vec2(floor(p.x / 1.1), floor(p.y / 5.8)) + vK.w)); c = mix(c, vec3(.19, .085, .04), smoothstep(.66, .95, n31(q * vec2(1.9, .32)) * .6 + n31(q * vec2(6., 1.4)) * .4) * .7); kRough = .55; kMetal = .25; }
+        else if (k == 3) { c *= .78 + .36 * dirt; c *= 1. - .3 * smoothstep(.5, .9, run) * smoothstep(0., H, p.y + .5); float j = max(bnd(mod(p.x, 3.), 0., .04, fw.x), bnd(mod(p.y, 1.5), 0., .03, fw.y)); c *= 1. - .4 * j; c *= 1. + .12 * (n31(q * 18.) - .5) * fine; c *= mix(.7, 1., smoothstep(0., .6, p.y)); kRough = .92; }
+        else if (k == 4) { float j = max(1. - bnd(mod(p.x, 1.45), .05, 1.4, fw.x), 1. - bnd(p.y, .08, H - .08, fw.y)); c = mix(vec3(.012, .02, .022), vec3(.10, .11, .11), j); kRough = mix(.04, .5, j); }
+        else if (k == 5) { c *= .85 + .25 * dirt; kRough = .45; kMetal = .55; c = mix(c, vec3(.17, .08, .04), smoothstep(.74, .95, n31(q * 3.1)) * .5); }
+        else if (k == 7) { float j = bnd(mod(p.y, 1.), 0., .05, fw.y); c *= (.75 + .45 * dirt) * (1. - .3 * j); c = mix(c, c * .55, smoothstep(.62, .7, n31(q * .22))); }
+        else if (k == 8) { float a = 1. - smoothstep(.03, .2, fw.x), r = mod(p.x, 1.2); kBump.x = (bnd(r, 0., .06, fw.x) - bnd(r, .14, .2, fw.x)) * 1.2 * a; c *= (1. - .3 * bnd(r, .0, .2, fw.x) * a) * (.8 + .32 * dirt); c *= 1. - .35 * bnd(mod(p.x, 6.), 0., .09, fw.x); c = mix(c, mix(vec3(.03), vec3(.62, .40, .02), bnd(fract((p.x + p.y) / .6), .0, .5, f / .6)), bnd(p.y, .15, .65, fw.y) * .85); c = mix(c, vec3(.17, .08, .04), smoothstep(.7, .95, run) * .5); kRough = .6; kMetal = .2; }
+        else if (k == 9) { // the concrete fence every garrison has: rows of raised diamonds
+          float a = 1. - smoothstep(.03, .16, f); vec2 g = vec2(p.x / .52, (p.y - .35) / .32); float u = abs(fract(g.x) - .5), v = abs(fract(g.y) - .5); float on = step(.35, p.y) * step(p.y, H - .12), d = u + v; kBump = (step(d, .46) * vec2(sign(fract(g.x) - .5), sign(fract(g.y) - .5)) * .55) * a * on; c *= (.72 + .4 * dirt) * (1. - .3 * bnd(mod(p.x, 2.5), 0., .06, fw.x)) * (1. - .25 * smoothstep(.44, .5, d) * a * on); c *= mix(.6, 1., smoothstep(0., .7, p.y)); }
+        else if (k == 10) { float a = 1. - smoothstep(.05, .4, fw.x); c *= .9 + .12 * dirt; c *= 1. - .12 * bnd(mod(p.x, 6.), 0., .12, fw.x); c *= 1. - .2 * smoothstep(.6, .95, run); kRough = .7; kBump.x = sin(p.x * 1.0471) * .05 * a; }
+        else if (k == 11) { c *= .55 + .9 * (dirt * .6 + .4 * n31(q * 4.)); c *= 1. + .5 * (n31(q * 21.) - .5) * fine; kRough = 1.; }
+        else { c *= .88 + .22 * dirt; }
+        diffuseColor.rgb = c; }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = kRough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = kMetal;')
+      .replace('#include <normal_fragment_maps>', `if (abs(kBump.x) + abs(kBump.y) > .002) { vec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition); vec2 a = dFdx(vF.xy), b = dFdy(vF.xy); float dt = a.x * b.y - b.x * a.y; vec3 T = (px * b.y - py * a.y) / dt, B = (py * a.x - px * b.x) / dt; if (abs(dt) > 1e-9) normal = normalize(normal - normalize(T) * kBump.x * -1. - normalize(B) * kBump.y * -1.); }`);
+  }, 'kit');
+}
+/** Shadows of far things: the sharp shadow map reaches only a few metres round the eye, so these take over where it ends. Drawn in the solid pass after the paving (-1, -.9, -.8) and before all that stands (0), so they never lie over a wall. */
+export function shade(strength = .66) {
+  return inAir(new THREE.MeshBasicMaterial({ color: 0x05080d, blending: THREE.CustomBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -24, side: THREE.DoubleSide }), (s) => {
+    s.uniforms.near_ = near; s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += .02 + distance(cameraPosition, (modelMatrix * vec4(position, 1.)).xyz) * .0013;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 near_;').replace('gl_FragColor.rgb = hazed(gl_FragColor.rgb, cameraPosition, vAir);', `{ vec3 d = vAir - near_.xyz; d -= uSun * dot(d, uSun); gl_FragColor = vec4(0.008, .011, .018, ${strength.toFixed(2)} * smoothstep(.86, .99, length(d) / near_.w) * through(cameraPosition, vAir).g); }`);
+  }, 'shade' + strength);
+}

@@ -19,7 +19,7 @@ export const AIR = /* glsl */`
 uniform sampler2D uSky; uniform vec3 uSun; uniform float uHaze;
 vec2 skyUV(vec3 d) { float e = asin(clamp(d.y, -1., 1.)) / 1.5707963; return vec2(atan(d.x, -d.z) / 6.2831853 + .5, .5 + .5 * sign(e) * sqrt(abs(e))); }
 vec3 skyAt(vec3 d) { return texture2D(uSky, skyUV(d)).rgb; }
-float column(float a, float b, float H, float l) { float k = (b - a) / H; return l * exp(-max(a, 0.) / H) * (abs(k) < .001 ? 1. : (1. - exp(-clamp(k, -30., 30.))) / k); }
+float column(float a, float b, float H, float l) { float k = (b - a) / H; return l * exp(-max(a, 0.) / H) * (abs(k) < .03 ? 1. - k * .5 : (1. - exp(-clamp(k, -30., 30.))) / k); }
 vec3 through(vec3 eye, vec3 p) { float l = length(p - eye); return exp(-uHaze * (vec3(6.4e-6, 15.4e-6, 33.2e-6) * column(eye.y, p.y, 8000., l) + 8.5e-6 * column(eye.y, p.y, 1400., l))); }
 vec3 hazed(vec3 c, vec3 eye, vec3 p) { vec3 t = through(eye, p), d = normalize(p - eye); d.y = max(d.y, .012); return c * t + skyAt(normalize(d)) * (1. - t); }
 `;
@@ -38,6 +38,9 @@ export function inAir<T extends THREE.Material>(m: T, more?: (s: THREE.WebGLProg
   };
   m.customProgramCacheKey = () => 'air' + key; return m;
 }
+
+/** Middle and half width of the sharp shadows. */
+export const near = { value: new THREE.Vector4(0, 0, 0, 1) };
 
 export class Sky {
   dome: THREE.Mesh; sun: THREE.DirectionalLight; env: THREE.Texture | null = null;
@@ -83,7 +86,7 @@ export class Sky {
   }
   shadows(size: number, span: number) { const s = this.sun.shadow; this.sun.castShadow = true; s.mapSize.set(size, size); Object.assign(s.camera, { left: -span, right: span, top: span, bottom: -span, near: 10, far: 700 }); s.camera.updateProjectionMatrix(); s.bias = -.00025; s.normalBias = .035; }
   /** Keeps the sharp shadows round p. */
-  follow(p: THREE.Vector3) { const k = this.sun.shadow.camera.right * 2 / this.sun.shadow.mapSize.x * 4; const q = new THREE.Vector3(Math.round(p.x / k) * k, Math.round(p.y / k) * k, Math.round(p.z / k) * k); this.sun.target.position.copy(q); this.sun.position.copy(q).addScaledVector(SUN, 300); }
+  follow(p: THREE.Vector3) { const k = this.sun.shadow.camera.right * 2 / this.sun.shadow.mapSize.x * 4; const q = new THREE.Vector3(Math.round(p.x / k) * k, Math.round(p.y / k) * k, Math.round(p.z / k) * k); near.value.set(q.x, q.y, q.z, this.sun.shadow.camera.right); this.sun.target.position.copy(q); this.sun.position.copy(q).addScaledVector(SUN, 300); }
   update(h: number, scene: THREE.Scene) {
     if (Math.abs(h - this.last) < 60 + Math.abs(h) * .06) return;
     this.last = h; (this.paint.material as THREE.ShaderMaterial).uniforms.h.value = Math.max(2, h) + 400; const t = this.gl.getRenderTarget(), a = this.gl.autoClear; this.gl.setRenderTarget(this.rt); this.gl.render(this.scene, this.cam); this.gl.setRenderTarget(t); this.gl.autoClear = a;

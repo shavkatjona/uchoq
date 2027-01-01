@@ -17,9 +17,10 @@ export class Screen {
   constructor(w: number, h: number, pw: number, ph: number, private paint: (d: D, w: number, h: number, f: Flight, n: Nav, s: Sys) => void) {
     [this.c, this.d] = canvas(pw, ph); this.t = new THREE.CanvasTexture(this.c); this.t.colorSpace = THREE.SRGBColorSpace; this.t.anisotropy = 4; this.m = new THREE.MeshBasicMaterial({ map: this.t, toneMapped: false }); this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), this.m);
   }
-  draw(f: Flight, n: Nav, s: Sys) { const d = this.d; d.fillStyle = s.power ? C.bg : '#020303'; d.fillRect(0, 0, this.c.width, this.c.height); if (s.power) this.paint(d, this.c.width, this.c.height, f, n, s); this.t.needsUpdate = true; }
+  /** Painted even without power: lamps have names when they are dark. */ always = false;
+  draw(f: Flight, n: Nav, s: Sys) { const d = this.d; d.fillStyle = s.power ? C.bg : '#020303'; d.fillRect(0, 0, this.c.width, this.c.height); if (s.power || this.always) this.paint(d, this.c.width, this.c.height, f, n, s); this.t.needsUpdate = true; }
 }
-export interface Sys { power: boolean; apu: number; canopy: number; warn: string[]; t: number; map: HTMLImageElement | ImageBitmap | null; route: { x: number; z: number }[]; leg: number; boot: number }
+export interface Sys { power: boolean; apu: number; canopy: number; warn: string[]; t: number; map: HTMLImageElement | ImageBitmap | null; route: { x: number; z: number }[]; leg: number; boot: number; /** The light test, 0 to 1; 0 when it does not run. */ test: number }
 
 export function attitude(d: D, x: number, y: number, w: number, h: number, f: Flight, full = true) {
   d.save(); d.beginPath(); d.rect(x, y, w, h); d.clip(); const cx = x + w / 2, cy = y + h / 2, k = h / 50; d.translate(cx, cy); d.rotate(-f.bank); const p = f.pitch / D2R * k;
@@ -34,7 +35,7 @@ function tape(d: D, x: number, y: number, w: number, h: number, v: number, per: 
 }
 /** Flight page: horizon, speed, height, climb. */
 export function pfd(d: D, x: number, y: number, w: number, h: number, f: Flight, n: Nav) {
-  attitude(d, x, y, w, h, f); tape(d, x, y + h * .12, w * .19, h * .72, Math.max(0, f.cas * KT), 120, 10, 20, false); tape(d, x + w * .78, y + h * .12, w * .22, h * .72, f.pos.y * FT, 1600, 100, 200, true); const s = h * .055;
+  attitude(d, x, y, w, h, f); tape(d, x, y + h * .12, w * .19, h * .72, Math.max(0, f.ias), 120, 10, 20, false); tape(d, x + w * .78, y + h * .12, w * .22, h * .72, f.pos.y * FT, 1600, 100, 200, true); const s = h * .055;
   text(d, `M ${f.mach.toFixed(2)}`, x + 6, y + h * .91, s, C.w); text(d, `${f.nz.toFixed(1)} G`, x + 6, y + h * .06, s, C.w); text(d, `${Math.round(f.vs * FT * 60 / 100) * 100}`, x + w - 6, y + h * .06, s, C.g, 'right'); text(d, `RA ${Math.round(Math.min(5000, Math.max(0, f.agl * FT)))}`, x + w - 6, y + h * .91, s, C.g, 'right');
   d.fillStyle = 'rgba(0,0,0,.7)'; d.fillRect(x + w / 2 - w * .09, y + h * .88, w * .18, h * .08); text(d, String(Math.round(f.heading) % 360).padStart(3, '0') + '°', x + w / 2, y + h * .922, s * 1.2, C.w, 'center');
   if (n.ils) { const cx = x + w / 2, cy = y + h / 2; line(d, C.grey, 1, cx - w * .2, y + h * .83, cx + w * .2, y + h * .83); d.fillStyle = C.m; d.beginPath(); d.arc(cx + clamp(n.loc / 2.5, -1, 1) * w * .2, y + h * .83, 5, 0, 7); d.fill(); line(d, C.grey, 1, x + w * .75, cy - h * .2, x + w * .75, cy + h * .2); d.beginPath(); d.arc(x + w * .75, cy - clamp(n.gs / .7, -1, 1) * h * .2, 5, 0, 7); d.fill(); }
@@ -64,4 +65,10 @@ export function status(d: D, x: number, y: number, w: number, h: number, f: Flig
 }
 export function checklist(d: D, x: number, y: number, w: number, h: number, s: Sys) { void s; text(d, 'CNI', x + 8, y + h * .1, h * .09, C.grey); text(d, 'TWR 124.10', x + 8, y + h * .32, h * .11, C.g); text(d, 'GND 121.70', x + 8, y + h * .5, h * .11, C.w); text(d, `TCN 41X  ILS 110.3`, x + 8, y + h * .68, h * .10, C.c); text(d, `WP ${WAYPOINT.name}`, x + 8, y + h * .86, h * .1, C.m); }
 export function warnings(d: D, x: number, y: number, w: number, h: number, s: Sys) { if (s.warn.length) s.warn.slice(0, 6).forEach((t, i) => text(d, t, x + 6, y + h * (.1 + i * .16), h * .12, t[0] === '!' ? C.r : C.y)); else text(d, 'NO WARNINGS', x + 6, y + h * .1, h * .11, C.dim); }
+/** A screen waking up: dark glass, colour bars with a grid, then the list of what was tested. Says true once the page itself may be painted. */
+export function wake(d: D, w: number, h: number, s: Sys, name: string, parts: string[], from = 0) {
+  const k = (s.boot - from) / (1 - from); if (k >= 1) return true; if (k < .10) { d.fillStyle = `rgba(70,86,96,${clamp(k * 6) * .5})`; d.fillRect(0, 0, w, h); return false; }
+  if (k < .30) { const c = ['#c8c8c8', '#c8c800', '#00c8c8', '#00c800', '#c800c8', '#c80000', '#0000c8', '#101010']; c.forEach((q, i) => { d.fillStyle = q; d.fillRect(w * i / 8, 0, w / 8 + 1, h * .62); }); for (let i = 0; i < 16; i++) { const g = Math.round(i / 15 * 255); d.fillStyle = `rgb(${g},${g},${g})`; d.fillRect(w * i / 16, h * .62, w / 16 + 1, h * .2); } d.fillStyle = '#000'; d.fillRect(0, h * .82, w, h * .18); for (let i = 1; i < 12; i++) line(d, 'rgba(255,255,255,.35)', 1, w * i / 12, 0, w * i / 12, h); for (let i = 1; i < 8; i++) line(d, 'rgba(255,255,255,.35)', 1, 0, h * i / 8, w, h * i / 8); d.strokeStyle = '#fff'; d.lineWidth = 2; d.beginPath(); d.arc(w / 2, h / 2, h * .42, 0, 7); d.stroke(); text(d, name, w / 2, h * .91, h * .09, C.w, 'center'); return false; }
+  const z = Math.min(h * .07, w * .05), n = (k - .3) / .62 * parts.length, x = Math.max(w * .06, w / 2 - z * 9), r = Math.min(w - w * .06, w / 2 + z * 9); text(d, `${name}  INITIATED BIT`, x, h * .09, z, C.c); line(d, C.dim, 1.5, x, h * .15, r, h * .15); parts.forEach((p, i) => { if (i > n) return; const y = h * .22 + i * Math.min(z * 1.35, h * .68 / parts.length), go = i + .75 < n; text(d, p, x, y, z * .9, C.w); text(d, go ? 'GO' : 'TEST', r, y, z * .9, go ? C.g : C.y, 'right'); }); d.strokeStyle = C.g; d.lineWidth = 1.5; d.strokeRect(x, h * .93, r - x, h * .03); d.fillStyle = C.g; d.fillRect(x, h * .93, (r - x) * k, h * .03); return false;
+}
 export { text, line, C as COLORS };

@@ -6,8 +6,8 @@ from scipy.ndimage import gaussian_filter, distance_transform_edt
 from jetlib import *
 name = sys.argv[1]; N = int(sys.argv[2]) if len(sys.argv) > 2 else 2048; OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../public/jets'); os.makedirs(OUT, exist_ok=True)
 t0 = time.time(); P = importlib.import_module(name).build()
-SEP = {k: MATS.index(k) for k in ('glass', 'lampR', 'lampG', 'lampW')}
-mats = {k: bpy.data.materials.new(k) for k in ('jet', 'glass', 'lampR', 'lampG', 'lampW')}
+SEP = {k: MATS.index(k) for k in ('glass', 'lampR', 'lampG', 'lampW', 'lampS')}
+mats = {k: bpy.data.materials.new(k) for k in ('jet', 'glass', 'lampR', 'lampG', 'lampW', 'lampS')}
 for m in mats.values(): m.use_nodes = True
 objs = list(P.values())
 def kinds(o):
@@ -25,7 +25,7 @@ for o in objs: o.select_set(True)
 bpy.context.view_layer.objects.active = objs[0]; bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
 bpy.ops.uv.smart_project(angle_limit=math.radians(58), island_margin=0, area_weight=.3, correct_aspect=True, scale_to_bounds=False)
 bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.average_islands_scale(); bpy.ops.object.mode_set(mode='OBJECT')
-SMALL = {MATS.index(k): s for k, s in dict(tyre=.45, bay=.45, hot=.5, white=.5, dark=.4, chrome=.4, glass=.02, lampR=.02, lampG=.02, lampW=.02).items()}
+SMALL = {MATS.index(k): s for k, s in dict(tyre=.45, bay=.45, hot=.5, white=.5, dark=.4, chrome=.4, glass=.02, lampR=.02, lampG=.02, lampW=.02, lampS=.02, rub=.3, cad=.3, red=.3, stl=.35, yel=.3, seat=.5, ti=.8).items()}
 for o in objs:  # the hidden pieces get fewer texels
     k = kinds(o); uv = np.zeros(len(o.data.loops) * 2); o.data.uv_layers[0].data.foreach_get('uv', uv); uv = uv.reshape(-1, 2)
     for p in o.data.polygons:
@@ -152,10 +152,11 @@ base = np.where(skin[..., None], base * (1 + tone[..., None] * (.13 if STEALTH e
 streak = noise3(1, 0) * 0; r2 = np.random.default_rng(5); G = gaussian_filter(r2.random((256, 512)).astype(np.float32), (2.2, .6), mode='wrap'); G = (G - G.min()) / (G.max() - G.min()); cr = np.where(side, z, x); streak = G[(y * 22).astype(int) % 256, (cr * 90).astype(int) % 512]
 dirt = np.clip((mid * .6 + streak * .7 - .62) * 2.4, 0, 1) * np.where(nz < 0, 1, .6); amt = .20 if name != 'f14' else .30
 base = np.where(skin[..., None], base * (1 - amt * dirt[..., None]) + srgb('4a4239') * amt * .35 * dirt[..., None], base); rough = np.where(skin, rough + .12 * dirt + .08 * (fine - .5), rough)
-put(K('tyre'), '18181a', .9); put(K('metal'), 'a5a19b', .38, .95); put(K('dark'), '141517', .6); put(K('bay'), 'd5d7d3', .55); put(K('white'), 'dcddda', .45); put(K('chrome'), 'd9d9d9', .12, 1.); put(K('hot'), '4a423c', .6, .7); put(K('seat'), '2a2c27', .8)
+put(K('tyre'), '18181a', .9); put(K('metal'), 'a5a19b', .38, .95); put(K('dark'), '141517', .6); put(K('bay'), 'd5d7d3', .55); put(K('white'), 'dcddda', .45); put(K('chrome'), 'd9d9d9', .12, 1.); put(K('hot'), '4a423c', .6, .7); put(K('seat'), '33382c', .85); put(K('rub'), '1c1c1d', .5); put(K('cad'), 'a8873f', .4, .8); put(K('red'), '9c1a12', .45); put(K('stl'), '4b4c4d', .42, .85); put(K('yel'), 'd8a012', .5); put(K('ti'), '77706a', .42, .85); base[K('ti')] *= (.62 + .7 * mid[K('ti')])[..., None]
 mt = K('metal') & isp('body'); base[mt] *= (.55 + .6 * mid[mt])[..., None]; hm = mt & (y > 13); base[hm] = base[hm] * np.array([1.0, .9, .78]); base[K('bay')] *= (.72 + .4 * mid[K('bay')])[..., None]; base[K('hot')] *= (.5 + .9 * mid[K('hot')])[..., None]; base[K('tyre')] *= (.8 + .5 * mid[K('tyre')])[..., None]
 if name == 'f22': put(K('hot'), '6a6460', .45, .8); base[K('hot')] *= (.55 + .8 * mid[K('hot')])[..., None]
-line *= skin; rivet *= skin; base *= (1 - .55 * line - .0)[..., None]; base *= (1 - .18 * rivet)[..., None]; rough = np.clip(rough + .15 * line, .06, 1); base *= (1 - .28 * (1 - ao))[..., None]
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'marks.py')).read())
+line *= skin | K('hot', 'ti'); rivet *= skin; base *= (1 - .55 * line - .0)[..., None]; base *= (1 - .18 * rivet)[..., None]; rough = np.clip(rough + .15 * line, .06, 1); base *= (1 - .28 * (1 - ao))[..., None]
 h = -line * 1.0 - rivet * .5 + tape * .22 + fine * .05 * skin + np.where(K('bay', 'white'), 0, 0)
 gy, gx = np.gradient(h); st = 1.1; nrm = np.stack([-gx * st, -gy * st, np.ones_like(h)], 2); nrm /= np.linalg.norm(nrm, axis=2, keepdims=True)
 # colour runs over the seams so that no dark edge shows
@@ -169,7 +170,7 @@ save(enc(fill(base)), 'color', 84); save(fill(nrm) * .5 + .5, 'normal', 86); sav
 for o in objs:
     a = o.data.attributes.get('kind')
     if a: o.data.attributes.remove(a)
-    for m in o.modifiers: o.modifiers.remove(m)
+    for m in list(o.modifiers): o.modifiers.remove(m)
 # every part hangs on an empty of its own name, which carries the hinge; packing may then move the mesh as it likes
 wm = {k: o.matrix_world.copy() for k, o in P.items()}; par = {k: o.parent.name if o.parent else None for k, o in P.items()}; E = {}
 for k, o in P.items(): o.parent = None; o.name = 'm_' + k; o.matrix_world = Matrix.Identity(4); E[k] = bpy.data.objects.new(k, None); bpy.context.scene.collection.objects.link(E[k])
