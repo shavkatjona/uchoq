@@ -20,6 +20,7 @@ const PLACE = `attribute vec4 at, size; varying vec3 q, w; flat varying vec3 hal
 const WALLS = `
   float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 4375.85); }
   vec3 plaster(float n){ return n < 0.34 ? vec3(0.62, 0.59, 0.52) : n < 0.60 ? vec3(0.40, 0.315, 0.215) : n < 0.82 ? vec3(0.47, 0.36, 0.22) : n < 0.93 ? vec3(0.36, 0.35, 0.33) : vec3(0.42, 0.50, 0.50); }
+  float puffs(vec2 p){ vec2 i = floor(p), f = p - i; f *= f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y); }
   /** One where a is inside from..to, with an edge as soft as a pixel */
   float within(float a, float from, float to, float px){ return smoothstep(from - px, from + px, a) * smoothstep(to + px, to - px, a); }
   vec3 lit(vec3 c, vec3 n, float open){
@@ -53,6 +54,7 @@ function houseMaterial() {
         bool hipped = fract(at.w * 7.3) < 0.5 && size.z > 5.0; float inset = hipped ? min(size.z * 0.46 / size.x, 0.4) : 0.0;
         vec3 p = position; part = kind;
         if (hipped && kind > 2.5) { part = 4.0; if (p.y < 0.9) p = vec3(sign(p.x) * 0.56, 0.58, sign(p.z) * 0.56); }
+        if (roof.x < 0.0 && p.y > 0.9) p = vec3(p.x, 0.80, p.z); // a vine on its frame is only a little arched
         if (p.y > 0.9) p.x -= sign(p.x) * (inset + (hipped ? abs(p.x) - 0.5 : 0.0));
         q = p * size.xyz; half_ = size.xyz * vec3(0.5, 0.62, 0.5); own = at.w; street = size.w; top = roof;
         w = stand(q); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
@@ -62,7 +64,17 @@ function houseMaterial() {
       void main(){
         vec3 ray = w - cameraPosition, n = normalize(cross(dFdx(ray), dFdy(ray))); if (dot(n, ray) > 0.0) n = -n;
         vec3 c, glow = vec3(0.0); float open = 1.0;
-        if (part > 1.5 && part < 2.5 || part > 3.5) {
+        if (top.x < 0.0) {
+          // No shed but a vine on a frame of pipes, as it shades nearly every yard here: leaves above, posts and deep shade below
+          bool above = part > 1.5 && part < 2.5; vec2 s = above ? q.xz : vec2(q.x + q.z, q.y * 1.3); float px = max(length(dFdx(s)), length(dFdy(s)));
+          float leaf = mix(0.5, puffs(s * 2.1 + own * 50.0), smoothstep(0.9, 0.2, px)) * 0.6 + mix(0.5, puffs(s * 6.3 + own * 20.0), smoothstep(0.35, 0.08, px)) * 0.4;
+          c = mix(vec3(0.040, 0.062, 0.020), vec3(0.135, 0.175, 0.058), smoothstep(0.22, 0.80, leaf)) * (0.85 + 0.3 * own);
+          if (!above) {
+            float a = part < 0.5 ? q.x + half_.x : q.z + half_.z, wide = 2.0 * (part < 0.5 ? half_.x : half_.z), step_ = wide / max(floor(wide / 2.4), 1.0), post = abs(mod(a + 0.5 * step_, step_) - 0.5 * step_);
+            c = mix(vec3(0.050, 0.048, 0.034), c, smoothstep(0.15, 0.30, q.y - half_.y + 0.45 + 0.6 * (leaf - 0.5))); c = mix(c, vec3(0.20, 0.22, 0.24), within(post, -1.0, 0.05, 0.7 * px) * 0.8);
+            open = 0.6;
+          } else if (!gl_FrontFacing) c *= 0.35;
+        } else if (part > 1.5 && part < 2.5 || part > 3.5) {
           // Sheets of slate or painted steel, 1.1 by 1.7 m, no two weathered alike; from closer still their waves
           float along = part > 3.5 ? q.z : q.x, up = (q.y - half_.y) * 2.2; vec2 s = vec2(along / 1.1, up / 1.75), cell = floor(s), in_ = s - cell;
           float px = max(length(dFdx(s)), length(dFdy(s))), near = smoothstep(0.7, 0.15, px), tone = hash(cell + own * 91.0);
@@ -171,8 +183,10 @@ export function houses(townAt: TownAt) {
     for (let k = 0; k < homes.length; k += 6) {
       const [x, z] = world(i * BLOCK + homes[k], j * BLOCK + homes[k + 1]);
       if (townAt(x, z) < 0.28) continue;
-      b.homes++; b.at.push(x, groundHeight(x, z) - 0.3, z, own(x, z)); b.size.push(homes[k + 2], homes[k + 4] + 0.3, homes[k + 3], homes[k + 1] % 65 < 32 ? -1 : 1);
-      c.setHex(homes[k + 5]); b.roof.push(c.r, c.g, c.b);
+      // Six in ten of the small roofs are vines, which reach further over the yard.
+      const vine = homes[k + 3] < 5 && own(x + 3, z) < 0.6, far = vine ? 1.3 : 1;
+      b.homes++; b.at.push(x, groundHeight(x, z) - 0.3, z, own(x, z)); b.size.push(homes[k + 2] * far, homes[k + 4] + 0.3, homes[k + 3] * far, homes[k + 1] % 65 < 32 ? -1 : 1);
+      c.setHex(homes[k + 5]); b.roof.push(vine ? -1 : c.r, c.g, c.b);
     }
     for (let k = 0; k < yards.length; k += 5) {
       const [x, z] = world(i * BLOCK + yards[k] + yards[k + 2] / 2, j * BLOCK + yards[k + 1] + yards[k + 3] / 2);
