@@ -19,7 +19,7 @@ export function asks(n: Now): Ask {
   else if (!n.ground && !n.held) {
     if (s === 'out') { if (n.kt < n.cruise - 90 && n.lever < .6) a.gas = 1; }
     else if (s === 'back' || s === 'down') { if (n.kt > (s === 'down' ? 250 : 320)) slower(!n.airbrake); else if (n.kt < n.app + 15 && n.lever < .5) a.gas = 1; }
-    else if (s === 'final') { if (n.agl < 5) { if (open) a.gas = -1; } else if (n.kt > n.app + 14) slower(!n.airbrake); else if (n.kt < n.app - 7) a.gas = 1; }
+    else if (s === 'final') { if (n.agl < 6) { if (open) a.gas = -1; } else if (n.kt > n.app + 14 && n.agl > 22) slower(!n.airbrake); else if (n.kt < n.app - 7) a.gas = 1; }
   }
   return a;
 }
@@ -35,3 +35,11 @@ export function where(ui: HTMLElement, spots: Spot[], pc: boolean, done: () => v
   ui.append(s); const put = () => seen.forEach((p, i) => { const r = p.e!.getBoundingClientRect(); marks[i].style.left = `${clamp(r.left + 2, 14, innerWidth - 14)}px`; marks[i].style.top = `${clamp(r.top + 2, 14, innerHeight - 14)}px`; }); put(); addEventListener('resize', put);
   const shut = () => { removeEventListener('resize', put); s.remove(); done(); }; ok.addEventListener('click', shut); return shut;
 }
+
+/** How the player likes the controls, kept on the device. */
+export interface Prefs { /** 0 soft, 1 even, 2 sharp */ sens: 0 | 1 | 2; /** stick under the left thumb, throttle under the right */ left: boolean; /** push the stick up to raise the nose */ flip: boolean; }
+export const prefs: Prefs = { sens: 1, left: false, flip: false };
+try { const q = JSON.parse(localStorage.getItem('v2-pads') ?? '{}'); if ([0, 1, 2].includes(q.sens)) prefs.sens = q.sens; prefs.left = q.left === true; prefs.flip = q.flip === true; } catch { /* nothing kept, or a private window */ }
+export const keep = () => { try { localStorage.setItem('v2-pads', JSON.stringify(prefs)); } catch { /* private window */ } };
+/** The stick's answer: all of it at full travel in each choice, the difference lies near the middle. */
+export const shape = (x: number, sens = prefs.sens) => Math.sign(x) * Math.abs(x) ** [1.7, 1, .7][sens];
