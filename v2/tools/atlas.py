@@ -56,7 +56,7 @@ class Atlas:
         gy, gx = np.gradient(fill(height)); gx = np.where(s.mask, gx, 0); gy = np.where(s.mask, gy, 0); print('height', float(np.nanmin(height)), float(np.nanmax(height)), np.isnan(height).sum(), 'px', s.px, float(np.abs(gx).max())); n = np.stack([-gx * strength / s.px, -gy * strength / s.px, np.ones_like(gx)], 2); n /= np.linalg.norm(n, axis=2, keepdims=True); c = enc(fill(base)); c = np.dstack([c, fill(alpha)]) if alpha is not None else c
         for f, a, k in (('color', c, q[0]), ('normal', n * .5 + .5, q[1]), ('orm', np.stack([fill(s.ao), fill(rough), fill(metal)], 2), q[2])):
             im = Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)[::-1]); full = s.N if f != 'orm' else s.N // 2
-            for z, t in ((full, ''), (full // 2, '-s')) if half else ((full, ''),): g = f'{path}-{f}{t}.webp'; (im if z == s.N else im.resize((z, z), 3)).save(g, quality=k, method=5, exact=True); print(os.path.basename(g), os.path.getsize(g) // 1024, 'KB')
+            for z, t in ((full, ''), (full // 2, '-s')) if half else ((full, ''),): g = f'{path}-{f}{t}.webp'; (im if z == s.N else Image.merge(im.mode, [b.resize((z, z), 3) for b in im.split()])).save(g, quality=k, method=5, exact=True); print(os.path.basename(g), os.path.getsize(g) // 1024, 'KB')
 def less(o, name, ratio):
     c = copy(o, name); m = c.modifiers.new('d', 'DECIMATE'); m.ratio = ratio; bpy.context.view_layer.update(); c.data = bpy.data.meshes.new_from_object(c.evaluated_get(bpy.context.evaluated_depsgraph_get())); c.modifiers.clear(); return c
 def export(path, objs):
