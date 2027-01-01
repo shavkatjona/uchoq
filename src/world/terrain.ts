@@ -663,9 +663,10 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, 
   g.instanceCount = count;
   const m = new ShaderMaterial({
     uniforms: { ...WEATHER, sheet: { value: a.trees }, reach: { value: reach } },
-    vertexShader: `attribute vec4 at, look; uniform float reach; varying vec2 u; varying vec3 tint, w; varying float dry;
+    vertexShader: `attribute vec4 at, look; uniform float reach; varying vec2 u; varying vec3 tint, w, side; varying float dry; uniform vec3 uSun;
       void main(){
         vec2 to = normalize(cameraPosition.xz - at.xz);
+        side = vec3(position.x * 2.0, dot(to, uSun.xz), dot(vec2(to.y, -to.x), uSun.xz));
         float kind = mod(look.w, 10.0), x = look.w >= 10.0 ? -position.x : position.x;
         u = vec2((mod(kind, 4.0) + x * 0.985 + 0.5) * 0.25, (floor(kind / 4.0) + 0.995 - position.y * 0.985) * 0.5);
         tint = look.rgb; dry = step(6.5, kind) * step(kind, 7.5);
@@ -674,7 +675,7 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, 
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         if (away > reach) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }`,
-    fragmentShader: `varying vec2 u; varying vec3 tint, w; varying float dry; uniform sampler2D sheet;
+    fragmentShader: `varying vec2 u; varying vec3 tint, w, side; varying float dry; uniform sampler2D sheet;
       ${AIR}
       void main(){
         vec4 t = texture2D(sheet, u);
@@ -686,6 +687,9 @@ function plants(a: Assets, at: Float32Array, look: Float32Array, reach: number, 
         // Grass beside the runway is as dry as the ground it grows from.
         c = mix(c, (0.35 + 6.0 * dot(t.rgb, vec3(0.3, 0.6, 0.1))) * mix(vec3(0.125, 0.128, 0.040), vec3(0.200, 0.170, 0.080), fract(tint.r * 37.0)), dry);
         c = mix(c, vec3(0.075, 0.095, 0.045), smoothstep(1500.0, 4500.0, distance(w, cameraPosition)) * 0.8);
+        // A crown is round: the half towards the sun is bright, and against a low sun it stands dark.
+        float facing = clamp(side.y * sqrt(max(1.0 - side.x * side.x, 0.0)) + side.z * side.x + 0.55 * SUN.y, 0.0, 1.0);
+        c *= mix(vec3(1.0), mix(vec3(0.42, 0.45, 0.50), vec3(1.34, 1.30, 1.20), facing), (0.5 + 0.5 * uDawn) * (1.0 - uRain) * (1.0 - uNight) * (1.0 - uFog) * (1.0 - 0.6 * dry));
         gl_FragColor = vec4(air(c, w - cameraPosition, cameraPosition.y), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
