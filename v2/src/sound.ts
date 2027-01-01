@@ -1,5 +1,6 @@
 import type { Flight } from './sim/flight';
 import { clamp, smooth } from './maths';
+import { Desk } from './jets/sounds';
 
 /** How each jet's engine sounds: top tone of the fan, of the core, how deep and how rough the blast is. Chosen by judgement from how these engines are described: no measured spectra were found. */
 const VOICE = { f14: { fan: 2900, core: 4700, deep: 1, rough: .75, two: true }, f35: { fan: 2150, core: 3900, deep: .82, rough: 1.15, two: false }, f22: { fan: 2450, core: 4300, deep: .92, rough: 1, two: true } } as const;
@@ -10,7 +11,7 @@ const STILL = ['low', 'roar', 'tear', 'burn', 'fan', 'fan2', 'core', 'core2', 's
 
 /** All sounds are made here, from noise and tones: turbines, jet blast, rushing air, the pilot's breath, wheels, switches, warnings, radio. */
 export class Sound {
-  ctx: BaseAudioContext | null = null; private out!: GainNode; private cabin!: BiquadFilterNode; private body!: GainNode; private seat!: GainNode; private noise!: AudioBuffer; private g: Record<string, Node> = {}; muted = typeof localStorage !== 'undefined' && localStorage.getItem('v2-mute') === '1';
+  ctx: BaseAudioContext | null = null; /** Switches, relays, fans and gyros of the cockpit. */ desk: Desk | null = null; private out!: GainNode; private cabin!: BiquadFilterNode; private body!: GainNode; private seat!: GainNode; private noise!: AudioBuffer; private g: Record<string, Node> = {}; muted = typeof localStorage !== 'undefined' && localStorage.getItem('v2-mute') === '1';
   private was = { wheels: [true, true, true], gear: 1, warn: 0, lit: 0, nz: 1, t: 0, seam: 0 }; private breath = 0; private tired = 0; private squeeze = 0;
   /** Browsers let sound begin only after a touch. */
   wake() { if (this.ctx) { void (this.ctx as AudioContext).resume(); return; } const C = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext; if (C) this.build(new C()); }
@@ -24,14 +25,14 @@ export class Sound {
     const tear = make(5.7, (d, hz) => { let next = 0, v = 0, k = 1; for (let i = 0; i < d.length; i++) { if (i >= next) { const a = -Math.log(1 - Math.random()) * .5; v = Math.min(1.6, a); k = Math.exp(-1 / (hz * (.0012 + Math.random() * .004))); next = i + hz * (-Math.log(1 - Math.random())) * .011; } d[i] = v - .12; v = v * k - (1 - k) * .16; } }); this.noise = hiss.b;
     const put = (k: string, src: { b: AudioBuffer; end: number }, to: AudioNode, type: BiquadFilterType, f: number, q: number) => { const s = c.createBufferSource(); s.buffer = src.b; s.loop = true; s.loopEnd = src.end; const x = c.createBiquadFilter(); x.type = type; x.frequency.value = f; x.Q.value = q; const g = c.createGain(); g.gain.value = 0; s.connect(x).connect(g).connect(to); s.start(0, Math.random() * 2); this.g[k] = { g, f: x }; }, tone = (k: string, type: OscillatorType, to: AudioNode) => { const o = c.createOscillator(); o.type = type; const g = c.createGain(); g.gain.value = 0; o.connect(g).connect(to); o.start(); this.g[k] = { g, o }; };
     const C = this.cabin, S = this.seat; put('low', blast, C, 'lowpass', 140, .7); put('roar', blast, C, 'bandpass', 480, .45); put('tear', tear, C, 'bandpass', 900, .35); put('burn', blast, C, 'lowpass', 75, 1.1); put('suck', hiss, C, 'bandpass', 2600, .8); put('air', hiss, C, 'bandpass', 900, .35); put('rush', hiss, C, 'highpass', 2200, .5); put('shake', blast, C, 'lowpass', 48, 2.2); put('hole', blast, C, 'bandpass', 130, 1.3); put('roll', blast, C, 'lowpass', 160, .9); put('skid', hiss, C, 'bandpass', 700, 2.5); put('apu', hiss, C, 'bandpass', 1900, 1.2); put('wind', hiss, this.out, 'bandpass', 420, .5); put('vent', hiss, S, 'bandpass', 3100, .5); put('in', hiss, S, 'bandpass', 1700, 1.5); put('out', hiss, S, 'bandpass', 620, 1.3); put('suit', hiss, S, 'bandpass', 2300, 1.2);
-    for (const k of ['fan', 'fan2', 'core', 'core2']) tone(k, k[0] === 'f' ? 'triangle' : 'sine', C); tone('apuw', 'sine', C); tone('pump', 'sawtooth', C);
+    for (const k of ['fan', 'fan2', 'core', 'core2']) tone(k, k[0] === 'f' ? 'triangle' : 'sine', C); tone('apuw', 'sine', C); tone('pump', 'sawtooth', C); this.desk = new Desk(c, S, hiss.b);
   }
   mute(on: boolean) { this.muted = on; localStorage.setItem('v2-mute', on ? '1' : '0'); if (this.ctx) this.out.gain.setTargetAtTime(on ? 0 : .9, this.ctx.currentTime, .05); }
   private to(k: string, v: number, f?: number, soft = .06) { const n = this.g[k], t = this.ctx!.currentTime; n.g.gain.setTargetAtTime(v, t, soft); if (f) (n.f?.frequency ?? n.o?.frequency)?.setTargetAtTime(f, t, .06); }
   /** `inside`: 0 in the open, 1 under a closed canopy. `round`: where the eye outside stands, 0 behind the jet, pi before it. */
   update(f: Flight | null, apu: number, inside: number, warn: string, t: number, open: boolean, round = 0) {
     if (!this.ctx) return; const dt = clamp(t - this.was.t, 0, .1), now = this.ctx.currentTime, w = this.was; w.t = t; this.cabin.frequency.setTargetAtTime(16000 * (1050 / 16000) ** inside, now, .12); this.body.gain.setTargetAtTime(1 - .25 * inside, now, .12); this.seat.gain.setTargetAtTime(open ? 0 : 1, now, .05);
-    if (!f) { this.to('wind', .035 + .015 * Math.sin(t * .7)); for (const k of STILL) this.to(k, 0); return; }
+    if (!f) this.desk?.update(null, null, t, false); if (!f) { this.to('wind', .035 + .015 * Math.sin(t * .7)); for (const k of STILL) this.to(k, 0); return; }
     const V = VOICE[f.s.id], E = f.engines, n = E.reduce((a, e) => Math.max(a, e.n), 0), m = E.length > 1 ? E[1].n : n, p = smooth(f.s.idle, 1, n), b = Math.max(...E.map((e) => e.burn)), lit = E.some((e) => e.on) ? 1 : n * .4, q = clamp(f.qbar / 30000, 0, 2), v = f.vel.length(), rear = .5 + .5 * Math.cos(round), near = open ? 1.9 : 1, blast = near * (open ? .5 + .5 * rear : 1), face = open ? .35 + 1.3 * (1 - rear) : .8;
     // thinner air high up carries less
     const thick = .55 + .45 * clamp(f.qbar / Math.max(1, .5 * 1.225 * v * v) || 1);
