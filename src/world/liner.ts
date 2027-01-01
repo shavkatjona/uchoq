@@ -1,4 +1,7 @@
-import { BoxGeometry, BufferGeometry, CanvasTexture, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, Vector2, type Texture } from 'three';
+import { AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, Sprite, SpriteMaterial, Vector2, type Texture } from 'three';
+import { haloPicture } from './strike';
+
+let halo: CanvasTexture | null = null;
 
 /** An airliner of the common twin-engined kind, about 37 m long and 34 m wide, in colours of no real airline. Nose towards -z. `plain`: no name on it; `tanker`: grey all over. */
 export function createLiner(sky: Texture, look: 'humo' | 'plain' | 'tanker' = 'humo') {
@@ -47,5 +50,18 @@ export function createLiner(sky: Texture, look: 'humo' | 'plain' | 'tanker' = 'h
     f.setXYZ(i, r * Math.sin(a), r * Math.cos(a), t - 18);
   }
   front.computeVertexNormals(); add(front, dark);
+  // The lamps every big aircraft carries: red on the left wing tip, green on the right, white at the tail. A red one on the back and one under
+  // the belly flash once a second, white ones at the tips twice in quick succession; the law allows 40 to 100 flashes a minute (14 CFR 25.1401).
+  const lamp = (color: number, size: number, at: [number, number, number]) => {
+    const s = new Sprite(new SpriteMaterial({ map: halo ??= haloPicture() as CanvasTexture, color, blending: AdditiveBlending, transparent: true, depthWrite: false }));
+    s.scale.setScalar(size); s.position.set(...at); g.add(s); return s;
+  };
+  lamp(0xff2a1c, 1.1, [-17.3, 0.5, 3]); lamp(0x2bff7a, 1.1, [17.3, 0.5, 3]); lamp(0xffffff, 0.9, [0, 1.7, 19.8]);
+  const beacons = [lamp(0xff3020, 2.4, [0, 2.25, -3]), lamp(0xff3020, 2.4, [0, -2.25, -1])], strobes = [-17.3, 17.3].map((x) => lamp(0xffffff, 3, [x, 0.5, 4.3]));
+  g.userData.flash = (time: number) => {
+    const t = ((time % 1.1) + 1.1) % 1.1;
+    for (const s of beacons) s.visible = t < 0.12; for (const s of strobes) s.visible = (t > 0.5 && t < 0.56) || (t > 0.66 && t < 0.72);
+  };
+  g.userData.flash(0);
   return g;
 }

@@ -2,7 +2,8 @@ import { BufferAttribute, DoubleSide, InstancedBufferAttribute, InstancedBufferG
 import { drawnHeight, groundHeight } from '../sim/terrain-height';
 import { AIR, WEATHER } from './air';
 import town from './town.json';
-import { BLOCK, LANES, WALLS, heading, local, world } from './village';
+import { overcast } from './sky';
+import { BLOCK, DULL, LANES, WALLS, heading, local, world } from './village';
 
 type P3 = [number, number, number];
 /** What a surface is: painted or wooden, leaves with a ragged edge, straw, something dyed in a colour of its own, something white with a little of it */
@@ -93,10 +94,10 @@ const chimney = () => new Shape().box(0, -0.9, 0, 0.5, 1.6, 0.5, [0.33, 0.17, 0.
 /** `at`: where, and a number of its own. `size`: along, high, across, and the turn about the vertical (for wires: the way to the next post) */
 function material(wire: boolean, far: number, share: { value: number }) {
   return new ShaderMaterial({
-    side: DoubleSide, uniforms: { ...WEATHER, share },
-    vertexShader: `uniform float share; attribute vec4 at, size, tint; attribute vec3 off; varying vec3 w, q; flat varying vec4 dye; flat varying float own;
+    side: DoubleSide, uniforms: { ...WEATHER, ...overcast(), share },
+    vertexShader: `${DULL} uniform float share; attribute vec4 at, size, tint; attribute vec3 off; varying vec3 w, q; flat varying vec4 dye; flat varying float own;
       void main(){
-        own = at.w; dye = tint; q = position * size.xyz;
+        own = at.w; dull = overcast(at.xyz); dye = tint; q = position * size.xyz;
         float away = distance(cameraPosition, at.xyz), up = smoothstep(${far.toFixed(1)} * share, ${(far * 0.82).toFixed(1)} * share, away);
         ${wire ? `vec2 side = normalize(vec2(-size.z, size.x)); float t = position.x, thick = max(0.011, 0.00042 * away) * up;
         w = at.xyz + size.xyz * t + vec3(side.x * position.z, -3.2 * t * (1.0 - t) + position.y * thick, side.y * position.z); q = vec3(0.0);` : `float c = cos(size.w), s = sin(size.w); vec3 p = (q + off) * vec3(1.0, up, 1.0); w = at.xyz + vec3(c * p.x + s * p.z, p.y, c * p.z - s * p.x);`}

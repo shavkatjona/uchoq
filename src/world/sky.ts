@@ -1,8 +1,8 @@
 import { DoubleSide,
-  BackSide, BufferAttribute, CanvasTexture, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial,
+  BackSide, BufferAttribute, DataTexture, LinearFilter, LinearMipmapLinearFilter, RedFormat, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial,
   SphereGeometry, Vector3, type Texture,
 } from 'three';
-import { AIR, ALOFT, FOG_THICK, FOG_TOP, LID, ROOF, SUN_DIR, WEATHER } from './air';
+import { AIR, ALOFT, FOG_THICK, FOG_TOP, LID, ROOF, WEATHER } from './air';
 
 /** How wide the map of the ground is, in metres */
 export const WIDE = 102_400;
@@ -20,11 +20,12 @@ export function createSky(detail: Texture, far: Texture) {
         vec3 v = normalize(d);
         vec3 c = skyColor(v);
         float mu = max(dot(v, SUN), 0.0);
-        // Thin high cloud, drawn out by the wind
+        // Thin high cloud: whole fields of it with open sky between, combed into long bent fibres by the wind, a faint veil around them
         vec2 p = v.xz / (max(v.y, 0.0) + 0.16);
         p = mat2(0.8, -0.6, 0.6, 0.8) * p;
-        float n = texture2D(detail, p * vec2(0.05, 0.17)).g * 0.6 + texture2D(detail, p * vec2(0.19, 0.5) + 0.4).b * 0.4;
-        float thread = smoothstep(0.5, 0.78, n) * smoothstep(0.03, 0.3, v.y);
+        vec3 wide = textureLod(detail, p * vec2(0.022, 0.034) + vec2(0.95, 0.15), 4.0).rgb; vec2 bent = p + 2.2 * (wide.rg - 0.5) * vec2(0.3, 1.0);
+        float n = texture2D(detail, bent * vec2(0.032, 0.21)).g * 0.57 + texture2D(detail, bent * vec2(0.10, 0.52) + 0.4).b * 0.30 + texture2D(detail, bent * vec2(0.27, 1.25) + 0.7).r * 0.13;
+        float cover = smoothstep(0.43, 0.58, wide.b + 0.25 * (n - 0.5)), thread = (cover * (0.15 + 1.5 * smoothstep(0.43, 0.68, n)) + 0.45 * smoothstep(0.56, 0.76, n)) * smoothstep(0.03, 0.3, v.y); thread = min(thread, 1.1);
         c = mix(c, mix(vec3(0.80, 0.83, 0.88) + 0.5 * pow(mu, 6.0), mix(c * 1.25, vec3(1.0, 0.50, 0.32) * (0.45 + 0.8 * pow(mu, 3.0)), exp(-max(v.y, 0.0) * 2.5)), uDawn), thread * 0.5 * (1.0 - uRain) * (1.0 - uNight * 0.97));
         // Under rain the whole sky is one grey cloud with darker folds.
         if (uRain > 0.0) {
@@ -72,7 +73,7 @@ export function createSky(detail: Texture, far: Texture) {
   return mesh;
 }
 
-const SPREAD = 76_000, BASE = 2050;
+const SPREAD = 76_000, BASE = 2050, WIND = [0.8, 0.6];
 /** Where the clouds stand */
 export const CLOUDS = (() => {
   let seed = 41;
@@ -96,6 +97,16 @@ export const CLOUDS = (() => {
       list.push({ p: at, size: small, kind });
     }
   }
+  // The small ones of a fair day: lines of them along the wind, one thinning out where the next begins
+  for (let street = 0; street < 26; street++) {
+    let x = (rnd() - 0.5) * SPREAD, z = (rnd() - 0.5) * SPREAD;
+    for (let i = 4 + Math.floor(rnd() * 7); i > 0; i--) {
+      x += WIND[0] * (1300 + rnd() * 1900) + (rnd() - 0.5) * 900; z += WIND[1] * (1300 + rnd() * 1900) + (rnd() - 0.5) * 900;
+      const size = 420 + 1000 * rnd() * rnd(), kind = Math.floor(rnd() * 8) + (rnd() < 0.5 ? 0 : 10), y = BASE - 40 + rnd() * 140;
+      if ((Math.abs(x) < 2600 && Math.abs(z) < 12_000) || Math.max(Math.abs(x), Math.abs(z)) > SPREAD / 2) continue;
+      if (!list.some((c) => Math.hypot(c.p.x - x, c.p.z - z) < (c.size + size) * 0.5)) list.push({ p: new Vector3(x, y, z), size, kind });
+    }
+  }
   return list;
 })();
 
@@ -112,29 +123,39 @@ export function inCloud(p: Vector3) {
   return most;
 }
 
-/** The clouds' shadows, slid down the sun's rays to the ground: red is how much of the sun is hidden. */
-export function cloudShade() {
-  const n = 1024, c = document.createElement('canvas'), g = c.getContext('2d')!, m = n / SPREAD;
+/** The heaps of every cloud from above, one byte a dot: what hides the sun from the land */
+function cloudPlan() {
+  const n = 2048, c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })!, m = n / SPREAD;
   c.width = c.height = n;
   g.fillStyle = '#000'; g.fillRect(0, 0, n, n);
   for (const { p, size, kind } of CLOUDS) {
-    const x = p.x - SUN_DIR.x / SUN_DIR.y * p.y, z = p.z - SUN_DIR.z / SUN_DIR.y * p.y;
-    // Several heaps make one cloud, so its shadow is lumpy as well.
-    for (let i = 0; i < 7; i++) {
-      const a = i * 2.4 + kind + p.x + Math.sin(p.z + i * 5), far = size * (0.17 + 0.07 * Math.sin(p.x + i * 3)) * Math.sqrt(i / 6), r = size * (0.24 - 0.018 * i) * m, u = (x + Math.cos(a) * far * 1.3) * m + n / 2, v = (z + Math.sin(a) * far) * m + n / 2;
-      const soft = g.createRadialGradient(u, v, r * 0.35, u, v, r);
-      soft.addColorStop(0, 'rgba(255,0,0,.5)'); soft.addColorStop(1, 'rgba(255,0,0,0)');
-      g.fillStyle = soft; g.fillRect(u - r, v - r, 2 * r, 2 * r);
+    // Several heaps in a drawn-out row make one cloud, with smaller ones round its rim.
+    const lean = kind * 0.7 + p.x, c0 = Math.cos(lean), s0 = Math.sin(lean);
+    for (let i = 0; i < 13; i++) {
+      const a = i * 2.4 + kind + p.z, out = i < 5 ? 0.16 : 0.33 + 0.07 * Math.sin(i * 5 + p.x), x = Math.cos(a) * out * 1.15, z = Math.sin(a) * out * 0.72;
+      const r = size * (i < 5 ? 0.20 : 0.085 + 0.05 * Math.abs(Math.sin(i * 3 + p.z))) * m, u = (p.x + (x * c0 - z * s0) * size) * m + n / 2, v = (p.z + (x * s0 + z * c0) * size) * m + n / 2;
+      const soft = g.createRadialGradient(u, v, r * 0.3, u, v, r * 1.25);
+      soft.addColorStop(0, 'rgba(255,0,0,.8)'); soft.addColorStop(1, 'rgba(255,0,0,0)');
+      g.fillStyle = soft; g.fillRect(u - r * 1.25, v - r * 1.25, 2.5 * r, 2.5 * r);
     }
   }
-  // The airfield, whose buildings and jets know nothing of clouds, stays in the sun.
-  g.translate(n / 2, n / 2); g.scale(1600 * m, 4200 * m);
-  const open = g.createRadialGradient(0, 0, 0.6, 0, 0, 1); open.addColorStop(0, '#000'); open.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = open; g.fillRect(-1, -1, 2, 2);
-  const t = new CanvasTexture(c);
-  t.flipY = false; t.anisotropy = 4;
+  const all = g.getImageData(0, 0, n, n).data, dots = new Uint8Array(n * n);
+  for (let k = 0; k < dots.length; k++) dots[k] = all[k * 4];
+  c.width = c.height = 0;
+  const t = new DataTexture(dots, n, n, RedFormat);
+  t.unpackAlignment = 1; t.minFilter = LinearMipmapLinearFilter; t.magFilter = LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
   return t;
 }
+
+let plan: DataTexture | undefined;
+/** Whatever stands on the land lies in the same shadows: put these uniforms and OVERCAST into its shader. */
+export const overcast = () => ({ shade: { value: plan ??= cloudPlan() } });
+/** How much cloud stands between the sun and this place, 0 to 1. The airfield, whose buildings and jets know nothing of clouds, stays in the sun. Needs uSun. */
+export const OVERCAST = `uniform sampler2D shade;
+  float overcast(vec3 w){
+    float below = ${(BASE + 130).toFixed(1)} - w.y;
+    return texture2D(shade, (w.xz + uSun.xz / max(uSun.y, 0.12) * max(below, 0.0)) / ${SPREAD.toFixed(1)} + 0.5).r * smoothstep(0.0, 300.0, below) * smoothstep(0.7, 1.0, length(w.xz / vec2(1600.0, 4200.0)));
+  }`;
 
 /** Fair-weather cumulus: pictures of ray-marched volumes that turn to the viewer. */
 export function createClouds(sheet: Texture) {
@@ -167,7 +188,7 @@ vec3 far = cameraPosition - at.xyz - vec3(0.0, at.w * 0.19, 0.0); fade = smooths
           vec3 near = normalize(vec3(to.x, 0.0, to.z) + vec3(1e-4, 0.0, 0.0));
           w = at.xyz + (r * position.x * 0.47 + near * position.y * 0.36) * at.w; w.y += at.w * 0.012;
           under = vec4(position.xy, smoothstep(0.03, 0.16, -to.y), 1.0); u = w.xz / at.w * 5.0 + kind * 7.3; low = 0.0; bulge = r * position.x * 0.8 + near * position.y * 0.6 - vec3(0.0, 0.5, 0.0);
-          if (to.y > 0.30) { w.y += at.w * 0.10; w.xz += near.xz * at.w * 0.04; under.zw = vec2(smoothstep(0.30, 0.62, to.y), 2.0); low = 1.0; }
+          if (to.y > 0.30) { w.y += at.w * 0.10; w.xz += near.xz * at.w * 0.04; under.zw = vec2(smoothstep(0.30, 0.62, to.y), 2.0); low = 1.0; u = vec2(clamp(at.w / 2000.0, 0.25, 1.0)); }
           else if (to.y > -0.03) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
         } else fade *= 1.0 - 0.85 * smoothstep(0.55, 0.85, to.y); // from steeply above its side would stand up like a board
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
@@ -179,9 +200,9 @@ vec3 far = cameraPosition - at.xyz - vec3(0.0, at.w * 0.19, 0.0); fade = smooths
         vec4 t; float thin = 0.0;
         if (under.w > 1.5) {
           // From above: round heaps, higher towards the middle, each bright on the side of the sun and blue in the hollows
-          float h[2]; float thick = 0.0; vec2 bend = 210.0 * vec2(heap(w.xz / 330.0), heap(w.zx / 330.0 + 9.0)) + 50.0 * vec2(heap(w.zx / 90.0 + 4.0), heap(w.xz / 90.0));
+          float h[2]; float thick = 0.0; vec2 on = w.xz / u.x, bend = 210.0 * vec2(heap(on / 330.0), heap(on.yx / 330.0 + 9.0)) + 50.0 * vec2(heap(on.yx / 90.0 + 4.0), heap(on / 90.0)); // a small cloud has small heaps
           for (int i = 0; i < 2; i++) {
-            vec2 p = w.xz + float(i) * normalize(SUN.xz) * 70.0; p += bend;
+            vec2 p = on + float(i) * normalize(SUN.xz) * 70.0; p += bend;
             float heaps_ = 0.50 * puff(p / 760.0) + 0.30 * puff(mat2(0.80, -0.60, 0.60, 0.80) * p / 310.0 + 7.0) + 0.14 * puff(mat2(0.47, 0.88, -0.88, 0.47) * p / 120.0 + 3.0) + 0.06 * heap(p / 42.0);
             h[i] = heaps_; if (i == 0) thick = 1.0 - length(under.xy) + (heaps_ - 0.55) * 1.25;
           }

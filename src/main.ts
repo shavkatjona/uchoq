@@ -1026,7 +1026,7 @@ function crashed(reason: CrashReason) {
     if (!wreck) { wreck = createBlast(); world.add(wreck.group); }
     wreck.group.visible = true; wreck.clear(); wreck.burst(v.copy(flight.pos).setY(drawnHeight(flight.pos.x, flight.pos.z) + 1), 'wreck');
   }
-  watch(belly ? 6 : 2.6, words);
+  watch(belly ? 11 : 2.6, words);
 }
 
 function landed() {
@@ -1747,7 +1747,8 @@ let pieces: Object3D[] | null = null, making: Promise<unknown>[] = [], made = fa
 function behind() {
   if (++painted < 3) return false;
   if (made) return true;
-  pieces ??= [...world.children.filter((o) => o.visible && !(o as Light).isLight), craft.jet.group];
+  // The sparks too: a tail that scrapes must not wait for them.
+  pieces ??= [...world.children.filter((o) => (o.visible || o === decoys.group) && !(o as Light).isLight), craft.jet.group];
   const next = pieces.shift();
   // The jet stands in the hangar now, and is lit there by other lamps.
   if (next) making.push(renderer.compileAsync(next, eye, world).catch(() => { /* the first picture makes it */ }));
@@ -1860,6 +1861,8 @@ function frame(now: number) {
       thump(hit > 3 ? 'heavy' : 'medium');
     }
     if (flight.scraping && (grind -= dt) <= 0) { grind = 0.13; sound.scrape(outside); shake = Math.max(shake, 0.9); thump('medium'); }
+    // Seen from outside the tail pipe throws sparks.
+    if (flight.scraping && outside) { lit = clock; const [far, deep] = flight.spec.feet.tail; v.set(0, -deep, far).applyQuaternion(flight.quat).add(flight.pos); v.y = drawnHeight(v.x, v.z) + 0.1; decoys.sparks(v, flight.vel, Math.min(24, Math.ceil(flight.speed * dt * 8))); }
     wasOnGround = flight.onGround;
     stopped = flight.touchdown && flight.onGround && flight.speed < 3 ? stopped + dt : 0;
   }
@@ -1914,7 +1917,7 @@ function frame(now: number) {
     if (leader) {
       if (replay > 0) leader.group.visible = false;
       leader.group.position.copy(strike.lead.pos); leader.group.scale.setScalar(larger(strike.lead.pos.distanceTo(eye.position), eye.projectionMatrix.elements[5] * renderer.domElement.height / 2)); leader.group.quaternion.copy(strike.lead.quat);
-      leading.pos.copy(strike.lead.pos); leading.mime(strike.lead.quat, null, 0, strike.lead.speed, dt); leader.update(leading, clock);
+      leading.pos.copy(strike.lead.pos); leading.mime(strike.lead.quat, null, 0, strike.lead.speed, dt); leading.labour(strike.lead.speed, dt); leader.update(leading, clock);
       mist.group.visible = leader.group.visible; mist.update(dt, leading, eye.position, clock, leader.flex(), leader.group.scale.x); leader.bombs(strike.lead.dropped ? 1 : 2);
     }
   }

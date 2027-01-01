@@ -31,6 +31,9 @@ export function createFlareScene() {
         float px = size * projectionMatrix[1][1] * high / max(-q.z, 0.1);
         gl_PointSize = clamp(px, 1.5, 300.0);
         float away = smoothstep(1.5, 7.0, -q.z) * min(1.0, px / 1.5);
+        // White smoke is thin: close to the eye one looks through it into the gaps. Without this the trail of one's own missile stood before
+        // the jet like a white wall for seconds. How thin is by judgement.
+        away *= 1.0 - 0.93 * (1.0 - spark) * (1.0 - step(0.5, soot)) * smoothstep(0.10, 0.36, px / high);
         l = vec4(k, born.z, born.w, away * (1.0 - smoothstep(0.35, 1.0, k)) * min(1.0, t * 14.0)); hot = exp(-t * mix(9.0, 14.0, soot)) * (1.0 + 1.4 * soot) * (1.0 - thin);
         if (k < 0.0 || k > 1.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`,
     fragmentShader: `varying vec4 l; varying vec3 ray, sun; varying float hot;
