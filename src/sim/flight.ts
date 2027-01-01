@@ -639,6 +639,8 @@ export class Flight {
 
   /** How far the surfaces stand against the wind after touchdown, 0 to 1 */
   private dump = 0;
+  /** How far the surfaces stand against the wind, by the pilot's air brake or by themselves after touchdown */
+  get against() { return Math.max(this.airbrake, this.dump); }
   /** How fast the pedals swing the nose round at a steep angle, radians a second */
   private cone = 0;
   /** What the ailerons ask for by now */

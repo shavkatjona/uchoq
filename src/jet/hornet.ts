@@ -28,10 +28,10 @@ export function deflections(f: Flight): [name: string, left: number, right: numb
   const { slat, flap, aileron, elevator, rudder } = f.surfaces, low = Math.max(f.spec.droop ?? 0, 0.36), d = (v: number) => Math.round(v * DEG) || 0;
   const pair = (at: (sign: number) => number): [number, number] => [d(at(-1)), d(at(1))];
   return [
-    ['LEF', ...pair(() => Math.min(f.spec.lead, slat + f.airbrake * 0.2))],
-    ['TEF', ...pair((s) => Math.min(low, flap - s * aileron * 0.7 + f.airbrake * 0.5))],
-    ['AIL', ...pair((s) => Math.min(low, flap * (0.6 + 0.4 * f.flaps) - s * aileron - f.airbrake * 0.6))],
-    ['RUD', ...pair((s) => rudder + s * f.airbrake * 0.45)],
+    ['LEF', ...pair(() => Math.min(f.spec.lead, slat + f.against * 0.2))],
+    ['TEF', ...pair((s) => Math.min(low, flap - s * aileron * 0.7 + f.against * 0.5))],
+    ['AIL', ...pair((s) => Math.min(low, flap * (0.6 + 0.4 * f.flaps) - s * aileron - f.against * 0.6))],
+    ['RUD', ...pair((s) => rudder + s * f.against * 0.45)],
     ['STAB', ...pair((s) => elevator - s * aileron * 0.35)],
   ];
 }

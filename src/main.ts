@@ -1978,7 +1978,7 @@ function frame(now: number) {
     wreck.update(dt, renderer.domElement.height / 2);
   }
   // From the cockpit the shadow is only in sight close to the ground.
-  if (!inside || flight.heightAboveGround < 150) jet.shadow.render(renderer, jet.group, world, Math.max(0, flight.heightAboveGround), drawnHeight);
+  if (!inside || flight.heightAboveGround < 300) jet.shadow.render(renderer, jet.group, world, Math.max(0, flight.heightAboveGround), drawnHeight);
   else jet.shadow.quad.visible = false;
   widen(dt);
   placeCamera(dt);
