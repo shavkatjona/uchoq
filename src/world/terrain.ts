@@ -441,7 +441,7 @@ function groundMaterial(a: Assets) {
         vec3 farm = mix(c, mix(soft, c, 0.18), flat_) * (1.0 + rows * (0.4 + 0.6 * flat_));
         farm = mix(farm, vec3(0.30, 0.245, 0.165) * (0.8 + crop.g * 0.4), track * flat_ * 0.8 * min(1.0, 4.0 / pixel));
         farm = mix(farm, vec3(0.075, 0.095, 0.035) * (0.6 + crop.g), verge * flat_ * 0.7);
-        c = mix(c, farm, (1.0 - built) * plain * mix(smoothstep(8000.0, 5200.0, d), smoothstep(0.21, 0.56, exp(-d / 5200.0)), charted));
+        c = mix(c, farm, (1.0 - built) * plain * mix(smoothstep(8000.0, 5200.0, d), smoothstep(-0.03, 0.03, exp(-d / 5200.0) - 0.25 - 0.26 * clamp(0.5 + 1.6 * (textureLod(detail, cell / 31.0, 4.0).g - 0.5), 0.0, 1.0) - 0.04 * fract(pick * 53.0)), charted)); // whole fields at a time, district by district: two patterns half seen through each other look like a net
         c = mix(c, street, built * smoothstep(0.12, 0.5, close));
         } else flat_ = plain * (1.0 - built) * (1.0 - smoothstep(0.004, 0.02, slope));
         // Roads with rows of trees and small streams with green banks wind through the farms out there, made up.

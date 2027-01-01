@@ -83,7 +83,13 @@ export const CLOUDS = (() => {
     list.push({ p, size, kind: Math.floor(rnd() * 8) + (rnd() < 0.5 ? 0 : 10) });
     // Companions make banks instead of evenly scattered single clouds.
     for (let i = 0; i < 2 && rnd() < 0.6; i++) {
-      list.push({ p: new Vector3(p.x + (rnd() - 0.5) * 5200, p.y, p.z + (rnd() - 0.5) * 3800), size: size * (0.4 + rnd() * 0.5), kind: Math.floor(rnd() * 8) });
+      const at = new Vector3(p.x + (rnd() - 0.5) * 5200, p.y, p.z + (rnd() - 0.5) * 3800), small = size * (0.4 + rnd() * 0.5), kind = Math.floor(rnd() * 8);
+      // Seen from the airfield one right behind the other would look like two storeys: it stands to the side instead.
+      const apart = Math.atan2(at.x, at.z) - Math.atan2(p.x, p.z), off = Math.atan2(Math.sin(apart), Math.cos(apart)), room = 0.42 * (size + small) / Math.hypot(at.x, at.z);
+      if (Math.abs(off) < room) { const turn = (off < 0 ? -room : room) - off, c = Math.cos(turn), s = Math.sin(turn), { x, z } = at; at.x = x * c + z * s; at.z = z * c - x * s; }
+      // The sky over the airfield stays open.
+      if (Math.abs(at.x) < 2600 && Math.abs(at.z) < 12_000) at.x = (at.x < 0 ? -1 : 1) * 2600;
+      list.push({ p: at, size: small, kind });
     }
   }
   return list;
