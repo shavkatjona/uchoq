@@ -13,7 +13,7 @@
 #film-at::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:#fff}
 #film-at::-moz-range-track{background:none}
 #film .sign{min-height:52px}
-#stage #film .sign .uz{margin-left:.4em}
+
 #film-play .off,#film.still #film-play .on{display:none}#film.still #film-play .off{display:block}
 /* While somebody only watches, the buttons step back. The way out stays. */
 #film.calm #film-bar{opacity:0}

@@ -1,5 +1,5 @@
 import type { Plane } from './planes';
-import { join } from './words';
+import { join, spokenIn } from './words';
 import lines from './radio-lines.json';
 import { FEET, GEAR_LENGTH, KNOTS, type Flight } from './sim/flight';
 import { STOP, bendAhead, type Route } from './sim/field';
@@ -17,7 +17,9 @@ import type { Mission } from './ui/coach';
 
 export type Line = keyof typeof lines;
 /** Call signs: the tower, the player, the partner, the captain of the passenger plane and the ace on the other side. The instructor sits in the same cockpit. */
-const NAMES: Record<string, string> = { h: 'Hisor', p: 'You', b: 'Burgut', u: 'Instructor', c: 'Humo One', q: "Quzg'un", t: 'Buloq' };
+const NAMES: Record<string, string> = { h: 'Hisor', p: 'You [Siz]', b: 'Burgut', u: 'Instructor [Ustoz]', c: 'Humo One [Humo bir]', q: "Quzg'un", t: 'Buloq' };
+/** A line in the chosen language: where its voice starts in radio.webm or radio-uz.webm (null: written only), how long it lasts, and the words in both */
+const spoken = (id: Line) => { const l = lines[id] as [number | null, number, string, number | null, number], own = spokenIn() === 'uz'; return [own ? l[3] : l[0], own ? l[4] : l[1], l[2]] as const; };
 /** What the instructor explains on the way in, in this order */
 const TAUGHT: Line[] = ['u_path', 'u_aim', 'u_centre', 'u_speed', 'u_slope', 'u_calm'];
 
@@ -64,7 +66,7 @@ export class Radio {
   silence() { this.queue.length = 0; if (this.on) this.stop(); this.on = null; this.who = this.text = ''; }
 
   hold() { if (this.on) this.stop(); }
-  resume() { if (this.on) { const [from, length] = lines[this.on.id] as [number | null, number, string], done = this.clock - this.on.from; if (from !== null) this.play(from + done, length - done, this.on.id[0] === 'u'); } }
+  resume() { if (this.on) { const [from, length] = spoken(this.on.id), done = this.clock - this.on.from; if (from !== null && length > done) this.play(from + done, length - done, this.on.id[0] === 'u'); } }
   /** The line on the air */
   get line(): Line | null { return this.on?.id ?? null; }
 
@@ -99,7 +101,7 @@ export class Radio {
   update(dt: number, m: Moment | null) {
     this.clock += dt;
     if (m) this.listen(m);
-    if (this.on && this.clock >= this.on.from + (lines[this.on.id][1] as number)) {
+    if (this.on && this.clock >= this.on.from + spoken(this.on.id)[1]) {
       const more = this.on.talk.lines.length > 0;
       if (!more) this.queue = this.queue.filter((t) => t !== this.on!.talk);
       this.free = this.clock + (more ? ANSWER : this.queue.some((t) => t.rank === ALARM) ? 0.15 : REST);
@@ -109,7 +111,7 @@ export class Radio {
     this.queue = this.queue.filter((t) => t.lines.length && this.clock <= t.until && t.still());
     const talk = this.queue.find((t) => t.rank === ALARM) ?? this.queue[0];
     if (!talk) return;
-    const next = talk.lines.shift()!, id = typeof next === 'function' ? next() : next, [from, length, text] = lines[id] as [number | null, number, string];
+    const next = talk.lines.shift()!, id = typeof next === 'function' ? next() : next, [from, length, text] = spoken(id);
     talk.until = this.clock + length + 6;
     this.on = { id, from: this.clock, talk };
     this.who = NAMES[id[0]]; this.text = id === 'h_clear' || id === 'h_cleared' || id === 'h_lineup' || id === 'h_other' ? join([text, this.wind]) : text; this.log.push({ at: this.clock, id });
@@ -178,7 +180,7 @@ export class Radio {
     if (!f.onGround && !down) {
       // Seconds until the nose has to come up. What can no longer be finished before that is left out.
       const left = (h - ROUND) / Math.max(1, -f.vel.y), next = TAUGHT.find((l) => !this.seen.has(l));
-      if (next && elapsed > 2 && !this.on && !this.queue.length && left > (lines[next][1] as number) + 11) this.once(next, true, CALL, 3, [next]);
+      if (next && elapsed > 2 && !this.on && !this.queue.length && left > spoken(next)[1] + 11) this.once(next, true, CALL, 3, [next]);
       this.once('ready', left < 10.5 && left > 7, CALL, 1.5, ['u_ready']);
       this.once('flare', left < 1.6, ALARM, 2, ['u_flare']);
     }

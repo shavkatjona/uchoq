@@ -165,8 +165,8 @@ export class Meet {
     const { rel, kind } = this, room = ROOM[kind];
     if (this.phase !== 'hold') return '';
     const [axis, much] = ([['x', Math.abs(rel.x) / room.x], ['y', Math.abs(rel.y) / room.y], ['z', Math.abs(rel.z) / room.z]] as ['x' | 'y' | 'z', number][]).reduce((a, b) => (b[1] > a[1] ? b : a));
-    if (much < 0.75) return 'HOLD IT';
-    return axis === 'x' ? (rel.x > 0 ? 'RIGHT' : 'LEFT') : axis === 'y' ? (rel.y > 0 ? 'UP' : 'DOWN') : rel.z < 0 ? 'FORWARD' : 'BACK';
+    if (much < 0.75) return 'HOLD IT [YAXSHI]';
+    return axis === 'x' ? (rel.x > 0 ? "RIGHT [O'NGGA]" : 'LEFT [CHAPGA]') : axis === 'y' ? (rel.y > 0 ? 'UP [YUQORIGA]' : 'DOWN [PASTGA]') : rel.z < 0 ? 'FORWARD [OLDINGA]' : 'BACK [ORQAGA]';
   }
 
   hint(desk: boolean) {

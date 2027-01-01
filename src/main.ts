@@ -32,7 +32,7 @@ import { Route } from './sim/field';
 import { outdated } from './files';
 import { cloud, guide, inTelegram, onBack, startTelegram, tg, tgPhone, thump, weakPhone } from './telegram';
 import { createKeeper } from './keep';
-import { en, join, put, uz } from './words';
+import { en, join, put, say, speakIn, spokenIn, uz, type Lang } from './words';
 import { hint, turned as hasTurned, type Mission } from './ui/coach';
 import { createCanopy, createMist } from './ui/canopy';
 import { createGlass } from './ui/glass';
@@ -112,10 +112,13 @@ const keeper = cloud && createKeeper(cloud, { get: saved, set: note }), LOCAL = 
 const save = (key: string, value: string) => { note(key, value); if (!LOCAL.includes(key)) keeper?.saved(key); };
 if (keeper) {
   let had: string[] = [];
-  try { had = Object.keys(localStorage).filter((k) => /^(best-|seen-|xp$|rank$|daily$|story$|medals$|learnt$|lesson-part$|stick$|easy$)/.test(k)); } catch { /* private mode */ }
+  try { had = Object.keys(localStorage).filter((k) => /^(best-|seen-|xp$|rank$|daily$|story$|medals$|learnt$|lesson-part$|stick$|easy$|lang$)/.test(k)); } catch { /* private mode */ }
   // The records come before the menu is drawn; a slow answer is not waited for and is seen on the next visit to the menu.
   await Promise.race([keeper.restore(had), new Promise((done) => setTimeout(done, 1500))]);
 }
+
+// Uzbek, until the player has chosen English in the settings
+speakIn(saved('lang') === 'en' ? 'en' : 'uz');
 
 const chosen = saved('plane'), first: PlaneId = chosen === 'f35' || chosen === 'f18' || chosen === 'f22' ? chosen : 'f16';
 
@@ -930,21 +933,16 @@ function dialog(title: string, body: Node[], canResume: boolean, first?: { text:
   hud.clear();
 }
 
-/** What is said on the radio stands like a film's subtitle: upright in the cockpit under the glass, where it hides neither speed nor height, else under the hint. */
-let hintHigh = 0, radioAt = -1, said = '', heardLast = '';
+/** What is said on the radio stands like a film's subtitle, small and see-through in the middle of the width: in the cockpit on the dark
+ *  edge under the glass and under a mission's counters and alarms, seen from outside over the controls. It never hides the glass. */
+let hintHigh = 0, radioAt = NaN, said = '', heardLast = '';
 function placeRadio(inside: boolean) {
-  const strip = stage.classList.contains('strip'), top = $('top').offsetTop, mission_ = !['takeoff', 'landing', 'free', 'learn'].includes(mission);
-  let y: number, above = false;
-  if (wide) y = strip && !desk ? top : top + Math.max(44, hintHigh) + 6;
-  else if (!inside) {
-    // Seen from outside, over the controls and the weapons: the sky with the figures and the jet stays free.
-    above = true; y = controlsTop() - ($('fire').hidden ? 10 : 104);
-  // Upright in the cockpit they stand on the panel's edge, over a mission's counters for a moment: the sky, speed and height stay free.
-  } else y = hood();
-  y = Math.round(y) * (above ? -1 : 1);
-  const talk = $('radio');
-  talk.classList.toggle('solid', mission_ && !wide && inside && y > view.boresight.y);
-  if (y !== radioAt) { radioAt = y; talk.style.top = `${Math.abs(y)}px`; talk.style.translate = above ? '0 -100%' : ''; }
+  let y: number;
+  if (inside) y = wide ? hood() : Math.max(hood(), hud.foot() + 4);
+  else y = -(wide ? height - 14 : controlsTop() - ($('fire').hidden ? 10 : 104));
+  y = Math.round(y);
+  if (y === radioAt) return;
+  radioAt = y; $('radio').style.top = `${Math.abs(y)}px`; $('radio').style.translate = y < 0 ? '0 -100%' : '';
 }
 /** The panel's edge under the glass */
 const hood = () => view.top + (view.symbols.helmet ? HOOD : Math.max(...view.symbols.outline.map((p) => p[1]))) * view.scale + 4;
@@ -979,7 +977,7 @@ const BELLY = ['Belly landing: you walk away [Qorinda qo\'ndingiz: sog\'-omonsiz
 
 /** The letter for a flight, and how much is missing for the next one */
 function graded(mode: Graded, points: number, most: number, unit: string) {
-  const { letter, next, missing } = grade(mode, points); gain = EARNED[letter]; result = { mode, points }; outcome.score = `${points} ${en(unit)}`;
+  const { letter, next, missing } = grade(mode, points); gain = EARNED[letter]; result = { mode, points }; outcome.score = `${points} ${en(unit)} [${points} ${uz(unit)}]`;
   const row = el('div', '', `grade ${letter}`), bar = el('i', '');
   bar.style.setProperty('--share', String(along(mode, points, most)));
   row.append(el('b', letter), el('span', next ? `${missing} ${en(unit)} to grade ${next} [${next} bahogacha ${missing} ${uz(unit)} qoldi]` : 'Top grade [Eng yuqori baho]'), bar);
@@ -1091,7 +1089,7 @@ function glance(turned_: boolean) {
   // Upright the radio's words stand at the height of the panel's edge, also while the head is turned: the figures stay above them.
   visor.style.left = small ? `${Math.round(view.boresight.x)}px` : '';
   visor.style.top = small ? `${Math.round(view.boresight.y)}px` : wide ? '' : `${Math.round(Math.min(canvasHeight * 0.4, hood() - 88))}px`;
-  const place = beside(mission) && meet.phase === 'hold' && meet.missing.length() < 300 ? `${meet.sign()}  ${Math.floor(meet.held)}/20 s` : '', note = visor.querySelector('small')!;
+  const place = beside(mission) && meet.phase === 'hold' && meet.missing.length() < 300 ? `${say(meet.sign())}  ${Math.floor(meet.held)}/20 s` : '', note = visor.querySelector('small')!;
   if (note.textContent !== place) note.textContent = place;
   const to = Math.round(((flight.attitude().heading + BEARING - gaze.side) * 180 / Math.PI + 720) % 360) || 360, climb = Math.round(flight.vel.y * FEET * 60 / 50) * 50;
   [`${String(to).padStart(3, '0')}°`, String(Math.round(flight.indicated * KNOTS)), String(Math.round(flight.altitude * FEET / 10) * 10), `G ${flight.load.toFixed(1)}`, `${climb > 0 ? '+' : ''}${climb}`]
@@ -1603,7 +1601,7 @@ async function writeFilm(shape: 'wide' | 'tall', progress: (k: number) => void, 
         g.globalAlpha = name; g.fillStyle = '#fff'; g.shadowColor = '#000a'; g.shadowBlur = 16 * unit; g.textBaseline = 'alphabetic';
         const x = 70 * unit, y = h - (aspect < 1 ? 330 : 120) * unit, face = '"Barlow Semi Condensed", Arial, sans-serif';
         g.font = `700 ${84 * unit}px ${face}`; g.fillText(craft.plane.name, x, y);
-        g.font = `500 ${38 * unit}px ${face}`; g.fillText('Shahrisabz valley, Uzbekistan', x, y + 54 * unit);
+        g.font = `500 ${38 * unit}px ${face}`; g.fillText(say("Shahrisabz valley, Uzbekistan [Shahrisabz vodiysi, O'zbekiston]"), x, y + 54 * unit);
         g.font = `500 ${20 * unit}px ${face}`; g.fillText('Copernicus Sentinel-2, 2025 (modified)', x, y + 86 * unit);
         g.shadowBlur = 0; g.globalAlpha = 1;
       }
@@ -1655,6 +1653,13 @@ $('pin').addEventListener('click', () => tg.pin());
 document.addEventListener('fullscreenchange', filled); filled();
 const hear = (on: boolean) => { sound.muted = !on; $('sound').setAttribute('aria-checked', String(on)); };
 hear(saved('muted') !== '1');
+const tongues = [...$('tongue').querySelectorAll('button')], chosenTongue = () => { for (const b of tongues) b.setAttribute('aria-checked', String(b.lang === spokenIn())); };
+for (const b of tongues) b.addEventListener('click', () => {
+  if (b.lang === spokenIn()) return;
+  sound.hush(); speakIn(b.lang as Lang); save('lang', b.lang); chosenTongue();
+  hintHigh = $('hint').offsetHeight; void sound.tune();
+});
+chosenTongue();
 $('sound').addEventListener('click', () => { hear(sound.muted); save('muted', sound.muted ? '1' : '0'); });
 /** Two more switches: the easy controls, and lightning for those whose eyes mind it */
 function told() { $('easy').setAttribute('aria-checked', String(easy())); $('flash').setAttribute('aria-checked', String(saved('flash') !== '0')); }
@@ -1780,7 +1785,7 @@ function indoors(dt: number) {
   renderer.toneMappingExposure = DAYLIGHT; renderer.clear(); hall.draw(eye);
   canopy.draw(0, 0, 0, 0, width / 2, canvasHeight / 2, width, canvasHeight, false); glass.draw(eye, flight.quat, 0, width, canvasHeight);
   sight.draw(dt, 0, 0, width / 2, height / 2, false);
-  if (!$('radio').hidden) { $('radio').hidden = true; $('radio').lastElementChild!.textContent = ''; }
+  if (!$('radio').hidden) { $('radio').hidden = true; put($('radio').lastElementChild!, ''); }
   heardAt.forget();
   sound.update(flight, craft.plane.sound, false, outside, pilot.strain, undefined);
 }
@@ -2046,7 +2051,7 @@ function frame(now: number) {
   if (mode === 'over') radio.update(dt, null);
   sight.draw(mode === 'paused' ? 0 : dt, inside ? pilot.grey : 0, inside ? pilot.red : 0, inside ? view.boresight.x : width / 2, inside ? view.boresight.y : height / 2, mode === 'flying' && pilot.out > 0);
   const words = mode === 'flying' || replay > 0 ? radio.text : '', talk = $('radio');
-  if (heardLast !== words) { heardLast = words; talk.firstElementChild!.textContent = radio.who; put(talk.lastElementChild!, words); talk.hidden = !words; talk.dataset.who = radio.who; }
+  if (heardLast !== words) { heardLast = words; put(talk.firstElementChild!, radio.who); put(talk.lastElementChild!, words); talk.hidden = !words; talk.dataset.who = en(radio.who); }
   // Someone who stands still hears the jet come and go.
   if (mode === 'flying') heardAt.put(elapsed, flight.pos, flight.vel); else if (mode !== 'paused') heardAt.forget();
   sound.rain = falling();
