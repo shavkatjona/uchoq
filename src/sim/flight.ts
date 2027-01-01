@@ -157,7 +157,8 @@ export class Flight {
   private readonly dq = new Quaternion();
   private readonly vb = new Vector3();
   private readonly dir = new Vector3();
-  private readonly force = new Vector3();
+  /** All that the air and the engine push, without the weight */
+  readonly force = new Vector3();
   private readonly tmp = new Vector3();
 
   get mass() { return this.spec.dryMass + this.fuel + this.stores * BOMB; }

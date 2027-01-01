@@ -88,6 +88,12 @@ describe('the fight in the air', () => {
     expect(fast).toBeLessThan(290); expect(slow).toBeGreaterThan(130);
   });
 
+  it('a jet that hangs on its nose is told to gather speed, until it has', () => {
+    const f = new Flight(), d = new Duel(() => -1e5, dice(3)); f.spec = PLANES.f35.flight; d.start(f, PLANES.f35.gun); (d as any).told.awake = true;
+    const said = (kt: number, alpha: number, s: number) => { for (let t = 0; t < s; t += 0.1) { f.indicated = kt / 1.944; f.alpha = alpha; d.health = 1; d.update(0.1, f, false, () => {}, () => {}); } return (d as any).hung >= 3; };
+    expect(said(225, 0.54, 2)).toBe(false); expect(said(225, 0.54, 2)).toBe(true); expect(said(270, 0.1, 1)).toBe(true); expect(said(320, 0.1, 0.5)).toBe(false); expect(said(225, 0.1, 9)).toBe(false);
+  });
+
   it('a round fired with the ring on a jet that pulls 6 g meets it', () => {
     const f = new Flight(), d = new Duel(() => -1e5, dice(3)); f.spec = PLANES.f35.flight; d.start(f, PLANES.f35.gun);
     const e = d.foes[0], up = new Vector3(0.6, 0.8, 0), nose = new Vector3(0, 0, -1).applyQuaternion(f.quat);
