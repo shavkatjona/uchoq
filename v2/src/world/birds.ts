@@ -27,7 +27,7 @@ export class Birds {
         p.y += out_ * how.z * (.05 + .13 * glide * (1. + how.w * .3) + .34 * beat); p.z *= 1. - .22 * out_ * abs(beat); float bank = how.w > .5 ? .38 : .15; float s = sin(bank), q = cos(bank); vec3 u2 = up * q + sd * s, s2 = sd * q - up * s; vec3 w = (modelMatrix * vec4(c + fw * p.x + u2 * p.y + s2 * p.z, 1.)).xyz;
         vP = w; vC = mix(vec3(.016, .016, .02), mix(vec3(.10, .062, .035), vec3(.03, .024, .02), smoothstep(.4, 1., out_)), how.w); lit = max(0., (mat3(modelMatrix) * u2).y); float d = distance(w, cameraPosition); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); if (d > 1500.) gl_Position = vec4(2., 2., 2., 1.); }`,
       fragmentShader: `varying vec3 vP, vC; varying float lit;\n${AIR}
-      void main() { gl_FragColor = vec4(hazed(vC * (.55 + lit * (gl_FrontFacing ? 1.5 : 1.1) * (1. - .7 * uDay.z)), cameraPosition, vP), 1.);${END}
+      void main() { gl_FragColor = vec4(hazed(vC * uVault * (.55 + lit * (gl_FrontFacing ? 1.5 : 1.1) * (1. - .7 * uDay.z)), cameraPosition, vP), 1.);${END}
       }` })); this.mesh.frustumCulled = false; this.mesh.castShadow = false;
   }
   update(t: number, eye: THREE.Vector3) { this.t.value = t % 4000; this.mesh.visible = now.kind !== 'rain' && now.kind !== 'fog' && eye.y < 900 && Math.hypot(eye.x, eye.z) < 4000; }
@@ -44,7 +44,7 @@ export class Dust {
       void main() { float g = (t - at.y) / 4.5, h = fract(at.x * 7.31 + at.z * 3.7), R = .45 + 2.1 * sqrt(clamp(g, 0., 1.)); v = position.xy; n = h * 50.; a = g < 0. || g > 1. ? 0. : at.w * smoothstep(0., .05, g) * (1. - g); vec3 w = (modelMatrix * vec4(at.x + g * 3.2, .2 + R * .7, at.z + (h - .5) * 1.2 + g * 1.4, 1.)).xyz, s = normalize(vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]));
         w += s * position.x * R * 1.25 + vec3(0., 1., 0.) * position.y * R * .85; vP = w; gl_Position = a <= 0. ? vec4(2., 2., 2., 1.) : projectionMatrix * viewMatrix * vec4(w, 1.); }`,
       fragmentShader: `varying vec2 v; varying vec3 vP; varying float a, n;\n${AIR}
-      void main() { vec2 q = v * 2.6 + n; float k = sin(q.x + 1.7 * sin(q.y * 1.3)) * sin(q.y + 1.9 * sin(q.x * 1.1 + 2.)) * .5 + .5, r = length(v) + .35 * (k - .5), d = 1. - smoothstep(.15, .95, r); if (d <= 0.) discard; gl_FragColor = vec4(hazed(vec3(.95, .82, .64) * (.72 + .3 * k + .25 * v.y) * (1. - .45 * uDay.z), cameraPosition, vP), a * d);${END}
+      void main() { vec2 q = v * 2.6 + n; float k = sin(q.x + 1.7 * sin(q.y * 1.3)) * sin(q.y + 1.9 * sin(q.x * 1.1 + 2.)) * .5 + .5, r = length(v) + .35 * (k - .5), d = 1. - smoothstep(.15, .95, r); if (d <= 0.) discard; gl_FragColor = vec4(hazed(vec3(.95, .82, .64) * uVault * (.72 + .3 * k + .25 * v.y) * (1. - .45 * uDay.z), cameraPosition, vP), a * d);${END}
       }` })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5;
   }
   /** One breath of dust at a place in the field's own axes; k: how thick. */

@@ -6,6 +6,7 @@ import { Laid, POPLAR, card, tall, treeMat, treeShade } from './trees';
 import { inAir } from './sky';
 import { hull, shade, SX, SZ } from './kit';
 import { Life } from './life';
+import { Lamps } from './lamps';
 import { Homes, WALLS } from './homes';
 
 /** The real land round Karshi-Khanabad. World axes: x east, y up, z south, metres; 0 is the middle of the field, 397 m above the sea. */
@@ -115,7 +116,7 @@ export class Land {
   private boxes: THREE.Box3[] = []; private was: number[] = []; private seen = new THREE.Frustum(); private vp = new THREE.Matrix4();
   private time = { value: 0 }; private plots: { at: THREE.Vector3; m: THREE.Object3D; far: number }[] = [];
   update(eye: THREE.Vector3, cam?: THREE.Camera) {
-    this.time.value = performance.now() / 1000 % 3600; for (const c of this.plots) c.m.visible = c.at.distanceTo(eye) < c.far; this.life.update(this.time.value, eye);
+    this.time.value = performance.now() / 1000 % 3600; for (const c of this.plots) c.m.visible = c.at.distanceTo(eye) < c.far; this.life.update(this.time.value, eye); this.lamps.update();
     // high up the smallest squares are not needed
     const lift = clamp(Math.floor(Math.log2(Math.max(1, eye.y / 900))), 0, 4);
     if (cam) this.seen.setFromProjectionMatrix(this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
@@ -132,6 +133,7 @@ export class Land {
   }
   /** For another eye at the same place, a mirror: the squares of ground that it sees. Gives back how to undo it. */
   aside(cam: THREE.Camera) { const old = this.rings.map((m) => m.visible); this.seen.setFromProjectionMatrix(this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); this.rings.forEach((m, i) => { m.visible = this.seen.intersectsBox(this.boxes[i]); }); return () => this.rings.forEach((m, i) => { m.visible = old[i]; }); }
+  private lamps!: Lamps; private lit: number[] = [];
   life!: Life; private nearHomes = { value: new THREE.Vector3() }; private homes = new Homes(); get homesReady() { return this.homes.done; } private dull!: Uint8Array;
   /** 1 in the sun, less under a cloud. */
   private sunAt(x: number, z: number) { const k = (NM - 1) / (2 * RF); return this.dull[Math.round(clamp((z + RF) * k, 0, NM - 1)) * NM + Math.round(clamp((x + RF) * k, 0, NM - 1))] / 255; }
@@ -166,7 +168,7 @@ export class Land {
     for (const b of all) { const v = new DataView(b.buffer, b.byteOffset), nh = v.getInt16(0, true), nt = v.getInt16(2, true), at = (i: number) => [v.getInt16(4 + i * 4, true), -v.getInt16(6 + i * 4, true)];
       const seen = new Map<string, [number, number][]>(), cell = (v: number) => Math.floor(v / 60); for (let i = 0; i < nh; i++) { const e = at(i) as [number, number], k = cell(e[0]) + ',' + cell(e[1]); (seen.get(k) ?? seen.set(k, []).get(k)!).push(e); } const room = (x: number, z: number) => { let m = 60; for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) for (const [p, q] of seen.get((cell(x) + a) + ',' + (cell(z) + b)) ?? []) { const d = Math.hypot(p - x, q - z); if (d > .5) m = Math.min(m, d); } return m; };
       for (let i = 0; i < nh; i++) { const [x, z] = at(i), turn = r() < .5, yaw = .23 + (turn ? Math.PI / 2 : 0) + (r() - .5) * .16 + (r() < .5 ? Math.PI : 0), near = room(x, z), e = Math.min(1, near / 34), { h: kind, s: size, c } = this.homes.pick(x, z, near < 17), l = kind.dim[0] * size, w = kind.dim[1] * size, h = kind.dim[2] * size, p = plot(x, z), y = this.height(x, z); q.setFromAxisAngle(Y, yaw); M.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(l, h, w)); p.h.push({ m: M.clone(), c }); { this.life.taken(x, z); this.life.give(x, z, yaw, near > 15 && !this.life.onRoad(x, z, 21) ? [l + 15 * e, w + 17 * e] : null, near < 17); }
-        throws(p, x, z, yaw, l, h, w); }
+        throws(p, x, z, yaw, l, h, w); this.lit.push(x, y, z); }
       for (let i = 0; i < nt; i++) { const [x, z] = at(nh + i); if (this.life.onRoad(x, z, 7)) continue; const t = tall(x), h = (t ? 12 : 6) + r() * 5, w = t ? h * POPLAR : h * .95, p = plot(x, z); q.setFromAxisAngle(Y, r() * 3); M.compose(new THREE.Vector3(x, this.height(x, z) - .2, z), q, new THREE.Vector3(w, h, w)); p.t.push({ m: M.clone(), c: [.75 + r() * .4, .8 + r() * .35, .7 + r() * .3] });
         p.leaf.add(x, z, w, h, (a, b) => this.height(a, b)); } }
     const tg = card(), tmat = await treeMat(), leafy = await treeShade(true);
@@ -176,5 +178,6 @@ export class Land {
     // further on, round the eye only
     const k = (await tex('land/kinds.webp')).image as ImageBitmap, [, c2] = canvas(2048, 640); c2.drawImage(k, 0, -1024); const d = c2.getImageData(0, 0, 2048, 640).data, town = new Uint8ClampedArray(2048 * 640); for (let i = 0; i < town.length; i++) town[i] = d[i * 4 + 1];
     this.life.start({ height: (x, z) => this.height(x, z), sunAt: (x, z) => this.sunAt(x, z), homes: this.homes, near: this.nearHomes.value, tree: tg, treeM: tmat, dim, leafy, cast: throws }, town); this.group.add(this.life.group);
+    const S = Math.hypot(.95053, .31066), wide = () => { const o: number[] = [], e = rng(78); for (let j = 0; j < 640; j++) for (let i = 0; i < 2048; i++) { if (town[j * 2048 + i] < 110 || e() > .30) continue; const sx = (i + e()) * 25, sy = 8000 - (j + e()) * 25, x = (.95053 * sx - .31066 * sy) / S, z = (-.31066 * sx - .95053 * sy) / S; if (Math.max(Math.abs(x), Math.abs(z)) < 5100) continue; o.push(x, this.height(x, z), z); } return o; }; this.lamps = new Lamps(this.lit, wide); this.group.add(this.lamps.group);
   }
 }

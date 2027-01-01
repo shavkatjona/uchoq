@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Flight } from '../sim/flight';
 import { clamp } from '../maths';
+import { sheet } from './weather';
 
 /** What the wheels leave behind: smoke and dark rubber where they are spun up to the speed of the ground, dust on earth, a tail of spray on a wet runway. */
 const N = 84, MARKS = 10;
@@ -9,9 +10,9 @@ export class Smoke {
   private info = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3); private marks: THREE.Mesh[] = []; private line: (number | null)[] = [null, null, null]; private from = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]; private k = 0;
   constructor() {
     const g = new THREE.PlaneGeometry(1, 1); g.setAttribute('info', this.info);
-    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: `attribute vec3 info; varying vec2 v; varying vec3 i; void main() { v = uv * 2. - 1.; i = info; vec4 c = modelViewMatrix * instanceMatrix * vec4(0., 0., 0., 1.); float s = length(instanceMatrix[0].xyz), a = info.z * 6.28; c.xy += mat2(cos(a), sin(a), -sin(a), cos(a)) * position.xy * s; gl_Position = projectionMatrix * c; }`,
-      fragmentShader: `varying vec2 v; varying vec3 i; float h(vec2 p) { return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.5); } float n(vec2 p) { vec2 f = fract(p), c = floor(p); f *= f * (3. - 2. * f); return mix(mix(h(c), h(c + vec2(1, 0)), f.x), mix(h(c + vec2(0, 1)), h(c + 1.), f.x), f.y); }
-        void main() { float r = length(v), q = n(v * 2.2 + i.z * 37.) * .65 + n(v * 5. + i.z * 11.) * .35, a = smoothstep(1., .15, r + (q - .5) * .7) * i.x; if (a < .004) discard; gl_FragColor = vec4((i.y > 1.5 ? vec3(1.02, 1.08, 1.14) : mix(vec3(2.1, 2.16, 2.25), vec3(1.05, .84, .58), i.y)) * (.72 + .28 * v.y * .6 + .2 * q), a); #include <tonemapping_fragment>\n#include <colorspace_fragment>\n }`.replace('; #include', ';\n#include') });
+    const mat = new THREE.ShaderMaterial({ uniforms: { uVault: sheet.uVault, uNight: sheet.uNight }, transparent: true, depthWrite: false, vertexShader: `attribute vec3 info; varying vec2 v; varying vec3 i; void main() { v = uv * 2. - 1.; i = info; vec4 c = modelViewMatrix * instanceMatrix * vec4(0., 0., 0., 1.); float s = length(instanceMatrix[0].xyz), a = info.z * 6.28; c.xy += mat2(cos(a), sin(a), -sin(a), cos(a)) * position.xy * s; gl_Position = projectionMatrix * c; }`,
+      fragmentShader: `uniform vec3 uVault; uniform vec2 uNight; varying vec2 v; varying vec3 i; float h(vec2 p) { return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.5); } float n(vec2 p) { vec2 f = fract(p), c = floor(p); f *= f * (3. - 2. * f); return mix(mix(h(c), h(c + vec2(1, 0)), f.x), mix(h(c + vec2(0, 1)), h(c + 1.), f.x), f.y); }
+        void main() { float r = length(v), q = n(v * 2.2 + i.z * 37.) * .65 + n(v * 5. + i.z * 11.) * .35, a = smoothstep(1., .15, r + (q - .5) * .7) * i.x; if (a < .004) discard; gl_FragColor = vec4((i.y > 1.5 ? vec3(1.02, 1.08, 1.14) : mix(vec3(2.1, 2.16, 2.25), vec3(1.05, .84, .58), i.y)) * (uVault + .02 * uNight.y) * (.72 + .28 * v.y * .6 + .2 * q), a); #include <tonemapping_fragment>\n#include <colorspace_fragment>\n }`.replace('; #include', ';\n#include') });
     this.m = new THREE.InstancedMesh(g, mat, N); this.m.frustumCulled = false; this.m.renderOrder = 7; this.m.visible = false; this.group.add(this.m);
     for (let i = 0; i < N; i++) this.a.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), t: 9, l: 1, s: 1, o: 0, d: 0 });
     const strip = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, .5), dark = new THREE.MeshBasicMaterial({ color: 0x0b0b0c, transparent: true, opacity: .42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -24 });
