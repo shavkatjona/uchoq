@@ -1545,7 +1545,9 @@ stage.addEventListener('pointerdown', (e) => { tap = !e.button && !(e.target as 
 stage.addEventListener('pointerup', (e) => {
   if (tap?.id !== e.pointerId) return;
   const quick = e.timeStamp - tap.at < 350 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12; tap = null;
-  if (quick && mode === 'flying' && !outside && !taught && flight.power > 0.9 && touch.press(...craft.cockpit.under(e.clientX, e.clientY), performance.now(), craft.plane.id === 'f35' ? undefined : craft.cockpit.map)) nextPanel = nextDials = 0;
+  // In a fight the thumb comes down in a hurry: beside a weapon's button it meant the button.
+  const missed = ['fire', 'rocket', 'decoy', 'track'].some((b) => { const r = $(b).getBoundingClientRect(); return r.width > 0 && Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2) < r.width / 2 + 18; });
+  if (quick && !missed && mode === 'flying' && !outside && !taught && flight.power > 0.9 && touch.press(...craft.cockpit.under(e.clientX, e.clientY), performance.now(), craft.plane.id === 'f35' ? undefined : craft.cockpit.map)) nextPanel = nextDials = 0;
 });
 
 // Slow phones get fewer pixels instead of fewer frames, and with them fine ground only from closer by: more than half of the drawing time goes there.
