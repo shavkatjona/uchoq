@@ -49,7 +49,7 @@ import { CHAPTERS, LINKS, PATIENCE, SEASONS, boast, endOf } from './story';
 import { createMap, createScreens } from './ui/mfd';
 import { plan } from './ui/plan';
 import { createTrackPage, wayOf } from './ui/track';
-import { Assist } from './sim/assist';
+import { Assist, Steady } from './sim/assist';
 import { Low } from './sim/low';
 import { EARNED, TRIED } from './sim/rank';
 import { CROSS, gliding, isTrial, type Trial } from './sim/trial';
@@ -158,7 +158,7 @@ world.add(sky, land.group, airport.group, clouds.mesh, rush.group, vapour.group)
 const range = new Range(groundHeight), smoke = createSmoke(), gunfire = createGunfire(smoke), balloons = createBalloons(smoke);
 world.add(smoke.points, gunfire.group);
 const strike = new Strike(), ground = createStrikeScene(smoke), decoys = createFlareScene(), duel = new Duel(groundHeight), rivals = createDuelScene(decoys);
-const low = new Low(), assist = new Assist();
+const low = new Low(), assist = new Assist(), steady = new Steady(), apart_ = { right: 0, up: 0 };
 const race = new Race(), course3 = createRaceScene(), meet = new Meet(), big = createMeetScene();
 /** Modes in the winter gorge, and modes beside a big aircraft */
 const canyon = (m: Mission) => m === 'strike' || m === 'race', beside = (m: Mission): m is 'escort' | 'refuel' => m === 'escort' || m === 'refuel';
@@ -779,7 +779,7 @@ function start(m: Mission, from = 0, show = false) {
   if (craft.jet.group.parent !== world) roll();
   steps.close(); leaveAce(); entry.seen = from === 2; entry.over = false; slipped = 0; duel.feats.length = praised = 0;
   mission = m; midway = from; taught = show;
-  controls.untrack(); trial = m === 'landing' && !show ? tried() : ''; gain = 0; result = null; outcome.title = outcome.score = ''; assist.reset(); low.feats.length = range.feats.length = 0;
+  controls.untrack(); trial = m === 'landing' && !show ? tried() : ''; gain = 0; result = null; outcome.title = outcome.score = ''; assist.reset(); steady.reset(); low.feats.length = range.feats.length = 0;
   change(picked(m)); canopy.clear();
   changeWind(); flight.phase = Math.random() * 900;
   const parked = m === 'takeoff' && !from && cold();
@@ -1117,15 +1117,17 @@ const ENTRY = 3.4;
 /** Until when the symbols on the glass slip after a hit on the player's jet */
 let slipped = 0;
 /** Bangs seen and not heard yet: their sound and their push come over the distance, and the jet may be running from them */
+/** How far a place lies to the right of the view, -1 to 1 */
+const seenRight = new Vector3(), rightOf = () => seenRight.set(1, 0, 0).applyQuaternion(eye.quaternion), aside = (at: Vector3) => { const r = rightOf(), d = Math.max(at.distanceTo(eye.position), 1); return (r.dot(at) - r.dot(eye.position)) / d; };
 type Bang = 'big' | 'small' | 'rocket' | 'round';
-const bangs: { when: number; far: number; near: number; sort: Bang }[] = [];
-const bang = (at: Vector3, sort: Bang, near = 0) => { const late = reach(at, flight.pos, flight.vel); if (late < 9) bangs.push({ when: clock + late, far: late * 340, near, sort }); };
+const bangs: { when: number; far: number; near: number; sort: Bang; at: Vector3 }[] = [];
+const bang = (at: Vector3, sort: Bang, near = 0) => { const late = reach(at, flight.pos, flight.vel); if (late < 9) bangs.push({ when: clock + late, far: late * 340, near, sort, at: at.clone() }); };
 const arrive = () => {
   for (let i = bangs.length - 1; i >= 0; i--) {
     const b = bangs[i];
     if (clock < b.when) continue;
-    bangs.splice(i, 1); shake = Math.max(shake, b.near); if (b.near > 0.4) thump('heavy'); else if (b.near > 0) thump('light');
-    if (b.sort === 'rocket') sound.whoosh(b.far); else if (b.sort === 'round') sound.round(b.far); else sound.blast(b.sort === 'big', b.far);
+    bangs.splice(i, 1); const side = aside(b.at); shake = Math.max(shake, b.near); if (b.near > 0.4) thump('heavy'); else if (b.near > 0) thump('light');
+    if (b.sort === 'rocket') sound.whoosh(b.far, side); else if (b.sort === 'round') sound.round(b.far); else sound.blast(b.sort === 'big', b.far, side);
   }
 };
 const entry = { on: false, t: 0, /** The same way of filming, slowed down, for his end */ last: false, over: false, seen: false, side: 1, at: new Vector3(), quat: new Quaternion(), roll: new Quaternion(), back: { outside: false, passing: false } };
@@ -1707,6 +1709,7 @@ function frame(now: number) {
     elapsed += dt;
     if (!taught) controls.update(dt);
     if (!taught && easy() && !flight.onGround && pilot.out <= 0) { const { x, y } = controls.hand(); assist.fly(flight, x, y, dt, mission !== 'strike' && mission !== 'race' && mission !== 'low', mission === 'race' || (mission === 'strike' && strike.phase === 'run') ? GORGE : null); } else assist.reset();
+    const wide = mission === 'duel' && !taught && pilot.out <= 0 ? duel.miss(flight, apart_) : null; if (wide) steady.aim(flight, wide.right, wide.up, dt); else steady.reset();
     if (pilot.out > 0) Object.assign(flight.controls, { pitch: 0, roll: 0, yaw: 0 });
     stir(dt); flight.recoil = gunner()?.firing ? craft.plane.gun.recoil : 0;
     if (taught) for (let left = dt; left > 1e-4; left -= 1 / 30) { const step = Math.min(left, 1 / 30); teacher.fly(step, flight); flight.update(step); } else flight.update(dt);
@@ -1931,8 +1934,8 @@ function frame(now: number) {
   if (mode === 'flying') heardAt.put(elapsed, flight.pos, flight.vel); else if (mode !== 'paused') heardAt.forget();
   sound.rain = falling();
   sound.update(flight, craft.plane.sound, mode === 'flying', outside, pilot.strain, outside && passing ? heardAt.listen(eye.position) : undefined);
-  if (mode === 'flying') others.listen(elapsed, outside ? eye.position : flight.pos, outside && passing ? still : flight.vel, company()); else if (mode !== 'paused') others.clear();
-  sound.neighbour(others.loud * (outside ? 1 : others.rush), others.pitch, outside);
+  if (mode === 'flying') others.listen(elapsed, outside ? eye.position : flight.pos, outside && passing ? still : flight.vel, company(), rightOf()); else if (mode !== 'paused') others.clear();
+  sound.neighbour(others.loud * (outside ? 1 : others.rush), others.pitch, outside, others.side);
   sound.gun(mode === 'flying' && !!gunner()?.firing, craft.plane.gun.rate, outside);
 }
 

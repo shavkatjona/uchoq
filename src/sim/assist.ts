@@ -65,3 +65,27 @@ export class Assist {
     c.pitch = clamp(ask * asks + miss * (0.22 - 0.17 * asks) * (1 - wheels) + nose * wheels + this.trim - f.rates.pitch * 0.3 * (1 - asks) * (1 - wheels), -1, Math.min(slow ? 0.1 : 1, high));
   }
 }
+
+/** Radians from the aim within which the steadying hand is felt, and how much of the stick it may move */
+const WITHIN = 0.12, MOST = 0.3;
+
+/**
+ * Air fight on a phone: a thumb acts a fifth of a second late, and with that nobody keeps the ring on a turning jet. Once the player has brought
+ * it close, the flight computer damps the last swings and follows the turn. It never searches, and a stick pushed right over always wins.
+ */
+export class Steady {
+  private held = 0;
+  reset() { this.held = 0; }
+
+  /** `right`, `up`: radians from the ring to the jet, seen from the seat */
+  aim(f: Flight, right: number, up: number, dt: number) {
+    const c = f.controls, off = Math.hypot(right, up), k = f.stalling || f.pullUp ? 0 : clamp((WITHIN - off) / (WITHIN * 0.5), 0, 1);
+    if (!k) { this.held *= Math.exp(-dt * 4); return; }
+    // The load that the turn needs is found while the ring lies close.
+    this.held = clamp(this.held + up * dt * 14 * k, -MOST, MOST);
+    c.pitch = clamp(c.pitch + clamp((up * 9 + this.held) * k, -MOST, MOST), -1, 1);
+    // To the side the nose is brought over by the pedals and a little bank.
+    c.yaw = clamp(c.yaw + clamp(right * 14 * k, -MOST, MOST), -1, 1);
+    c.roll = clamp(c.roll + clamp((right * 6 - f.rates.roll * 0.12) * k, -MOST, MOST), -1, 1);
+  }
+}

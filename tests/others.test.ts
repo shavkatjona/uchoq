@@ -17,5 +17,6 @@ it('a jet that flies along keeps its own pitch and loudness', () => {
   const o = new Others(), v = new Vector3(0, 0, -200), a = new Vector3(), jet = { pos: new Vector3(), vel: v }; let low = 9, high = 0;
   for (let t = 0; t < 6; t += 1 / 60) { a.set(0, 0, -200 * t); jet.pos.set(40, 0, -200 * t); o.listen(t, a, v, [jet]); if (t > 2) { low = Math.min(low, o.pitch); high = Math.max(high, o.pitch); } }
   expect(low).toBeGreaterThan(0.95); expect(high).toBeLessThan(1.05); expect(o.loud).toBeGreaterThan(0.4); expect(o.rush).toBeCloseTo(0.2);
+  o.listen(6, a, v, [jet], new Vector3(1, 0, 0)); expect(o.side).toBeGreaterThan(0.6); o.listen(6, a, v, [jet], new Vector3(-1, 0, 0)); expect(o.side).toBeLessThan(-0.6);
 });
 it('nobody near, nothing heard', () => { const o = new Others(); expect(o.listen(0, new Vector3(), new Vector3(), []).loud).toBe(0); });
