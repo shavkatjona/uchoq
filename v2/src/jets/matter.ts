@@ -6,19 +6,21 @@ import { clamp, rng } from '../util';
  * so the foot well is dark, the top of the panel bright and the consoles in between, without baked pictures. Paint gets its grain, dust and worn edges here too.
  */
 export class Matter {
-  private u = { uOpen: { value: null as THREE.Data3DTexture | null }, uLo: { value: new THREE.Vector3() }, uSize: { value: new THREE.Vector3(1, 1, 1) }, uBack: { value: new THREE.Matrix4() }, uGrain: { value: grain() } };
+  private u = { uOpen: { value: null as THREE.Data3DTexture | null }, uLo: { value: new THREE.Vector3() }, uSize: { value: new THREE.Vector3(1, 1, 1) }, uBack: { value: new THREE.Matrix4() }, uGrain: { value: grain() }, /* the cockpit's own lamps after dark: colour times strength of the lamps that shine on things, and of the lettering lit from behind */ uFlood: { value: new THREE.Vector3() }, uBack2: { value: new THREE.Vector3() } };
+  /** Lights the cockpit's own lamps: `k` from 0 to 1. Colours by memory: red in the F-14, a green that night goggles bear in the two newer ones. */
+  lamps(k: number, red: boolean) { this.u.uFlood.value.set(red ? 1 : .55, red ? .24 : .80, red ? .15 : .66).multiplyScalar(k); this.u.uBack2.value.set(red ? 1 : .30, red ? .20 : 1, red ? .09 : .48).multiplyScalar(k); }
   constructor(private root: THREE.Object3D) {}
   /** Gives a material this light. `wear`: how far the paint is rubbed off the edges; `rough`: grain of the paint. */
-  coat<T extends THREE.MeshStandardMaterial>(m: T, wear = 0, rough = .5, fine = 7): T {
+  coat<T extends THREE.MeshStandardMaterial>(m: T, wear = 0, rough = .5, fine = 7, ink = 0): T {
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, this.u, { uWear: { value: wear }, uRough: { value: rough }, uFine: { value: fine } });
+      Object.assign(s.uniforms, this.u, { uWear: { value: wear }, uRough: { value: rough }, uFine: { value: fine }, uInk: { value: ink } });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRoom, vOwn, vOwnN; uniform mat4 uBack;').replace('#include <project_vertex>', `#include <project_vertex>
         vRoom = (uBack * mvPosition).xyz; vOwn = position; vOwnN = normal;
         #ifdef USE_INSTANCING
           vOwn = (instanceMatrix * vec4(position, 1.)).xyz;
         #endif`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vRoom, vOwn, vOwnN; uniform mat4 uBack; uniform highp sampler3D uOpen; uniform sampler2D uGrain; uniform vec3 uLo, uSize; uniform float uWear, uRough, uFine; float gWorn = 0.; vec3 gSpot = vec3(.5);
+        varying vec3 vRoom, vOwn, vOwnN; uniform mat4 uBack; uniform highp sampler3D uOpen; uniform sampler2D uGrain; uniform vec3 uLo, uSize; uniform float uWear, uRough, uFine, uInk; uniform vec3 uFlood, uBack2; float gWorn = 0.; vec3 gSpot = vec3(.5);
         vec3 spots(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.)); w /= w.x + w.y + w.z + 1e-4; return texture2D(uGrain, p.zy).rgb * w.x + texture2D(uGrain, p.xz).rgb * w.y + texture2D(uGrain, p.xy).rgb * w.z; }
         float seen(vec4 o, vec3 d) { return clamp(o.a + dot((o.rgb - .5) * 2., d), 0., 1.); }`)
         .replace('#include <color_fragment>', `#include <color_fragment>
@@ -31,10 +33,17 @@ export class Matter {
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + (gSpot.g - .5) * .28 * uRough - gWorn * .25, .03, 1.);')
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { vec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition); float h = gSpot.r, hx = dFdx(h), hy = dFdy(h), near = smoothstep(.0012, .0003, length(fwidth(vOwn))); vec3 r1 = cross(py, normal), r2 = cross(normal, px); float q = dot(px, r1); normal = normalize(abs(q) * normal + sign(q) * .00085 * uRough * near * (hx * r1 + hy * r2)); }`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        #ifdef USE_MAP
+          if (uInk > 0.) totalEmissiveRadiance += uBack2 * uInk * smoothstep(.22, .62, dot(texture2D(map, vMapUv).rgb, vec3(.3, .6, .1)));
+        #endif`)
         .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         { vec3 nr = normalize(mat3(uBack) * normal), rr = normalize(mat3(uBack) * reflect(-normalize(vViewPosition), normal));
           vec4 o = texture(uOpen, clamp((vRoom + nr * .05 - uLo) / uSize, .012, .988)); float a = seen(o, nr), b = seen(o, rr);
-          vec3 sky = reflectedLight.indirectDiffuse; /* white balance: the eye takes the blue out of the shade */ reflectedLight.indirectDiffuse = mix(sky, vec3(dot(sky / max(diffuseColor.rgb, .002), vec3(.25, .6, .15))) * diffuseColor.rgb, .6) * vec3(1.10, 1., .90) * (1.1 + 3.9 * a); /* the eye gets used to the shade, and light comes back from the pilot and the sunny side */ reflectedLight.indirectSpecular *= .05 + 1.05 * b * b; }`);
+          vec3 sky = reflectedLight.indirectDiffuse; /* white balance: the eye takes the blue out of the shade */ reflectedLight.indirectDiffuse = mix(sky, vec3(dot(sky / max(diffuseColor.rgb, .002), vec3(.25, .6, .15))) * diffuseColor.rgb, .6) * vec3(1.10, 1., .90) * (1.1 + 3.9 * a); /* the eye gets used to the shade, and light comes back from the pilot and the sunny side */ reflectedLight.indirectSpecular *= .05 + 1.05 * b * b;
+          if (uFlood.x > 0.) { /* a strip under the glareshield and one along each rail */ vec3 q = vec3(clamp(vRoom.x, -.38, .38), -.225, -.60) - vRoom, r1 = vec3(-.40, -.10, clamp(vRoom.z, -.5, .2)) - vRoom, r2 = vec3(.40, -.10, clamp(vRoom.z, -.5, .2)) - vRoom;
+            #define STRIP(v) (max(0., .18 + .82 * dot(nr, normalize(v))) / (.035 + dot(v, v)))
+            reflectedLight.indirectDiffuse += diffuseColor.rgb * uFlood * (.055 * STRIP(q) + .050 * (STRIP(r1) + STRIP(r2))); } }`);
     };
     m.customProgramCacheKey = () => 'matter'; return m;
   }

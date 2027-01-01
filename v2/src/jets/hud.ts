@@ -18,6 +18,7 @@ export class Hud {
       fragmentShader: (helmet ? 'varying vec3 j;\n#define OVER smoothstep(-.325, -.30, j.y / length(j.yz) + .28 * max(0., abs(j.x / length(j)) - .34))\n' : '#define OVER 1.\n') + 'varying vec3 d; uniform sampler2D map; uniform float half_, lit; uniform vec3 tint; void main() { vec2 p = d.xy / -d.z / HALF; if (d.z > 0. || max(abs(p.x), abs(p.y)) > 1.) discard; float a = texture2D(map, p * .5 + .5).g; float o = OVER, h = clamp(max(a, 3.2 * texture2D(map, p * .5 + .5, 3.).g), 0., 1.); a *= o; gl_FragColor = vec4(tint * a * lit, h * o * .74); }'.replace('uniform float half_, lit', 'uniform float lit').replace('HALF', this.half.toFixed(5)) }));
     this.mesh.renderOrder = 20; this.mesh.frustumCulled = false;
   }
+  /** How bright the signs are, against a sunny day. */ dim(k: number) { this.u.lit.value = 1.9 * k; }
   private still = new THREE.Quaternion();
   /** Where the head looks now, not where it looked when the signs were drawn: else they flash over the panel in a quick glance down. */
   glance() { if (this.helmet) this.mesh.onBeforeRender = (_g, _s, cam) => { this.u.jet.value.setFromMatrix4(M4.makeRotationFromQuaternion(Q2.copy(this.still).multiply(cam.getWorldQuaternion(Q)))); }; }
