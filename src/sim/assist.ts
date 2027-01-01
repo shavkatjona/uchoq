@@ -79,12 +79,13 @@ export class Steady {
 
   /** `right`, `up`: radians from the ring to the jet, seen from the seat */
   aim(f: Flight, right: number, up: number, dt: number) {
-    const c = f.controls, off = Math.hypot(right, up), k = f.stalling || f.pullUp ? 0 : clamp((WITHIN - off) / (WITHIN * 0.5), 0, 1);
+    const c = f.controls, hand = Math.abs(c.pitch) + Math.abs(c.roll) > 0.03, off = Math.hypot(right, up), k = f.stalling || f.pullUp ? 0 : clamp((WITHIN - off) / (WITHIN * 0.5), 0, 1);
     if (!k) { this.held *= Math.exp(-dt * 4); return; }
     // The load that the turn needs is found while the ring lies close.
     this.held = clamp(this.held + up * dt * 14 * k, -MOST, MOST);
     c.pitch = clamp(c.pitch + clamp((up * 9 + this.held) * k, -MOST, MOST), -1, 1);
-    // To the side the nose is brought over by the pedals and a little bank.
+    // To the side the nose is brought over by the pedals and a little bank, as long as a hand is on the stick: let go, the wings stay as they are.
+    if (!hand) return;
     c.yaw = clamp(c.yaw + clamp(right * 14 * k, -MOST, MOST), -1, 1);
     c.roll = clamp(c.roll + clamp((right * 6 - f.rates.roll * 0.12) * k, -MOST, MOST), -1, 1);
   }

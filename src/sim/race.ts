@@ -6,6 +6,8 @@ import { setGorge } from './terrain-height';
 
 /** Rings, metres from the first to the last, half the width of a ring, and what a missed one costs in seconds */
 export const RACE = { rings: 15, from: -46_700, to: -31_200, radius: 46, fine: 3 } as const;
+/** About 390 kt: a simulated thumb missed 8 of 14 rings at 430 kt and 4 or 5 of a dozen at 330 */
+const HASTY = 200;
 /** Seconds between two saved places of the ghost, and numbers for each: place in decimetres, turn in thousandths */
 const EVERY = 0.2, PER = 7;
 /** The fastest flight: its time, what the clock said at each ring, and its way */
@@ -29,6 +31,8 @@ export class Race {
   next = 0;
   /** Seconds since the first ring, with the fines */
   time = 0; missed = 0; fast = 0;
+  /** Speed now, m/s. Above `HASTY` the bends between the rings are too tight for most hands */
+  private speed = 0;
   readonly at: number[] = [];
   /** Seconds behind (+) or ahead (-) of the best flight at the last ring, and how long ago that was */
   gap: number | null = null; since = 9;
@@ -54,7 +58,7 @@ export class Race {
   update(dt: number, f: Flight, on: (what: 'through' | 'missed') => void) {
     if (this.phase === 'done') return;
     if (met(this.was, f.pos)) f.crash = 'bridge';
-    this.since += dt; this.fast = Math.max(this.fast, f.speed);
+    this.since += dt; this.speed = f.speed; this.fast = Math.max(this.fast, f.speed);
     let left = dt;
     const r = this.ring, a = this.to.copy(this.was).sub(r.at).dot(r.way), b = this.to.copy(f.pos).sub(r.at).dot(r.way);
     if (a < 0 && b >= 0) {
@@ -99,7 +103,10 @@ export class Race {
 
   hint(desk: boolean) {
     if (this.phase === 'wait') return this.best ? "The ghost jet is your best run. Beat it [Shaffof samolyot sizning eng tez parvozingiz. Undan o'zing]" : 'Fly through the gates. The clock starts at the first one [Halqalar ichidan uching. Vaqt birinchi halqadan boshlanadi]';
-    if (this.since < 1.6 && this.rings[this.next - 1]?.state === 2) return `Gate missed: +${RACE.fine} seconds [Halqa o'tkazib yuborildi: +${RACE.fine} soniya]`;
+    const lost = this.rings[this.next - 1]?.state === 2, hasty = this.speed > HASTY;
+    if (lost && hasty && this.since > 1.2 && this.since < 5) return desk ? 'Too fast: slow down before the turn, hold Q [Juda tez: burilishdan oldin sekinlang, Q ni bosib turing]' : 'Too fast: slow down before the turn [Juda tez: burilishdan oldin tortqini tushiring]';
+    if (this.since < 1.6 && lost) return `Gate missed: +${RACE.fine} seconds [Halqa o'tkazib yuborildi: +${RACE.fine} soniya]`;
+    if (this.next < 3 && hasty) return desk ? 'Slow down in the turns: Q [Burilishda sekinlang: Q]' : 'Ease the throttle back in the turns [Burilishda tortqini biroz tushiring]';
     if (this.next < 3) return desk ? 'Faster: Shift. Slow down in the turns: Q [Tezroq: Shift. Burilishda sekinlang: Q]' : 'Faster: throttle up. Ease it back in the turns [Tezroq: tortqini tepaga. Burilishda biroz tushiring]';
     return '';
   }
