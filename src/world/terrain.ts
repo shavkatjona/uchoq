@@ -460,6 +460,7 @@ function groundMaterial(a: Assets) {
           street *= 1.0 + earth * (0.55 * a2.g + 0.75 * a1.r * f1 + 0.35 * a1.b * f1);
           street = mix(street, vec3(0.105, 0.135, 0.050) * (0.8 + 1.2 * a1.g), earth * 0.75 * smoothstep(0.03, 0.14, a2.b + 0.35 * a1.g));
         }
+        if (built < 0.985) { // in the middle of a town no field shows
         // Fields of 200 by 320 m, some sown across the others, with a dirt track between them
         vec2 cell = floor(q2 / vec2(200.0, 320.0)), in2 = q2 - cell * vec2(200.0, 320.0);
         float pick = fract(sin(dot(cell, vec2(12.7, 78.2))) * 437.5);
@@ -500,8 +501,21 @@ function groundMaterial(a: Assets) {
         farm = mix(farm, vec3(0.30, 0.245, 0.165) * (0.8 + crop.g * 0.4), track * flat_ * 0.8 * min(1.0, 4.0 / pixel));
         farm = mix(farm, vec3(0.075, 0.095, 0.035) * (0.6 + crop.g), verge * flat_ * 0.7);
         c = mix(c, farm, (1.0 - built) * plain * mix(smoothstep(8000.0, 5200.0, d), smoothstep(-0.03, 0.03, exp(-d / 5200.0) - 0.25 - 0.26 * clamp(0.5 + 1.6 * (textureLod(detail, cell / 31.0, 4.0).g - 0.5), 0.0, 1.0) - 0.04 * fract(pick * 53.0)), charted)); // whole fields at a time, district by district: two patterns half seen through each other look like a net
+        }
         c = mix(c, street, built * smoothstep(0.12, 0.5, close));
         } else flat_ = plain * (1.0 - built) * (1.0 - smoothstep(0.004, 0.02, slope));
+        // Villages from high up: the satellite's sharpened pixels are specks larger than any house. Its broad tone stays, the grain comes from the painted town,
+        // and every quarter between two lanes has its own share of trees, as some are old gardens and some were built last year.
+        if (built > 0.01 && d > 1800.0 && d < 26000.0) {
+          // Main roads, squares and parks are wider than a yard: they stay from a finer look at the picture.
+          vec3 broad = m < 9300.0 ? textureLod(near, p / ${NEAR.toFixed(1)} + 0.5, 3.4).rgb : m < 23000.0 ? textureLod(mid, p / ${MID.toFixed(1)} + 0.5, 2.4).rgb : textureLod(far, p / ${FAR.toFixed(1)} + 0.5, 1.0).rgb;
+          if (m < 23000.0) { vec3 fine2 = m < 9300.0 ? textureLod(near, p / ${NEAR.toFixed(1)} + 0.5, 1.8).rgb : textureLod(mid, p / ${MID.toFixed(1)} + 0.5, 0.8).rgb; broad = max(broad + (fine2 - broad) * 1.05, broad * 0.3); }
+          broad /= 1.0 + 1.5 * max(dot(broad, vec3(0.3, 0.6, 0.1)) - 0.16, 0.0);
+          vec3 homes = texture2D(town, q2 / ${BLOCK.toFixed(1)}).rgb / max(textureLod(town, q2 / ${BLOCK.toFixed(1)}, 10.0).rgb, 0.02);
+          vec2 part = vec2(floor(q2.x / 128.0), floor(q2.y / 66.0)); float leafy2 = fract(sin(dot(part, vec2(27.1, 61.7))) * 517.3);
+          broad = mix(broad, vec3(0.060, 0.088, 0.034), clamp(0.62 * leafy2 * leafy2 * leafy2 + 0.5 * a3.g, 0.0, 0.7) * smoothstep(120.0, 40.0, pixel));
+          c = mix(c, broad * mix(vec3(1.0), clamp(homes * homes, 0.30, 2.4), mix(0.8, 0.5, smoothstep(7.0, 16.0, pixel))) * vec3(1.0, 0.97, 0.93), built * 0.86 * smoothstep(1800.0, 4200.0, d) * smoothstep(26000.0, 15000.0, d));
+        }
         // Roads with rows of trees and small streams with green banks wind through the farms out there, made up.
         if (m > 23000.0 && d < 32000.0 && plain > 0.0) {
           vec2 r1 = mat2(0.82, -0.57, 0.57, 0.82) * p + 380.0 * vec2(sin(p.y / 2300.0) + 0.5 * sin(p.y / 870.0 + 1.0), sin(p.x / 2700.0 + 2.0) + 0.5 * sin(p.x / 990.0)), px = max(fwidth(r1), 0.3), G = vec2(2100.0, 2900.0), id = floor(r1 / G), e = abs(r1 - (id + 0.5) * G);
@@ -1082,7 +1096,7 @@ export function createTerrain(a: Assets, lone: Trees) {
     /** Lamps in the streets and windows, made when the first night falls */
     night(on: boolean) { if (on && !lamps) group.add(lamps = streetLamps(townAt, mapped.near)); if (lamps) lamps.visible = on; },
     /** `scale`: pixels of the picture for a point of the screen */
-    update(eye: Vector3, scale = 1, time = 0) { for (const g of land) g.userData.update(eye, winter); cast.update(); cars.update(eye, time); spans.update(eye); spans.group.visible = !winter; if (winter) cars.mesh.visible = false; if (lamps) (lamps.material as ShaderMaterial).uniforms.scale.value = scale; kept.update(eye, THRIFT.value, time); for (const l of [close, homes, rocks, masts, ...low]) l.update(eye); if (winter) rocks.group.visible = false; // the gorge has crags of its own
+    update(eye: Vector3, scale = 1, time = 0, to?: Vector3) { for (const g of land) g.userData.update(eye, winter); cast.update(); cars.update(eye, time); spans.update(eye); spans.group.visible = !winter; if (winter) cars.mesh.visible = false; if (lamps) (lamps.material as ShaderMaterial).uniforms.scale.value = scale; kept.update(eye, THRIFT.value, time); homes.update(eye, to); for (const l of [close, rocks, masts, ...low]) l.update(eye); if (winter) rocks.group.visible = false; // the gorge has crags of its own
       if (winter) wood?.update(eye); if (winter) { for (const l of [close, ...low]) l.mesh.visible = false; } },
   };
 }
