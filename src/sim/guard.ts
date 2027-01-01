@@ -30,12 +30,16 @@ export class Guard {
     return n.length() < 0.05 ? 0 : Math.atan2(this.side.set(1, 0, 0).applyQuaternion(f.quat).dot(n), this.lift.set(0, 1, 0).applyQuaternion(f.quat).dot(n));
   }
 
+  /** Flying low is the task: on a gentle path it then waits for the very last moment and passes closer over the ground */
+  low = false;
+  private bold = 0;
+
   /** Does the recovery still clear the ground if it begins after so many seconds? */
   private clears(f: Flight, wait: number, lean: number) {
     let V = f.vel.length();
     const jet = f.spec, dt = 0.1, course = Math.atan2(f.vel.x, -f.vel.z), sin = Math.sin(course), cos = Math.cos(course);
     // A stick held forward goes on taking load off until then.
-    const V0 = V, push = f.controls.pitch < -0.05 ? f.controls.pitch * (1 - jet.minLoad) + 1 : null, rate = (jet.roll[0] + jet.roll[1] * clamp((0.61 * f.indicated ** 2 - 4000) / 8000, 0, 1)) * 0.95, room = Math.min(6 + 0.03 * f.heightAboveGround, f.heightAboveGround * 0.4);
+    const V0 = V, push = f.controls.pitch < -0.05 ? f.controls.pitch * (1 - jet.minLoad) + 1 : null, rate = (jet.roll[0] + jet.roll[1] * clamp((0.61 * f.indicated ** 2 - 4000) / 8000, 0, 1)) * 0.95, room = Math.min(6 + 0.03 * f.heightAboveGround, f.heightAboveGround * 0.4) * (1 - 0.4 * this.bold);
     let { x, y, z } = f.pos, climb = Math.asin(clamp(f.vel.y / V, -1, 1)), load = f.load, left = Math.abs(lean);
     // What the engine gives now beyond the drag, and in a dive the weight, go on adding speed: the faster, the wider the way out.
     const gain = Math.max(f.force.dot(f.vel) / V / f.mass, 0);
@@ -60,10 +64,11 @@ export class Guard {
     if (!this.on) this.since += dt;
     if (!f.spec.guard || f.onGround || c.gearDown || f.crash || f.indicated < 75) { if (this.on) { this.on = false; this.since = 0; } return false; }
     const lean = this.lean(f);
+    this.bold = this.low ? clamp(2 + f.vel.y / f.speed * 11.5, 0, 1) * clamp(2 - Math.abs(lean) * 1.3, 0, 1) : 0; // whole to 5 degrees down, none from 10 on
     if (!this.on) {
-      if (this.clears(f, SPARE + dt, lean)) return false;
+      if (this.clears(f, SPARE * (1 - 0.7 * this.bold) + dt, lean)) return false;
       this.on = true; this.load = f.load;
-    } else if (f.vel.y > 0 && this.clears(f, CLEAR, lean)) { this.on = false; this.since = 0; return false; }
+    } else if (f.vel.y > 0 && this.clears(f, CLEAR - this.bold, lean)) { this.on = false; this.since = 0; return false; }
     c.roll = clamp(lean * 3 - f.rates.roll * 0.35, -1, 1); c.yaw = 0;
     this.load = Math.abs(lean) > 0.7 ? this.load + clamp(1 - this.load, -ONSET * dt, ONSET * dt) : Math.min(PULL, this.load + ONSET * dt);
     const level = Math.cos(f.attitude().bank), ask = (this.load - level) / Math.max(this.load > level ? f.most - level : level - f.spec.minLoad, 1);

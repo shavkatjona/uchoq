@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Euler } from 'three';
 import { PLANES, type PlaneId } from '../src/planes';
 import { Flight } from '../src/sim/flight';
+import { Assist } from '../src/sim/assist';
 import { Guard } from '../src/sim/guard';
 
 const D = 1 / 60, DEG = Math.PI / 180;
@@ -35,6 +36,21 @@ describe('ground collision avoidance', () => {
         const on = g.fly(f, D); if (on !== was) changes++; was = on; f.update(D); low = Math.min(low, f.heightAboveGround);
       }
       expect(f.crash, `${id} ${pitch}`).toBeNull(); expect(low).toBeGreaterThan(20); expect(changes).toBeLessThan(9);
+    }
+  });
+  it('in low flight it takes over later on a gentle path, and still in time', () => {
+    const sink = (low: boolean) => {
+      const f = new Flight(), g = new Guard(); g.low = low; f.spec = PLANES.f16.flight; f.startInAir(150, 220, 0.8); f.pos.z = -1500; f.unrest = 0; f.vel.y = -19; let at = 0, least = 1e9;
+      for (let t = 0; t < 15 && !f.crash; t += D) { f.controls.pitch = f.controls.roll = 0; if (g.fly(f, D)) at ||= f.heightAboveGround; f.update(D); least = Math.min(least, f.heightAboveGround); }
+      expect(f.crash).toBeNull(); expect(least).toBeGreaterThan(1); return at;
+    };
+    expect(sink(true)).toBeLessThan(sink(false));
+  });
+  it('easy controls: a dive pushed for 8 s and let go ends level, without a hard push on the way', () => {
+    for (const id of ['f16', 'f35', 'f18', 'f22'] as const) {
+      const f = new Flight(), a = new Assist(), g = new Guard(); f.spec = PLANES[id].flight; f.startInAir(2000, 220, 0.8); f.unrest = 0; let least = 9;
+      for (let t = 0; t < 20 && !f.crash; t += D) { a.fly(f, 0, t < 8 ? -1 : 0, D); if (g.fly(f, D)) a.reset(); f.update(D); least = Math.min(least, f.load); }
+      expect(f.crash, id).toBeNull(); expect(least, id).toBeGreaterThan(-2); expect(Math.abs(f.vel.y), id).toBeLessThan(8); expect(f.heightAboveGround, id).toBeGreaterThan(200);
     }
   });
   it('works on a slow screen', () => { expect(dive('f35', 200, 30, 70, 1 / 12).crash).toBeNull(); });

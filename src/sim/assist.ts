@@ -4,6 +4,8 @@ import { clamp, type Flight } from './flight';
 const SOON = 1.2, FREE = 34;
 /** The strongest push to the side there, in m/s2: about 5 g on the wings */
 const HARD = 50;
+/** The hardest push, in g: the jets stand -3, but that drives the blood to the head, and a pilot who wants to go down hard rolls over instead. By judgement */
+const PUSH = -1.5;
 /** Seconds that the load is asked for ahead of the bank */
 const LEAD = 0.3;
 
@@ -38,7 +40,7 @@ export class Assist {
     // Let go under load, the path goes on bending while the load runs out: it is kept where it comes to rest, not where the hand left it.
     const ease = f.spec.ride && !line ? (f.load * Math.cos(bank) - Math.cos(now)) * 9.81 / V * 0.5 * (1 - f.gear) : 0;
     const want = danger ? 0.5 : Math.abs(y) > 0.04 ? null : (this.path ??= Math.abs(now) < 0.05 && !c.gearDown ? 0 : clamp(now + ease, -1.1, 1.1));
-    if (want === null || danger) this.path = null;
+    if (want === null || danger) this.path = want === null || Math.abs(y) > 0.04 ? null : 0; // saved from the ground it flies on level, not down the old way again
     // With the hand on the stick the path bends as fast as it asks, but never over the top.
     const top = 0.95, room = y > 0 ? clamp((top - now) * 3, 0, 1) : clamp((top + now) * 3, 0, 1); let turn = want === null ? y * Math.abs(y) ** 0.4 * (0.10 + 0.20 * quick) * room : clamp((want - now) * 1.4, -0.12, danger ? 0.45 : 0.16);
     // Wheels out and the ground close: the lower, the slower it may sink, down to a soft touch. A hand that rounds out more than that still decides.
@@ -46,7 +48,7 @@ export class Assist {
     const h = f.heightAboveGround, soon = now + (f.load - Math.cos(now)) * 9.81 / V * 0.7, floor = save && c.gearDown && h < 45 ? Math.asin(clamp(-(1 + Math.max(0, h + f.vel.y * 1.1) * 0.2) / V, -1, 0)) : -2;
     if (floor > -2) { turn = Math.max(turn, clamp((floor - soon) * 1.6, -0.12, 0.2)); if (this.path !== null) this.path = Math.max(this.path, floor); }
     // What the wing must carry: the turn of the path, and the weight, more of it in a bank.
-    const g = 9.81, lift = V * turn / g + Math.cos(now);
+    const g = 9.81, lift = line ? V * turn / g + Math.cos(now) : Math.max(V * turn / g + Math.cos(now), PUSH);
     if (line) tilt = Math.atan2(across, Math.max(lift * g, 3));
     const need = line ? (lift < 0.3 && Math.abs(across) < 12 ? Math.max(lift, -1.4) : Math.hypot(across / g, Math.max(lift, 0.3)) * clamp(Math.cos(tilt - bank), 0.2, 1)) : lift / Math.max(Math.cos(bank), 0.35), miss = need - f.load;
     c.roll = clamp((tilt - bank) * (line ? 2.2 : 1.5) - f.rates.roll * 0.22, -1, 1);
