@@ -137,9 +137,11 @@ export class Flow {
   /** Far above the way down to the runway. */
   high() { return this.f.pos.y > 700 + .075 * this.toField ? ', pastroq tushing' : ''; }
   /** Once more round, and the ground still near: first full power. */
-  get late() { return this.step.id === 'back' && !this.f.onGround && this.f.agl < 60 && this.kt < this.top + 10; }
+  get late() { return this.step.id === 'back' && !this.f.onGround && this.f.agl < 60 && !this.up && this.kt < this.top + 10; }
+  /** Surely climbing: now the wheels may come in. */
+  private get up() { return this.f.vel.y > 3 && this.f.agl > 20; }
   /** Climbing away with the wheels still out. */
-  get hang(): '' | 'gear' | 'flap' | 'both' { const f = this.f, s = this.s; if (this.step.id !== 'back' || f.onGround || f.agl < 60) return ''; const g = s.on.gear && f.harm.gear < 1, fl = f.s.id === 'f14' && s.on.flap && f.harm.flap < 1 && (this.kt > 160 || !g); return g && fl ? 'both' : g ? 'gear' : fl ? 'flap' : ''; }
+  get hang(): '' | 'gear' | 'flap' | 'both' { const f = this.f, s = this.s; if (this.step.id !== 'back' || f.onGround || f.agl < 60 && !this.up) return ''; const g = s.on.gear && f.harm.gear < 1, fl = f.s.id === 'f14' && s.on.flap && f.harm.flap < 1 && (this.kt > 150 || !g); return g && fl ? 'both' : g ? 'gear' : fl ? 'flap' : ''; }
   /** The speed that the card asks to stay under on the way back: less while the gear or the F-14's flaps are out. */
   get top() { const f = this.f, l = f.limits; return this.step.id === 'down' ? 250 : Math.min(320, f.gear > .05 && f.harm.gear < 1 ? l.gear - 20 : 999, f.flap > .05 && f.harm.flap < 1 ? l.flap - 20 : 999); }
   /** Where the runway lies, seen from the seat. */
