@@ -124,11 +124,13 @@ export class Strike {
     const l = this.lead, gap = l.pos.z - f.pos.z;
     l.speed += (clamp(f.speed + (GAP - gap) * 0.35, 130, 400) - l.speed) * Math.min(1, dt * 1.5);
     const z = l.pos.z + l.speed * dt * (this.slope(l.pos.z).z), way = this.slope(z);
-    l.pos.set(middle(z), this.rail(z), z);
+    l.pos.set(this.line(z), this.rail(z), z);
     const turn = Math.atan2(this.slope(z + 60).x, this.slope(z + 60).z) - Math.atan2(this.slope(z - 60).x, this.slope(z - 60).z);
     const s = (a: number, b: number) => { const t = clamp((z - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
     const roll = Math.atan(turn / 120 * l.speed ** 2 / G) + Math.PI * rail().rolls.reduce((sum, at) => sum + s(at - 170, at + 170), 0);
-    l.quat.setFromEuler(new Euler(Math.asin(way.y) + 0.04 * Math.cos(roll), Math.atan2(-way.x, -way.z), roll, 'YXZ'));
+    // The air over rock is never still: his wings rock a degree or so, and his nose a tenth of that.
+    const rock = 0.014 * Math.sin(z / 21) + 0.010 * Math.sin(z / 13.3 + 2) * Math.sin(z / 190), nod = 0.0015 * Math.sin(z / 40);
+    l.quat.setFromEuler(new Euler(Math.asin(way.y) + nod + 0.04 * Math.cos(roll), Math.atan2(-way.x, -way.z), roll + rock, 'YXZ'));
     if (!l.dropped && this.target.z > z) {
       const down = l.pos.y - this.target.y, vy = way.y * l.speed, t = (vy + Math.sqrt(Math.max(0, vy * vy + 2 * G * down))) / G;
       if (z > RUN.ridge + 500 && this.target.z - z < l.speed * way.z * t) {
@@ -139,8 +141,10 @@ export class Strike {
     }
   }
 
-  private rail(z: number) { return pathHeight(z); }
-  private slope(z: number) { return new Vector3(middle(z + 20) - middle(z - 20), this.rail(z + 20) - this.rail(z - 20), 40).normalize(); }
+  // He flies by hand: a few metres to one side and the other, a little high and a little low, and always on his way back to the middle.
+  private line(z: number) { return middle(z) + 3.5 * Math.sin(z / 330) + 0.8 * Math.sin(z / 150 + 1); }
+  private rail(z: number) { return pathHeight(z) + 2.2 * Math.sin(z / 260 + 2) + 0.4 * Math.sin(z / 95); }
+  private slope(z: number) { return new Vector3(this.line(z + 20) - this.line(z - 20), this.rail(z + 20) - this.rail(z - 20), 40).normalize(); }
 
   /** Whether the easy controls keep the jet to the leader's way: through the gorge, over the ridge and down to the target, until the bomb is gone */
   led(f: Flight) { return this.phase === 'run' || (this.phase === 'attack' && !this.passed && f.pos.z < this.target.z && !this.bombs.some((b) => b.own)); }

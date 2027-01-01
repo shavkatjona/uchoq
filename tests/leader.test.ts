@@ -36,3 +36,15 @@ it('the leader flies as a jet can: never above 7.5 g, clear of rock and bridges'
   expect(BRIDGES.high).toBeGreaterThan(0);
   expect(worst).toBeLessThan(7.5); expect(low).toBeGreaterThan(60); expect(wrong).toBeLessThan(20);
 });
+
+it('the leader is flown by hand: his wings are never quite still, and he strays a few metres from the middle', () => {
+  const f = new Flight(), s = new Strike(), dt = 1 / 60; s.start(f);
+  let still = 0, longest = 0, far = 0; const was = s.lead.quat.clone();
+  for (let t = 0; t < 60; t += dt) {
+    f.pos.z += 230 * dt; f.pos.x = middle(f.pos.z); f.pos.y = floor(f.pos.z) + 170; f.vel.set(0, 0, 230);
+    s.phase = 'run'; s.seen = 0; s.left = 100; s.update(dt, f, () => {});
+    still = was.angleTo(s.lead.quat) / dt < 0.01 ? still + dt : 0; was.copy(s.lead.quat);
+    longest = Math.max(longest, still); far = Math.max(far, Math.abs(s.lead.pos.x - middle(s.lead.pos.z)));
+  }
+  expect(longest).toBeLessThan(0.3); expect(far).toBeGreaterThan(3); expect(far).toBeLessThan(5);
+});
