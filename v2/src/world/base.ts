@@ -4,7 +4,7 @@ import { canvas, clamp, glb, rng, tex } from '../util';
 import { inAir } from './sky';
 import { A, field, HANGAR, OX, OZ, world } from './field';
 import { ROUTES } from '../flow';
-import { edges } from './edge';
+import { edges, inside } from './edge';
 import type { Flat } from './blades';
 import { Site } from './site';
 import { sheet } from './weather';
@@ -34,6 +34,7 @@ const near = <M extends THREE.Material>(m: M) => { m.onBeforeCompile = (s) => { 
 export class Base {
   /** Cabinets, carts and signs in the hangar. */ shop = new Shop();
   /** Where the air goes, metres a second east and south. */ wind = { x: 0, z: 2 };
+  private flats: Flat[] = []; /** Concrete or grass, by the outlines that are drawn. */ paved(u: number, v: number) { return Math.abs(v) < 20.5 && Math.abs(u) < 1242 || this.flats.some((f) => inside(f, u, v)); }
   group = new THREE.Group(); site!: Site; hangar!: THREE.Group; probe: THREE.Texture | null = null; papi: { at: THREE.Vector3; dir: THREE.Vector3; m: THREE.MeshBasicMaterial[] }[] = []; private sock!: THREE.Object3D; private lampMat!: THREE.MeshBasicMaterial;
   async load() {
     const g = this.group; g.position.set(OX, 0, OZ); g.rotation.y = A;
@@ -75,7 +76,7 @@ export class Base {
         diffuseColor.rgb = c;`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, mix(.42, .06, gPool), uDay.y);').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, uDay.y * mix(.55, .985, gPool)));');
     }, `slab${runway}${tone}`);
     const rw = new THREE.PlaneGeometry(2480, 40, 62, 1).rotateX(-Math.PI / 2), rm = new THREE.Mesh(rw, slab(true, .62)); rm.receiveShadow = true; rm.renderOrder = -.9; g.add(rm);
-    const flats: Flat[] = []; const old = slab(false, .74), fresh = slab(false, 1.02), lay = (pts: (readonly [number, number])[], m: THREE.Material, hole?: [number, number][], order = -1) => { flats.push({ p: pts }); const s = new THREE.Shape(pts.map(([u, v]) => new THREE.Vector2(u, v))); if (hole) s.holes.push(new THREE.Path(hole.map(([u, v]) => new THREE.Vector2(u, v)))); const sg = this.fine(new THREE.ShapeGeometry(s)).rotateX(-Math.PI / 2), up = sg.getAttribute('position'); sg.setAttribute('uv', new THREE.Float32BufferAttribute(Array.from({ length: up.count }, (_, i) => [up.getX(i), up.getZ(i)]).flat(), 2)); sg.computeVertexNormals(); const q = new THREE.Mesh(sg, m); q.receiveShadow = true; q.renderOrder = order; g.add(q); };
+    const flats = this.flats; const old = slab(false, .74), fresh = slab(false, 1.02), lay = (pts: (readonly [number, number])[], m: THREE.Material, hole?: [number, number][], order = -1) => { flats.push({ p: pts }); const s = new THREE.Shape(pts.map(([u, v]) => new THREE.Vector2(u, v))); if (hole) s.holes.push(new THREE.Path(hole.map(([u, v]) => new THREE.Vector2(u, v)))); const sg = this.fine(new THREE.ShapeGeometry(s)).rotateX(-Math.PI / 2), up = sg.getAttribute('position'); sg.setAttribute('uv', new THREE.Float32BufferAttribute(Array.from({ length: up.count }, (_, i) => [up.getX(i), up.getZ(i)]).flat(), 2)); sg.computeVertexNormals(); const q = new THREE.Mesh(sg, m); q.receiveShadow = true; q.renderOrder = order; g.add(q); };
     for (const p of PAVE) lay(p.map(([x, y]) => px(x, y)), old);
     for (const [w, p] of WAYS) { flats.push({ p: p.map(([x, y]) => px(x, y)), w }); const q = new THREE.Mesh(this.ribbon(p.map(([x, y]) => px(x, y)), w), w > 30 ? fresh : old); q.receiveShadow = true; q.renderOrder = -1; g.add(q); }
     // the hangar's own forecourt and the yellow line to the runway

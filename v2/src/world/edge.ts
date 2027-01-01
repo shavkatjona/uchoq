@@ -3,7 +3,7 @@ import type { Flat } from './blades';
 import { inAir } from './sky';
 
 type P2 = readonly [number, number];
-const inside = (f: Flat, u: number, v: number) => {
+export const inside = (f: Flat, u: number, v: number) => {
   const p = f.p; if (f.w) { for (let i = 1; i < p.length; i++) { const [a, b] = p[i - 1], x = p[i][0] - a, y = p[i][1] - b, t = Math.min(1, Math.max(0, ((u - a) * x + (v - b) * y) / (x * x + y * y))); if (Math.hypot(u - a - x * t, v - b - y * t) < f.w / 2) return true; } return false; }
   let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > v !== p[j][1] > v && u < (p[j][0] - p[i][0]) * (v - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c;
 };
