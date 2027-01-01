@@ -313,11 +313,11 @@ function shelter(b: Builder, x: number, z: number, turn: number) {
     b.quad([-9, 0, a1], [-9, 0, a0], [-9, c0, a0], [-9, c1, a1], black);
     b.quad([-deep, 0, z1], [-deep, 0, z0], [-deep, y0, z0], [-deep, y1, z1], skin);
   }
-  // Earth piled against the sides
-  for (const s of [-1, 1]) for (const [q0, y0, q1, y1] of [[17, 0, 9.6, 4.6]]) {
-    const A: [number, number, number] = [-deep, y0, s * q0], B: [number, number, number] = [-1.5, y0, s * q0], C: [number, number, number] = [-1.5, y1, s * q1], D: [number, number, number] = [-deep, y1, s * q1], soil: Skin = { layer: M.GRASS, size: [12.7, 12.7], tint: [0.43, 0.43, 0.29] };
-    if (s > 0) b.quad(A, B, C, D, soil); else b.quad(B, A, D, C, soil);
-  }
+  // Earth heaped against the sides: steep above, running out flat below, sloping down at both ends
+  for (const s of [-1, 1]) b.sheet(8, 5, (u, v) => {
+    const end = Math.min(1, Math.min(u, 1 - u) * 4.5), top = 4.9 * end * (2 - end), q = 1 - v;
+    return [2 - u * (deep + 5), top * q ** 1.6 - 0.05 * v, s * (r - 1.6 + (1 - end) * 1.2 + v * (5 + 5 * end))];
+  }, { layer: M.GRASS, tint: [0.46, 0.64, 0.36] }, 12.7);
 }
 
 const dark = plain(0.02, 0.02, 0.022);
@@ -329,14 +329,32 @@ function wheels(b: Builder, xs: number[], half: number, r: number, mid = 0, thic
   }
 }
 
+/** A block that looks towards -x and may lean: from x0 (front) to x1 at y0, from a to b at the top, half as wide as `half` below and `lid` above. */
+function block(b: Builder, [x0, x1, a, e, y0, y1, half, lid]: number[], side: Skin, top: Skin = side, front: Skin = side, back: Skin = side) {
+  b.quad([x0, y0, half], [x1, y0, half], [e, y1, lid], [a, y1, lid], side); b.quad([x1, y0, -half], [x0, y0, -half], [a, y1, -lid], [e, y1, -lid], side);
+  b.quad([x1, y0, half], [x1, y0, -half], [e, y1, -lid], [e, y1, lid], back); b.quad([x0, y0, -half], [x0, y0, half], [a, y1, lid], [a, y1, -lid], front);
+  b.quad([a, y1, lid], [e, y1, lid], [e, y1, -lid], [a, y1, -lid], top);
+}
+/** A flat patch that looks forward (towards -x) or back. */
+function patch(b: Builder, x: number, y: number, z: number, h: number, w: number, skin: Skin) {
+  const s = x < 0 ? 1 : -1; b.quad([x, y, z - s * w / 2], [x, y, z + s * w / 2], [x, y + h, z + s * w / 2], [x, y + h, z - s * w / 2], skin);
+}
+const lamp = plain(0.8, 0.8, 0.75, 0.5), tail = plain(0.35, 0.02, 0.015, 0.4);
+
 /** Trucks look towards -x before turning. */
 function truck(b: Builder, x: number, z: number, turn: number, paint: Skin, load: 'tank' | 'box' | 'fire') {
   b.at(x, z, turn);
   b.box(0, 0.75, 0, 8.6, 0.35, 2.3, dark);
-  b.box(-3.2, 1.0, 0, 2.1, 1.0, 2.45, paint);
-  b.box(-3.05, 2.0, 0, 1.8, 0.85, 2.3, glass, paint, glass);
-  b.box(-4.32, 0.7, 0, 0.2, 0.45, 2.4, grey);
-  for (const s of [-1, 1]) b.box(-4.36, 1.2, s * 0.85, 0.12, 0.22, 0.35, plain(0.8, 0.8, 0.75, 0.5));
+  // The cab: doors and nose, then a narrower part with a leaning windscreen, pillars left between the panes
+  block(b, [-4.3, -2.15, -4.2, -2.15, 0.85, 2.0, 1.22, 1.2], paint);
+  block(b, [-4.2, -2.15, -3.85, -2.2, 2.0, 2.95, 1.2, 1.08], paint);
+  b.quad([-4.20, 2.06, -1.08], [-4.20, 2.06, 1.08], [-3.91, 2.84, 0.99], [-3.91, 2.84, -0.99], glass);
+  for (const s of [-1, 1]) {
+    const pane: [number, number, number][] = [[-3.98, 2.06, s * 1.215], [-2.75, 2.06, s * 1.215], [-2.75, 2.8, s * 1.12], [-3.72, 2.8, s * 1.12]]; if (s < 0) pane.reverse();
+    b.quad(pane[0], pane[1], pane[2], pane[3], glass); patch(b, -4.33, 1.05, s * 0.9, 0.2, 0.34, lamp); patch(b, 4.34, 0.8, s * 1.0, 0.16, 0.28, tail);
+    b.bar([-4.1, 2.1, s * 1.4], [-4.1, 2.65, s * 1.4], 0.16, dark);
+  }
+  patch(b, -4.3, 1.3, 0, 0.42, 1.5, dark); b.box(-4.32, 0.62, 0, 0.2, 0.34, 2.4, grey);
   wheels(b, [-3, 1.6, 3], 1.1, 0.52);
   if (load === 'tank') {
     const n = 12, r = 1.15, y = 2.3, on = (k: number): [number, number] => [y + Math.sin(k / n * 6.2832) * r, Math.cos(k / n * 6.2832) * r * 1.05];
@@ -354,7 +372,14 @@ function truck(b: Builder, x: number, z: number, turn: number, paint: Skin, load
 
 function car(b: Builder, x: number, z: number, turn: number, paint: Skin) {
   b.at(x, z, turn);
-  b.box(0, 0.35, 0, 4.3, 0.6, 1.75, paint); b.box(0.2, 0.95, 0, 2.2, 0.55, 1.55, glass, paint);
+  block(b, [-2.15, 2.15, -2.0, 2.05, 0.24, 0.86, 0.87, 0.80], paint);
+  block(b, [-1.15, 1.75, -0.35, 1.05, 0.86, 1.43, 0.78, 0.62], paint);
+  b.quad([-1.13, 0.90, -0.70], [-1.13, 0.90, 0.70], [-0.46, 1.38, 0.57], [-0.46, 1.38, -0.57], glass); b.quad([1.73, 0.90, 0.70], [1.73, 0.90, -0.70], [1.15, 1.38, -0.57], [1.15, 1.38, 0.57], glass);
+  for (const s of [-1, 1]) {
+    for (const [p, q, u, v] of [[-0.93, 0.25, -0.38, 0.25], [0.34, 1.45, 0.34, 1.02]]) { const pane: [number, number, number][] = [[p, 0.91, s * 0.79], [q, 0.91, s * 0.79], [v, 1.36, s * 0.655], [u, 1.36, s * 0.655]]; if (s < 0) pane.reverse(); b.quad(pane[0], pane[1], pane[2], pane[3], glass); }
+    patch(b, -2.13, 0.56, s * 0.62, 0.15, 0.36, lamp); patch(b, 2.14, 0.58, s * 0.66, 0.15, 0.28, tail);
+  }
+  patch(b, -2.16, 0.30, 0, 0.16, 1.5, dark);
   wheels(b, [-1.35, 1.35], 0.82, 0.33);
 }
 
@@ -433,15 +458,33 @@ function lay(a: Assets) {
     b.at(331, z);
 const faded = plain(0.40, 0.285, 0.055), black = plain(0.022, 0.022, 0.024);
     // The ground power unit: a hood with louvres on a frame with four wheels, its drawbar, its panel, the cable to the jet
-    b.box(-3, 0.34, 5.5, 2.3, 0.12, 1.2, dark); b.box(-3, 0.46, 5.5, 2.15, 0.62, 1.2, faded); b.box(-2.85, 1.08, 5.5, 1.75, 0.3, 1.02, faded);
+    b.box(-3, 0.34, 5.5, 2.3, 0.12, 1.2, dark);
+    const hood: [number, number][] = [[0.6, 0.46], [0.6, 0.98], [0.54, 1.12], [0.4, 1.2], [-0.4, 1.2], [-0.54, 1.12], [-0.6, 0.98], [-0.6, 0.46]], x0 = -4.05, x1 = -1.95;
+    for (let k = 0; k < 7; k++) {
+      const [z0, y0] = hood[k], [z1, y1] = hood[k + 1];
+      b.quad([x0, y0, 5.5 + z0], [x1, y0, 5.5 + z0], [x1, y1, 5.5 + z1], [x0, y1, 5.5 + z1], faded, k ? k < 6 ? [1, 1] : [1, 0.68] : [0.68, 1]);
+      if (k && k < 6) for (const [x, t] of [[x0, -1], [x1, 1]]) { const m: [number, number, number] = [x, 0.98, 5.5]; if (t > 0) b.quad(m, [x, y0, 5.5 + z0], [x, y1, 5.5 + z1], m, faded); else b.quad(m, [x, y1, 5.5 + z1], [x, y0, 5.5 + z0], m, faded); }
+    }
+    b.box(-3, 0.46, 5.5, 2.1, 0.52, 1.2, faded);
     wheels(b, [-3.75, -2.25], 0.56, 0.25, 5.5, 0.08);
-    for (const s of [-1, 1]) b.box(-2.7, 0.58, 5.5 + s * 0.6, 1.2, 0.36, 0.03, dark);
-    b.box(-3.78, 0.62, 5.5 - 0.6, 0.4, 0.34, 0.04, plain(0.5, 0.5, 0.47)); b.box(-2.3, 1.38, 5.75, 0.12, 0.28, 0.12, black); b.bar([-4.1, 0.4, 5.5], [-5.3, 0.12, 5.5], 0.07, dark);
-    b.bar([-3.4, 0.5, 4.9], [-2.4, 0.03, 3.6], 0.06, black); b.bar([-2.4, 0.03, 3.6], [-0.6, 0.03, 1.1], 0.06, black); b.bar([-0.6, 0.03, 1.1], [-0.3, 1.3, 0.7], 0.06, black);
+    // On both sides: three doors with dark joints and handles, louvres, and below them the soot of years
+    for (const s of [-1, 1]) {
+      const z = 5.5 + s * 0.604, plate = (x: number, y: number, w: number, h: number, k: Skin) => { if (s > 0) b.quad([x, y, z], [x + w, y, z], [x + w, y + h, z], [x, y + h, z], k); else b.quad([x + w, y, z], [x, y, z], [x, y + h, z], [x + w, y + h, z], k); };
+      for (const x of [-3.42, -2.66]) plate(x, 0.5, 0.018, 0.5, black);
+      plate(-4.02, 0.98, 2.04, 0.014, black);
+      for (let k = 0; k < 5; k++) plate(-2.56, 0.58 + k * 0.075, 0.5, 0.04, black);
+      for (const x of [-3.5, -2.76]) plate(x, 0.72, 0.045, 0.1, plain(0.4, 0.4, 0.39, 0.3));
+      plate(-3.28, 0.74, 0.36, 0.16, plain(0.55, 0.54, 0.5));
+    }
+    b.quad([x0 - 0.005, 0.6, 5.2], [x0 - 0.005, 0.6, 5.8], [x0 - 0.005, 0.95, 5.8], [x0 - 0.005, 0.95, 5.2], plain(0.05, 0.05, 0.055, 0.2));
+    for (const z of [5.3, 5.5, 5.7]) b.box(x0 - 0.015, 0.78, z, 0.02, 0.09, 0.09, plain(0.5, 0.5, 0.47, 0.3));
+    b.lathe(-2.3, 5.75, [[0.06, 1.18], [0.06, 1.46], [0, 1.47]], black, 7); b.bar([-4.1, 0.4, 5.5], [-5.3, 0.12, 5.5], 0.07, dark);
+    b.bar([-3.4, 0.5, 4.9], [-2.4, 0.03, 3.6], 0.06, black); b.bar([-2.4, 0.03, 3.6], [-0.6, 0.03, 1.1], 0.06, black); b.bar([-0.6, 0.03, 1.1], [-0.3, 1.5, 0.45], 0.06, black);
     // A tool trolley, and the ladder to the cockpit
     b.box(3.5, 0.2, -5, 1.5, 0.75, 1.0, olive); b.box(3.5, 0.95, -5, 1.6, 0.05, 1.1, dark); wheels(b, [3, 4], 0.45, 0.14, -5, 0.04, 6);
-    for (const k of [1.6, 2.1]) b.bar([-4.6, 0, k], [-4.0, 2.9, k - 0.6], 0.07, faded);
-    for (let k = 1; k < 8; k++) { const t = k / 8; b.bar([-4.6 + 0.6 * t, 2.9 * t, 1.6 - 0.6 * t], [-4.6 + 0.6 * t, 2.9 * t, 2.1 - 0.6 * t], 0.05, faded); }
+    // It leans on the cockpit's sill and hangs there by two hooks
+    for (const x of [-2.3, -1.85]) { b.bar([x, 0, 1.75], [x, 2.62, 0.8], 0.055, faded); b.bar([x, 2.6, 0.81], [x, 2.66, 0.55], 0.045, grey); b.box(x, 0, 1.75, 0.09, 0.05, 0.12, black); }
+    for (let k = 1; k < 9; k++) { const t = k / 9, y = 2.62 * t, z = 1.75 - 0.95 * t; b.bar([-2.3, y, z], [-1.85, y, z], 0.04, grey); }
     for (const s of [-1.2, 1.2]) for (const k of [1.1, 2.1]) b.box(k, 0, s, 0.18, 0.18, 0.5, plain(0.6, 0.4, 0.04));
   }
   parkedJets(b, a.parked);

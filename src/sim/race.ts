@@ -8,6 +8,8 @@ import { setGorge } from './terrain-height';
 export const RACE = { rings: 15, from: -46_700, to: -31_200, radius: 46, fine: 3 } as const;
 /** About 390 kt: a simulated thumb missed 8 of 14 rings at 430 kt and 4 or 5 of a dozen at 330 */
 const HASTY = 200;
+/** About 490 kt */
+const WILD = 250;
 /** Seconds between two saved places of the ghost, and numbers for each: place in decimetres, turn in thousandths */
 const EVERY = 0.2, PER = 7;
 /** The fastest flight: its time, what the clock said at each ring, and its way */
@@ -52,6 +54,12 @@ export class Race {
     f.startInAir(0, 185, 0.6);
     f.pos.set(x, Math.max(floor(z) + 120, first.y + 6), z); f.vel.copy(way).multiplyScalar(185); f.quat.setFromAxisAngle(UP, Math.atan2(-way.x, -way.z));
     this.was.copy(f.pos);
+  }
+
+  /** The way from ring to ring at a place along the gorge: it bends as the gorge does, and passes through the middle of every ring */
+  line(z: number, out: Vector3) {
+    const u = clamp((z - RACE.from) / (RACE.to - RACE.from) * (RACE.rings - 1), 0, RACE.rings - 1.001), i = Math.floor(u), t = u - i, a = this.rings[i].at, b = this.rings[i + 1].at, aside = a.x - middle(a.z);
+    return out.set(middle(z) + aside + (b.x - middle(b.z) - aside) * t * t * (3 - 2 * t), pathHeight(z), z);
   }
 
   get ring() { return this.rings[Math.min(this.next, RACE.rings - 1)]; }
@@ -104,9 +112,11 @@ export class Race {
   get kept(): Best { return { time: this.time, at: this.at.map((n) => Math.round(n * 1000) / 1000), way: this.way.slice() }; }
 
   hint(desk: boolean) {
-    if (this.phase === 'wait') return this.best ? "The ghost jet is your best run. Beat it [Shaffof samolyot sizning eng tez parvozingiz. Undan o'zing]" : 'Fly through the gates. The clock starts at the first one [Halqalar ichidan uching. Vaqt birinchi halqadan boshlanadi]';
+    if (this.phase === 'wait') return this.best ? "The ghost jet is your best run. Beat it [Shaffof samolyot sizning eng tez parvozingiz. Undan o'zing]" : 'Follow the lights through the gates. The clock starts at the first one [Chiroqlar bo\'ylab halqalar ichidan uching. Vaqt birinchi halqadan boshlanadi]';
     const lost = this.rings[this.next - 1]?.state === 2, hasty = this.speed > HASTY;
-    if (lost && hasty && this.since > 1.2 && this.since < 5) return desk ? 'Too fast: slow down before the turn, hold Q [Juda tez: burilishdan oldin sekinlang, Q ni bosib turing]' : 'Too fast: slow down before the turn [Juda tez: burilishdan oldin tortqini tushiring]';
+    // Down from the ridge a jet gathers speed until no hand brings it through the last bends. Whoever misses nothing may go a little faster.
+    const wild = this.phase === 'run' && this.speed > (this.missed ? WILD : WILD + 30) && this.since > 1.6;
+    if (wild || (lost && hasty && this.since > 1.2 && this.since < 5)) return desk ? 'Too fast: slow down before the turn, hold Q [Juda tez: burilishdan oldin sekinlang, Q ni bosib turing]' : 'Too fast: slow down before the turn [Juda tez: burilishdan oldin tortqini tushiring]';
     if (this.since < 1.6 && lost) return `Gate missed: +${RACE.fine} seconds [Halqa o'tkazib yuborildi: +${RACE.fine} soniya]`;
     // The ridge: from one ring to the next the way goes up by more than 200 metres, and a jet that has just been slowed down for the bends runs out of speed on it.
     const up = this.phase === 'run' && this.next < RACE.rings ? this.ring.at.y - this.was.y : 0;

@@ -26,19 +26,29 @@ interface One { way?: Way; speed?: number; from?: number; rest?: number; at?: [n
 const plain = (r: number, g: number, b: number, gloss = 0): Skin => ({ layer: M.PLAIN, tint: [r, g, b], gloss });
 const skin = plain(0.36, 0.22, 0.15), boot = plain(0.03, 0.028, 0.025);
 
-/** A person 1.78 m tall who looks towards -x, in few triangles: at the distances they are seen from, stance and walk are what counts. */
+const band = plain(0.62, 0.64, 0.6, 0.35), muffs = plain(0.05, 0.05, 0.055, 0.2);
+
+/** A person 1.78 m tall who looks towards -x. Legs stay within 0.2 m of the middle and arms outside it: the walk below tells them apart by that. */
 function person(b: Builder, suit: Skin, vest: Skin | null, pose: 'walk' | 'stand' | 'hold' | 'kneel', cap: Skin) {
-  const low = pose === 'kneel' ? 0.42 : 0;
+  const kneel = pose === 'kneel', low = kneel ? 0.42 : 0, busy = kneel || pose === 'hold';
+  const worn: Skin = { ...suit, tint: suit.tint!.map((k) => k * 0.8) as [number, number, number] };
   for (const s of [-1, 1]) {
-    b.box(low && s > 0 ? -0.2 : 0, 0.09, s * 0.1, 0.16, 0.8 - low, 0.15, suit); b.box(-0.05 + (low && s < 0 ? 0.25 : 0), 0, s * 0.1, 0.28, 0.09, 0.11, boot);
+    const z = s * 0.095;
+    if (!kneel) { b.limb([[0, 0.93, s * 0.085, 0.1, 0.085], [-0.012, 0.52, z, 0.072, 0.068], [0.012, 0.08, z, 0.062, 0.056]], [suit, worn]); b.box(-0.045, 0, z, 0.27, 0.09, 0.095, boot); }
+    else if (s > 0) { b.limb([[0.02, 0.5, z, 0.1, 0.085], [-0.4, 0.52, z, 0.075, 0.07], [-0.37, 0.08, z, 0.06, 0.055]], [suit, worn]); b.box(-0.43, 0, z, 0.27, 0.09, 0.095, boot); }
+    else { b.limb([[0.02, 0.52, z, 0.1, 0.085], [0.0, 0.08, z, 0.075, 0.07], [0.42, 0.08, z, 0.055, 0.055]], [suit, worn]); b.box(0.5, 0, z, 0.1, 0.24, 0.095, boot); }
     // Arms hang, or reach forward to the work
-    if (pose === 'hold' || pose === 'kneel') { b.bar([-0.02, 1.4 - low, s * 0.24], [-0.24, 1.14 - low, s * 0.22], 0.10, suit); b.bar([-0.24, 1.14 - low, s * 0.22], [-0.5, 1.22 - low, s * 0.13], 0.085, suit); b.box(-0.54, 1.17 - low, s * 0.13, 0.1, 0.1, 0.08, skin); }
-    else { b.bar([0, 1.42, s * 0.25], [-0.03, 0.88, s * 0.28], 0.10, suit); b.box(-0.04, 0.78, s * 0.28, 0.1, 0.12, 0.07, skin); }
+    const top = 1.46 - low;
+    if (busy) { b.limb([[0, top, s * 0.17, 0.05, 0.05], [-0.01, top - 0.06, s * 0.245, 0.06, 0.055], [-0.09, top - 0.29, s * 0.25, 0.046, 0.045], [-0.33, top - 0.24, s * 0.15, 0.035, 0.035]], suit, 5); b.limb([[-0.33, top - 0.24, s * 0.15, 0.036, 0.04], [-0.43, top - 0.21, s * 0.12, 0.02, 0.025]], skin, 4); }
+    else { b.limb([[0, top, s * 0.17, 0.05, 0.05], [0, top - 0.06, s * 0.262, 0.06, 0.055], [0.018, top - 0.32, s * 0.268, 0.048, 0.045], [-0.03, top - 0.57, s * 0.262, 0.037, 0.035]], suit, 5); b.limb([[-0.03, 0.89, s * 0.262, 0.04, 0.026], [-0.05, 0.74, s * 0.262, 0.03, 0.02]], skin, 4); }
+    b.box(0.0, 1.6 - low, s * 0.083, 0.07, 0.085, 0.035, muffs);
   }
-  b.box(0, 0.86 - low, 0, 0.23, 0.6, 0.40, vest ?? suit);
-  b.box(0, 1.44 - low, 0, 0.11, 0.1, 0.12, skin);
-  b.lathe(0, 0, [[0.06, 1.51 - low], [0.105, 1.6 - low], [0.10, 1.7 - low]], skin, 7);
-  b.lathe(0, 0, [[0.118, 1.68 - low], [0.10, 1.77 - low], [0, 1.8 - low]], cap, 7);
+  // Hips, waist, chest, shoulders; a vest carries two bright bands
+  const v = vest ?? suit;
+  b.limb([[0.005, 0.84, 0, 0.09, 0.13], [0.005, 0.93, 0, 0.115, 0.165], [0, 1.06, 0, 0.1, 0.15], [0, 1.11, 0, 0.105, 0.155], [-0.005, 1.23, 0, 0.12, 0.175], [-0.005, 1.28, 0, 0.122, 0.182], [0, 1.4, 0, 0.11, 0.185], [0.01, 1.48, 0, 0.065, 0.11]].map(([x, y, z, d, w]) => [x, y - low, z, d, w]), vest ? [suit, v, band, v, band, v, v] : [worn, suit, worn, v, v, v, v], 8);
+  b.limb([[0.01, 1.45, 0, 0.055, 0.055], [0, 1.55, 0, 0.055, 0.05], [-0.01, 1.585, 0, 0.085, 0.062], [-0.005, 1.66, 0, 0.098, 0.075], [0, 1.73, 0, 0.098, 0.075]].map(([x, y, z, d, w]) => [x, y - low, z, d, w]), skin, 8);
+  b.limb([[0, 1.69, 0, 0.108, 0.085], [0.005, 1.755, 0, 0.1, 0.08], [0.01, 1.79, 0, 0.03, 0.025]].map(([x, y, z, d, w]) => [x, y - low, z, d, w]), cap, 8);
+  b.box(-0.125, 1.695 - low, 0, 0.09, 0.014, 0.13, cap);
 }
 
 /** The life of the airfield: people at the jets and on their way, vehicles on their rounds, the turning radar. All of it is one draw call, its shadows another. */
@@ -60,6 +70,16 @@ export function createBustle(materials: DataArrayTexture, shade: Parameters<type
     build.wheels(b, [-3.2, 3.1], 1.1, 0.48, 0, 0.16);
   });
 
+  // The surveillance radar: a bent grid on a short mast, one turn in five seconds
+  const mast: One = { at: [447, 14, 0] };
+  add(mast, () => { for (const s of [-1, 1]) for (const t of [-1, 1]) b.bar([s * 2, 0, t * 2], [s * 1.1, 12, t * 1.1], 0.22, plain(0.5, 0.12, 0.05)); for (const y of [4, 8]) b.box(0, y, 0, 3.1, 0.14, 3.1, white); b.box(0, 12, 0, 3, 0.3, 3, white); b.lathe(0, 0, [[0.5, 12.3], [0.4, 13.4]], white, 8); });
+  add({ at: [447, 14, 0], spin: 1.26 }, () => {
+    const n = 8; for (let i = 0; i < n; i++) { const at = (k: number): [number, number] => { const t = (k / n - 0.5) * 2; return [0.9 * t * t - 0.5, t * 4.2]; }, [x0, z0] = at(i), [x1, z1] = at(i + 1); b.quad([x0, 13.7, z0], [x1, 13.7, z1], [x1 + 0.35, 16.1, z1], [x0 + 0.35, 16.1, z0], orange); b.quad([x1 + 0.02, 13.7, z1], [x0 + 0.02, 13.7, z0], [x0 + 0.37, 16.1, z0], [x1 + 0.37, 16.1, z1], plain(0.4, 0.4, 0.4)); }
+    b.bar([0.2, 13.4, 0], [-1.9, 13.9, 0], 0.16, white); b.box(-2, 13.75, 0, 0.35, 0.4, 0.8, white);
+  });
+
+  // From here on people only: from afar they are not drawn
+  const machines = b.corners;
   // Two or three at every jet, some of them busy with something
   STANDS.forEach((z, i) => {
     if (i === 2) return;
@@ -70,14 +90,6 @@ export function createBustle(materials: DataArrayTexture, shade: Parameters<type
   // Others on their way between the jets, the hangars and the headquarters
   const paths = [way([[352, -230], [330, -190], [329, -120], [354, -96]]), way([[386, 20], [360, 34], [340, 92], [358, 128], [384, 100]]), way([[389, -222], [368, -206], [345, -150], [370, -100], [388, -120]])];
   paths.forEach((p, k) => { for (let i = 0; i < 2; i++) add({ way: p, speed: 1.35, from: k * 31 + i * (k === 1 ? 1.4 : 47), walks: true }, () => person(b, i ? sage : olive, k === 2 && i ? yellow : null, 'walk', i ? white : olive)); });
-
-  // The surveillance radar: a bent grid on a short mast, one turn in five seconds
-  const mast: One = { at: [447, 14, 0] };
-  add(mast, () => { for (const s of [-1, 1]) for (const t of [-1, 1]) b.bar([s * 2, 0, t * 2], [s * 1.1, 12, t * 1.1], 0.22, plain(0.5, 0.12, 0.05)); for (const y of [4, 8]) b.box(0, y, 0, 3.1, 0.14, 3.1, white); b.box(0, 12, 0, 3, 0.3, 3, white); b.lathe(0, 0, [[0.5, 12.3], [0.4, 13.4]], white, 8); });
-  add({ at: [447, 14, 0], spin: 1.26 }, () => {
-    const n = 8; for (let i = 0; i < n; i++) { const at = (k: number): [number, number] => { const t = (k / n - 0.5) * 2; return [0.9 * t * t - 0.5, t * 4.2]; }, [x0, z0] = at(i), [x1, z1] = at(i + 1); b.quad([x0, 13.7, z0], [x1, 13.7, z1], [x1 + 0.35, 16.1, z1], [x0 + 0.35, 16.1, z0], orange); b.quad([x1 + 0.02, 13.7, z1], [x0 + 0.02, 13.7, z0], [x0 + 0.37, 16.1, z0], [x1 + 0.37, 16.1, z1], plain(0.4, 0.4, 0.4)); }
-    b.bar([0.2, 13.4, 0], [-1.9, 13.9, 0], 0.16, white); b.box(-2, 13.75, 0, 0.35, 0.4, 0.8, white);
-  });
 
   const g = b.geometry(), who = new Float32Array(b.size), poses = ones.map(() => new Vector4()), swing = new Float32Array(ones.length);
   for (let i = 0, k = 0; i < who.length; i++) { if (i >= ends[k]) k++; who[i] = k; }
@@ -139,6 +151,8 @@ export function createBustle(materials: DataArrayTexture, shade: Parameters<type
       // From four kilometres a truck is about a pixel.
       group.visible = Math.hypot(eye.x - 400, eye.z - 200) < 4000 && eye.y < 3000;
       if (!group.visible) return;
+      // From 1.2 km a person is two or three pixels tall on a phone.
+      g.setDrawRange(0, Math.hypot(eye.x - 350, eye.z) < 1200 ? Infinity : machines);
       cast.visible = !WEATHER.uRain.value && !WEATHER.uFog.value && !WEATHER.uNight.value;
       lamps.visible = !!(WEATHER.uNight.value || WEATHER.uRain.value || WEATHER.uFog.value || WEATHER.uDawn.value); lamps.material.uniforms.time.value = time;
       ones.forEach((o, i) => {

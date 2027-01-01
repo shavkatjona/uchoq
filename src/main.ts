@@ -54,6 +54,7 @@ import { Assist, Steady } from './sim/assist';
 import { Guard } from './sim/guard';
 import { Low } from './sim/low';
 import { EARNED, TRIED } from './sim/rank';
+import { createPace } from './pace';
 import { CROSS, gliding, isTrial, type Trial } from './sim/trial';
 import { createSight } from './ui/sight';
 import { Pilot, wobble } from './sim/pilot';
@@ -186,7 +187,7 @@ const sound = new Sound();
 /** What the jet did in this flight, for the film */
 const record = new Tape();
 const radio = new Radio((from, length, clear) => { sound.speak(from, length, clear); if (mode === 'flying') record.notes.push({ t: elapsed, kind: 'speak', from, length, clear }); }, () => sound.hush());
-const glass = createGlass($('cockpit')), canopy = createCanopy($('cockpit'));
+const glass = createGlass($('cockpit')), canopy = createCanopy($('tubes'));
 /** Where the jet stands while the menu is open */
 const hall = createHangar(renderer);
 const flight = new Flight(), pilot = new Pilot(), sight = createSight($('hud'));
@@ -327,7 +328,7 @@ const mouse = matchMedia('(hover: hover) and (pointer: fine)');
 let ahead!: View;
 const head = { x: 0, y: 0 };
 /** Further than the picture of the panel reaches the head turns for real: to the left and up, in radians. `aim` is the whole angle to the side. */
-const gaze = { aim: 0, side: 0, up: 0, lean: 0, key: 0 };
+const gaze = { aim: 0, side: 0, up: 0, lean: 0, key: 0, /** How fast the head turns, radians a second */ pace: 0 };
 /** Whether the world is drawn over the full height of the screen, because the panel has moved out of the way */
 let tall = false;
 let canvasHeight = 0, lastTop = 190;
@@ -431,7 +432,10 @@ function turnHead(dt: number) {
   const enemy = hunted(), chase = enemy ? v.copy(enemy).sub(flight.pos).applyQuaternion(headTilt.copy(flight.quat).invert()) : null, chaseUp = chase ? Math.atan2(chase.y, Math.hypot(chase.x, chase.z)) : 0, chaseAside = chase ? Math.atan2(chase.x, -chase.z) : 0;
   const across = !chase && beside(mission) && mode === 'flying' && !want.x && !want.y && meet.looking ? v.copy(meet.big.pos).sub(flight.pos).applyQuaternion(headTilt.copy(flight.quat).invert()) : null;
   const goal = chase ? clamp(-chaseAside, -OVER, OVER) : key ? gaze.key : across ? clamp((wide ? 0.42 : 0.2) - Math.atan2(across.x, -across.z), -1.1, 0) : Math.sign(want.x) * Math.min(OVER, Math.abs(want.x) / F + 2.2 * Math.max(0, far - 0.2) ** 1.4);
-  gaze.aim += clamp((goal - gaze.aim) * k, -6 / heavy * dt - (snap ? 9 : 0), 6 / heavy * dt + (snap ? 9 : 0));
+  // A head has a weight: it needs a tenth of a second to reach its full speed.
+  const most = 6 / heavy, gain = most * 10 * dt, was = gaze.aim;
+  gaze.aim += snap ? (goal - gaze.aim) * k : clamp((goal - gaze.aim) * k, Math.max(-most, Math.min(gaze.pace, 0) - gain) * dt, Math.min(most, Math.max(gaze.pace, 0) + gain) * dt);
+  gaze.pace = dt > 0 && !snap ? (gaze.aim - was) / dt : 0;
   if (Math.abs(gaze.aim) < 1e-4) gaze.aim = 0;
   const edge = Math.atan(reach.x / F) * 0.85, past = Math.max(0, Math.abs(gaze.aim) - edge), left = Math.min(Math.abs(gaze.aim), edge) * (1 - smooth(past / 0.9));
   const round_ = smooth((Math.abs(gaze.aim) - left) / 0.5);
@@ -552,16 +556,27 @@ const outline = Array.from({ length: 9 }, () => new Vector3());
 const nudge = new Quaternion();
 
 /** How far the outside camera is led round the jet, and up, in radians */
-const round = { x: 0, y: 0 };
+const round = { x: 0, y: 0, fast: 0, lift: 0 };
+/** One step of a spring that never swings past its goal: it sets off and stops gently. Gives back the new distance from the goal and the new speed. */
+function glide(off: number, speed: number, pace: number, dt: number): [number, number] { const a = (speed + pace * off) * dt, e = Math.exp(-pace * dt); return [(off + a) * e, (speed - pace * a) * e]; }
 
-/** Turns the outside camera, and moves it back if it must, until the whole jet is on the screen and above the controls. */
-function frameJet() {
+/** How far a wing tip `at` is brought back so that it never passes `edge`: nothing well inside, then more and more, without a corner */
+function yields(at: number, edge: number, room = 0.16) { const u = Math.max(0, at - edge + room); return u - room * (1 - Math.exp(-u / room)); }
+
+/** How much farther back the outside camera stands for the whole jet to be seen, and how far it is turned for that, in radians */
+const framing = { back: 1, side: 0, up: 0 }, stood = new Vector3(), faced = new Quaternion();
+
+/** Turns the outside camera, and moves it back if it must, until the whole jet is on the screen and above the controls.
+    It gets there in a moment, not at once: the figures move when a hint comes or goes, and in a roll another wing tip or fin is the outermost from one frame to the next. */
+function frameJet(dt: number, fresh: boolean) {
+  stood.copy(eye.position); faced.copy(eye.quaternion);
+  let back = 1, side_ = 0, up_ = 0;
   const { cg, lamps: { red: [tip, y, z] } } = craft.plane.look;
   // On an upright phone the numbers for speed and height stand across the top, and in most missions a second row: the nose stays below them.
   const top = 1 - 2 * (wide ? Math.min(0.12, 60 / canvasHeight) : Math.min(0.28, (skyTop() + 112 + (['takeoff', 'landing', 'free', 'learn'].includes(mission) ? 0 : 46)) / canvasHeight)), side = 0.94;
   const bottom = wide ? -0.8 : 1 - 2 * Math.min(1, (controlsTop() - 8) / canvasHeight);
   const tan = Math.tan(eye.fov * Math.PI / 360);
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0, first = true; i < 7; i++) {
     outline[0].set(0, 0, -cg);
     for (const s of [0, 1]) {
       const m = s ? 1 : -1;
@@ -571,32 +586,42 @@ function frameJet() {
       outline[7 + s].set(m * 1.9, 3.5, 15.4 - cg);
     }
     eye.updateMatrixWorld();
-    let left = 9, right = -9, low = 9, high = -9;
+    let left = 9, right = -9, low = 9, high = -9, east = 0, west = 0;
     for (const p of outline) {
       p.applyQuaternion(flight.quat).add(flight.pos).applyMatrix4(eye.matrixWorldInverse);
       // A point beside or behind the camera has no place on the screen: treat it as very near.
       p.z = Math.min(p.z, -2);
       p.applyMatrix4(eye.projectionMatrix);
-      left = Math.min(left, p.x); right = Math.max(right, p.x); low = Math.min(low, p.y); high = Math.max(high, p.y);
+      left = Math.min(left, p.x); right = Math.max(right, p.x); east += Math.exp(14 * p.x); west += Math.exp(-14 * p.x); low = Math.min(low, p.y); high = Math.max(high, p.y);
     }
-    const big = Math.max((right - left) / (2 * side), (high - low) / (top - bottom));
-    if (big > 1) {
-      v.copy(eye.position).sub(flight.pos).multiplyScalar(big * 1.01);
+    const big = Math.max((right - left) / (2 * side - 0.1), (high - low) / (top - bottom));
+    if (big > 1.001) {
+      back *= big; v.copy(eye.position).sub(flight.pos).multiplyScalar(big);
       eye.position.copy(flight.pos).add(v);
       eye.position.y = Math.max(eye.position.y, groundHeight(eye.position.x, eye.position.z) + 2.5);
       continue;
     }
     // Only as far as needed, so the picture never jumps.
-    const x = Math.max(0, right - side) + Math.min(0, left + side);
+    // Sideways it gives way early and softly: stopped short at the edge, the jet jerks back while it rolls out of a turn.
+    // `east` and `west` pass smoothly from the fin to the wing tip when another one becomes the outermost.
+    const x = !first ? Math.max(0, right - side) + Math.min(0, left + side) : yields(Math.log(east) / 14, side) - yields(Math.log(west) / 14, side);
+    first = false;
     const up = Math.max(0, high - top) + Math.min(0, low - bottom);
     if (Math.abs(x) < 0.002 && Math.abs(up) < 0.002) break;
-    nudge.set(Math.atan(up * tan) / 2, -Math.atan(x * tan * eye.aspect) / 2, 0, 1).normalize();
-    eye.quaternion.multiply(nudge);
+    const pitch = Math.atan(up * tan), yaw = -Math.atan(x * tan * eye.aspect); up_ += pitch; side_ += yaw;
+    eye.quaternion.multiply(nudge.set(pitch / 2, yaw / 2, 0, 1).normalize());
   }
+  const k = fresh ? 1 : 1 - Math.exp(-dt * 5);
+  framing.back += (back - framing.back) * k; framing.side += (side_ - framing.side) * k; framing.up += (up_ - framing.up) * k;
+  eye.position.copy(stood).sub(flight.pos).multiplyScalar(framing.back).add(flight.pos);
+  eye.position.y = Math.max(eye.position.y, groundHeight(eye.position.x, eye.position.z) + 2.5);
+  eye.quaternion.copy(faced).multiply(nudge.set(framing.up / 2, framing.side / 2, 0, 1).normalize());
 }
 
 /** The camera beside the way: where it stands, and for how many more seconds */
-const post = { at: new Vector3(), left: 0, side: 1 }, push = new Vector3(), before = new Vector3();
+const post = { at: new Vector3(), left: 0, side: 1 }, push = new Vector3(), before = new Vector3(), dodge = new Vector3();
+/** A jet that turns towards the camera does not come nearer to it than this, in m: the camera gives way in time. */
+const APART = 25;
 
 /** Puts it where the jet will be in about two seconds, a little aside, so that the jet rushes past. */
 function standAhead() {
@@ -609,7 +634,7 @@ function standAhead() {
     post.at.copy(flight.pos).addScaledVector(look, t).addScaledVector(push, t * t / 2).addScaledVector(v, s * (17 + way * 0.03));
     if (!flight.onGround) post.at.y += s * 5 - 3;
     post.at.y = Math.max(post.at.y, groundHeight(post.at.x, post.at.z) + (flight.onGround ? 1.7 : 4));
-    post.left = t + 1.1;
+    post.left = t + 1.1; dodge.set(0, 0, 0);
     // Not behind a hill
     let clear = true;
     for (let k = 0.15; k < 0.95; k += 0.16) { v.lerpVectors(post.at, flight.pos, k); if (v.y < groundHeight(v.x, v.z) + 1.5) clear = false; }
@@ -621,6 +646,15 @@ function watchPass(dt: number) {
   if (dt > 0 && !snap) push.lerp(v.copy(flight.vel).sub(before).divideScalar(dt).clampLength(0, 90), 1 - Math.exp(-dt * 5)); else push.set(0, 0, 0);
   before.copy(flight.vel); snap = false;
   if (mode === 'flying' && ((post.left -= dt) <= 0 || post.at.distanceTo(flight.pos) > 900)) standAhead();
+  if (!flight.onGround && mode === 'flying') {
+    // Where will it pass, the way it turns just now?
+    const t = clamp(v.copy(post.at).sub(flight.pos).dot(flight.vel) / Math.max(flight.vel.lengthSq(), 900), 0, 2);
+    v.addScaledVector(flight.vel, -t).addScaledVector(push, -t * t / 2);
+    const miss = Math.max(v.length(), 0.1);
+    v.multiplyScalar(t > 0 && miss < APART ? Math.min((APART - miss) / Math.max(t, 0.2), 45) / miss : 0);
+    dodge.lerp(v, 1 - Math.exp(-dt * 8)); post.at.addScaledVector(dodge, dt);
+    post.at.y = Math.max(post.at.y, groundHeight(post.at.x, post.at.z) + 4);
+  }
   const far = post.at.distanceTo(flight.pos);
   eye.position.copy(post.at); eye.up.set(0, 1, 0); eye.lookAt(flight.pos);
   // Held by hand, and shaken by the air of a close pass
@@ -640,7 +674,7 @@ function watchEnd() {
 }
 
 /** How far the outside camera has dropped back, 0 to 1 */
-let aback = 0;
+let aback = 0, abackWish = 0;
 
 /** The menu's camera in the hangar: on an upright screen high before the nose, so that the jet lies along the picture; on a wide one low beside it.
     `lens`: the angle a picture as wide as 100 takes of it, `tall`: the share of that which the jet needs in height. */
@@ -689,17 +723,21 @@ function placeCamera(dt: number) {
     // Left behind a little when the jet speeds up.
     // While flares leave, the camera drops back to see them fall away, and then closes up again.
     const thrown = (mission === 'strike' ? strike.flares : mission === 'duel' ? duel.decoys.list : []).some((a) => a.age < 1.5);
-    aback += ((thrown ? 1 : 0) - aback) * (snap ? 1 : 1 - Math.exp(-dt * (thrown ? 3.2 : 1.3)));
+    // It sets off gently: eased once only, it would leap seven metres in the first picture.
+    abackWish += ((thrown ? 1 : 0) - abackWish) * (snap ? 1 : 1 - Math.exp(-dt * (thrown ? 4.2 : 2.2))); aback += (abackWish - aback) * (snap ? 1 : 1 - Math.exp(-dt * (thrown ? 4.2 : 2.2)));
     const far = 24 - 4.5 * widened + 0.45 * pull + 70 * aback;
     // A finger or the right mouse button walks the camera round the jet. Let go, and it comes back.
-    const drag = controls.look(), ease = snap ? 1 : 1 - Math.exp(-dt * 7), free = drag.y > -9000;
+    const drag = controls.look(), free = drag.y > -9000;
     const enemy = hunted(); let side = free ? clamp(-drag.x * 0.009, -Math.PI, Math.PI) : 0, high = free ? clamp(drag.y * 0.006, -0.15, 1.2) : 0.6;
     if (enemy) {
       // The camera stands so that the jet is between it and the enemy: both are in the picture.
       v.copy(enemy).sub(flight.pos); side = Math.atan2(course.z * v.x - course.x * v.z, course.x * v.x + course.z * v.z); high = clamp(0.12 - Math.atan2(v.y, Math.hypot(v.x, v.z)), -0.9, 0.9);
     }
-    const turn_ = side - round.x; round.x += Math.atan2(Math.sin(turn_), Math.cos(turn_)) * (enemy && !snap ? 1 - Math.exp(-dt * 4) : ease); round.x = Math.atan2(Math.sin(round.x), Math.cos(round.x));
-    round.y += (high - round.y) * ease;
+    // A finger is followed closely. Towards an enemy, and back behind the jet, the camera swings like something with a weight.
+    const off = Math.atan2(Math.sin(round.x - side), Math.cos(round.x - side)), pace = enemy ? 6 : free && (drag.x || drag.y) ? 20 : 9;
+    if (snap) { round.x = side; round.y = high; round.fast = round.lift = 0; }
+    else { const [x, fast] = glide(off, round.fast, pace, dt), [y, lift] = glide(round.y - high, round.lift, pace, dt); round.x = side + x; round.fast = fast; round.y = high + y; round.lift = lift; }
+    round.x = Math.atan2(Math.sin(round.x), Math.cos(round.x));
     const aside = Math.min(1, Math.hypot(round.x, round.y) * 2.5);
     // At the shelter there is a wall behind the jet: there it is seen from the front, and the camera walks back as it rolls out.
     const door = way.active ? 2.45 * (1 - smooth((way.at - 6) / 40)) : 0;
@@ -719,7 +757,7 @@ function placeCamera(dt: number) {
     v.set(0, 1, 0).applyQuaternion(flight.quat).addScaledVector(course, -v.dot(course)).multiplyScalar(level * (1 - aside));
     eye.up.set(0, 1, 0).lerp(v, 0.35).normalize();
     eye.lookAt(look);
-    frameJet();
+    frameJet(dt, fresh);
     // The one who follows shares a little of the ride.
     const s = roughness() * 0.0009;
     eye.quaternion.multiply(headTilt.set(wobble(clock * 15, 3) * s, wobble(clock * 13, 4) * s, 0, 1).normalize());
@@ -1640,15 +1678,10 @@ stage.addEventListener('pointerup', (e) => {
 });
 
 // Slow phones get fewer pixels instead of fewer frames, and with them fine ground only from closer by: more than half of the drawing time goes there.
-let slow = 0, fast = 0;
+const pace = createPace();
 function adapt(dt: number) {
   if (dt > 1) return;
-  slow = dt > 1 / 25 ? slow + 2 : dt > 1 / 42 ? slow + 1 : Math.max(0, slow - 1);
-  fast = dt < 1 / 55 ? fast + 1 : 0;
-  const max = sharpest();
-  let next = ratio;
-  if (slow > 40) { next = Math.max(0.65, ratio * 0.82); slow = 0; }
-  else if (fast > 900 && ratio < max) { next = Math.min(max, ratio * 1.1); fast = 0; }
+  const max = sharpest(), next = pace.step(dt, ratio, max);
   if (next !== ratio) {
     ratio = next; THRIFT.value = ratio > max * 0.8 ? 1 : ratio > max * 0.6 ? 2 : 3.5;
     renderer.setPixelRatio(ratio);
@@ -1737,7 +1770,7 @@ function frame(now: number) {
   if (mode === 'flying' && !entry.on && !(mission === 'learn' && lesson.still)) {
     elapsed += dt;
     if (!taught) controls.update(dt);
-    if (!taught && easy() && !flight.onGround && pilot.out <= 0) { const { x, y } = controls.hand(); assist.fly(flight, x, y, dt, mission !== 'strike' && mission !== 'race' && mission !== 'low', mission === 'race' || (mission === 'strike' && strike.phase === 'run') ? GORGE : null); } else assist.reset();
+    if (!taught && easy() && !flight.onGround && pilot.out <= 0) { const { x, y } = controls.hand(); assist.fly(flight, x, y, dt, mission === 'strike' ? strike.passed || strike.phase === 'home' : mission !== 'race' && mission !== 'low', mission === 'race' || (mission === 'strike' && strike.led(flight)) ? GORGE : null, mission === 'race' || strike.phase === 'attack'); } else assist.reset();
     const wide = taught || pilot.out > 0 ? null : mission === 'duel' ? duel.miss(flight, apart_) : mission === 'range' ? range.miss(flight, apart_) : null; if (wide) steady.aim(flight, wide.right, wide.up, dt); else steady.reset();
     if (pilot.out > 0) Object.assign(flight.controls, { pitch: 0, roll: 0, yaw: 0 });
     // Between rock walls it is switched off, as its pilots may: it only knows the way straight on, and would pull out of every bend.
@@ -1904,7 +1937,7 @@ function frame(now: number) {
   // Rain falls from the grey lid down, not above it. A cloud is white from the inside, and darker on the panel.
   const flown = mode === 'flying' || mode === 'paused', look_ = inside ? view.boresight : MIDDLE;
   if (!inside) { MIDDLE.x = width / 2; MIDDLE.y = canvasHeight / 2; }
-  canopy.draw(mode === 'paused' ? 0 : dt, flown && !entry.on ? inCloud(eye.position) * (1 - inDeck(eye.position.y)) : 0, inside && flown ? falling() : 0, flight.speed, look_.x, look_.y, width, canvasHeight, inside);
+  canopy.draw(mode === 'paused' ? 0 : dt, flown && !entry.on ? inCloud(eye.position) * (1 - inDeck(eye.position.y)) : 0, inside && flown ? falling() : 0, flight.speed, look_.x, look_.y, width, canvasHeight, inside, amplified && !$('nvc').hidden);
   glass.draw(eye, flight.quat, inside && flown && !entry.on ? 1 - canopy.white : 0, width, canvasHeight);
   cheer();
   if (entry.on) { if (mode === 'flying') radio.update(dt, { flight, plane: craft.plane, mission, elapsed, range, strike, duel, race, meet, way, low, trial, weather, taught, chapter }); }

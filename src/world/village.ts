@@ -7,14 +7,32 @@ import town from './town.json';
 export const TURN = 0.42, BLOCK = 256, COS = Math.cos(TURN), SIN = Math.sin(TURN);
 /** Middle of the streets painted in town.webp, in metres across a block; the wide street runs the other way at its edge. */
 export const LANES = [0, 66, 130, 194];
-export const local = (x: number, z: number) => [COS * x - SIN * z, SIN * x + COS * z] as const;
-export const world = (u: number, v: number) => [COS * u + SIN * v, -SIN * u + COS * v] as const;
+/** The same turn without the bends: for what runs dead straight across the land, like a power line. */
+export const straight = { local: (x: number, z: number) => [COS * x - SIN * z, SIN * x + COS * z] as const, world: (u: number, v: number) => [COS * u + SIN * v, -SIN * u + COS * v] as const };
+/** Nobody laid the streets out with a ruler: they swing to and fro by some sixty metres, and the fields with them (how much is a guess). */
+const swing = (u: number) => 60 * Math.sin(u / 265) + 10 * Math.sin(u / 97 + 1), lean = (v: number) => 46 * Math.sin(v / 285 + 0.6);
+/** From the map to the grid of streets and fields, and back */
+export const local = (x: number, z: number) => { const [u, v] = straight.local(x, z), b = v + swing(u); return [u + lean(b), b] as const; };
+export const world = (u: number, v: number) => { const a = u - lean(v); return straight.world(a, v - swing(a)); };
+/** How a thing that looks along the streets here (or across them) is turned about the vertical */
+export const heading = (u: number, v: number, across = false) => { const [x0, z0] = world(u, v), [x1, z1] = world(u + (across ? 0 : 1), v + (across ? 1 : 0)); return Math.atan2(z0 - z1, x1 - x0); };
+/** The same for the shaders: `gridded` from the map to the grid, `mapped` back */
+export const GRID = `
+  vec2 gridded(vec2 p){ vec2 q = vec2(${COS.toFixed(6)} * p.x - ${SIN.toFixed(6)} * p.y, ${SIN.toFixed(6)} * p.x + ${COS.toFixed(6)} * p.y); q.y += 60.0 * sin(q.x / 265.0) + 10.0 * sin(q.x / 97.0 + 1.0); q.x += 46.0 * sin(q.y / 285.0 + 0.6); return q; }
+  vec2 mapped(vec2 q){ q.x -= 46.0 * sin(q.y / 285.0 + 0.6); q.y -= 60.0 * sin(q.x / 265.0) + 10.0 * sin(q.x / 97.0 + 1.0); return vec2(${COS.toFixed(6)} * q.x + ${SIN.toFixed(6)} * q.y, ${COS.toFixed(6)} * q.y - ${SIN.toFixed(6)} * q.x); }`;
 
 type TownAt = (x: number, z: number) => number;
 
 /** What stands where: `at` is the middle and a number of its own from 0 to 1, `size` its extent and which way the street lies. */
 const PLACE = `attribute vec4 at, size; varying vec3 q, w; flat varying vec3 half_; flat varying float part, own, street;
-  vec3 stand(vec3 p){ return at.xyz + vec3(${COS.toFixed(6)} * p.x + ${SIN.toFixed(6)} * p.z, p.y, ${(-SIN).toFixed(6)} * p.x + ${COS.toFixed(6)} * p.z); }`;
+  // Yard walls lean as the grid does, so that they stay on their plots; a house keeps its square corners and only turns with the street.
+  vec3 stand(vec3 p, bool house){
+    float a = ${COS.toFixed(6)} * at.x - ${SIN.toFixed(6)} * at.z, b = ${SIN.toFixed(6)} * at.x + ${COS.toFixed(6)} * at.z + 60.0 * sin(a / 265.0) + 10.0 * sin(a / 97.0 + 1.0);
+    float bend = -(60.0 / 265.0 * cos(a / 265.0) + 10.0 / 97.0 * cos(a / 97.0 + 1.0)), u, v;
+    if (house) { vec2 t = vec2(1.0, bend) / sqrt(1.0 + bend * bend); u = t.x * p.x - t.y * p.z; v = t.y * p.x + t.x * p.z; }
+    else { u = p.x - 46.0 / 285.0 * cos(b / 285.0 + 0.6) * p.z; v = p.z + bend * u; }
+    return at.xyz + vec3(${COS.toFixed(6)} * u + ${SIN.toFixed(6)} * v, p.y, ${COS.toFixed(6)} * v - ${SIN.toFixed(6)} * u);
+  }`;
 
 /** Whitewash, clay, yellow brick, grey blocks: the walls of the valley's villages (tones by judgement, not measured) */
 const WALLS = `
@@ -57,7 +75,7 @@ function houseMaterial() {
         if (roof.x < 0.0 && p.y > 0.9) p = vec3(p.x, 0.80, p.z); // a vine on its frame is only a little arched
         if (p.y > 0.9) p.x -= sign(p.x) * (inset + (hipped ? abs(p.x) - 0.5 : 0.0));
         q = p * size.xyz; half_ = size.xyz * vec3(0.5, 0.62, 0.5); own = at.w; street = size.w; top = roof;
-        w = stand(q); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+        w = stand(q, true); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
       }`,
     fragmentShader: `varying vec3 q, w; flat varying vec3 half_, top; flat varying float part, own, street;
       ${AIR}${WALLS}
@@ -137,7 +155,7 @@ function fenceMaterial() {
         // Beyond some hundred metres a wall two metres high is less than a pixel: it sinks into its painted line.
         float away = distance(cameraPosition.xz, at.xz), high = (part < 0.5 ? 2.1 + 0.5 * fract(own * 5.1) : 1.75) * smoothstep(620.0, 480.0, away);
         q = vec3((position.x - 0.5) * size.x + kind.y, position.y * (high + 1.0) - 1.0, ((position.z - 0.5) * size.z + kind.z) * -street);
-        w = stand(q); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+        w = stand(q, false); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         if (away > 620.0 || (part > 1.5 && street > 0.0)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }`,
     fragmentShader: `varying vec3 q, w; flat varying vec3 half_; flat varying float part, own, street;
