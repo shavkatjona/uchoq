@@ -46,8 +46,8 @@ export const WALLS = `
   /** One where a is inside from..to, with an edge as soft as a pixel */
   float within(float a, float from, float to, float px){ return smoothstep(from - px, from + px, a) * smoothstep(to + px, to - px, a); }
   vec3 lit(vec3 c, vec3 n, float open){
-    float sun = max(dot(n, SUN), 0.0) * open * (1.0 - 0.85 * smoothstep(0.25, 0.6, dull)) * (1.0 - uRain) * mix(1.0, 0.8, uDawn);
-    return c * (vec3(1.0, 0.92, 0.79) * sun * 1.75 + mix(vec3(0.42, 0.50, 0.60), vec3(0.70, 0.715, 0.73), uRain) * (0.62 + 0.38 * n.y) * (0.75 + 0.25 * open) + vec3(0.10, 0.085, 0.06) * max(0.3 - n.y, 0.0));
+    float sun = max(dot(n, SUN), 0.0) * open * (1.0 - 0.85 * smoothstep(0.25, 0.6, dull)) * (1.0 - murk(w.y)) * mix(1.0, 0.8, uDawn);
+    return c * (vec3(1.0, 0.92, 0.79) * sun * 1.75 + mix(vec3(0.42, 0.50, 0.60), vec3(0.70, 0.715, 0.73), murk(w.y)) * (0.62 + 0.38 * n.y) * (0.75 + 0.25 * open) + vec3(0.10, 0.085, 0.06) * max(0.3 - n.y, 0.0));
   }
   /** Rain: clay, plaster and slate drink it and turn dark; on a roof a film of water shows the sky, the more the flatter it is seen. */
   vec3 soaked(vec3 c, float much){ return c * mix(1.0, much, uRain); }

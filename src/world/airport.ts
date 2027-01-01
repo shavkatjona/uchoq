@@ -160,6 +160,8 @@ function paving(a: Assets, mirror: ReturnType<typeof createMirror>['uniforms']) 
           }
           c = mix(c, c * 0.62 + back * (0.03 + 0.92 * pow(flat2, 4.0)), pool * (kind == 2.0 ? 0.96 : 0.85) * uRain);
         }
+        // Fog lays dew on it: darker, without the sun's warm tone, and at a flat angle a dull sheen of the white air
+        if (uFog > 0.0) { c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1))) * vec3(0.94, 1.0, 1.06), 0.55) * (0.66 - 0.14 * clamp(0.5 + 2.2 * g3.b + g2.r, 0.0, 1.0)); if (kind < 3.5) c += FOGGY * 0.30 * pow(1.0 - min(abs(ray.y) / d, 1.0), 4.0) * (0.7 + 1.5 * g3.r + 0.8 * g2.g); }
         // Under the jet little of the sky is seen: a soft shade below the body and wings, a dark one where each tyre stands
         if (jet.w > 0.0) {
           vec2 off = p - jet.xy, q = vec2(dot(off, vec2(cos(jet.z), -sin(jet.z))), dot(off, vec2(sin(jet.z), cos(jet.z))));
@@ -740,6 +742,7 @@ function lights(points: number[], colors: number[], size: number, day = 1, rows?
         // A lamp is seen through fog about three times as far as a painted line.
         if (uFog > 0.0) f *= 2.2 * exp(-d * clamp((${FOG_TOP.toFixed(1)} - position.y) / max(cameraPosition.y - position.y, 1.0), 0.0, 1.0) / ${(FOG_THICK * 0.95).toFixed(1)});
         if (uDeck > 0.0) f *= exp(-d * clamp((cameraPosition.y - ${LID.toFixed(1)}) / max(cameraPosition.y - position.y, 1.0), 0.0, 1.0) / 200.0); // nothing shines through the rain cloud
+        if (uFog > 0.0) f *= mix(1.0, 0.25, smoothstep(${FOG_TOP.toFixed(1)}, ${(FOG_TOP + 300).toFixed(1)}, cameraPosition.y)); // from above, the sunlit white top outshines them
         gl_PointSize = clamp(size * scale * 900.0 / d * (1.0 + 1.3 * uNight + uFog), 1.9 * scale * (1.0 + 0.35 * uNight), (9.0 + 9.0 * uNight + 9.0 * uFog) * scale);
         ${rows ? `gl_PointSize *= mix(0.55, 1.0, step(0.2, position.y)); // those sunk into the runway are small
         // Lamps nearer together than the dots they are drawn as share their light: a row far off is a thin line, and seen from the side its lamps stand apart.

@@ -120,7 +120,7 @@ export function createTraffic(townAt: (x: number, z: number) => number, wet: (x:
         } else if (part < 2.5) { base = vec3(0.30, 0.285, 0.24) * (1.0 - 0.28 * within(fract(m.x / 0.82) - 0.5, 0.05, px.x / 0.82) * min(0.1 / px.x, 1.0)); matt = 0.8; }
         else base = part < 3.5 ? vec3(0.6) : vec3(0.25, 0.02, 0.015);
         float shine = part < 2.5 ? (1.0 - matt) * (mix(0.05, 0.08, glass) + 0.5 * pow(1.0 - max(dot(-v, n), 0.0), 4.0)) : 0.0;
-        vec3 o = base * (vec3(1.0, 0.92, 0.79) * max(dot(n, SUN), 0.0) * 1.6 * (1.0 - uRain) + vec3(0.42, 0.50, 0.60) * (0.62 + 0.38 * n.y)) + mix(vec3(0.12, 0.11, 0.08), skyColor(vec3(r.x, abs(r.y), r.z)), smoothstep(-0.06, 0.06, r.y)) * shine;
+        vec3 o = base * (vec3(1.0, 0.92, 0.79) * max(dot(n, SUN), 0.0) * 1.6 * (1.0 - murk(w.y)) + mix(vec3(0.42, 0.50, 0.60), vec3(0.66, 0.68, 0.70), uFog) * (0.62 + 0.38 * n.y)) + mix(vec3(0.12, 0.11, 0.08), mix(skyColor(vec3(r.x, abs(r.y), r.z)), FOGGY * 0.9, uFog), smoothstep(-0.06, 0.06, r.y)) * shine;
         vec3 lamp = part > 3.5 ? vec3(0.55, 0.02, 0.01) : part > 2.5 ? vec3(2.4, 2.1, 1.6) : vec3(0.0);
         gl_FragColor = vec4(air(o, ray, cameraPosition.y) + veil(lamp, ray, cameraPosition.y) * lit * max(uNight, 0.4 * uRain + 0.5 * uFog), 1.0);
         #include <tonemapping_fragment>
