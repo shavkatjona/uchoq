@@ -1,4 +1,4 @@
-import { BufferAttribute, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, type Vector3 } from 'three';
+import { BufferAttribute, CustomBlending, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, type Vector3 } from 'three';
 import { groundHeight } from '../sim/terrain-height';
 import { AIR, WEATHER } from './air';
 import { BLOCK, LANES, TURN, local, world } from './village';
@@ -16,7 +16,7 @@ const SHAPES: [Block, Block, Block, number][] = [
   [[-0.49, 0.49, -0.49, 0.49, 0, 0.35, 0.35, 0.40, 0.40], [0.235, 0.5, 0.245, 0.455, 0.22, 0.87, 0.84, 0.5, 0.465], [-0.5, 0.2, -0.5, 0.2, 0.37, 1, 1, 0.5, 0.5], 0.28],
 ];
 
-/** One mesh for all three: each point knows where it is in each shape. `face` holds the place on the side it belongs to, the part (0 body, 1 cabin, 2 load, 3 lamps in front, 4 behind) and the side (0 flank, 1 front, 2 back, 3 top). */
+/** One mesh for all three: each point knows where it is in each shape. `face` holds the place on the side it belongs to, the part (0 body, 1 cabin, 2 load, 3 lamps in front, 4 behind, 5 their light on the road) and the side (0 flank, 1 front, 2 back, 3 top). */
 function shape() {
   const at: number[][] = [[], [], []], face: number[] = [];
   const quad = (corners: (s: number) => number[][], part: number, side: number) => {
@@ -30,6 +30,7 @@ function shape() {
     quad(s => { const [, , a, b, , ya, yb, , l] = SHAPES[s][part] as Block; return [[a, ya, l], [b, yb, l], [b, yb, -l], [a, ya, -l]]; }, part, 3);
   }
   for (const k of [-1, 1]) for (const e of [1, -1]) quad(s => { const y = SHAPES[s][3], x = e * 0.502; return [[x, y - 0.045, k * 0.46], [x, y - 0.045, k * 0.3], [x, y + 0.045, k * 0.3], [x, y + 0.045, k * 0.46]]; }, e > 0 ? 3 : 4, 1);
+  quad(() => [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], 5, 3);
   const g = new InstancedBufferGeometry();
   ['position', 'van', 'lorry'].forEach((name, s) => g.setAttribute(name, new BufferAttribute(new Float32Array(at[s]), 3))); g.setAttribute('face', new BufferAttribute(new Float32Array(face), 4));
   return g;
@@ -37,7 +38,7 @@ function shape() {
 
 /** Cars in the streets of the villages and on the tracks between the fields. One draw call; each stands on its own patch of shade. */
 export function createTraffic(townAt: (x: number, z: number) => number, wet: (x: number, z: number) => boolean) {
-  const count = 300, g = shape(), at = new InstancedBufferAttribute(new Float32Array(count * 4), 4), size = new InstancedBufferAttribute(new Float32Array(count * 3), 3), tint = new InstancedBufferAttribute(new Float32Array(count * 3), 3);
+  const count = 300, g = shape(), at = new InstancedBufferAttribute(new Float32Array(count * 4), 4), size = new InstancedBufferAttribute(new Float32Array(count * 4), 4), tint = new InstancedBufferAttribute(new Float32Array(count * 3), 3);
   g.setAttribute('at', at); g.setAttribute('size', size); g.setAttribute('tint', tint); g.instanceCount = 0;
   let seed = 77; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
   // Most cars of the valley are white; some are small vans, a few are lorries, which keep out of the narrow streets (shares by judgement).
@@ -52,21 +53,33 @@ export function createTraffic(townAt: (x: number, z: number) => number, wet: (x:
     return { big, paint, field, along, row, way, parked, speed: ((field ? 7 : wide ? 11 : 5) + 5 * luck(way + 2)) * way, from: (taken[group]++ + 0.4 * rnd()) * SPAN / [50, 84, 84, 140][group] };
   });
   const m = new ShaderMaterial({
-    side: DoubleSide, uniforms: { ...WEATHER },
-    vertexShader: `attribute vec4 at, face; attribute vec3 size, tint, van, lorry; uniform float uNight; varying vec3 w, c, m, s; varying vec4 f; varying vec2 turn;
+    side: DoubleSide, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, uniforms: { ...WEATHER },
+    vertexShader: `attribute vec4 at, face; attribute vec4 size; attribute vec3 tint, van, lorry; uniform float uNight; varying vec3 w, c, m, s; varying vec4 f; varying vec2 turn; varying float lit;
       void main(){
-        vec3 q = size.y > 2.4 ? lorry : size.y > 1.6 ? van : position; f = face; c = tint; s = size; vec3 p = m = q * size; p.y += 0.02;
+        vec3 q = size.y > 2.4 ? lorry : size.y > 1.6 ? van : position; f = face; c = tint; s = size.xyz; lit = size.w; vec3 p = m = q * s; p.y += 0.02;
         // At night a lamp dazzles: from far off it looks larger than it is.
-        if (face.z > 2.5 && uNight > 0.0) { vec3 lamp = vec3(q.x, size.y > 2.4 ? 0.28 : size.y > 1.6 ? 0.38 : 0.43, sign(q.z) * 0.38) * size; p = lamp + (p - lamp) * (1.0 + clamp(distance(cameraPosition, at.xyz) / 70.0, 0.0, 7.0)) + vec3(sign(q.x) * 0.1, 0.0, 0.0); } float a = cos(at.w), b = sin(at.w); turn = vec2(a, b);
+        if (face.z > 2.5 && face.z < 4.5 && uNight * lit > 0.0) { vec3 lamp = vec3(q.x, size.y > 2.4 ? 0.28 : size.y > 1.6 ? 0.38 : 0.43, sign(q.z) * 0.38) * s; p = lamp + (p - lamp) * (1.0 + clamp(distance(cameraPosition, at.xyz) / 70.0, 0.0, 7.0)) + vec3(sign(q.x) * 0.1, 0.0, 0.0); } if (face.z > 4.5) p = m = vec3(mix(-0.5 * s.x - 5.0, 0.5 * s.x + 34.0, face.x), 0.12, 18.0 * (0.5 - face.y));
+        float a = cos(at.w), b = sin(at.w); turn = vec2(a, b);
         w = at.xyz + vec3(a * p.x + b * p.z, p.y, a * p.z - b * p.x);
-        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+        // The light on the road is drawn a little nearer than the road, where no slope can hide it; by day there is none.
+        gl_Position = face.z > 4.5 && uNight * lit == 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(face.z > 4.5 ? mix(w, cameraPosition, 0.02) : w, 1.0);
       }`,
-    fragmentShader: `varying vec3 w, c, m, s; varying vec4 f; varying vec2 turn;
+    fragmentShader: `varying vec3 w, c, m, s; varying vec4 f; varying vec2 turn; varying float lit;
       ${AIR}
       // 1 inside, 0 outside, soft over one pixel
       float within(float a, float half_, float px){ return clamp((half_ - abs(a)) / px + 0.5, 0.0, 1.0); }
       void main(){
-        vec3 ray = w - cameraPosition, n = normalize(cross(dFdx(m), dFdy(m))); n = vec3(turn.x * n.x + turn.y * n.z, n.y, turn.x * n.z - turn.y * n.x); if (dot(n, ray) > 0.0) n = -n;
+        vec3 ray = w - cameraPosition;
+        if (f.z > 4.5) {
+          // Two cones that run into one, and a little red behind
+          float x = m.x - 0.5 * s.x, back = -m.x - 0.5 * s.x, wide = 0.9 + 0.17 * max(x, 0.0);
+          vec3 glow = vec3(0.23, 0.205, 0.155) * smoothstep(0.3, 5.0, x) * exp(-max(x, 0.0) / 10.0) * smoothstep(34.0, 22.0, x) * (exp(-pow((m.z - 0.5) / wide, 2.0)) + exp(-pow((m.z + 0.5) / wide, 2.0))) + vec3(0.05, 0.003, 0.002) * step(0.0, back) * exp(-(back * back + m.z * m.z) / 5.0);
+          gl_FragColor = vec4((veil(glow, ray, cameraPosition.y) - veil(vec3(0.0), ray, cameraPosition.y)) * uNight, 0.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          return;
+        }
+        vec3 n = normalize(cross(dFdx(m), dFdy(m))); n = vec3(turn.x * n.x + turn.y * n.z, n.y, turn.x * n.z - turn.y * n.x); if (dot(n, ray) > 0.0) n = -n;
         vec3 v = normalize(ray), r = reflect(v, n), base = c; float part = f.z, side = f.w, glass = 0.0, matt = 0.0, big = step(2.4, s.y); vec3 px = fwidth(m) + 0.002; vec2 pu = fwidth(f.xy) + 0.001;
         if (part < 0.5) {
           // Wheels, the gap under the sills, doors, the plate and the grille are painted on.
@@ -95,12 +108,12 @@ export function createTraffic(townAt: (x: number, z: number) => number, wet: (x:
         float shine = part < 2.5 ? (1.0 - matt) * (mix(0.05, 0.08, glass) + 0.5 * pow(1.0 - max(dot(-v, n), 0.0), 4.0)) : 0.0;
         vec3 o = base * (vec3(1.0, 0.92, 0.79) * max(dot(n, SUN), 0.0) * 1.6 * (1.0 - uRain) + vec3(0.42, 0.50, 0.60) * (0.62 + 0.38 * n.y)) + mix(vec3(0.12, 0.11, 0.08), skyColor(vec3(r.x, abs(r.y), r.z)), smoothstep(-0.06, 0.06, r.y)) * shine;
         vec3 lamp = part > 3.5 ? vec3(0.55, 0.02, 0.01) : part > 2.5 ? vec3(2.4, 2.1, 1.6) : vec3(0.0);
-        gl_FragColor = vec4(air(o, ray, cameraPosition.y) + veil(lamp, ray, cameraPosition.y) * max(uNight, 0.4 * uRain + 0.5 * uFog), 1.0);
+        gl_FragColor = vec4(air(o, ray, cameraPosition.y) + veil(lamp, ray, cameraPosition.y) * lit * max(uNight, 0.4 * uRain + 0.5 * uFog), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   });
-  const mesh = new Mesh(g, m); mesh.frustumCulled = false;
+  const mesh = new Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 1; // after the ground, to which the light is added
   const wrap = (a: number, middle: number) => { const d = a - middle; return middle + d - Math.round(d / SPAN) * SPAN; };
   return {
     mesh,
@@ -118,7 +131,7 @@ export function createTraffic(townAt: (x: number, z: number) => number, wet: (x:
         const [u, v] = car.along ? [long, across + side] : [across - side, long], [x, z] = world(u, v), here = townAt(x, z);
         const off = car.field ? here > 0.2 || wet(x, z) || Math.max(Math.abs(x), Math.abs(z)) > 21_000 || Math.abs(groundHeight(x + 30, z) - groundHeight(x, z)) > 1 || (Math.abs(x) < 800 && Math.abs(z) < 2600) : here < 0.36;
         if (off) continue;
-        size.setXYZ(n, ...car.big); tint.setXYZ(n, ...car.paint); at.setXYZW(n++, x, groundHeight(x, z), z, TURN + (car.along ? (car.way > 0 ? 0 : Math.PI) : (car.way > 0 ? -1 : 1) * Math.PI / 2));
+        size.setXYZW(n, ...car.big, car.parked ? 0 : 1); tint.setXYZ(n, ...car.paint); at.setXYZW(n++, x, groundHeight(x, z), z, TURN + (car.along ? (car.way > 0 ? 0 : Math.PI) : (car.way > 0 ? -1 : 1) * Math.PI / 2));
       }
       // Only those that are really there are drawn.
       g.instanceCount = n; at.needsUpdate = size.needsUpdate = tint.needsUpdate = true;
