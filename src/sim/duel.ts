@@ -1,5 +1,6 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { PLANES, type Plane } from '../planes';
+import { guide, meet } from './missile';
 import { Flares, type Flare } from './flares';
 import { AB_GATE, clamp, type Flight } from './flight';
 import { Gun, type Ball } from './gun';
@@ -27,8 +28,14 @@ const CHASED = 60, TOUGH = 85;
 const ROUND = 5500, CRUISE = 160;
 /** Gun: worth firing within so many metres, and how near a round has to pass */
 export const REACH = 1300; const HIT = 8, G = 9.81;
-/** Missiles: speed, how fast they turn (radians a second), seconds they fly, how near they have to come. The player's are the better ones. */
-const OURS = { fast: 820, turn: 0.95, life: 15, fuse: 15, burn: 4 }, THEIRS = { fast: 520, turn: 0.6, life: 11, fuse: 13, burn: 11 };
+/** A missile of each kind, kg: rounded from what is published for those a real F-35A carries */
+const WEIGHS = { radar: 160, heat: 85 };
+/** Seconds a missile's motor burns, as it is drawn too */
+export const BURNS = 4.2;
+/** Missiles: motor and fins, seconds they fly, how near they have to come. The player's are the better ones. */
+const OURS = { push: 165, burn: BURNS, most: 45, late: 0.15, life: 15, fuse: 15 }, THEIRS = { push: 105, burn: BURNS, most: 30, late: 0.42, life: 13, fuse: 13 };
+/** Too slow to follow anybody any more, m/s: it gives up */
+const SPENT = 190;
 /** The player's missile is hard to fool: a flare draws it only so often, more often when it was let go from too far */
 const FOOLED = [0.35, 0.8];
 /** A flare draws a missile while it is this young and this near */
@@ -44,7 +51,7 @@ export const WORTH = { jet: 100, ace: 300, luck: 100, gun: 50, saved: 100 } as c
 export type Feat = { text: string; more: string; points: number };
 type By = 'missile' | 'gun' | 'mate' | 'ground';
 
-export type Shot = { at: Vector3; way: Vector3; speed: number; age: number; after: Flare | null; /** The jet it was fired at; none: the player */ foe: Foe | null; tried: boolean; /** Whether it follows flares, decided when it sees the first */ easy: boolean | null; kind: Arm; /** Let go by the player */ own: boolean; /** Its motor burns or has burnt; before that it falls */ lit: boolean; side: number; fall: Vector3; /** Let go from where it could not miss */ sure: boolean };
+export type Shot = { at: Vector3; way: Vector3; /** The load it pulls, m/s2 */ pull: Vector3; speed: number; age: number; after: Flare | null; /** The jet it was fired at; none: the player */ foe: Foe | null; tried: boolean; /** Whether it follows flares, decided when it sees the first */ easy: boolean | null; kind: Arm; /** Let go by the player */ own: boolean; /** Its motor burns or has burnt; before that it falls */ lit: boolean; side: number; fall: Vector3; /** Let go from where it could not miss */ sure: boolean };
 export interface Foe {
   pos: Vector3; vel: Vector3; quat: Quaternion; up: Vector3; load: number;
   /** 1 whole, 0 lost; then it falls */
@@ -245,7 +252,7 @@ export class Duel extends Gun {
     if (this.phase !== 'fight' || !this.ready(f)) return false;
     const kind = this.chosen, side = this.left[kind] % 2 ? -1 : 1, z = this.zone(f, this.target!);
     this.left[kind]--;
-    this.missiles.push({ at: new Vector3(), way: new Vector3(0, 0, -1).applyQuaternion(f.quat), speed: f.speed, age: kind === 'radar' ? -DOORS : 0, after: null, foe: this.target, tried: false, easy: null, kind, own: true, lit: false, side, fall: new Vector3(), sure: z.far < z.sure });
+    this.missiles.push({ pull: new Vector3(), at: new Vector3(), way: new Vector3(0, 0, -1).applyQuaternion(f.quat), speed: f.speed, age: kind === 'radar' ? -DOORS : 0, after: null, foe: this.target, tried: false, easy: null, kind, own: true, lit: false, side, fall: new Vector3(), sure: z.far < z.sure });
     this.hang(this.missiles[this.missiles.length - 1], f);
     return true;
   }
@@ -422,7 +429,7 @@ export class Duel extends Gun {
       want.copy(prey.pos).addScaledVector(prey.vel, 0.8).sub(m.pos); const far = want.length(); want.normalize();
       if (this.act > 26 && far < 4200 && want.dot(m.vel) > 0.9 * m.vel.length() && !this.missiles.some((x) => x.foe === prey)) {
         if (!prey.ace) this.told.mine = true; on('launch', m.pos);
-        this.missiles.push({ at: m.pos.clone().addScaledVector(m.up, -1.5), way: m.vel.clone().normalize(), speed: m.vel.length(), age: 0, after: null, foe: prey, tried: true, easy: false, kind: 'heat', own: false, lit: true, side: 1, fall: new Vector3(), sure: true });
+        this.missiles.push({ pull: new Vector3(), at: m.pos.clone().addScaledVector(m.up, -1.5), way: m.vel.clone().normalize(), speed: m.vel.length(), age: 0, after: null, foe: prey, tried: true, easy: false, kind: 'heat', own: false, lit: true, side: 1, fall: new Vector3(), sure: true });
       }
       this.carry(m, dt, want, 6, 285, on); return;
     }
@@ -546,7 +553,7 @@ export class Duel extends Gun {
     e.aimed = mine && at > 0.95 && range > 1100 && range < 4500 ? e.aimed + dt : 0;
     if (e.aimed > e.patience && e.wait <= 0 && !this.missiles.some((m) => !m.foe)) {
       e.wait = 15; e.aimed = 0;
-      this.missiles.push({ at: e.pos.clone().addScaledVector(e.up, -1.2), way: dir.clone(), speed: e.vel.length(), age: 0, after: null, foe: null, tried: false, easy: null, kind: 'heat', own: false, lit: true, side: 1, fall: new Vector3(), sure: true });
+      this.missiles.push({ pull: new Vector3(), at: e.pos.clone().addScaledVector(e.up, -1.2), way: dir.clone(), speed: e.vel.length(), age: 0, after: null, foe: null, tried: false, easy: null, kind: 'heat', own: false, lit: true, side: 1, fall: new Vector3(), sure: true });
       on('launch', e.pos);
     }
     e.burst = e.burst > 0 ? e.burst - dt : e.burst < 0 ? Math.min(0, e.burst + dt) : at > (mine ? 0.996 : 0.97) && range < (mine ? 850 : 1300) && (mine ? aimedAt < 0.3 : this.mark > 0) && !missile ? 0.9 : 0;
@@ -631,6 +638,7 @@ export class Duel extends Gun {
 
   /** Every missile bends towards its jet, or towards a fresh flare */
   private chase(dt: number, f: Flight, on: (what: Event, at: Vector3) => void) {
+    f.cargo = this.left.radar * WEIGHS.radar + this.left.heat * WEIGHS.heat; f.rails = this.left.heat; f.doors = this.bays[0] + this.bays[1];
     for (const [i, side] of [-1, 1].entries()) { const open = this.missiles.some((m) => m.own && m.kind === 'radar' && m.side === side && m.age < 0.5); this.bays[i] = clamp(this.bays[i] + (open ? dt : -dt) / DOORS, 0, 1); }
     for (let i = this.missiles.length - 1; i >= 0; i--) {
       const m = this.missiles[i], kind = m.foe ? OURS : THEIRS, prey = m.foe ?? f, decoys = m.foe ? m.foe.decoys : this.decoys;
@@ -652,12 +660,11 @@ export class Duel extends Gun {
       let gone = m.age > kind.life || (!!m.foe && m.foe.life <= 0);
       for (let k = 0; k < n && !gone; k++) {
         const to = this.to.copy(goal).addScaledVector(move, (k + 1) * h - dt).sub(m.at), d = to.length();
-        // While the motor burns it gains speed; then the air takes it away, and with it the power to turn.
-        if (m.age < kind.burn) m.speed += (kind.fast - m.speed) * Math.min(1, h * 1.3); else m.speed *= 1 - 0.13 * h;
-        to.addScaledVector(move, Math.min(d / m.speed, 4) * 0.85).normalize();
-        const angle = m.way.angleTo(to);
+        to.addScaledVector(move, meet(to, move, m.speed)).normalize();
         // It leaves the jet straight, then turns.
-        if (angle > 1e-4 && m.age > (m.own ? 0.8 : 0.25)) m.way.lerp(to, Math.min(1, kind.turn * Math.min(1, m.speed / kind.fast + 0.2) * h / angle)).normalize();
+        m.speed = guide(m.way, m.pull, m.speed, m.age, kind, to, h, m.age > (m.own ? 0.8 : 0.25));
+        // Too slow to follow anybody, or already past: it does not come round for a second try.
+        if (m.age > kind.burn && m.speed < SPENT || m.age > 1 && m.way.dot(to) < 0) gone = true;
         m.at.addScaledVector(m.way, m.speed * h);
         if (d < kind.fuse + m.speed * h * 0.5) {
           gone = true;

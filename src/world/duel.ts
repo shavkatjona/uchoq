@@ -7,7 +7,7 @@ import { createArm, createArms } from '../jet/arms';
 import { createJet } from '../jet/model';
 import { createVapour } from '../jet/vapour';
 import { PLANES } from '../planes';
-import { CHUTE, type Duel, type Event, type Foe } from '../sim/duel';
+import { BURNS, CHUTE, type Duel, type Event, type Foe } from '../sim/duel';
 import { Flight, clamp } from '../sim/flight';
 import { drawnHeight } from '../sim/terrain-height';
 import { larger } from './apart';
@@ -18,8 +18,6 @@ import { haloPicture, missileShape, paint } from './strike';
 
 /** As many at once as the last fight has, and all missiles that can be in the air */
 const JETS = 3, MISSILES = 8, CHUTES = 3;
-/** How long a missile's motor burns, s */
-const BURNS = 4.2;
 
 /** The other jets, the missiles and what is left of those that were hit. They are F-16s in dark paint, as the squadrons fly them that play the enemy in training. */
 export function createDuelScene(ribbons: ReturnType<typeof createFlareScene>, detail: Texture) {

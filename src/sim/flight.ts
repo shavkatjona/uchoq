@@ -136,6 +136,10 @@ export class Flight {
   starved = false;
   /** Bombs under the wings: their weight, their drag, and a slower roll */
   stores = 0;
+  /** Missiles aboard: kilograms, and how many of them hang outside in the air */
+  cargo = 0; rails = 0;
+  /** How far the doors of the weapon bays stand open, 0 to 1 each, added up: the air tears at them and roars in the hollow. Strength by judgement. */
+  doors = 0;
   /** Steady wind 10 m above the runway, m/s: where the air moves to. */
   readonly breeze = new Vector3();
   /** Rain on the runway: the tyres hold less */
@@ -163,7 +167,7 @@ export class Flight {
   readonly force = new Vector3();
   private readonly tmp = new Vector3();
 
-  get mass() { return this.spec.dryMass + this.fuel + this.stores * BOMB; }
+  get mass() { return this.spec.dryMass + this.fuel + this.stores * BOMB + this.cargo; }
   get speed() { return this.vel.length(); }
   /** Above the ground as it is drawn, so that the jet touches what the eye sees. */
   get heightAboveGround() { return this.pos.y - drawnHeight(this.pos.x, this.pos.z) - (this.gear > 0.95 ? this.reach() : GEAR_LENGTH); }
@@ -247,7 +251,7 @@ export class Flight {
     this.touchdown = null;
     this.airTime = 0;
     this.time = this.through = this.phase;
-    this.stores = 0;
+    this.stores = this.cargo = this.rails = this.doors = 0;
     this.strut = 0;
     this.bow = 0; this.surfaces = { flap: this.hang(controls.flaps), aileron: 0, elevator: 0, rudder: 0, slat: 0 };
   }
@@ -430,7 +434,7 @@ export class Flight {
     cl = clamp(cl, -1.1, 1.9) * (1 - 0.08 * (this.hurt[1] + this.hurt[2]));
     const rise = clamp((this.mach - jet.dragRise) / 0.2, 0, 1);
     const waveDrag = jet.waveDrag * rise * rise * (3 - 2 * rise) / Math.max(1, 1 + (this.mach - 1.06) * (jet.waveFall ?? 0.6));
-    const cd = jet.drag + 0.003 * this.stores + (this.gearJammed ? 0.01 : 0) + jet.liftDrag * cushion * cl * cl + 0.022 * this.gear + 0.035 * this.flaps
+    const cd = jet.drag + 0.003 * this.stores + 0.0006 * this.rails + 0.005 * this.doors + (this.gearJammed ? 0.01 : 0) + jet.liftDrag * cushion * cl * cl + 0.022 * this.gear + 0.035 * this.flaps
       + jet.brakeDrag * this.airbrake + (jet.dump ?? 0) * this.dump + waveDrag + 0.012 * (this.hurt[1] + this.hurt[2]) + 0.005 * (this.hurt[0] + this.hurt[3]) + 1.6 * over + 2.2 * past;
 
     this.carried = q * jet.wingArea * cl / (this.mass * G);
@@ -774,7 +778,9 @@ export class Flight {
       pc += c.yaw * 0.07 * authority;
       // Held far above the angle where the wing gives up, the pedals swing the nose round the way the jet is falling: the pedal turn of the
       // air shows. The nose goes round while the jet sinks almost on the spot.
-      const round = steep * clamp(c.yaw + 0.6 * c.roll, -1, 1) * (jet.cone ?? 0);
+      // Where the pedals alone give little, stick and pedal to the same side together give all of it.
+      const alone = jet.alone ?? 1, joined = c.yaw * c.roll > 0 && alone < 1 ? Math.sign(c.yaw) * Math.min(Math.abs(c.yaw), Math.abs(c.roll)) * Math.max(0, 0.4 - alone) : 0;
+      const round = steep * clamp(alone * c.yaw + 0.6 * c.roll + joined, -1, 1) * (jet.cone ?? 0);
       this.cone += (round - this.cone) * Math.min(1, dt / 0.7);
       if (steep || Math.abs(this.cone) > 0.01) {
         const part = Math.max(steep, Math.min(1, Math.abs(this.cone) * 4)), a = clamp(this.alpha, 0, 1.2);

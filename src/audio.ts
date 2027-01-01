@@ -316,7 +316,7 @@ export class Sound {
     set(this.cabin.gain, outside ? 0 : 0.17 * f.power);
     set(this.tyres.gain, f.onGround ? (pass ? 0.2 * near : 0.7) * Math.min(f.speed / 75, 1) ** 1.3 : 0);
     set(this.lumps, 11 * Math.min(1.1, Math.max(0.5, f.speed / 130)));
-    set(this.buffet.gain, f.onGround ? 0 : 1.1 * f.wash * (pass ? 0 : 1) + 1.2 * Math.min(1, Math.max(0, f.alpha - (f.spec.ride?.buffet[0] ?? 0.2)) / 0.12) * Math.min(1, thin * (f.speed / 120) ** (2 - Math.min(1, Math.max(0, f.alpha - 0.38) / 0.17))) * (pass ? 0.3 * near : 1));
+    set(this.buffet.gain, f.onGround ? 0 : (1.1 * f.wash + 0.7 * f.doors * Math.min(1.2, thin * (f.speed / 200) ** 2)) * (pass ? 0 : 1) + 1.2 * Math.min(1, Math.max(0, f.alpha - (f.spec.ride?.buffet[0] ?? 0.2)) / 0.12) * Math.min(1, thin * (f.speed / 120) ** (2 - Math.min(1, Math.max(0, f.alpha - 0.38) / 0.17))) * (pass ? 0.3 * near : 1));
     // Lighting the burner is an event: a thump, then the roar.
     if (ab > 0.02 && !this.lit) { this.lit = true; if (!this.muted) this.burst('lowpass', outside ? 1500 : 1000, (outside ? 2.2 : 1.8) * thin ** 0.6, 0.55); }
     else if (ab < 0.005) this.lit = false;

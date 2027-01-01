@@ -516,7 +516,7 @@ function stir(dt: number) {
 function roughness() {
   const air = flight.onGround ? 0 : 1, [from, hard] = craft.plane.flight.ride?.buffet ?? [0.2, 1], buffet = hard * clamp((flight.alpha - from) / 0.12, 0, 1) * clamp((flight.speed / 120) ** 2, 0.3, 1);
   return calm * (shake + (1 - air) * Math.min(flight.speed / 90, 1) * (flight.onPavement() ? 0.22 : 1.2) + flight.afterburner * 0.15
-    + canopy.white * 0.45 + air * (buffet * 0.9 + flight.wash * 1.3 + (flight.recoil ? 0.4 : 0) + flight.dragged * 0.3 + Math.max(...flight.hurt) * 0.4 * Math.min(flight.indicated / 220, 1.2) ** 2 + (flight.stalling ? 0.4 : 0) + (flight.tooFast ? 1.1 : 0) + Math.max(0, flight.load - 5) * 0.1 * hard + haste() ** 2 * (0.25 + 0.5 * clamp(1 - flight.heightAboveGround / 500, 0, 1))));
+    + canopy.white * 0.45 + air * (buffet * 0.9 + flight.wash * 1.3 + (flight.recoil ? 0.4 : 0) + flight.dragged * 0.3 + flight.doors * 0.5 * Math.min(flight.indicated / 180, 1.3) ** 2 + Math.max(...flight.hurt) * 0.4 * Math.min(flight.indicated / 220, 1.2) ** 2 + (flight.stalling ? 0.4 : 0) + (flight.tooFast ? 1.1 : 0) + Math.max(0, flight.load - 5) * 0.1 * hard + haste() ** 2 * (0.25 + 0.5 * clamp(1 - flight.heightAboveGround / 500, 0, 1))));
 }
 /** Some people feel sick from a shaking picture and have told their device so. */
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.3 : 1;

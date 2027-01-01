@@ -128,13 +128,13 @@ it('at its limit the F-16 hardly answers the pedals, the F-35 does', () => {
 });
 
 describe('pedal turn', () => {
-  const turn = (id: 'f35' | 'f22' | 'f18') => {
+  const turn = (id: 'f35' | 'f22' | 'f18', stick = 0) => {
     const f = new Flight(); f.spec = PLANES[id].flight; f.startInAir(4000, 110, 1); f.unrest = 0;
     const nose = new Vector3(), last = new Vector3(0, 0, -1);
     let turned = 0, slip = 0, out = 0;
     for (let t = 0; t < 17; t += 1 / 60) {
       const on = t > 4 && t < 14;
-      Object.assign(f.controls, { throttle: 1, pitch: t < 14 ? 1 : 0, yaw: on ? 1 : 0, roll: 0 });
+      Object.assign(f.controls, { throttle: 1, pitch: t < 14 ? 1 : 0, yaw: on ? 1 : 0, roll: on ? stick : 0 });
       f.update(1 / 60);
       nose.set(0, 0, -1).applyQuaternion(f.quat);
       if (on) { turned += last.angleTo(nose); slip = Math.max(slip, Math.abs(f.beta)); }
@@ -163,5 +163,10 @@ describe('pedal turn', () => {
     expect(bank).toBeLessThan(0.2);
   });
 
-  it('is slow in the F/A-18E, which takes 25 s for half a circle', () => expect(turn('f18').turned).toBeLessThan(160));
+  it('is slow in the F/A-18E, which takes 25 s for half a circle', () => { const { turned } = turn('f18'); expect(turned).toBeGreaterThan(45); expect(turned).toBeLessThan(160); });
+
+  it('goes right round in the F/A-18E with stick and pedal to one side', () => {
+    const { turned, out } = turn('f18', 1);
+    expect(turned).toBeGreaterThan(180); expect(turned).toBeLessThan(320); expect(out).toBeLessThan(20);
+  });
 });
