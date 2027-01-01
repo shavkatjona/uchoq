@@ -13,6 +13,8 @@ import { createBustle } from './bustle';
 import { grit } from './grit';
 import { HALL, Builder, M, TALL, solidMaterial, type Skin } from './solid';
 
+/** The lamps in the runway's middle line lie beside the seam, this far from it */
+const INSET = 0.6;
 const L = RUNWAY.halfLength, W = RUNWAY.halfWidth;
 
 /** Where wind socks hang */
@@ -74,7 +76,14 @@ function paving(a: Assets) {
           // Laid in lanes 7.5 m wide, each of its own batch, with a thin tar seam between them; a few squares were cut out and laid anew
           vec2 lane = floor(p / vec2(7.5, 233.0)), cut = floor(p / vec2(7.5, 22.0)); float batch = fract(sin(dot(lane, vec2(12.9, 78.2))) * 4375.5), pick = fract(sin(dot(cut, vec2(12.9, 78.2))) * 4375.5);
           vec2 to = abs(fract(p / vec2(7.5, 45.0) + 0.5) - 0.5) * vec2(7.5, 45.0) + vec2(g1.g, g1.r) * 0.02;
+          // Cracks right across, run along and filled with tar: they wander, and each ends where a lane was laid better
+          float band = floor(p.y / 19.0), which = fract(sin(band * 12.9 + kind) * 4375.5), laid = fract(sin(dot(vec2(band, floor(p.x / 7.5)), vec2(39.3, 11.7))) * 917.3);
+          float crack = abs(p.y - (band + 0.3 + 0.4 * which) * 19.0 + 0.55 * sin(p.x * 0.43 + which * 40.0) + 0.17 * sin(p.x * 1.55 + which * 90.0) + 0.05 * sin(p.x * 4.7 + which * 11.0) + 0.02 * s2.r);
+          c *= 1.0 - 0.55 * step(0.42, which) * step(0.3, laid) * seam(crack, 0.022 + 0.022 * laid, max(px.y, px.x)) * exp(-d / 220.0);
           if (kind == 0.0) {
+            // Steel rings of the lamps in the middle
+            vec2 ring = vec2(p.x - ${INSET.toFixed(2)}, (fract((p.y - ${L.toFixed(1)}) / 15.0 + 0.5) - 0.5) * 15.0);
+            if (d < 120.0) { float o = length(ring); c = mix(c, vec3(0.055) + 0.20 * smoothstep(0.03, 0.0, abs(o - 0.10)), smoothstep(0.15 + px.y, 0.13, o) * min(1.0, 0.2 / px.y)); }
             float fresh = step(0.972, pick); vec2 in_ = abs(fract(p / vec2(7.5, 22.0)) - 0.5) * vec2(7.5, 22.0), hem = vec2(3.75, 11.0) - in_;
             c *= 1.0 + (batch - 0.5) * 0.13 - 0.20 * fresh;
             c *= 1.0 - 0.55 * max(seam(to.x, 0.018, px.x), seam(to.y, 0.014, px.y) * 0.8) - 0.4 * fresh * seam(hem.y, 0.03, px.y);
@@ -173,7 +182,7 @@ function markings(a: Assets) {
   };
   /** Quarter turn from (x, z), leaving along one axis and arriving along the other. */
   const bend = (x: number, z: number, dx: number, dz: number, alongX: boolean): [number, number][] =>
-    Array.from({ length: 13 }, (_, i) => { const t = i / 12 * Math.PI / 2, s = Math.sin(t), c = 1 - Math.cos(t); return alongX ? [x + dx * s, z + dz * c] : [x + dx * c, z + dz * s]; });
+    Array.from({ length: 21 }, (_, i) => { const t = i / 20 * Math.PI / 2, s = Math.sin(t), c = 1 - Math.cos(t); return alongX ? [x + dx * s, z + dz * c] : [x + dx * c, z + dz * s]; });
 
   for (let z = -L + 230; z <= L - 230; z += 50) bar(0, z, 0.9, 30, WHITE);
   for (const end of [1, -1]) {
@@ -193,7 +202,11 @@ function markings(a: Assets) {
   for (const z of EXITS) {
     line([[26, z], [124, z]], 0.3, YELLOW);
     for (const s of [1, -1]) line(bend(124, z, 26, s * 26, true), 0.3, YELLOW);
-    for (const s of [1, -1]) line(bend(26, z, -25.4, s * 30, true), 0.3, YELLOW);
+    // Off the runway the line first runs beside the middle one, then turns away; the big white figures at the ends are left clear
+    for (const s of [1, -1]) {
+      const outer = Math.abs(z) > 1000, way: [number, number][] = [...bend(26, z, -25, s * 30, true), [1, z + s * 85]];
+      if (!outer) line(way, 0.3, YELLOW); else if (s * z < 0) line(way.filter(([x]) => x > 9), 0.3, YELLOW);
+    }
     for (const k of [0, 0.6]) line([[68 + k, z - 10.4], [68 + k, z + 10.4]], 0.3, YELLOW);
     for (const k of [-0.6, -1.2]) for (let q = -10; q < 10; q += 1.8) line([[68 + k, z + q], [68 + k, z + q + 0.9]], 0.3, YELLOW);
   }
@@ -529,6 +542,8 @@ const faded = plain(0.40, 0.285, 0.055), black = plain(0.022, 0.022, 0.024);
     for (const s of [-1.2, 1.2]) for (const k of [1.1, 2.1]) b.box(k, 0, s, 0.18, 0.18, 0.5, plain(0.6, 0.4, 0.04));
   }
   const place = parkedJets(b, a.parked);
+  // The lamps along the runway stand on short frangible posts
+  for (let z = -L; z <= L; z += 60) for (const s of [1, -1]) b.lathe(s * (W + 2), z, [[0.13, 0], [0.07, 0.42]], grey, 4);
   // Beside the runway: boards with the exits' names, wind socks, the lamps' stands and the landing beam's aerials
   for (const z of EXITS) for (const s of [-1, 1]) {
     b.at(39, z + s * 19); b.box(0, 0.3, 0, 2.6, 1.1, 0.3, dark); for (const k of [-0.9, 0.9]) b.box(k, 0, 0, 0.12, 0.3, 0.12, grey);
@@ -684,9 +699,10 @@ function lights(points: number[], colors: number[], size: number, day = 1, rows?
         if (uFog > 0.0) f *= 2.2 * exp(-d * clamp((${FOG_TOP.toFixed(1)} - position.y) / max(cameraPosition.y - position.y, 1.0), 0.0, 1.0) / ${(FOG_THICK * 0.95).toFixed(1)});
         if (uDeck > 0.0) f *= exp(-d * clamp((cameraPosition.y - ${LID.toFixed(1)}) / max(cameraPosition.y - position.y, 1.0), 0.0, 1.0) / 200.0); // nothing shines through the rain cloud
         gl_PointSize = clamp(size * scale * 900.0 / d * (1.0 + 1.3 * uNight + uFog), 1.9 * scale * (1.0 + 0.35 * uNight), (9.0 + 9.0 * uNight + 9.0 * uFog) * scale);
-        ${rows ? `// Lamps nearer together than the dots they are drawn as share their light: a row far off is a thin line, and seen from the side its lamps stand apart.
+        ${rows ? `gl_PointSize *= mix(0.55, 1.0, step(0.2, position.y)); // those sunk into the runway are small
+        // Lamps nearer together than the dots they are drawn as share their light: a row far off is a thin line, and seen from the side its lamps stand apart.
         vec2 to = abs(position.xz - cameraPosition.xz) / max(d, 1.0); float low = abs(cameraPosition.y - position.y) / max(d, 1.0), px = 0.5 * high * projectionMatrix[1][1] / max(d, 1.0);
-        float next = px * row.x * length(vec2(to.x, to.y * low)), beside = px * row.y * length(vec2(to.y, to.x * low)), far = smoothstep(1600.0, 4200.0, d) * (1.0 - uFog);
+        float next = px * row.x * length(vec2(to.x, to.y * low)), beside = px * row.y * length(vec2(to.y, to.x * low)), sunk = step(position.y, 0.2), far = smoothstep(mix(1600.0, 250.0, sunk), mix(4200.0, 1600.0, sunk), d) * (1.0 - uFog);
         gl_PointSize = mix(gl_PointSize, max(min(gl_PointSize, 1.5 * scale), 1.8), far * smoothstep(1.2, 0.5, next / gl_PointSize));
         f *= 1.0 + 2.2 * uDawn * pow(along, 24.0) * far; // straight on, the beams still stand out of the bright dawn haze
         f *= mix(1.0, max(pow(max(gl_PointSize / max(next, 0.01), 1.0) * min(row.z, 1.0 + gl_PointSize / max(beside, 0.01)), mix(-0.7, -0.5, along * along)), mix(0.08, 0.40 + 0.30 * uNight, pow(along, 24.0))), far); // a row is not endless` : ''}
@@ -756,6 +772,11 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
   for (let z = -L + 60; z <= L - 60; z += 40) { add(139, z, 0.1, 0.25, 1, 0.5, 40); if (Math.abs(z) > 360) add(161, z, 0.1, 0.25, 1, 0.5, 40); }
   // Red ones on everything tall
   for (const [x, y, z] of [[405.5, 42.9, -65], [455, 27.6, -40], [485, 26.2, 215], [447, 16.6, 14], [-116, 14.2, RUNWAY.aimZ]]) add(x, z, 1, 0.05, 0.03, y);
+  // Sunk into the runway for whoever comes the lit way: the middle line, red and white by turns from 900 m before the end, red alone over
+  // the last 300 m, and three abreast on both sides where the wheels touch. In clear daylight they are off.
+  const standing = p.length / 3;
+  for (let z = L - 15; z > -L; z -= 15) { const left = z + L, red = left < 300 || (left < 900 && Math.round(z / 15) % 2 === 0); if (red) add(INSET, z, 0.85, 0.08, 0.05, 0.08, 15); else add(INSET, z, 0.75, 0.70, 0.60, 0.08, 15); }
+  for (let z = L - 30; z > L - 900; z -= 30) for (const s of [-1, 1]) for (const k of [10.2, 11.7, 13.2]) add(s * k, z, 0.55, 0.51, 0.44, 0.08, 30, 1.5, 3);
   const lamps = lights(p, c, 0.6, 0.6, rows);
   const wet = streaks(lamps.geometry);
   group.add(lamps, wet);
@@ -780,6 +801,7 @@ export function createAirport(a: Assets, renderer: WebGLRenderer) {
     sun() { shade.quad.visible = !WEATHER.uRain.value && !WEATHER.uFog.value && !WEATHER.uNight.value; if (shade.quad.visible) shade.draw(); },
     update(eye: Vector3, pixelRatio: number, time: number, jet: { pos: Vector3; quat: Quaternion; heightAboveGround: number }, plane: PlaneId, way: Route) {
       wind.time.value = time; life.update(eye, time);
+      lamps.geometry.setDrawRange(0, WEATHER.uRain.value || WEATHER.uFog.value || WEATHER.uNight.value || WEATHER.uDawn.value ? Infinity : standing);
       wet.visible = WEATHER.uRain.value > 0 && eye.y < 160 && Math.abs(eye.x) < 6000 && Math.abs(eye.z) < 6000;
       const { x, y, z, w } = jet.quat;
       (under.jet.value as Vector4).set(jet.pos.x, jet.pos.z, Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)), Math.max(0, 1 - jet.heightAboveGround / 6));
