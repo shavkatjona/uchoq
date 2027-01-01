@@ -618,7 +618,9 @@ function frameJet(dt: number, fresh: boolean) {
 }
 
 /** The camera beside the way: where it stands, and for how many more seconds */
-const post = { at: new Vector3(), left: 0, side: 1 }, push = new Vector3(), before = new Vector3();
+const post = { at: new Vector3(), left: 0, side: 1 }, push = new Vector3(), before = new Vector3(), dodge = new Vector3();
+/** A jet that turns towards the camera does not come nearer to it than this, in m: the camera gives way in time. */
+const APART = 25;
 
 /** Puts it where the jet will be in about two seconds, a little aside, so that the jet rushes past. */
 function standAhead() {
@@ -631,7 +633,7 @@ function standAhead() {
     post.at.copy(flight.pos).addScaledVector(look, t).addScaledVector(push, t * t / 2).addScaledVector(v, s * (17 + way * 0.03));
     if (!flight.onGround) post.at.y += s * 5 - 3;
     post.at.y = Math.max(post.at.y, groundHeight(post.at.x, post.at.z) + (flight.onGround ? 1.7 : 4));
-    post.left = t + 1.1;
+    post.left = t + 1.1; dodge.set(0, 0, 0);
     // Not behind a hill
     let clear = true;
     for (let k = 0.15; k < 0.95; k += 0.16) { v.lerpVectors(post.at, flight.pos, k); if (v.y < groundHeight(v.x, v.z) + 1.5) clear = false; }
@@ -643,6 +645,15 @@ function watchPass(dt: number) {
   if (dt > 0 && !snap) push.lerp(v.copy(flight.vel).sub(before).divideScalar(dt).clampLength(0, 90), 1 - Math.exp(-dt * 5)); else push.set(0, 0, 0);
   before.copy(flight.vel); snap = false;
   if (mode === 'flying' && ((post.left -= dt) <= 0 || post.at.distanceTo(flight.pos) > 900)) standAhead();
+  if (!flight.onGround && mode === 'flying') {
+    // Where will it pass, the way it turns just now?
+    const t = clamp(v.copy(post.at).sub(flight.pos).dot(flight.vel) / Math.max(flight.vel.lengthSq(), 900), 0, 2);
+    v.addScaledVector(flight.vel, -t).addScaledVector(push, -t * t / 2);
+    const miss = Math.max(v.length(), 0.1);
+    v.multiplyScalar(t > 0 && miss < APART ? Math.min((APART - miss) / Math.max(t, 0.2), 45) / miss : 0);
+    dodge.lerp(v, 1 - Math.exp(-dt * 8)); post.at.addScaledVector(dodge, dt);
+    post.at.y = Math.max(post.at.y, groundHeight(post.at.x, post.at.z) + 4);
+  }
   const far = post.at.distanceTo(flight.pos);
   eye.position.copy(post.at); eye.up.set(0, 1, 0); eye.lookAt(flight.pos);
   // Held by hand, and shaken by the air of a close pass
