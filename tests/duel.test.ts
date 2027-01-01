@@ -164,3 +164,10 @@ it('the airliner is never out of reach when new jets come, however far the chase
   const away = d.plane.pos.distanceTo(f.pos); expect(away).toBeGreaterThan(8000); expect(away).toBeLessThan(13000);
   expect(d.plane.pos.y).toBeGreaterThan(groundHeight(d.plane.pos.x, d.plane.pos.z) + 300);
 });
+
+it('asks for the burner when a hard turn without it has eaten the speed, and not with it', () => {
+  const f = new Flight(), d = new Duel(groundHeight, dice(3)); f.spec = PLANES.f35.flight; d.start(f, PLANES.f35.gun, 2);
+  (d as unknown as { news: number }).news = 0; d.target = d.foes[0]; d.target.pos.copy(f.pos).addScaledVector(f.vel, 12); d.target.vel.copy(f.vel);
+  f.indicated = 140; f.controls.pitch = 0.9; f.controls.throttle = 0.9; expect(d.hint(f, false)).toContain('Losing speed');
+  f.controls.throttle = 1; expect(d.hint(f, false)).not.toContain('Losing speed'); f.controls.throttle = 0.9; f.indicated = 220; expect(d.hint(f, false)).not.toContain('Losing speed');
+});
