@@ -6,6 +6,7 @@ import { Laid, POPLAR, card, tall, treeMat, treeShade } from './trees';
 import { inAir } from './sky';
 import { hull, shade, SX, SZ } from './kit';
 import { Life } from './life';
+import { Lamps } from './lamps';
 import { Homes, WALLS } from './homes';
 
 /** The real land round Karshi-Khanabad. World axes: x east, y up, z south, metres; 0 is the middle of the field, 397 m above the sea. */
@@ -41,13 +42,16 @@ export class Land {
           vec2 a = w - c * unit, b = w + c * unit; float h = mix(H(w), .5 * (H(a) + H(b)), k); transformed = vec3(g.x, h / unit, g.y); vW = vec3(w.x, h, w.y); }`)
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0., 1., 0.);');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vW; uniform sampler2D nM, nF, near, mid, far, grass, grassN, soil, way, kinds; uniform float time; vec3 gN; float gWet, gSun = 1.;
+        varying vec3 vW; uniform sampler2D nM, nF, near, mid, far, grass, grassN, soil, way, kinds; uniform float time; vec3 gN; float gWet, gSun = 1., gSea = .34;
         float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         // The satellite's dots are 10 m wide, so borders of fields melt away close by. Where two sides differ, this finds them and draws the border sharp, with a strip of weeds on it.
-        vec3 border(sampler2D t, vec2 uv, vec2 m, vec3 c, float k, float keep) {
+        float n21(vec2 p); /* p: place, fp: size of a dot of the picture on the ground */
+        vec3 border(sampler2D t, vec2 uv, vec2 m, vec3 c, float k, float keep, vec2 p, float fp) {
           const vec3 L = vec3(.5, 1.2, .2); vec2 g = vec2(dot(textureLod(t, uv + vec2(8., 0.) * m, 0.).rgb - textureLod(t, uv - vec2(8., 0.) * m, 0.).rgb, L), dot(textureLod(t, uv + vec2(0., 8.) * m, 0.).rgb - textureLod(t, uv - vec2(0., 8.) * m, 0.).rgb, L)); float l = length(g); if (l < .02) return c;
-          g *= 13. / l; vec3 a = textureLod(t, uv + g * m, 0.).rgb, b = textureLod(t, uv - g * m, 0.).rgb, d = a - b; float q = dot(d, d), f = clamp(dot(c - b, d) / max(q, 1e-5), 0., 1.), s = k * smoothstep(.02, .085, l); vec3 o = mix(b, a, smoothstep(.5 - keep, .5 + keep, f));
-          o = mix(o, vec3(.085, .088, .04), (1. - smoothstep(.06, .06 + keep, abs(f - .5))) * .38 * smoothstep(.04, .1, l)); return mix(c, o, s); }
+          g *= 13. / l; vec3 a = textureLod(t, uv + g * m, 0.).rgb, b = textureLod(t, uv - g * m, 0.).rgb, d = a - b; float q = dot(d, d), f = clamp(dot(c - b, d) / max(q, 1e-5), 0., 1.), s = k * smoothstep(.02, .085, l), crop = smoothstep(.01, .05, max(a.g - max(a.r, a.b * 1.25), b.g - max(b.r, b.b * 1.25)));
+          // grass gives way to bare ground in tongues, then in clumps, then in single tufts; a sown field ends along a line
+          float n = (n21(p * .13 + 50.) - .5) * .5 + (n21(p * .43 + 9.) - .5) * .62 * (1. - smoothstep(.8, 2., fp)) + (n21(p * 1.5) - .5) * .6 * (1. - smoothstep(.22, .6, fp)) + (n21(p * 5.3) - .5) * .42 * (1. - smoothstep(.06, .17, fp)); vec3 pale = a.r > b.r ? a : b; float slab = smoothstep(.62, .74, pale.b / max(pale.r, .01)) * smoothstep(.16, .24, pale.r); /* concrete in the picture: its rim keeps straight */ f = clamp(f + n * mix(1.05, .3, max(crop, slab)), 0., 1.); keep = max(keep, mix(.16, .05, crop)); vec3 o = mix(b, a, smoothstep(.5 - keep, .5 + keep, f));
+          o = mix(o, vec3(.085, .088, .04), (1. - smoothstep(.06, .06 + keep, abs(f - .5))) * mix(.14, .38, crop) * smoothstep(.04, .1, l)); return mix(c, o, s); }
         float n21(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
         // Hills outside the sharp middle: the heights are 215 m apart, so gullies and ridges between them are made up. Gives a slope in xy and the height of the crease in z.
         vec3 waveN(vec2 p) { vec2 i = floor(p), f = p - i, u = f * f * (3. - 2. * f), d = 6. * f * (1. - f); i = mod(i, 289.); float a = h21(i), b = h21(mod(i + vec2(1., 0.), 289.)), c = h21(mod(i + vec2(0., 1.), 289.)), e = h21(mod(i + 1., 289.)); return vec3((b - a + (a - b - c + e) * u.y) * d.x, (c - a + (a - b - c + e) * u.x) * d.y, a + (b - a) * u.x + (c - a) * u.y + (a - b - c + e) * u.x * u.y); }
@@ -68,9 +72,9 @@ export class Land {
           vec2 un = (p + w * 3. * cl) / 10240. + .5, uw = vec2(st.x + w.x * 7. * cl, 8000. - st.y + w.y * 7. * cl) / vec2(51200., 16000.);
           bool sub = kn >= 1. || kw >= 1.; vec3 c = vec3(0.); if (!sub && km < 1.) { c = texture2D(far, p / ${(2 * RF).toFixed(1)} + .5).rgb; c = parcels(p, c); } if (!sub && km > 0.) c = mix(c, texture2D(mid, (p + w * 14. * cl) / ${(2 * RM).toFixed(1)} + .5).rgb, km);
           // the picture is soft close by: pull each dot away from the mean of those round it
-          float sh = 1. - smoothstep(1000., 2000., D), ke = clamp(D / 5200., .05, .45);
-          if (kw > 0. && kn < 1.) { vec3 q = texture2D(way, uw).rgb; if (sh > 0.) q = border(way, uw, vec2(1.) / vec2(51200., 16000.), q, sh, ke); if (crisp > 0.) q = max(q + (q - textureLod(way, uw, 1.8).rgb) * .8 * crisp * (1. - .7 * sh), q * .6); c = mix(c, q, kw); }
-          if (kn > 0.) { vec3 q = texture2D(near, un).rgb; if (sh > 0.) q = border(near, un, vec2(1. / 10240.), q, sh, ke); if (crisp > 0.) q = max(q + (q - textureLod(near, un, 2.3).rgb) * .8 * crisp * (1. - .7 * sh), q * .6); c = mix(c, q, kn); }
+          float fw = max(fwidth(p.x), fwidth(p.y)), sh = 1. - smoothstep(1000., 2000., D), ke = clamp(D / 5200., .05, .45);
+          if (kw > 0. && kn < 1.) { vec3 q = texture2D(way, uw).rgb; if (sh > 0.) q = border(way, uw, vec2(1.) / vec2(51200., 16000.), q, sh, ke, p, fw); if (crisp > 0.) q = max(q + (q - textureLod(way, uw, 1.8).rgb) * .8 * crisp * (1. - .7 * sh), q * .6); c = mix(c, q, kw); }
+          if (kn > 0.) { vec3 q = texture2D(near, un).rgb; if (sh > 0.) q = border(near, un, vec2(1. / 10240.), q, sh, ke, p, fw); if (crisp > 0.) q = max(q + (q - textureLod(near, un, 2.3).rgb) * .8 * crisp * (1. - .7 * sh), q * .6); c = mix(c, q, kn); }
           vec4 kind = vec4(0., 0., .5, 0.); if (kw > 0. && kn < 1.) kind = mix(kind, texture2D(kinds, vec2(uw.x, (1024.5 + clamp(uw.y, 0., 1.) * 639.) / 1664.)), kw); if (kn > 0.) kind = mix(kind, texture2D(kinds, un * vec2(.5, 1024. / 1664.)), kn);
           float wet = smoothstep(.35, .65, kind.r), town = kind.g, grown = kind.b; gWet = wet;
           { float red = max(smoothstep(1.6, 2.1, c.r / max(c.g, .004)), smoothstep(1.05, 1.22, c.r / max(c.g, .004)) * smoothstep(.74, .92, c.b / max(c.g, .004))) * kn * (1. - smoothstep(900., 1500., distance(p, vec2(-960., -230.)))); c = mix(c, vec3(.30, .255, .195) * (.5 + 1.4 * dot(c, vec3(.33))), red); }
@@ -89,19 +93,24 @@ export class Land {
             vec3 y = mix(vec3(.235, .19, .135), vec3(.33, .285, .22), h21(id + 7.)) * (.75 + .5 * big); float bed = step(.3, h) * step(f.y, 8. + h * 20.); vec3 green_ = mix(vec3(.05, .075, .022), vec3(.10, .12, .04), n21(p * .6)) * (1. + .35 * sin(f.x * 4.2) * (1. - smoothstep(.1, .5, fp))); y = mix(y, green_, bed * .8);
             float wall = (1. - smoothstep(.16, .16 + max(fp, .08), min(e.x, e.y))) * min(1., .4 / max(fp, .1)); y = mix(y, vec3(.40, .335, .25), wall); y = mix(y, vec3(.27, .235, .19) * (.8 + .4 * n21(p * .5)), road);
             c = mix(c, mix(c, y, .55), smoothstep(.15, .6, t_)); }
+          if (kn > 0. && fp < 4. && wet < .5) { float bare = smoothstep(.12, .19, c.r) * (1. - green) * (1. - smoothstep(.1, .35, town)); // on bare ground some grass stands: thin in the hollows, in clumps elsewhere
+            if (bare > .01) { float m0 = n21(p * .047 + 60.), m1 = mix(.5, n21(p * .55 + 2.), 1. - smoothstep(.7, 1.8, fp)), m2 = mix(.5, n21(p * 2.6 + 8.), 1. - smoothstep(.12, .4, fp)), t_ = smoothstep(.46, .68, m0 * .5 + m1 * .28 + m2 * .30); c = mix(c * (.90 + .2 * m1), vec3(.135, .125, .055) * (.75 + .5 * m2), t_ * .75 * bare * kn * (1. - smoothstep(2., 4., fp))); }
+            float vv = -(p.x + 6.) * .2315 - (p.y + 49.) * .973; if (o.x > 1290. && o.x < 2010. && abs(vv) < 16.) { // the way of those who look after the approach lamps: two ruts, grass between them
+              float q = abs(vv - 6.5 + 4. * (n21(vec2(o.x * .011, 2.)) - .5)), rut = (1. - smoothstep(.16, .30 + max(fp, .12), abs(q - .85))) * min(1., .5 / max(fp, .25)) * (.55 + .6 * n21(p * .31)) * smoothstep(1290., 1310., o.x) * (1. - smoothstep(1960., 2010., o.x)); c = mix(c, vec3(.27, .225, .155) * (.8 + .4 * n21(p * 3.)), clamp(rut, 0., 1.) * .75); } }
           if (base < 1. && fp < 3.) { // the field's own grass: clumps, dry stalks, bare spots
             float a = (1. - base) * (1. - smoothstep(1., 3., fp)), c1 = n21(p * .42), c2 = mix(.5, n21(p * 1.7 + 3.), 1. - smoothstep(.15, .5, fp)), dry = smoothstep(.55, .85, n21(p * .09 + 11.) * .6 + c1 * .4); c *= mix(1., .62 + .46 * c1 + .34 * c2, a * (.35 + .65 * green)); c = mix(c, vec3(.20, .165, .075) * (.7 + .6 * c2), dry * .5 * a * green); }
           if (det > 0.) { // five pictures of soil and grass were the dearest part of all: each is read only where it shows. Beyond a footprint of half a tile the fine ones are their own mean
             vec2 q = p / 2.6, dx = dFdx(q), dy = dFdy(q); float fine = 1. - smoothstep(.22, .5, abs(dx.x * dy.y - dx.y * dy.x) / max(max(length(dx), length(dy)), 1e-6)); bool so = green < .97, gr = green > .03; vec3 a1 = vec3(1.21, 1.234, 1.245), a2 = vec3(.965, 1.026, 1.008), b1 = a1, b2 = a2;
             if (so) { b1 = texture2D(soil, q * .137).rgb / vec3(.265, .182, .105); if (fine > 0.) a1 = mix(a1, texture2D(soil, q).rgb / vec3(.265, .182, .105), fine); } if (gr) { b2 = texture2D(grass, q * .11).rgb / vec3(.105, .135, .036); if (fine > 0.) a2 = mix(a2, texture2D(grass, q * .8).rgb / vec3(.105, .135, .036), fine); }
             float g_ = so ? gr ? green : 0. : 1.; vec3 a = mix(a1, a2, g_), b = mix(b1, b2, g_); float l = dot(a, vec3(.33)), l2 = dot(b, vec3(.33)); c *= mix(vec3(1.), mix(vec3(l), a, .5) * mix(1., l2, .6), det * .85); if (fine > 0.) { dn = texture2D(grassN, q * .8).xyz * 2. - 1.; dn.xy *= det * .8 * fine; } }
-          if (wet > 0.) { c = mix(c, c * .45, wet); float far_ = smoothstep(300., 6000., D); vec2 v = vec2(0.); // wind waves, and beyond them the slow swell of gusts
-            { float W_ = (n21(p * .031 + time * .02) - .5) * 9., gust = .45 + .9 * n21(p * .012 - time * .03), k = .21, a = .5; for (int i = 0; i < 9; i++) { float on = 1. - smoothstep(.35, 1.3, fp * k); if (on > 0.) { vec2 e = vec2(cos(a), sin(a)); v += e * cos(dot(p, e) * k - time * sqrt(9.8 * k) + W_ * (.6 + k * .25) + float(i) * 1.7) * .042 * on * gust; } k *= 1.53; a = .5 + 1.15 * sin(float(i) * 2.4 + 1.); } }
-            v += (vec2(n21(p * .008 + time * .01), n21(p * .008 + 5.)) - .5) * .028; dn.xy = mix(dn.xy, v, wet); }
+          if (wet > 0.) { c = mix(c, mix(c, vec3(dot(c, vec3(.3, .6, .1))), .3) * .45, wet); vec2 v = vec2(0.); // wind of some 3 m/s on a small lake: short chop from ten metres down to a hand's breadth, its crests lying across the wind and never in straight rows
+            float gust = n21(p * .006 - time * .03) * .6 + n21(p * .023 + vec2(time * .05, 3.)) * .4, h = .8 + .5 * gust, k = .13;
+            for (int i = 0; i < 7; i++) { float on = 1. - smoothstep(.16, .6, fp * k); if (on <= 0.) break; float a = .5 + .42 * sin(float(i) * 2.4 + 1.), w_ = k * 6.28; vec2 e = vec2(cos(a), sin(a)); mat2 M = mat2(e.x, -e.y, e.y, e.x); vec2 q = (M * p) * vec2(1., .42) * k - vec2(time * sqrt(9.8 / w_) * k, 0.) + float(i) * 31.7; vec3 g1 = waveN(q), g2 = waveN(q * 1.13 + vec2(time * k * .5, 7.3 * time * k * .08) + 13.); v += ((g1.xy + g2.xy) * vec2(1., .5) * M) * (i == 0 ? .022 : i == 1 ? .05 : i == 2 ? .09 : .13) * h * on; k *= 1.93; }
+            v += (vec2(n21(p * .008 + time * .01), n21(p * .008 + 5.)) + .6 * vec2(n21(p * .031 - time * .03), n21(p * .027 + 9.)) - .8) * .034; gSea = mix(.11, .33, smoothstep(.0, 1., log(1. + fp * 2.) * .36)) + .03 * (gust - .5); dn.xy = mix(dn.xy, v, wet); }
           c *= 1. - .2 * uDay.y * (1. - wet); diffuseColor.rgb = c; vec3 n = vec3(0.); if (km < 1.) { vec4 q = texture2D(nF, p / ${(2 * RF).toFixed(1)} + .5); n = q.xyz; gSun = q.a; } if (km > 0.) { vec4 q = texture2D(nM, p / ${(2 * RM).toFixed(1)} + .5); n = mix(n, q.xyz, km); gSun = mix(gSun, q.a, km); } n = vec3(n.x * 2. - 1.004, n.y, n.z * 2. - 1.004); n.xz *= 1.25 * (1. - wet); if (km < 1. && wet < 1.) { float hg = smoothstep(1200., 1600., vW.y), hl = max(smoothstep(.0012, .022, 1. - n.y), hg * .8) * (1. - km) * (1. - wet); if (hl > .04) {
             vec3 q = gully(p, n.xz, fp); float st = smoothstep(.01, .12, 1. - n.y); n.xz += q.xy * (.10 + .22 * st) * hl; float L_ = dot(c, vec3(.3, .6, .1)), sn = smoothstep(.17, .34, L_) * hg * smoothstep(.55, .8, c.b / max(c.r, .004)), cr = smoothstep(.42, .58, sn + q.z * .34 - (1. - normalize(n).y) * .5) * step(.02, sn);
             vec3 e = L_ > .17 && hg > 0. ? c * (.17 / L_) : c; e = mix(e, vec3(.135, .118, .098), .45 * st * smoothstep(-.1, .5, q.z)); e *= 1. + .5 * q.z * hl; diffuseColor.rgb = c = mix(c, mix(e, vec3(.72, .75, .79), cr), hl); } } gN = normalize(vec3(n.x + dn.x, n.y, n.z + dn.y)); }`)
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(1., mix(.16, .34, smoothstep(300., 9000., distance(cameraPosition, vW))), gWet);')
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(1., gSea, gWet);')
         .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.)).xyz);')
         .replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )', 'gWet > 0. ? getIBLRadiance( geometryViewDir, geometryNormal, material.roughness ) : irradiance / PI')) // dry ground mirrors nothing
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= gSun; reflectedLight.directSpecular *= gSun;');
@@ -115,7 +124,7 @@ export class Land {
   private boxes: THREE.Box3[] = []; private was: number[] = []; private seen = new THREE.Frustum(); private vp = new THREE.Matrix4();
   private time = { value: 0 }; private plots: { at: THREE.Vector3; m: THREE.Object3D; far: number }[] = [];
   update(eye: THREE.Vector3, cam?: THREE.Camera) {
-    this.time.value = performance.now() / 1000 % 3600; for (const c of this.plots) c.m.visible = c.at.distanceTo(eye) < c.far; this.life.update(this.time.value, eye);
+    this.time.value = performance.now() / 1000 % 3600; for (const c of this.plots) c.m.visible = c.at.distanceTo(eye) < c.far; this.life.update(this.time.value, eye); this.lamps.update();
     // high up the smallest squares are not needed
     const lift = clamp(Math.floor(Math.log2(Math.max(1, eye.y / 900))), 0, 4);
     if (cam) this.seen.setFromProjectionMatrix(this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
@@ -132,6 +141,7 @@ export class Land {
   }
   /** For another eye at the same place, a mirror: the squares of ground that it sees. Gives back how to undo it. */
   aside(cam: THREE.Camera) { const old = this.rings.map((m) => m.visible); this.seen.setFromProjectionMatrix(this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); this.rings.forEach((m, i) => { m.visible = this.seen.intersectsBox(this.boxes[i]); }); return () => this.rings.forEach((m, i) => { m.visible = old[i]; }); }
+  private lamps!: Lamps; private lit: number[] = [];
   life!: Life; private nearHomes = { value: new THREE.Vector3() }; private homes = new Homes(); get homesReady() { return this.homes.done; } private dull!: Uint8Array;
   /** 1 in the sun, less under a cloud. */
   private sunAt(x: number, z: number) { const k = (NM - 1) / (2 * RF); return this.dull[Math.round(clamp((z + RF) * k, 0, NM - 1)) * NM + Math.round(clamp((x + RF) * k, 0, NM - 1))] / 255; }
@@ -166,7 +176,7 @@ export class Land {
     for (const b of all) { const v = new DataView(b.buffer, b.byteOffset), nh = v.getInt16(0, true), nt = v.getInt16(2, true), at = (i: number) => [v.getInt16(4 + i * 4, true), -v.getInt16(6 + i * 4, true)];
       const seen = new Map<string, [number, number][]>(), cell = (v: number) => Math.floor(v / 60); for (let i = 0; i < nh; i++) { const e = at(i) as [number, number], k = cell(e[0]) + ',' + cell(e[1]); (seen.get(k) ?? seen.set(k, []).get(k)!).push(e); } const room = (x: number, z: number) => { let m = 60; for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) for (const [p, q] of seen.get((cell(x) + a) + ',' + (cell(z) + b)) ?? []) { const d = Math.hypot(p - x, q - z); if (d > .5) m = Math.min(m, d); } return m; };
       for (let i = 0; i < nh; i++) { const [x, z] = at(i), turn = r() < .5, yaw = .23 + (turn ? Math.PI / 2 : 0) + (r() - .5) * .16 + (r() < .5 ? Math.PI : 0), near = room(x, z), e = Math.min(1, near / 34), { h: kind, s: size, c } = this.homes.pick(x, z, near < 17), l = kind.dim[0] * size, w = kind.dim[1] * size, h = kind.dim[2] * size, p = plot(x, z), y = this.height(x, z); q.setFromAxisAngle(Y, yaw); M.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(l, h, w)); p.h.push({ m: M.clone(), c }); { this.life.taken(x, z); this.life.give(x, z, yaw, near > 15 && !this.life.onRoad(x, z, 21) ? [l + 15 * e, w + 17 * e] : null, near < 17); }
-        throws(p, x, z, yaw, l, h, w); }
+        throws(p, x, z, yaw, l, h, w); this.lit.push(x, y, z); }
       for (let i = 0; i < nt; i++) { const [x, z] = at(nh + i); if (this.life.onRoad(x, z, 7)) continue; const t = tall(x), h = (t ? 12 : 6) + r() * 5, w = t ? h * POPLAR : h * .95, p = plot(x, z); q.setFromAxisAngle(Y, r() * 3); M.compose(new THREE.Vector3(x, this.height(x, z) - .2, z), q, new THREE.Vector3(w, h, w)); p.t.push({ m: M.clone(), c: [.75 + r() * .4, .8 + r() * .35, .7 + r() * .3] });
         p.leaf.add(x, z, w, h, (a, b) => this.height(a, b)); } }
     const tg = card(), tmat = await treeMat(), leafy = await treeShade(true);
@@ -176,5 +186,6 @@ export class Land {
     // further on, round the eye only
     const k = (await tex('land/kinds.webp')).image as ImageBitmap, [, c2] = canvas(2048, 640); c2.drawImage(k, 0, -1024); const d = c2.getImageData(0, 0, 2048, 640).data, town = new Uint8ClampedArray(2048 * 640); for (let i = 0; i < town.length; i++) town[i] = d[i * 4 + 1];
     this.life.start({ height: (x, z) => this.height(x, z), sunAt: (x, z) => this.sunAt(x, z), homes: this.homes, near: this.nearHomes.value, tree: tg, treeM: tmat, dim, leafy, cast: throws }, town); this.group.add(this.life.group);
+    const S = Math.hypot(.95053, .31066), wide = () => { const o: number[] = [], e = rng(78); for (let j = 0; j < 640; j++) for (let i = 0; i < 2048; i++) { if (town[j * 2048 + i] < 110 || e() > .30) continue; const sx = (i + e()) * 25, sy = 8000 - (j + e()) * 25, x = (.95053 * sx - .31066 * sy) / S, z = (-.31066 * sx - .95053 * sy) / S; if (Math.max(Math.abs(x), Math.abs(z)) < 5100) continue; o.push(x, this.height(x, z), z); } return o; }; this.lamps = new Lamps(this.lit, wide); this.group.add(this.lamps.group);
   }
 }
