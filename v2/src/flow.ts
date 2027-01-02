@@ -92,6 +92,7 @@ export class Flow {
   update(dt: number) {
     const f = this.f; this.t += dt; this.kt = f.cas * KT; this.still = f.vel.length() < .3 && f.onGround ? this.still + dt : 0; this.out = Math.hypot(f.pos.x - WAYPOINT.x, f.pos.z - WAYPOINT.z); this.toField = Math.hypot(f.pos.x, f.pos.z);
     const c = f.c; this.seen[0] = Math.max(this.step.id === 'check' ? this.seen[0] : 0, c.pitch); this.seen[1] = Math.max(this.step.id === 'check' ? this.seen[1] : 0, -c.pitch); this.seen[2] = Math.max(this.step.id === 'check' ? this.seen[2] : 0, c.roll); this.seen[3] = Math.max(this.step.id === 'check' ? this.seen[3] : 0, -c.roll);
+    { const level = this.step.id === 'final' && !f.onGround && f.agl < 22 && f.vel.y > -.9; this.float = level ? this.float + dt : Math.max(0, this.float - dt); }
     this.hop = this.step.id === 'slow' && !f.onGround ? this.hop + dt : 0;
     if (this.step.id === 'slow' && f.onGround && f.vel.length() > 14 && Math.abs(field(f.pos)[1]) > RUNWAY.width / 2) this.ran = true;
     // not down by the middle of the runway, or climbing away again: once more round
@@ -182,17 +183,22 @@ export class Flow {
   get skip() { return this.hop > .3; } private hop = 0;
   /** The last seconds before the wheels touch. The nose comes up first and the power goes last: closed at 20 m, the F-14 comes down hard enough to break its gear. */
   flare(helped = false) {
-    const f = this.f, u = field(f.pos)[0]; if (this.away > .6) return 'Ikkinchi doiraga ketyapsiz: burunni ko‘taring'; if (f.onGround || f.agl > 22 || u > 1700) { this.nose = 99; return ''; }
+    this.power = 0; const f = this.f, u = field(f.pos)[0]; if (this.away > .6) return 'Ikkinchi doiraga ketyapsiz: burunni ko‘taring'; if (f.onGround || f.agl > 22 || u > 1700) { this.nose = 99; this.shut = false; return ''; }
     const e = beam(f).v, side = Math.abs(e) > 9 ? `, ${beam(f).loc > 0 ? 'o‘ngga' : 'chapga'} oling` : ''; if (this.nose > 90) { this.nose = f.pitch / D2R; this.enough = false; }
-    if (this.kt < f.s.app - (this.slowly ? 9 : 12) && f.agl > 6) { this.slowly = true; return 'Tezlik kam, gaz bering' + side; } this.slowly = false; if (helped) return 'Yordam o‘zi qo‘ndiradi, dastakni qo‘yib turing'; /* and no side with it: who turned as told dipped a wing just above the runway */
+    if (this.kt < f.s.app - (this.slowly ? 9 : 12) && f.agl > 6 && (f.agl > 15 || f.vel.y < -1.5) /* level and close to the ground, slowing down is the landing itself: told to add power there, the jet ran off at 200 kt */) { this.slowly = true; this.power = 1; return (f.agl < 15 ? 'Tezlik kam, ozgina gaz bering' : 'Tezlik kam, gaz bering') + side; } this.slowly = false; if (helped) this.power = f.agl < 6 ? -1 : 0; if (helped) return 'Yordam o‘zi qo‘ndiradi, dastakni qo‘yib turing'; /* and no side with it: who turned as told dipped a wing just above the runway */
     /* where the nose will be once the thumb has answered: said at the full three degrees it would go on to six, and the jet would climb again */
     const left = this.nose + 3 - f.pitch / D2R - Math.max(0, this.lifts) * .5, sink = -f.vel.y;
     if (left < .5 || sink < 1.2) this.enough = true; else if (left > 2.1 && sink > 2.4) this.enough = false; const over = f.pitch / D2R - this.nose > 5 && sink < .8 && f.agl > 4;
-    const gas = f.agl < 6 ? ', gazni yoping' : ', gazga tegmang';
+    /* slow or still sinking fast after a hard pull: the power stays until the last two metres, or it hits harder */
+    this.shut = f.agl < 6 && (this.shut || f.agl < 2 || sink < 2.6 && this.kt > f.s.app - 25); const gas = this.shut ? ', gazni yoping' : sink < 1.5 && this.kt > f.s.app - 5 && (this.float > 1.5 || this.kt > f.s.app + 8) ? this.kt > f.s.app + 14 ? ', gazni kamaytiring' : ', gazni biroz kamaytiring' : ', gazga tegmang'; /* the air under the wings holds the jet up with the power left as it was: the F-22 hung there for 20 s */
+    if (/yoping|kamaytiring/.test(gas)) this.power = -1;
     return (sink < -.2 || over ? 'Burunni ozgina tushiring' : this.enough ? 'Burunni shunday ushlang' : `Burunni ${clamp(Math.round(this.nose + 3 - f.pitch / D2R), 1, 3)}° ko‘taring`) + gas + side;
   }
   /** The nose at the start of the flare, degrees; whether it is up far enough; how fast it comes up, degrees a second. */
-  private nose = 99; private enough = false; private slowly = false; private nose0 = 0; private lifts = 0;
+  /** What the flare's words ask of the throttle: 1 more, -1 less, for its yellow light. */
+  power: -1 | 0 | 1 = 0;
+  /** How long the jet has flown level above the runway, s. */
+  private float = 0; private shut = false; private nose = 99; private enough = false; private slowly = false; private nose0 = 0; private lifts = 0;
   /** On the way out: height and speed, when they are far from what the card asks. */
   pace() { const f = this.f, h = f.pos.y, want = f.s.id === 'f14' ? 500 : 400; return (h > 3700 ? ', pastroq tushing' : h < 2300 && f.vel.y < 4 ? ', balandroq chiqing' : '') + (this.kt > want + 60 ? ', gazni kamaytiring' : this.kt < want - 90 && f.vel.y < 15 ? ', gaz bering' : ''); }
   /** In the air: which way to turn for the place the needles point at. */

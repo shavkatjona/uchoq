@@ -90,12 +90,29 @@ for mask, kind, least in ((red & (l > .07), 1, 18), (blue & (l > .07), 1, 18), (
         for q in range(n_): u = (q + .5) / n_ * L - L / 2; put(cx + u * np.cos(a), cz + u * np.sin(a), a, L / n_ - (3 if n_ > 1 else 0), W, (rng.choice([7, 10, 10, 13]) if kind == 1 else 8 + min(6, W / 12)), kind, 0)
 m = len(lot)
 for s, x, y, L, a in best: put(*at(x, y), a, L, 12.5, rng.choice([12.6, 15.4, 15.4, 15.4, 15.4, 27.]) if L < 60 else 15.4, 0, 18)
+STADIUMS = [(-9387, -560, 105, 130), (-12019, -1261, 72, 122)]; PITCHES = [(-9356, -777, 78, 58)] # middle, half of its width, half of its length; world/city.ts builds the first two, the others are for training
+lot = [o for o in lot if not any(abs(o[0] - x) < w and abs(o[1] - z) < h for x, z, w, h in STADIUMS)]; m = sum(o[6] > 0 for o in lot)
 print('fronts and halls', m, 'flats', len(lot) - m, 'ways', len(WAYS), sum(np.hypot(*np.diff(w, axis=0).T).sum() for w in paths) // 1000, 'km')
 np.round(np.array(lot)).astype('<i2').tofile(f'{D}/city.bin'); json.dump(roads, open(f'{D}/roads.json', 'w'), separators=(',', ':'))
 # ---- no yards among the flats, in the park, at the stadium
 I = Image.open(f'{D}/mid.webp'); q = np.asarray(I).copy(); no = (flat | free).reshape(400, 5, 400, 5).mean((1, 3)) > .5; i0, j0 = (X0 + 25600) // 25, (Z0 + 25600) // 25; w = q[j0:j0 + 400, i0:i0 + 400, 3]; w[no] = 255; Image.fromarray(q).save(f'{D}/mid.webp', quality=78, method=6, exact=True); print(os.path.getsize(f'{D}/mid.webp') // 1024, os.path.getsize(f'{D}/city.bin'), os.path.getsize(f'{D}/roads.json'))
+# ---- the park and the stadiums keep the picture itself, and trees stand where it is darkest green; among the flats too
+bx, by = dot((-13200 + 425 * 2.5, -2600 + 465 * 2.5)), dot((-13200 + 1745 * 2.5, -2600 + 945 * 2.5)); W = (slice(bx[1], by[1]), slice(bx[0], by[0])); soft = gaussian_filter(free.astype(np.float32), 1.6)[W]; soft = np.clip(soft * 2 - .6, 0, 1)
+im = Image.fromarray(np.dstack([(np.clip(lin[:, W[0], W[1]].transpose(1, 2, 0), 0, 1) ** (1 / 2.2) * 255), soft * 255]).astype('u1'), 'RGBA'); im = im.resize((im.width * 2, im.height * 2), 3); im.save(f'{D}/heart.webp', quality=82, method=6, exact=True); print('heart', im.size, 'from', X0 + bx[0] * M, Z0 + bx[1] * M, 'to', X0 + by[0] * M, Z0 + by[1] * M, os.path.getsize(f'{D}/heart.webp') // 1024, 'KB')
+R = np.random.default_rng(4); bare = np.zeros((N, N), bool)
+for x, z, a, L, B_, *_ in lot: c = cells(x, z, a / 100, L / 4 + 7, B_ / 4 + 7); bare[c[1], c[0]] = True
+for x, z, w, h in STADIUMS + PITCHES: i, j = dot((x, z)); bare[j - int(h / M) - 1:j + int(h / M) + 2, i - int(w / M) - 1:i + int(w / M) + 2] = True
+park = free & ~bare & (nd > .42) & (l < .085); among = flat & ~bare & ~street & (nd > .34) & (l < .11); tree = []; seen = {}
+c = np.argwhere(park | among); R.shuffle(c)
+for j, i in c:
+    for _ in range(2 if park[j, i] else 1):
+        x, z = X0 + (i + R.random()) * M, Z0 + (j + R.random()) * M; k = (int(x // 7), int(z // 7)); gap = 6.5 if park[j, i] else 8.5
+        if any((x - u) ** 2 + (z - v) ** 2 < gap * gap for a in (-1, 0, 1, 2, -2) for b in (-1, 0, 1, 2, -2) for u, v in seen.get((k[0] + a, k[1] + b), ())): continue
+        seen.setdefault(k, []).append((x, z)); tree.append((x, z))
+np.round(np.array(tree)).astype('<i2').tofile(f'{D}/groves.bin'); print('trees', len(tree), 'of them in the park', sum(park[int((z - Z0) / M), int((x - X0) / M)] for x, z in tree), 'light', np.percentile(l[free], (5, 25, 50, 75)))
 if len(sys.argv) > 1:
     p = (np.sqrt(np.clip(lin, 0, 1)).transpose(1, 2, 0) * 255).astype('u1'); im = Image.fromarray(p).resize((N * 2, N * 2)); d = ImageDraw.Draw(im)
     for x, z, a, L, W, h, k, *_ in lot: a /= 100; c, s = np.cos(a), np.sin(a); d.polygon([(((x + u * L / 8 * c - v * W / 8 * s) - X0) / M * 2, ((z + u * L / 8 * s + v * W / 8 * c) - Z0) / M * 2) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))], outline=[(255, 255, 0), (0, 255, 255), (255, 0, 255)][int(k)])
+    for x, z in tree: d.point(((x - X0) / M * 2, (z - Z0) / M * 2), fill=(120, 255, 0))
     for w in paths: d.line([((x - X0) / M * 2, (z - Z0) / M * 2) for x, z in w], fill=(0, 255, 0), width=2)
     im.crop((1520, 1560, 3440, 3080)).save(sys.argv[1]); im.resize((1600, 1600)).save(sys.argv[1].replace('.png', '-all.png'))

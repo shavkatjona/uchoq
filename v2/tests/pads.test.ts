@@ -3,6 +3,7 @@ import { asks, shape, type Now } from '../src/pads';
 import { Flight } from '../src/sim/flight'; import { Systems } from '../src/sim/systems'; import { Flow, ROUTES } from '../src/flow'; import { Robot } from '../src/sim/robot'; import { SPECS } from '../src/jets/specs'; import { field, world } from '../src/world/field';
 const now = (o: Partial<Now>): Now => ({ step: 'taxi', gs: 0, kt: 0, lever: 0, ground: true, agl: 0, app: 130, cruise: 400, held: false, braking: false, airbrake: false, line: 500, ...o });
 test('the control that the step needs stands out', () => {
+  { const low = { step: 'final', ground: false, agl: 10, lever: .3, kt: 120 }; expect(([0, 1, -1] as const).map((power) => asks(now({ ...low, power })).gas)).toEqual([0, 1, -1]); } /* above the runway the throttle lights up only as the words say */
   expect(asks(now({})).gas).toBe(1); expect(asks(now({ gs: 20, lever: .2 }))).toEqual({ gas: 0, brake: false, stick: 0 });
   expect(asks(now({ gs: 32, lever: .2 })).gas).toBe(-1); expect(asks(now({ gs: 32 })).brake).toBe(true);
   expect(asks(now({ step: 'hold', line: 30, gs: 12 })).brake).toBe(true); expect(asks(now({ step: 'roll', lever: .5 })).gas).toBe(1); expect(asks(now({ step: 'rotate' })).stick).toBe(2);
