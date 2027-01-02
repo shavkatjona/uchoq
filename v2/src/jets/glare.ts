@@ -15,7 +15,7 @@ export class Glare {
     this.u.map.value = scratches(); const m = new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
       vertexShader: 'varying vec3 d, g; uniform mat3 jet; void main() { vec4 w = modelMatrix * vec4(position, 1.); d = jet * (w.xyz - cameraPosition); g = jet * mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * w; }',
       fragmentShader: `varying vec3 d, g; uniform float dark; uniform sampler2D tex[${N}]; uniform mat4 to[${N}]; uniform vec2 size[${N}]; uniform sampler2D map; uniform vec3 sun; uniform float amount; 
-        vec3 seen(sampler2D t, mat4 m, vec2 h, vec3 o, vec3 r) { vec3 a = (m * vec4(o, 1.)).xyz, b = mat3(m) * r; if (b.z > -.02) return vec3(0.); vec2 p = (a.xy - b.xy * a.z / b.z) / h; vec2 e = 1. - smoothstep(.96, 1.04, abs(p)); return texture2D(t, clamp(p * .5 + .5, 0., 1.), 2.5).rgb * e.x * e.y; }
+        vec3 seen(sampler2D t, mat4 m, vec2 h, vec3 o, vec3 r) { vec3 a = (m * vec4(o, 1.)).xyz, b = mat3(m) * r; vec2 w = a.xy - b.xy * a.z / min(b.z, -.02), p = w / h, X = dFdx(w), Y = dFdy(w); /* where the bent pane draws the picture out into long streaks the light is spread too thin to see */ float even = smoothstep(.30, .62, 2. * abs(X.x * Y.y - X.y * Y.x) / (dot(X, X) + dot(Y, Y) + 1e-12)) * step(b.z, -.02); vec2 e = 1. - smoothstep(.96, 1.04, abs(p)); return texture2D(t, clamp(p * .5 + .5, 0., 1.), 1.5).rgb * e.x * e.y * even; }
         vec3 room(vec3 n) { vec3 k = normalize(g), o = d, r; float c = abs(dot(n, k)), f = .04 + .96 * pow(1. - c, 5.); r = reflect(n, k); float t = (-.22 - o.y) / min(r.y, -1e-3); if (r.y > -.02 || o.z + r.z * t < -.69) return vec3(0.); /* the glareshield keeps the windscreen clear */ vec3 q = vec3(0.);
           ${this.shown.map((_, i) => `q += seen(tex[${i}], to[${i}], size[${i}], o, r);`).join(' ')} return sqrt(q) * min(1., f * 2.2) * dark; }
         void main() { vec3 n = normalize(d); vec3 in_ = dark > .01 ? room(n) : vec3(0.); float c = dot(n, sun); if (c < .55 || amount < .01) { if (dark < .01) discard; gl_FragColor = vec4(in_, 1.); return; }
@@ -26,7 +26,7 @@ export class Glare {
   }
   show(v: boolean) { for (const x of this.list) x.visible = v; }
   /** `open`: how much sun gets to the glass; none under a roof. */
-  update(open: number, dark = 0) { this.u.dark.value = dark; Q.setFromRotationMatrix(M.extractRotation(this.root.matrixWorld)).invert(); this.u.sun.value.copy(SUN).applyQuaternion(Q); this.u.jet.value.setFromMatrix4(M.makeRotationFromQuaternion(Q)); this.u.amount.value += (open * now.sun * now.time.edge * Math.min(1, now.time.beam[1] * 2.5) - this.u.amount.value) * .2; }
+  update(open: number, dark = 0) { /* against a sky that is still light the screens hardly show */ this.u.dark.value = dark ** 3; Q.setFromRotationMatrix(M.extractRotation(this.root.matrixWorld)).invert(); this.u.sun.value.copy(SUN).applyQuaternion(Q); this.u.jet.value.setFromMatrix4(M.makeRotationFromQuaternion(Q)); this.u.amount.value += (open * now.sun * now.time.edge * Math.min(1, now.time.beam[1] * 2.5) - this.u.amount.value) * .2; }
 }
 const Q = new THREE.Quaternion(), M = new THREE.Matrix4(); let one: THREE.Texture | null = null;
 /** Red and green: which way a scratch lies, blue: how deep, alpha: dust. */
