@@ -6,9 +6,9 @@ import { clamp, rng } from '../util';
  * so the foot well is dark, the top of the panel bright and the consoles in between, without baked pictures. Paint gets its grain, dust and worn edges here too.
  */
 export class Matter {
-  private u = { uOpen: { value: null as THREE.Data3DTexture | null }, uLo: { value: new THREE.Vector3() }, uSize: { value: new THREE.Vector3(1, 1, 1) }, uBack: { value: new THREE.Matrix4() }, uGrain: { value: grain() }, uCloth: { value: cloth() }, /* the cockpit's own lamps after dark: colour times strength of the lamps that shine on things, and of the lettering lit from behind */ uFlood: { value: new THREE.Vector3() }, uBack2: { value: new THREE.Vector3() } };
+  private u = { uOpen: { value: null as THREE.Data3DTexture | null }, uLo: { value: new THREE.Vector3() }, uSize: { value: new THREE.Vector3(1, 1, 1) }, uBack: { value: new THREE.Matrix4() }, uGlow: { value: new THREE.Vector3() }, uGrain: { value: grain() }, uCloth: { value: cloth() }, /* the cockpit's own lamps after dark: colour times strength of the lamps that shine on things, and of the lettering lit from behind */ uFlood: { value: new THREE.Vector3() }, uBack2: { value: new THREE.Vector3() } };
   /** Lights the cockpit's own lamps: `k` from 0 to 1. Colours by memory: red in the F-14, a green that night goggles bear in the two newer ones. */
-  lamps(k: number, red: boolean) { this.u.uFlood.value.set(red ? 1 : .55, red ? .24 : .80, red ? .15 : .66).multiplyScalar(k); this.u.uBack2.value.set(red ? 1 : .30, red ? .20 : 1, red ? .09 : .48).multiplyScalar(k); }
+  lamps(k: number, red: boolean) { this.u.uFlood.value.set(red ? 1 : .55, red ? .24 : .80, red ? .15 : .66).multiplyScalar(k); this.u.uBack2.value.set(red ? 1 : .30, red ? .20 : 1, red ? .09 : .48).multiplyScalar(k); /* what the lit screens throw on the pilot: green in the F-14, cold white in the others */ this.u.uGlow.value.set(red ? .20 : .62, red ? 1 : .86, red ? .42 : 1).multiplyScalar(k * (red ? .6 : 1)); }
   constructor(private root: THREE.Object3D) {}
   /** Gives a material this light. `wear`: how far the paint is rubbed off the edges; `rough`: grain of the paint. */
   coat<T extends THREE.MeshStandardMaterial>(m: T, wear = 0, rough = .5, fine = 18, ink = 0, fold = 0): T {
@@ -20,7 +20,7 @@ export class Matter {
           vOwn = (instanceMatrix * vec4(position, 1.)).xyz;
         #endif`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vRoom, vOwn, vOwnN; uniform mat4 uBack; uniform highp sampler3D uOpen; uniform sampler2D uGrain; uniform vec3 uLo, uSize; uniform float uWear, uRough, uFine, uInk, uFold; uniform sampler2D uCloth; uniform mat3 normalMatrix; uniform vec3 uFlood, uBack2; float gWorn = 0.; vec3 gSpot = vec3(.5);
+        varying vec3 vRoom, vOwn, vOwnN; uniform mat4 uBack; uniform highp sampler3D uOpen; uniform sampler2D uGrain; uniform vec3 uLo, uSize; uniform float uWear, uRough, uFine, uInk, uFold; uniform sampler2D uCloth; uniform mat3 normalMatrix; uniform vec3 uFlood, uBack2, uGlow; float gWorn = 0.; vec3 gSpot = vec3(.5);
         vec3 spots(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.)); w /= w.x + w.y + w.z + 1e-4; return texture2D(uGrain, p.zy).rgb * w.x + texture2D(uGrain, p.xz).rgb * w.y + texture2D(uGrain, p.xy).rgb * w.z; }
         float seen(vec4 o, vec3 d) { return clamp(o.a + dot((o.rgb - .5) * 2., d), 0., 1.); }`)
         .replace('#include <color_fragment>', `#include <color_fragment>
@@ -46,7 +46,7 @@ export class Matter {
           vec3 sky = reflectedLight.indirectDiffuse; /* white balance: the eye takes the blue out of the shade */ reflectedLight.indirectDiffuse = mix(sky, vec3(dot(sky / max(diffuseColor.rgb, .002), vec3(.25, .6, .15))) * diffuseColor.rgb, .6) * vec3(1.10, 1., .90) * (1.1 + 3.9 * a); /* the eye gets used to the shade, and light comes back from the pilot and the sunny side */ reflectedLight.indirectSpecular *= .05 + 1.05 * b * b;
           if (uFlood.x > 0.) { /* a strip under the glareshield and one along each rail */ vec3 q = vec3(clamp(vRoom.x, -.38, .38), -.225, -.60) - vRoom, r1 = vec3(-.40, -.10, clamp(vRoom.z, -.5, .2)) - vRoom, r2 = vec3(.40, -.10, clamp(vRoom.z, -.5, .2)) - vRoom;
             #define STRIP(v) (max(0., .18 + .82 * dot(nr, normalize(v))) / (.035 + dot(v, v)))
-            reflectedLight.indirectDiffuse += diffuseColor.rgb * uFlood * (.055 * STRIP(q) + .085 * (STRIP(r1) + STRIP(r2))); } }`);
+            reflectedLight.indirectDiffuse += diffuseColor.rgb * uFlood * (.055 * STRIP(q) + .085 * (STRIP(r1) + STRIP(r2))); /* the screens, a bright sheet that looks at the pilot */ vec3 e = vec3(clamp(vRoom.x, -.16, .16), clamp(vRoom.y, -.48, -.30), -.70) - vRoom; float l = dot(e, e); e /= sqrt(l); reflectedLight.indirectDiffuse += diffuseColor.rgb * uGlow * .24 * (.12 + .88 * max(0., dot(nr, e))) * max(0., -e.z) * smoothstep(.02, .10, l) / (.16 + l); } }`);
     };
     m.customProgramCacheKey = () => 'matter'; return m;
   }
