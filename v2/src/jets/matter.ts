@@ -38,7 +38,7 @@ export class Matter {
           float near = smoothstep(.0012, .0003, length(fwidth(vOwn))); vec3 r1 = cross(py, normal), r2 = cross(normal, px); float q = dot(px, r1); normal = normalize(abs(q) * normal + sign(q) * (.0018 / uFine) * uRough * near * (hx * r1 + hy * r2)); }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         #ifdef USE_MAP
-          if (uInk * uBack2.x > 0.) totalEmissiveRadiance += uBack2 * uInk * smoothstep(.22, .62, dot(texture2D(map, vMapUv).rgb, vec3(.3, .6, .1)));
+          if (uInk * uBack2.x > 0.) totalEmissiveRadiance += uBack2 * uInk * 1.7 * smoothstep(.14, .50, dot(texture2D(map, vMapUv).rgb, vec3(.3, .6, .1)));
         #endif`)
         .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         { vec3 nr = normalize(mat3(uBack) * normal), rr = normalize(mat3(uBack) * reflect(-normalize(vViewPosition), normal));
@@ -46,7 +46,7 @@ export class Matter {
           vec3 sky = reflectedLight.indirectDiffuse; /* white balance: the eye takes the blue out of the shade */ reflectedLight.indirectDiffuse = mix(sky, vec3(dot(sky / max(diffuseColor.rgb, .002), vec3(.25, .6, .15))) * diffuseColor.rgb, .6) * vec3(1.10, 1., .90) * (1.1 + 3.9 * a); /* the eye gets used to the shade, and light comes back from the pilot and the sunny side */ reflectedLight.indirectSpecular *= .05 + 1.05 * b * b;
           if (uFlood.x > 0.) { /* a strip under the glareshield and one along each rail */ vec3 q = vec3(clamp(vRoom.x, -.38, .38), -.225, -.60) - vRoom, r1 = vec3(-.40, -.10, clamp(vRoom.z, -.5, .2)) - vRoom, r2 = vec3(.40, -.10, clamp(vRoom.z, -.5, .2)) - vRoom;
             #define STRIP(v) (max(0., .18 + .82 * dot(nr, normalize(v))) / (.035 + dot(v, v)))
-            reflectedLight.indirectDiffuse += diffuseColor.rgb * uFlood * (.055 * STRIP(q) + .050 * (STRIP(r1) + STRIP(r2))); } }`);
+            reflectedLight.indirectDiffuse += diffuseColor.rgb * uFlood * (.055 * STRIP(q) + .085 * (STRIP(r1) + STRIP(r2))); } }`);
     };
     m.customProgramCacheKey = () => 'matter'; return m;
   }
