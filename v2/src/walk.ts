@@ -48,5 +48,5 @@ export class Parked {
 }
 /** From the ground over the ladder into the seat. 0 to 1. */
 export function climb(k: number, from: THREE.Vector3, foot: THREE.Vector3, top: THREE.Vector3, seat: THREE.Vector3) {
-  const p = [from, foot.clone().setY(from.y), foot.clone().lerp(top, .5).setY((from.y + top.y) / 2), top, top.clone().lerp(seat, .55).setY(Math.max(top.y, seat.y) + .18), seat], c = new THREE.CatmullRomCurve3(p, false, 'centripetal'); return c.getPoint(clamp(k));
+  const p = [from, foot.clone().setY(from.y), foot.clone().lerp(top, .5).setY((from.y + top.y) / 2), top, /* ducks in under the raised canopy's edge */ top.clone().lerp(seat, .55).setY(seat.y + .45), seat], c = new THREE.CatmullRomCurve3(p, false, 'centripetal'); return c.getPoint(clamp(k));
 }
