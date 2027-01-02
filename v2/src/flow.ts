@@ -177,6 +177,13 @@ export class Flow {
     const was = this.told; if (a > (was === 3 ? 18 : 25)) this.told = 3; else if (b.d > 300 && Math.abs(e) > (Math.sign(e) === was ? 2.5 : b.d < 3500 ? 4 : 6)) this.told = e > 0 ? 1 : -1; else this.told = a > (was === 2 || was === 3 ? 4 : 10) ? 2 : 0;
     return this.told === 3 ? ', og‘ish katta: qanotni tekislang' : this.told === 2 ? ', qanotni tekislang' : this.told ? `, ${d}° ${e > 0 ? 'o‘ngga' : 'chapga'}` : '';
   }
+  /** Coming down on the ground in front of the runway: the nose goes before the speed. Once said it stands until the sink is caught. */
+  short() {
+    const f = this.f, u = field(f.pos)[0], sink = -f.vel.y, was = this.brief; this.brief = false; if (f.onGround || this.step.id !== 'final' || f.agl > 110 || this.away > .6) return '';
+    const hit = u - f.agl / Math.max(.1, sink) * Math.hypot(f.vel.x, f.vel.z); /* where it would touch if nothing changed */ if (!(was ? sink > 1.5 && hit > 1150 : sink > 4.5 && hit > 1300 && f.agl < sink * 8)) return '';
+    this.brief = true; return 'Yer yaqin: burunni ko‘taring' + (this.kt < f.s.app - 5 ? ', gaz bering' : '');
+  }
+  brief = false;
   /** Height against the way down to the runway. */
   slope() { const b = beam(this.f); return b.gs > .8 && b.d > 1500 ? 'juda pastdasiz: burunni ko‘taring' : b.gs > .35 ? 'pastdasiz' : b.gs < -.5 ? 'balanddasiz' : 'balandlik yaxshi'; }
   /** Touched so softly that the wheels left the runway again: it is still to be landed. */
