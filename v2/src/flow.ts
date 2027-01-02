@@ -108,7 +108,7 @@ export class Flow {
   private was: Step | null = null; private put(s: Step) { const i = this.was ? this.i : this.index('roll'); this.was ??= this.steps[i]; this.steps[i] = s; this.i = i; this.t = 0; this.onStep(s); }
   private strayOff() {
     const f = this.f, id = this.step.id, [u, v] = field(f.pos), sp = f.vel.length(), none = () => false, off = Math.abs(v) > RUNWAY.width / 2 + 1, whole = () => { this.steps[this.i] = this.was!; this.was = null; };
-    if ((id === 'roll' || id === 'rotate') && f.onGround && off) this.put({ id: 'off', part: 'Uchish', do: 'Yo‘lakdan chiqdingiz: gazni yoping, tormozni bosing', why: 'O‘tda g‘ildirak botadi, samolyot silkinadi va yomon buriladi. Avval to‘xtating.', key: 'brake', done: none });
+    if ((id === 'roll' || id === 'rotate') && f.onGround && off) this.put({ id: 'off', part: 'Uchish', do: 'Yo‘lakdan chiqdingiz: gazni yoping, tormozni bosing', why: 'O‘tda g‘ildirak botadi, silkinadi, tez yursangiz shassi sinadi. Avval to‘xtating.', key: 'brake', done: none });
     else if ((id === 'line' || id === 'short') && f.onGround && off && !f.paved.some((x) => x)) this.put({ ...BACK });
     else if (!this.was) return;
     else if (!f.onGround && f.agl > 3) { whole(); this.go('rotate'); }
