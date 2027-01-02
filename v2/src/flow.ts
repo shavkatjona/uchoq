@@ -93,6 +93,7 @@ export class Flow {
     const c = f.c; this.seen[0] = Math.max(this.step.id === 'check' ? this.seen[0] : 0, c.pitch); this.seen[1] = Math.max(this.step.id === 'check' ? this.seen[1] : 0, -c.pitch); this.seen[2] = Math.max(this.step.id === 'check' ? this.seen[2] : 0, c.roll); this.seen[3] = Math.max(this.step.id === 'check' ? this.seen[3] : 0, -c.roll);
     if (this.step.id === 'slow' && f.onGround && f.vel.length() > 14 && Math.abs(field(f.pos)[1]) > RUNWAY.width / 2) this.ran = true;
     // not down by the middle of the runway, or climbing away again: once more round
+    { const n = f.pitch / D2R; this.lifts += ((n - this.nose0) / Math.max(dt, .001) - this.lifts) * Math.min(1, dt * 6); this.nose0 = n; }
     this.away = (this.step.id === 'final' || this.step.id === 'down') && !f.onGround && this.lost < 0 && f.c.throttle > .78 && this.kt > f.s.app - 5 /* slower, full power only mends the speed */ && field(f.pos)[0] < AIM + 2500 ? this.away + dt : 0; if (this.away > 1 && f.vel.y > 2 && f.agl > 20) this.around();
     if (!f.onGround && f.agl > 12 && (this.step.id === 'final' || this.step.id === 'slow' || this.step.id === 'down' && this.toField < 4000)) { const u = field(f.pos)[0]; if (u < -100 || (u < AIM + 1500 && f.vel.y > 4 && f.agl > 45)) this.around(); }
     if (!this.bent && !f.onGround && Math.max(f.harm.gear, f.harm.flap) >= 1) { this.bent = true; const wheels = f.harm.gear >= 1, n = wheels ? 'Shassi' : 'Zakrilka'; if (this.at('rotate') && !this.at('back')) { this.turnBack(`${n} shikastlandi: aerodromga qayting`, `${n} endi yig‘ilmaydi. Tezlikni ${this.f.limits[wheels ? 'gear' : 'flap']} tugundan oshirmang,`); this.go('back'); } }
@@ -158,7 +159,18 @@ export class Flow {
   aside() { const f = this.f; if (!f.onGround) return ''; const way = Math.abs(turn(f.heading, 76.6)) < 90 ? 1 : -1, v = field(f.pos)[1], out = v * way, soon = field({ x: f.pos.x + f.vel.x * 2.5, z: f.pos.z + f.vel.z * 2.5 })[1] * way, to = (x: number) => x > 0 ? 'o‘ngga' : 'chapga', d = Math.abs(v); if (d > RUNWAY.width / 2 + 1) return this.step.id === 'roll' ? `, yo‘lakdan chiqdingiz: gazni yoping, ${to(out)} qayting` : `, yo‘lakdan chiqdingiz: ${to(out)} qayting`;
     const back = (out - soon) * Math.sign(out); if (d > 3 && back > d + 2) return ', burunni yo‘lak bo‘ylab tekislang'; return d > 4 && back < 2 ? `, ${to(out)} oling` : Math.abs(soon) > 5 && back < 0 ? `, ${to(soon)} oling` : ''; }
   /** The last seconds before the wheels touch. The nose comes up first and the power goes last: closed at 20 m, the F-14 comes down hard enough to break its gear. */
-  flare() { const f = this.f, u = field(f.pos)[0]; if (this.away > .6) return 'Ikkinchi doiraga ketyapsiz: burunni ko‘taring'; if (f.onGround || f.agl > 22 || u > 1700) return ''; const e = beam(f).v, side = Math.abs(e) > 9 ? `, ${beam(f).loc > 0 ? 'o‘ngga' : 'chapga'} oling` : ''; return (this.kt < f.s.app - 12 && f.agl > 6 ? 'Tezlik kam, gaz bering' : f.agl > 6 ? 'Burunni 3° ko‘taring, gazga tegmang' : 'Burunni ushlang, gazni yoping') + side; }
+  flare(helped = false) {
+    const f = this.f, u = field(f.pos)[0]; if (this.away > .6) return 'Ikkinchi doiraga ketyapsiz: burunni ko‘taring'; if (f.onGround || f.agl > 22 || u > 1700) { this.nose = 99; return ''; }
+    const e = beam(f).v, side = Math.abs(e) > 9 ? `, ${beam(f).loc > 0 ? 'o‘ngga' : 'chapga'} oling` : ''; if (this.nose > 90) { this.nose = f.pitch / D2R; this.enough = false; }
+    if (this.kt < f.s.app - (this.slowly ? 9 : 12) && f.agl > 6) { this.slowly = true; return 'Tezlik kam, gaz bering' + side; } this.slowly = false; if (helped) return 'Yordam o‘zi qo‘ndiradi, dastakni qo‘yib turing' + side;
+    /* where the nose will be once the thumb has answered: said at the full three degrees it would go on to six, and the jet would climb again */
+    const left = this.nose + 3 - f.pitch / D2R - Math.max(0, this.lifts) * .5, sink = -f.vel.y;
+    if (left < .5 || sink < 1.2) this.enough = true; else if (left > 2.1 && sink > 2.4) this.enough = false; const over = f.pitch / D2R - this.nose > 5 && sink < .8 && f.agl > 4;
+    const gas = f.agl < 6 ? ', gazni yoping' : ', gazga tegmang';
+    return (sink < -.2 || over ? 'Burunni ozgina tushiring' : this.enough ? 'Burunni shunday ushlang' : `Burunni ${clamp(Math.round(this.nose + 3 - f.pitch / D2R), 1, 3)}° ko‘taring`) + gas + side;
+  }
+  /** The nose at the start of the flare, degrees; whether it is up far enough; how fast it comes up, degrees a second. */
+  private nose = 99; private enough = false; private slowly = false; private nose0 = 0; private lifts = 0;
   /** On the way out: height and speed, when they are far from what the card asks. */
   pace() { const f = this.f, h = f.pos.y, want = f.s.id === 'f14' ? 500 : 400; return (h > 3700 ? ', pastroq tushing' : h < 2300 && f.vel.y < 4 ? ', balandroq chiqing' : '') + (this.kt > want + 60 ? ', gazni kamaytiring' : this.kt < want - 90 && f.vel.y < 15 ? ', gaz bering' : ''); }
   /** In the air: which way to turn for the place the needles point at. */
