@@ -4,7 +4,7 @@ import { PHONE } from '../util';
 /** Houses or yards of one kind in one square of land. */
 export interface Lot { h: Home; yard: boolean; m: Float32Array; c: Float32Array; n: number; /** Near the airfield, where nothing takes their place from afar. */ all?: boolean }
 export const lot = (h: Home, l: { m: THREE.Matrix4; c: number[] }[]): Lot => { const m = new Float32Array(l.length * 16), c = new Float32Array(l.length * 3); l.forEach((e, i) => { m.set(e.m.elements, i * 16); c.set(e.c, i * 3); }); return { h, yard: h.name.startsWith('yard'), m, c, n: l.length }; };
-const ALL = PHONE ? 170 : 300, FAR = PHONE ? 380 : 620, YARD = PHONE ? 1100 : 2000, TURN = Math.cos(.05), MOST = PHONE ? 90000 : 140000;
+const ALL = PHONE ? 170 : 300, FAR = PHONE ? 380 : 620, YARD = PHONE ? 1100 : 2000, TURN = Math.cos(.05), MOST = PHONE ? 68000 : 100000;
 /**
  * All houses of the villages round the eye, in one crowd for each kind and grade: whole ones close by, without small parts further on, only the
  * large faces beyond that. What lies behind the eye is left out. It is sorted anew when the eye has moved or turned a little, so the view is taken somewhat wider than it is.
