@@ -149,7 +149,17 @@ def finish(name, parts, J, size):
             return un
         return go
     col = bake('c', 1, type='EMIT', before=emit(lambda m, N, B: B.inputs['Base Color'].links[0].from_socket)); alpha = bake('a', 1, type='EMIT', before=emit(lambda m, N, B: N.nodes[m['tex']].outputs[1] if m.get('alpha') else 1.))[..., 0]; rough = bake('r', 1, type='EMIT', before=emit(lambda m, N, B: float(B.inputs['Roughness'].default_value)))[..., 0]; met = bake('m', 1, type='EMIT', before=emit(lambda m, N, B: float(B.inputs['Metallic'].default_value)))[..., 0]; print('colour')
-    nrm = bake('n', 1, type='NORMAL', normal_space='TANGENT'); ao = bake('o', 48, n=size // 2, type='AO')[..., 0]; ao = np.asarray(Image.fromarray(ao).resize((size, size), 2)); print('light')
+    nrm = bake('n', 1, type='NORMAL', normal_space='TANGENT'); 
+    def bare():
+        """Hair is thin cards with holes: to the light in the folds it would be a board before the face."""
+        back = []
+        for m in o.data.materials:
+            if not m.get('alpha'): continue
+            N = m.node_tree; out = [x for x in N.nodes if x.type == 'OUTPUT_MATERIAL'][0]; was = out.inputs[0].links[0].from_socket; t = N.nodes.new('ShaderNodeBsdfTransparent'); N.links.new(t.outputs[0], out.inputs[0]); back.append((N, out, was, t))
+        def un():
+            for N, out, was, t in back: N.links.new(was, out.inputs[0]); N.nodes.remove(t)
+        return un
+    ao = bake('o', 48, n=size // 2, type='AO', before=bare)[..., 0]; ao = np.asarray(Image.fromarray(ao).resize((size, size), 2)); print('light')
     srgb = lambda x: np.where(x <= .0031308, 12.92 * x, 1.055 * np.clip(x, 0, None) ** (1 / 2.4) - .055); px = lambda a: (np.clip(a, 0, 1) * 255 + .5).astype('u1')
     folds = np.clip(.72 + .28 * np.clip(ao * 1.15, 0, 1), 0, 1); Image.fromarray(np.dstack([px(srgb(col * folds[..., None])), px(alpha)])).save(f'{OUT}/{name}-c.webp', quality=88, alpha_quality=80, method=6); rough = np.clip(rough + .05 * (1 - ao), 0, 1); Image.fromarray(px(np.dstack([ao, rough, met]))).resize((size // 2, size // 2), 3).save(f'{OUT}/{name}-r.webp', quality=82, method=6); Image.fromarray(px(nrm)).save(f'{OUT}/{name}-n.webp', quality=84, method=6)
     print({k: os.path.getsize(f'{OUT}/{name}-{k}.webp') // 1024 for k in 'crn'}); o.data.uv_layers.remove(o.data.uv_layers['src'])
@@ -215,9 +225,9 @@ if __name__ == '__main__':
         M, ramp, noise, times = nodes(N); q = N.nodes.new('ShaderNodeSeparateXYZ'); N.links.new(g.outputs['Object'], q.inputs[0]); x, y, z = q.outputs; ax = M('ABSOLUTE', x); ez = E_[2]
         near = lambda px, py, pz, r_: M('SUBTRACT', 1., ramp(M('SQRT', M('ADD', M('ADD', M('POWER', M('SUBTRACT', ax, px), 2.), M('POWER', M('SUBTRACT', y, py), 2.)), M('POWER', M('SUBTRACT', z, pz), 2.))), r_ * .25, r_))
         red = M('MAXIMUM', M('MAXIMUM', near(0, face + .012, ez - .042, .030), M('MULTIPLY', near(.040, face - .018, ez - .042, .040), .8)), near(ex, ey, ez - .02, .035)); c = times(c, M('MULTIPLY', red, .75), (1.0, .76, .72))
-        jaw = M('MULTIPLY', M('MULTIPLY', ramp(M('ADD', z, M('MULTIPLY', ax, -.45)), ez - .062, ez - .092), ramp(z, ez - .150, ez - .125)), ramp(y, ey + .004, ey + .030)); lips = M('SUBTRACT', 1., M('MULTIPLY', near(0, face + .008, ez - .077, .030), .85)); hair_ = ramp(noise(g, 1700, 1), .35, .65); c = times(c, M('MULTIPLY', M('MULTIPLY', jaw, lips), M('MULTIPLY_ADD', hair_, .22, .30)), (.44, .45, .50))
+        jaw = M('MULTIPLY', M('MULTIPLY', ramp(M('ADD', z, M('MULTIPLY', ax, -.45)), ez - .062, ez - .092), ramp(z, ez - .150, ez - .125)), ramp(y, ey + .004, ey + .030)); lips = M('SUBTRACT', 1., M('MULTIPLY', near(0, face + .008, ez - .077, .030), .85)); hair_ = ramp(noise(g, 1700, 1), .35, .65); c = times(c, M('MULTIPLY', M('MULTIPLY', jaw, lips), M('MULTIPLY_ADD', hair_, .26, .40)), (.44, .45, .50))
         c = times(c, M('MULTIPLY', ramp(noise(g, 70, 3), .38, .70), .22), (.84, .70, .64)); c = times(c, M('MULTIPLY', ramp(noise(g, 900, 2), .50, .75), .16), (.74, .62, .56)); c = times(c, M('MULTIPLY', ramp(z, ez - .130, ez - .165), .45), (.86, .74, .68)); return c if kind == 'pilot' else scalp(N, c, g)
-    hands = skin.W[:, [ORDER.index(x) for x in ORDER if x[:4] in ('hand', 'inde', 'midd', 'ring', 'pink', 'thum')]].sum(1); hs = obj('skin', skin, mat('skin', skinpic('middleage_asian_male'), rough=.55, tint=(.80, .74, .70), paint=living), 1.9)
+    hands = skin.W[:, [ORDER.index(x) for x in ORDER if x[:4] in ('hand', 'inde', 'midd', 'ring', 'pink', 'thum')]].sum(1); hs = obj('skin', skin, mat('skin', skinpic('middleage_asian_male'), rough=.55, tint=(.73, .64, .57), paint=living), 1.9)
     if kind != 'man': # gloves
         hs.data.materials.append(mat('gloves', col=(.055, .055, .048), rough=.72)); [setattr(p, 'material_index', 1) for p in hs.data.polygons if all(hands[i] > .5 for i in p.vertices)]
     parts.append(hs)
@@ -250,12 +260,12 @@ if __name__ == '__main__':
         # ear defenders and dark glasses, moved from the head they were made for
         dz = E_[2] - 1.6695; k = (ex + .004) / .082; gl = []
         for s in (-1, 1): gl += [cyl((s * .077, .0, 1.655), (s * .094, .0, 1.655), .031, 'cup', 24), ball((s * .092, 0, 1.655), .030, 'cup', (.38, 1, 1.1)), cyl((s * .066, .0, 1.655), (s * .079, .0, 1.655), .035, 'black', 24)]
-        gl += [hose([(-.096, 0, 1.675), (-.099, 0, 1.755), (-.062, 0, 1.825), (0, 0, 1.845), (.062, 0, 1.825), (.099, 0, 1.755), (.096, 0, 1.675)], .0055, 'black', 8, 6), hose([(-.092, .02, 1.635), (-.085, .095, 1.585), (-.02, .128, 1.580)], .0035, 'black', 6, 5), ball((-.014, .130, 1.580), .011, 'black', n=2)]
+        gl += [hose([(-.096, 0, 1.675), (-.099, 0, 1.755), (-.062, 0, 1.825), (0, 0, 1.845), (.062, 0, 1.825), (.099, 0, 1.755), (.096, 0, 1.675)], .0055, 'black', 10, 9), hose([(-.060, 0, 1.828), (-.030, 0, 1.843), (0, 0, 1.847), (.030, 0, 1.843), (.060, 0, 1.828)], .0105, 'black', 12, 5), hose([(-.092, .02, 1.635), (-.085, .095, 1.585), (-.02, .128, 1.580)], .0035, 'black', 6, 5), ball((-.014, .130, 1.580), .011, 'black', n=2)]
         up_ = top + .034 - (1.655 + .19 * 1.02 + dz - .0)
         for o in gl: o.data.transform(Matrix.Translation((0, ey, E_[2] - .018)) @ Matrix.Diagonal((k, 1, (top + .018 - E_[2] + .018) / .190 if o.data.vertices and max(v.co.z for v in o.data.vertices) > 1.75 else 1, 1)) @ Matrix.Translation((0, 0, -1.655))); parts.append(gear(o, 'head', .8))
         for s in (-1, 1):
             for o in (lens(s), hose([(s * .0575, .079, 1.676), (s * .074, .030, 1.676), (s * .078, -.01, 1.670)], .0026, 'black', 6, 5), hose([(s * .0095, .0955, 1.675), (0, .0985, 1.678)], .0022, 'black', 6, 3)): move(o, (0, face + .006 - .0985, dz + .002)); parts.append(gear(o, 'head', 1.2))
-        fr = lambda x, z: vest.v[(np.abs(vest.v[:, 0] - x) < .03) & (np.abs(vest.v[:, 2] - z) < .03)][:, 1].max(); zc = J['chest'][2] + .17; y = fr(.1, zc); parts += [gear(box('x', (.10, y + .014, zc - .01), (.052, .03, .115), 'black', .007), 'chest', .8), gear(cyl((.116, y + .014, zc + .045), (.116, y + .014, zc + .15), .0045, 'black', 8), 'chest', .6), gear(box('x', (-.10, y + .003, zc), (.085, .007, .055), 'grey', .003), 'chest', .8)]
+        fr = lambda x, z: vest.v[(np.abs(vest.v[:, 0] - x) < .03) & (np.abs(vest.v[:, 2] - z) < .03)][:, 1].max(); zc = J['chest'][2] + .17; y = fr(.1, zc); parts += [gear(box('x', (.10, y + .014, zc - .01), (.052, .03, .115), 'black', .007), 'chest', .8), gear(cyl((.116, y + .014, zc + .045), (.116, y + .014, zc + .062), .0075, 'black', 14), 'chest', .6), gear(cyl((.116, y + .014, zc + .060), (.116, y + .014, zc + .165), .0042, 'black', 10), 'chest', .6), gear(cyl((.090, y + .014, zc + .045), (.090, y + .014, zc + .058), .0070, 'grey', 14), 'chest', .6), gear(box('x', (.10, y + .0300, zc + .022), (.034, .003, .018), 'grey', .001), 'chest', .6), *[gear(box('x', (.10, y + .0295, zc - .010 - .0075 * i), (.032, .0024, .0030), 'grey', .0008), 'chest', .5) for i in range(6)], gear(box('x', (.10, y - .003, zc + .02), (.020, .012, .060), 'strap', .003), 'chest', .5), gear(box('x', (-.10, y + .003, zc), (.085, .007, .055), 'grey', .003), 'chest', .8)]
     if kind == 'pilot':
         ix = ORDER.index; z = suit.v[:, 2]; arm = suit.W[:, [ix(x) for x in ORDER if x[:8] in ('upperarm', 'lowerarm')]].sum(1); x_ = np.abs(suit.v[:, 0]); neck = (np.hypot(suit.v[:, 0], suit.v[:, 1] + .01) < .10) & (z > J['neck'][2] - .09)
         # G-trousers over belly and legs, open at the crotch and the knees

@@ -12,17 +12,7 @@ import { now, sheet } from './weather';
 export * from './field';
 
 /** From the satellite picture (400 points of 10 m, shown four times as large) to the field. */
-const px = (x: number, y: number) => field({ x: x * 2.5 - 2000, z: y * 2.5 - 2000 });
 
-const PAVE: [number, number][][] = [
-  [[283, 766], [478, 720], [494, 706], [496, 745], [480, 768], [352, 797], [346, 830], [332, 862], [330, 890], [296, 896], [294, 800], [284, 796]],
-  [[487, 690], [618, 600], [634, 625], [508, 712]],
-  [[500, 700], [634, 606], [640, 614], [506, 712]],
-];
-const WAYS: [number, [number, number][]][] = [
-  [17, [[492, 708], [512, 745], [539, 832]]], [20, [[625, 612], [778, 522], [800, 522], [900, 545], [1035, 582]]], [15, [[1035, 582], [1039, 640], [1042, 716]]], [15, [[1035, 582], [1130, 562], [1247, 540]]], [18, [[1247, 540], [1262, 600], [1269, 664]]],
-  [42, [[355, 992], [1300, 764]]], [34, [[314, 890], [310, 955], [352, 993]]], [34, [[1269, 664], [1305, 728], [1292, 766]]],
-];
 const MARKS = /* glsl */`
 uniform sampler2D digits; varying vec2 vP;
 float h31(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -30,10 +20,26 @@ float n31(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); 
 float band(float x, float a, float b, float w) { return clamp((x - a) / w + .5, 0., 1.) * clamp((b - x) / w + .5, 0., 1.); }`;
 
 import { Shop } from './shop';
+import { DRIVES } from './shelter';
+import { BAYS, PAVE, STAND, WAYS, px } from './paving';
 /** Far away the depth of the picture is too coarse to tell a lamp from the ground under it: lamps are tested as if they were nearer to the eye. */
 const near = <M extends THREE.Material>(m: M) => { m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <fog_vertex>', '{ vec4 q = projectionMatrix * vec4(mvPosition.xyz * .35, 1.); gl_Position.z = q.z / q.w * gl_Position.w; }'); }; m.customProgramCacheKey = () => 'lamp'; return m; };
 /** How much of the lamps' baked light, which was made six times too strong, is used. */
 const LAMPS = .8;
+/** Paint on steel that has stood in a hangar for years: uneven coats, dust on what lies flat, runs of dirt, knocks down to the grey primer where carts and boots reach. By judgement. */
+const used = (s: THREE.WebGLProgramParametersWithUniforms) => {
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOld;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOld = (modelMatrix * vec4(position, 1.)).xyz;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vOld;
+    float h3(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+    float g3(vec3 p) { vec3 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+    { float far = length(vViewPosition), near = smoothstep(26., 8., far); vec3 p = vec3(mod(vOld.x, 512.), vOld.y, mod(vOld.z, 512.)), N = inverseTransformDirection(normal, viewMatrix);
+      float coat = g3(p * vec3(1.7, .8, 1.7)) * .6 + g3(p * vec3(6., 2.2, 6.)) * .4; diffuseColor.rgb *= .88 + .24 * coat;
+      float dust = smoothstep(.5, .9, N.y) * (.45 + .4 * g3(p * 5.)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.235, .215, .18), dust * .8); roughnessFactor = mix(roughnessFactor, .95, dust);
+      if (near > 0. && abs(N.y) < .6) { float run = smoothstep(.58, .82, g3(vec3(p.x * 19., p.y * .7, p.z * 19.))) * (.35 + .65 * g3(p * vec3(2., .5, 2.))); float low = smoothstep(.55, .0, p.y) * (.5 + .5 * g3(p * vec3(7., 9., 7.)));
+        diffuseColor.rgb *= 1. - near * (.24 * run + .42 * low); float k = g3(p * 31.) * .6 + g3(p * 74.) * .4, at = .88 - .09 * smoothstep(1.7, .2, p.y) - .12 * smoothstep(.55, .85, g3(p * 2.1)), chip = smoothstep(at, at + .03, k) * near, rim = smoothstep(at - .035, at, k) * near - chip;
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.16, .155, .145), vec3(.17, .075, .035), smoothstep(.45, .75, g3(p * 12.))), chip * .9); diffuseColor.rgb *= 1. + .25 * max(0., rim); roughnessFactor = mix(roughnessFactor, .9, max(chip, low * .6)); } }`);
+};
 export class Base {
   /** Cabinets, carts and signs in the hangar. */ shop = new Shop();
   /** Where the air goes, metres a second east and south. */ wind = { x: 0, z: 2 };
@@ -81,6 +87,8 @@ export class Base {
     const rw = new THREE.PlaneGeometry(2480, 40, 62, 1).rotateX(-Math.PI / 2), rm = new THREE.Mesh(rw, slab(true, .62)); rm.receiveShadow = true; rm.renderOrder = -.9; g.add(rm);
     const flats = this.flats; const old = slab(false, .74), fresh = slab(false, 1.02), lay = (pts: (readonly [number, number])[], m: THREE.Material, hole?: [number, number][], order = -1) => { flats.push({ p: pts }); const s = new THREE.Shape(pts.map(([u, v]) => new THREE.Vector2(u, v))); if (hole) s.holes.push(new THREE.Path(hole.map(([u, v]) => new THREE.Vector2(u, v)))); const sg = this.fine(new THREE.ShapeGeometry(s)).rotateX(-Math.PI / 2), up = sg.getAttribute('position'); sg.setAttribute('uv', new THREE.Float32BufferAttribute(Array.from({ length: up.count }, (_, i) => [up.getX(i), up.getZ(i)]).flat(), 2)); sg.computeVertexNormals(); const q = new THREE.Mesh(sg, m); q.receiveShadow = true; q.renderOrder = order; g.add(q); };
     for (const p of PAVE) lay(p.map(([x, y]) => px(x, y)), old);
+    for (const p of BAYS) lay(p.map(([x, y]) => px(x, y)), fresh); lay(STAND.map(([x, y]) => px(x, y)), old);
+    for (const p of DRIVES) lay(p, old, undefined, -1.01); // from the shelters' doors to their taxiway
     for (const [w, p] of WAYS) { flats.push({ p: p.map(([x, y]) => px(x, y)), w }); const q = new THREE.Mesh(this.ribbon(p.map(([x, y]) => px(x, y)), w), w > 30 ? fresh : old); q.receiveShadow = true; q.renderOrder = -1; g.add(q); }
     // the hangar's own forecourt and the yellow line to the runway
     lay([[-945, 300], [-855, 300], [-855, 430], [-945, 430]], old, [[HANGAR.u - 39, HANGAR.v - 16], [HANGAR.u - 39, HANGAR.v + 16], [HANGAR.u + 39, HANGAR.v + 16], [HANGAR.u + 39, HANGAR.v - 16]], -1.02); // the hangar has its own floor
@@ -112,7 +120,7 @@ export class Base {
       floor: new THREE.MeshStandardMaterial({ map: floor, roughnessMap: floorR, roughness: 1, envMapIntensity: 1 }), wall: new THREE.MeshStandardMaterial({ map: con, color: 0xc9cec8, roughness: .8, envMapIntensity: 0, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide }), sheet: new THREE.MeshStandardMaterial({ map: sheet, normalMap: sheetN, color: 0xb9c0c2, roughness: .6, envMapIntensity: 0, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide }),
       steel: new THREE.MeshStandardMaterial({ color: 0x7f8a8e, roughness: .55, envMapIntensity: 0 }), yellow: new THREE.MeshStandardMaterial({ color: 0xd8a010, roughness: .6, envMapIntensity: 0 }), red: new THREE.MeshStandardMaterial({ color: 0xa31612, roughness: .4, envMapIntensity: 0 }), door: new THREE.MeshStandardMaterial({ color: 0x6f8088, roughness: .55, envMapIntensity: 0 }), lamp: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4de, emissiveIntensity: 7 }) };
     for (const t of [floor, floorR]) { t.repeat.set(1 / 13, 1 / 13); } sheet.repeat.set(.5, .5); sheetN.repeat.set(1, 1);
-    hg.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; const k = (m.material as THREE.Material).name, q = mats[k]; if (k !== 'lamp' && !done.has(q)) { q.lightMap = k === 'floor' ? lightF : light; q.lightMapIntensity = 4 * 2.5 * Math.PI * .86; q.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', lm); if (k === 'floor') s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ vec2 f = abs(fract(vMapUv * 13. / 6.) - .5); float j = smoothstep(.494, .4985, max(f.x, f.y)); diffuseColor.rgb *= 1. - .5 * j; float d = abs(abs(mod(vMapUv.x * 13. + 13., 26.) - 13.)); float y = step(abs(d), .11); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .36, .02), y * .8); }'); }; q.customProgramCacheKey = () => 'hg' + k; } if (!done.has(q)) { done.add(q); misty(q); if (k === 'sheet' || k === 'wall' || k === 'door') { const c = world(HANGAR.u, HANGAR.v, 2), out = (n: string) => `smoothstep(.0, .2, dot(${n}, normalize(vLit - vec3(${c.x.toFixed(1)}, ${c.y.toFixed(1)}, ${c.z.toFixed(1)}))))`, own = q.onBeforeCompile; q.onBeforeCompile = (s, r) => { own.call(q, s, r); s.fragmentShader = s.fragmentShader.replace('lightMapTexel.rgb *= lightMapTexel.rgb;', `lightMapTexel.rgb *= lightMapTexel.rgb; if (uNight.y > .5) lightMapTexel.rgb *= 1. - ${out('inverseTransformDirection(normal, viewMatrix)')};`); }; lit(q, out('vN')); } /* a sheet has one baked light for both sides: that of the inside */ /* the masts light only the outside */ if (k !== 'lamp') this.baked.push([q, q.lightMap!]); } if (k === 'floor') this.floors.add(q); m.material = q; if (k === 'steel' || k === 'red' || k === 'yellow') this.frames.push(m); m.castShadow = k === 'sheet' || k === 'door' || k === 'wall'; m.receiveShadow = true; });
+    hg.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; const k = (m.material as THREE.Material).name, q = mats[k]; if (k !== 'lamp' && !done.has(q)) { q.lightMap = k === 'floor' ? lightF : light; q.lightMapIntensity = 4 * 2.5 * Math.PI * .86; q.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', lm); if (k === 'floor') s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ vec2 f = abs(fract(vMapUv * 13. / 6.) - .5); float j = smoothstep(.494, .4985, max(f.x, f.y)); diffuseColor.rgb *= 1. - .5 * j; float d = abs(abs(mod(vMapUv.x * 13. + 13., 26.) - 13.)); float y = step(abs(d), .11); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .36, .02), y * .8); }'); if (k === 'steel' || k === 'yellow' || k === 'door' || k === 'red') used(s); }; q.customProgramCacheKey = () => 'hg' + k; } if (!done.has(q)) { done.add(q); misty(q); if (k === 'sheet' || k === 'wall' || k === 'door') { const c = world(HANGAR.u, HANGAR.v, 2), out = (n: string) => `smoothstep(.0, .2, dot(${n}, normalize(vLit - vec3(${c.x.toFixed(1)}, ${c.y.toFixed(1)}, ${c.z.toFixed(1)}))))`, own = q.onBeforeCompile; q.onBeforeCompile = (s, r) => { own.call(q, s, r); s.fragmentShader = s.fragmentShader.replace('lightMapTexel.rgb *= lightMapTexel.rgb;', `lightMapTexel.rgb *= lightMapTexel.rgb; if (uNight.y > .5) lightMapTexel.rgb *= 1. - ${out('inverseTransformDirection(normal, viewMatrix)')};`); }; lit(q, out('vN')); } /* a sheet has one baked light for both sides: that of the inside */ /* the masts light only the outside */ if (k !== 'lamp') this.baked.push([q, q.lightMap!]); } if (k === 'floor') this.floors.add(q); m.material = q; if (k === 'steel' || k === 'red' || k === 'yellow') this.frames.push(m); m.castShadow = k === 'sheet' || k === 'door' || k === 'wall'; m.receiveShadow = true; });
     this.join(g); hg.add(this.shop.group); return this;
   }
   /** In the garage the walls, posts and boxes between the eye and the jet are left away: all that lies before this plane. */

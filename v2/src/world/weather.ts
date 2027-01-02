@@ -12,11 +12,11 @@ export const DAYS: Record<Sort, Day> = {
 };
 /** The time of the flight. By night the full moon stands where the sun stands by day, so every shadow laid at the start stays true; in the half light there are none. */
 export type Hour = 'day' | 'dawn' | 'dusk' | 'night'; type RGB = [number, number, number];
-export interface Time { name: string; say: string; /** The true sun for the picture of the sky, degrees on the compass and above the horizon; null: where it stands by day. */ at: [number, number] | null; /** Direct light, light of the sky, and what the picture of the sky is multiplied by, all against full day. */ beam: RGB; vault: RGB; gain: RGB; /** Light scattered more than once. */ soft: number; /** How sharp shadows are. */ edge: number; night: number; lamps: number; stars: number }
+export interface Time { name: string; say: string; /** The true sun for the picture of the sky, degrees on the compass and above the horizon; null: where it stands by day. */ at: [number, number] | null; /** Direct light, light of the sky, and what the picture of the sky is multiplied by, all against full day. */ beam: RGB; vault: RGB; gain: RGB; /** Light scattered more than once. */ soft: number; /** How sharp shadows are. */ edge: number; night: number; lamps: number; stars: number; /** How much more of the light of the sky the eye takes in on things than in the sky itself: after sunset it opens up for the dark ground. */ fill?: number }
 export const HOURS: Record<Hour, Time> = {
-  dawn: { name: 'Tong', say: 'Quyosh chiqishidan oldin', at: [86, -2.2], beam: [.16, .085, .06], vault: [.13, .14, .19], gain: [9, 9, 9], soft: .022, edge: 0, night: .55, lamps: 1, stars: .12 },
+  dawn: { name: 'Tong', say: 'Quyosh chiqishidan oldin', at: [86, -2.2], beam: [.16, .085, .06], vault: [.13, .14, .19], gain: [9, 9, 9], soft: .022, edge: 0, night: .55, lamps: 1, stars: .12, fill: 1.9 },
   day: { name: 'Kunduz', say: 'Ertalabki quyosh', at: null, beam: [1, 1, 1], vault: [1, 1, 1], gain: [1, 1, 1], soft: 1, edge: 1, night: 0, lamps: 0, stars: 0 },
-  dusk: { name: 'Shom', say: 'Quyosh hozirgina botdi', at: [276, -2.8], beam: [.15, .07, .055], vault: [.11, .115, .17], gain: [10, 10, 10], soft: .018, edge: 0, night: .65, lamps: 1, stars: .2 },
+  dusk: { name: 'Shom', say: 'Quyosh hozirgina botdi', at: [276, -2.8], beam: [.15, .07, .055], vault: [.11, .115, .17], gain: [10, 10, 10], soft: .018, edge: 0, night: .65, lamps: 1, stars: .2, fill: 1.9 },
   night: { name: 'Tun', say: 'To‘lin oy, chiroqlar yoniq', at: null, beam: [.046, .057, .075], vault: [.022, .029, .045], gain: [.020, .025, .035], soft: 1, edge: .9, night: 1, lamps: 1, stars: 1 },
 };
 /** What holds where the eye is. night: 0 by day, 1 by night, for whatever is lit by lamps. sun: how much of the sun gets there; lid: 1 under the closed cloud, 0 above it. */

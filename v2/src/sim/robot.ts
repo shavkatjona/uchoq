@@ -16,8 +16,8 @@ export function cruise(w: Flow, ap: Autopilot, dt: number) {
   return false;
 }
 /** Down the landing beam to the touch, with the nose raised in the last seconds. Also what the help for beginners does with the stick let go. */
-export function approach(f: Flight, ap: Autopilot, dt: number) {
-  const c = f.c, b = beam(f), h = f.agl; ap.maxBank = h < 40 ? 7 : 20; ap.hdg = f.heading + 1.6 * clamp(turn(f.track, 256.6 - clamp(b.v * .1, -25, 25)), -15, 15); /* asks for a way over the ground that leads to the middle line, whatever the nose does in the wind */ ap.alt = f.pos.y; const sp = f.s.app + 4; ap.kt = sp; ap.fly(f, dt); const fl = f.s.id === 'f14' ? 34 : 18, g = h > fl ? -3 - clamp(-b.gs * 2.2, -2.5, 2.5) : -3 + (1 - h / fl) * 2.4; ap.pitchTo(f, clamp(g, -6, 0), .09); if (h < 8) c.throttle = Math.min(c.throttle, .25); c.speedbrake = f.cas * KT > sp + 10 ? 1 : 0;
+export function approach(f: Flight, ap: Autopilot, dt: number, skip = false) {
+  const c = f.c, b = beam(f), h = f.agl; ap.maxBank = h < 40 ? 7 : 20; ap.hdg = f.heading + 1.6 * clamp(turn(f.track, 256.6 - clamp(b.v * .1, -25, 25)), -15, 15); /* asks for a way over the ground that leads to the middle line, whatever the nose does in the wind */ ap.alt = f.pos.y; const sp = f.s.app + 4; ap.kt = sp; ap.fly(f, dt); const fl = f.s.id === 'f14' ? 34 : 18, g = h > fl ? -3 + (b.gs > 0 ? Math.min(b.gs * (h > 60 ? 4 : 2.2), h > 60 ? 3 : 2.5) /* below the line: level until it is met again, but softly close to the ground */ : Math.max(b.gs * 2.2, -2.5)) : -3 + (1 - h / fl) * 2.4; ap.pitchTo(f, clamp(g, -6, 0), .09); if (skip && f.s.id !== 'f14' && f.vel.y > -.5 && h > .4) c.pitch = Math.min(c.pitch, -.12 - .12 * clamp(f.vel.y + .5)); /* light and rising again with the power shut: the nose comes down a little before the speed is gone. The F-14 sinks by itself */ if (h < 8) c.throttle = Math.min(c.throttle, h < 5 ? .25 * clamp((-f.vel.y - .4) / .9) : .25); /* the air under the wings carries a light jet: with the power shut it settles */ c.speedbrake = f.cas * KT > sp + 10 ? 1 : 0;
 }
 /** Does every step by itself, from the first switch to the stop. For the tests and for looking at the game while building it. */
 export class Robot {
@@ -36,8 +36,8 @@ export class Robot {
     if (id === 'rotate') { c.throttle = 1; c.pitch = .85; c.roll = clamp(-f.bank, -1, 1); return; }
     if (id === 'up' || id === 'flapup') { c.throttle = .8; c.pitch = clamp((10 - f.pitch / D2R) * .05, -.3, .5); c.roll = clamp(-f.bank, -1, 1); return; }
     if (cruise(w, this.ap, dt)) return;
-    if (id === 'final') { approach(f, this.ap, dt); return; }
-    if (id === 'slow') { const [, v] = field(f.pos); c.throttle = 0; c.pitch = f.cas * KT > 90 ? .15 : 0; c.roll = 0; c.brake = f.cas * KT > 110 ? .5 : .85; c.yaw = clamp(turn(f.heading, 256.6 - clamp(v * 1, -6, 6)) * .06, -1, 1); return; }
+    if (id === 'final' || w.skip) { approach(f, this.ap, dt, w.skip); if (w.skip && f.agl < 6) c.throttle = 0; return; }
+    if (id === 'slow') { const [, v] = field(f.pos); c.throttle = 0; c.pitch = f.cas * KT > 90 && f.dump > .5 /* held back any sooner a light jet flies off again */ ? .15 : 0; c.roll = 0; c.brake = f.cas * KT > 110 ? .5 : .85; c.yaw = clamp(turn(f.heading, 256.6 - clamp(v * 1, -6, 6)) * .06, -1, 1); return; }
     if (['vacate', 'home', 'stand'].includes(id)) {
       if (this.way !== this.back) { this.way = this.back; this.k = 0; } const [u, v] = field(f.pos); while (this.k < this.way.length - 1 && (Math.hypot(this.way[this.k][0] - u, this.way[this.k][1] - v) < 14 || (this.k < 2 && u < this.way[this.k][0]))) this.k++; const far = this.way[this.k][0] < u - 90 && this.k === 0, p = far ? world(u - 60, 0) : world(...this.way[this.k]), e = turn(f.heading, Math.atan2(p.x - f.pos.x, -(p.z - f.pos.z)) / D2R), left = w.left();
       c.pitch = c.roll = 0; c.yaw = clamp(e * .05, -1, 1); const want = id === 'stand' ? 0 : left < 30 && id !== 'vacate' ? 2.5 : far ? (u > this.way[0][0] + 330 ? 23 : 12) : Math.abs(e) > 12 || this.k < 5 ? 4.5 : 9, sp = f.vel.length(); c.throttle = want ? clamp((want - sp) * .16 + .08, 0, .5) : 0; c.brake = want === 0 ? 1 : sp > want + 1 ? .4 : 0; return;

@@ -6,6 +6,8 @@ const sum = (n: number) => new THREE.ShaderMaterial({ depthTest: false, depthWri
   void main() { float o = 0.; const int N = ${n}; float R = 6.; for (int i = 0; i < N; i++) for (int j = 0; j < N; j++) { // finer steps close by
       vec2 q = (vec2(float(i), float(j)) + .5) / float(N) * 2. - 1., s = sign(q), d = s * q * q * R, w = 4. * abs(q) * R / float(N) + .0; vec4 e = texture2D(t, v + d / size); if (e.y < .5) continue; float h = max(e.x, .05), r = dot(d, d) + h * h; o += h * h / (3.14159 * r * r) * w.x * w.y; }
     vec2 b = min(v, 1. - v) * size; gl_FragColor = vec4(vec3(0.), clamp(o, 0., 1.) * smoothstep(0., .8, min(b.x, b.y))); }` });
+/** The screen is mixed in its own curved numbers, where 15% left looks like 1% of the light: the share of light that is gone is turned into the share of the picture's number. */
+const veil = (m: THREE.MeshBasicMaterial) => { m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'diffuseColor.a = 1. - pow(max(1. - diffuseColor.a, 0.), .4545);\n#include <opaque_fragment>'); }; m.customProgramCacheKey = () => 'veil'; return m; };
 export class Contact {
   mesh: THREE.Mesh; private m: THREE.MeshBasicMaterial;
   /** what: stands with its own axes straight; floor: height of the ground in them; the map covers w (x) by d (z) round the point c. */
@@ -16,7 +18,7 @@ export class Contact {
     const m = sum(28); m.uniforms.t.value = a.texture; m.uniforms.size.value.set(w, d); const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m), s2 = new THREE.Scene(); q.frustumCulled = false; s2.add(q); gl.setRenderTarget(b); gl.clear(); gl.render(s2, new THREE.Camera()); gl.setRenderTarget(t); gl.setClearColor(col, al); gl.shadowMap.autoUpdate = sh; a.dispose(); m.dispose(); q.geometry.dispose();
     // the picture's x runs with the camera's right
     const g = new THREE.PlaneGeometry(w, d), r = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), p = g.getAttribute('position'), u = g.getAttribute('uv'); for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); p.setXYZ(i, c[0] + x * r.x, 0, c[1] + y); u.setXY(i, x / w + .5, y / d + .5); } g.computeBoundingSphere();
-    this.m = new THREE.MeshBasicMaterial({ map: b.texture, color: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -12, opacity: k }); this.mesh = new THREE.Mesh(g, this.m); this.mesh.renderOrder = .5;
+    this.m = new THREE.MeshBasicMaterial({ map: b.texture, color: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -12, opacity: k }); veil(this.m); this.mesh = new THREE.Mesh(g, this.m); this.mesh.renderOrder = .5;
   }
   /** Lies on the ground (height y) under the thing, paler as it rises by `up` metres. */
   under(o: THREE.Object3D, y: number, up = 0) { const k = this.k * Math.max(0, 1 - up / 5); this.mesh.visible = k > .01 && o.visible; if (!this.mesh.visible) return; this.m.opacity = k; fwd.set(0, 0, 1).transformDirection(o.matrixWorld); this.mesh.position.setFromMatrixPosition(o.matrixWorld).setY(y + .012); this.mesh.rotation.y = Math.atan2(fwd.x, fwd.z); }

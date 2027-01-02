@@ -1,3 +1,4 @@
+import { COPTER, FIGHTER, TRANSPORT } from './outline';
 import * as THREE from 'three';
 import { canvas } from '../util';
 import { inAir } from './sky';
@@ -20,9 +21,9 @@ const tug = (k: Kit) => { const pole: Skin = { c: 0xb9a24a, k: 'paint' }; k.bar(
   k.bar([4.6, .38, 0], [5.0, .36, -.42], .018, steel, 6); k.bar([4.6, .38, 0], [5.0, .36, .42], .018, steel, 6); for (const z of [-.42, .42]) { k.drum([4.6, .2, z - .06], [4.6, .2, z + .06], .2, tyre, 20); k.drum([4.6, .2, z - .065], [4.6, .2, z + .065], .1, hub, 14); } k.bar([4.6, .2, -.42], [4.6, .2, .42], .025, steel, 8); k.bar([4.6, .2, 0], [4.6, .38, 0], .03, steel, 8); k.still(); ride(k, 'tug', PAINT.yellow); };
 
 // Parked aircraft: fleet.ts draws them too, here only the outline their flat shadow takes.
-const fighter = (k: Kit, c: readonly number[]) => { fleet.add('fighter', c, k.here()); k.hullOf([[8.6, 1.9], [3, 2.6, .9], [3, 2.6, -.9], [-3, 2.1, 5.7], [-3, 2.1, -5.7], [-8.6, 1.8, 3.9], [-8.6, 1.8, -3.9], [-7.2, 4.7, 1.8], [-7.2, 4.7, -1.8]]); };
-const transport = (k: Kit) => { fleet.add('transport', PAINT.white, k.here()); k.hullOf([[11, 2.2], [1.2, 3.85, 14.6], [1.2, 3.85, -14.6], [.1, 3.85, 14.6], [.1, 3.85, -14.6], [-12.8, 8.6], [-12, 4.3, 4.9], [-12, 4.3, -4.9]]); };
-const copter = (k: Kit) => { fleet.add('copter', PAINT.white, k.here()); k.only(10, 2.9, 2.6); };
+const fighter = (k: Kit, c: readonly number[]) => { fleet.add('fighter', c, k.here()); k.shape(FIGHTER); };
+const transport = (k: Kit) => { fleet.add('transport', PAINT.white, k.here()); k.shape(TRANSPORT); };
+const copter = (k: Kit) => { fleet.add('copter', PAINT.white, k.here()); k.shape(COPTER); };
 /** Someone standing. pose: 0 at ease, 1 pointing, 2 hands on hips, 3 carrying a case. */
 const cone = (k: Kit) => { const o: Skin = { c: 0xd0501c, k: 'rubber' }, w: Skin = { c: 0xd9d6cb, k: 'rubber' }; k.box(0, 0, 0, .4, .035, .4, { c: 0x2c2d2e, k: 'rubber' }); k.bar([0, .035, 0], [0, .065, 0], .175, o, 18, .155); k.bar([0, .065, 0], [0, .3, 0], .155, o, 18, .1); k.bar([0, .3, 0], [0, .44, 0], .1, w, 18, .07); k.bar([0, .44, 0], [0, .64, 0], .07, o, 18, .03); k.drum([0, .64, 0], [0, .66, 0], .03, o, 12, .022, { c: 0x1a1512 }); };
 /** A fire extinguisher on two wheels: a bottle with a round shoulder, a valve with its hand wheel, a hose wound on a hook, the horn at its side, a paper label. */

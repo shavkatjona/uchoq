@@ -3,7 +3,7 @@ import { clamp } from './maths';
 
 /** `gas` 1 open it, -1 close it. `stick` 1 move it all round, 2 pull it. */
 export interface Ask { gas: -1 | 0 | 1; brake: boolean; stick: 0 | 1 | 2; }
-export interface Now { step: string; /** knots over the ground and through the air */ gs: number; kt: number; lever: number; ground: boolean; agl: number; app: number; cruise: number; /** no faster than this on the way back */ top?: number; /** something else holds the speed */ held: boolean; braking: boolean; airbrake: boolean; /** metres to the stop line */ line: number; }
+export interface Now { step: string; /** knots over the ground and through the air */ gs: number; kt: number; lever: number; ground: boolean; agl: number; app: number; cruise: number; /** the card asks for the nose to come up before the touch */ nose?: boolean; /** no faster than this on the way back */ top?: number; /** no slower than this there */ least?: number; /** what the words say about the throttle in the last seconds: 1 more, -1 less */ power?: -1 | 0 | 1; /** something else holds the speed */ held: boolean; braking: boolean; airbrake: boolean; /** metres to the stop line */ line: number; }
 const GROUND = /^(taxi|line|vacate|home|offback|short)$/;
 /** `was` is the last call: one that stands goes out only at a second limit further on, so that it does not flicker when the speed hovers at the first. */
 export function asks(n: Now, was: Ask | null = null): Ask {
@@ -21,18 +21,19 @@ export function asks(n: Now, was: Ask | null = null): Ask {
   else if (s === 'slow' || s === 'stand' || s === 'off') { if (open) a.gas = -1; a.brake = !n.braking; }
   else if (!n.ground && !n.held) {
     if (s === 'out') { if (n.kt > n.cruise + (fast ? 45 : 60)) slower(false); else if (n.kt < n.cruise - (weak ? 70 : 90) && n.lever < .6) a.gas = 1; }
-    else if (s === 'back' || s === 'down') { if (n.kt > (n.top ?? (s === 'down' ? 250 : 320)) - (fast ? 15 : 0)) slower(!n.airbrake); else if (n.kt < n.app + (weak ? 25 : 15) && n.lever < .5) a.gas = 1; }
-    else if (s === 'final') { if (n.lever > .78 && n.agl < 140 && n.agl >= 6 && n.kt > n.app - 5) a.stick = 2; /* going round */ else if (n.agl < 6) { if (open) a.gas = -1; } else if (n.kt > n.app + (fast ? 7 : 14) && n.agl > 22) slower(!n.airbrake); else if (n.kt < n.app - (weak ? 2 : 7)) a.gas = 1; }
+    else if (s === 'back' || s === 'down') { if (n.kt > (n.top ?? (s === 'down' ? 250 : 320)) - (fast ? 15 : 0)) slower(!n.airbrake); else if (n.kt < (n.least ?? n.app + 15) + (weak ? 10 : 0) && n.lever < (n.step === 'back' ? .9 : .5)) a.gas = 1; }
+    else if (s === 'final') { if (n.lever > .93 && n.agl < 140 && n.agl >= 6 && n.kt > n.app - 5) a.stick = 2; /* going round */ else if (n.agl < 6 && !n.power && n.power !== 0) { if (open) a.gas = -1; } else if (n.power) { if (n.power > 0 || open) a.gas = n.power; } else if (n.kt > n.app + (fast ? 7 : 14) && n.agl > 22) slower(!n.airbrake); else if (n.agl > 22 && n.kt < n.app - (weak ? 2 : 7)) a.gas = 1; }
   }
+  if (n.nose && !n.ground) a.stick = 2;
   return a;
 }
 
 /** One control on the page: its number stands on the control itself. */
 export interface Spot { e: HTMLElement | null | undefined; name: string; text: string; key?: string; }
-export function where(ui: HTMLElement, spots: Spot[], pc: boolean, done: () => void) {
+export function where(ui: HTMLElement, spots: Spot[], pc: boolean, done: () => void, note = '') {
   const s = document.createElement('div'); s.className = 'where'; const list = document.createElement('div'); list.className = 'in';
   const seen = spots.filter((p) => p.e && p.e.isConnected);
-  list.innerHTML = `<h2>Tugmalar qayerda</h2><ol>${seen.map((p, i) => `<li><i>${i + 1}</i><span><b>${p.name}</b>${pc && p.key ? ` <kbd>${p.key}</kbd>` : ''} ${p.text}</span></li>`).join('')}</ol>`;
+  list.innerHTML = `<h2>Tugmalar qayerda</h2><ol>${seen.map((p, i) => `<li><i>${i + 1}</i><span><b>${p.name}</b>${pc && p.key ? ` <kbd>${p.key}</kbd>` : ''} ${p.text}</span></li>`).join('')}</ol>${note ? `<p>${note}</p>` : ''}`;
   const ok = document.createElement('button'); ok.className = 'go'; ok.textContent = 'Tushunarli'; list.append(ok); s.append(list);
   const marks: HTMLElement[] = seen.map((_, i) => { const m = document.createElement('i'); m.className = 'no'; m.textContent = String(i + 1); s.append(m); return m; });
   ui.append(s); const more = () => s.classList.toggle('more', list.scrollHeight - list.scrollTop - list.clientHeight > 4); more(); list.addEventListener('scroll', more); const put = () => seen.forEach((p, i) => { const r = p.e!.getBoundingClientRect(); marks[i].style.left = `${clamp(r.left + 2, 14, innerWidth - 14)}px`; marks[i].style.top = `${clamp(r.top + 2, 14, innerHeight - 14)}px`; }); put(); addEventListener('resize', put);

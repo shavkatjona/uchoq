@@ -5,6 +5,9 @@ import { Blades, type Flat } from './blades';
 import { inAir } from './sky';
 import { Kit, casts, shade, skin, type Skin } from './kit';
 import { Things } from './things';
+import { controlTower } from './tower';
+import { SHELTERS, shelter, turnOf } from './shelter';
+import { dish, generator, station, tower, trailer, yard } from './radar';
 import { Moves, offRoad } from './moves';
 import { fleet } from './fleet';
 import { Green, type Tree } from './green';
@@ -45,22 +48,6 @@ function hall(k: Kit, u: number, v: number, yaw: number, w: number, d: number, h
     for (const s of [1, -1]) { for (let x = -a + 3; x < a - 2; x += 6) k.box(x + 1.5, h - 1.5, s * (b + .05), 3.2, .95, .12, glass); for (const q of [-1, 1]) k.bar([q * (a - .3), .2, s * (b + .15)], [q * (a - .3), h, s * (b + .15)], .08, pipe); } for (let x = -a + 5; x < a; x += 10) { k.drum([x, h + rise - .05, 0], [x, h + rise + .7, 0], .35, steel, 10); k.drum([x, h + rise + .7, 0], [x, h + rise + .95, 0], .55, steel, 10, .1); }
   });
 }
-/** Arched concrete shelter; its doors look along +z before turning. */
-function shelter(k: Kit, u: number, v: number, yaw: number, open: boolean, tone: number) {
-  const R = 9.2, L = 27, n = 18, s: Skin = { c: tone, k: 'concrete' }, f = L / 2; k.at(u, v, yaw, () => {
-    const q = (i: number, rr: number): [number, number] => { const a = i / n * Math.PI; return [Math.cos(a) * rr, Math.sin(a) * rr * .86]; };
-    for (let i = 0; i < n; i++) { const [a, b] = q(i, R), [c, d] = q(i + 1, R); k.quad([a, b, f], [a, b, -f], [c, d, -f], [c, d, f], s, [0, i * 1.5]); }
-    for (let x = -f + 1.5; x < f; x += 3.4) for (let i = 0; i < n; i++) { const [a, b] = q(i, R + .28), [c, d] = q(i + 1, R + .28), [a0, b0] = q(i, R), [c0, d0] = q(i + 1, R); k.quad([a, b, x + .35], [a, b, x - .35], [c, d, x - .35], [c, d, x + .35], s); k.quad([a0, b0, x + .35], [a, b, x + .35], [c, d, x + .35], [c0, d0, x + .35], s); k.quad([a, b, x - .35], [a0, b0, x - .35], [c0, d0, x - .35], [c, d, x - .35], s); }
-    const face: Skin = { c: 0xa08d80, k: 'concrete' }; // front wall round the doorway, 13 by 5.4 m
-    const X = 6.5, Y = 5.4, front = (z: number, sg: number, hole: boolean) => { for (let i = 0; i < n; i++) { const [a, b] = q(i, R + .5), [c, d] = q(i + 1, R + .5); const A_ = hole ? [Math.max(-X, Math.min(X, a)), Math.abs(a) > X ? Math.min(b, Y) * 0 + Math.min(Y, b) : Y] : [0, 0], B_ = hole ? [Math.max(-X, Math.min(X, c)), Math.abs(c) > X ? Math.min(Y, d) : Y] : [0, 0]; if (sg > 0) k.quad([a, b, z], [c, d, z], [B_[0], B_[1], z], [A_[0], A_[1], z], face); else k.quad([c, d, z], [a, b, z], [A_[0], A_[1], z], [B_[0], B_[1], z], face); } };
-    front(f + .8, 1, true); front(-f - .1, -1, false); for (let i = 0; i < n; i++) { const [a, b] = q(i, R + .5), [c, d] = q(i + 1, R + .5); k.quad([a, b, f + .8], [a, b, f], [c, d, f], [c, d, f + .8], face); k.quad([c * .98, d * .98, f], [a * .98, b * .98, f], [a, b, f], [c, d, f], face); }
-    for (const g of [-1, 1]) { k.box(g * (X + 3.1), 0, f + 1.2, 6.4, .25, 2.2, conc); k.box(g * (X + .2), 0, f + 1, .5, Y + .5, .5, conc); } if (open) for (const g of [-1, 1]) k.box(g * X * 2.05, 0, f + 1.1, .4, Y, .5, conc); k.box(0, Y, f + 1.1, X * (open ? 4.2 : 2.25), .5, .7, { c: 0x6a6660, k: 'steel' });
-    const leaf: Skin = { c: 0x66706a, k: 'door' }; if (open) { k.box(-X * 1.5 - .2, .1, f + 1.15, X + .2, Y - .05, .35, leaf); k.box(X * 1.5 + .2, .1, f + 1.15, X + .2, Y - .05, .35, leaf); k.quad([-X, .02, f - 9], [X, .02, f - 9], [X, Y, f - 9], [-X, Y, f - 9], { c: 0x0c0d0e }); for (const g of [-1, 1]) k.quad([g * X, 0, f + (g > 0 ? -9 : .8)].map(Number) as [number, number, number], [g * X, 0, f + (g > 0 ? .8 : -9)], [g * X, Y, f + (g > 0 ? .8 : -9)], [g * X, Y, f + (g > 0 ? -9 : .8)], { c: 0x2a2826 }); k.quad([-X, Y, f - 9], [X, Y, f - 9], [X, Y, f + .8], [-X, Y, f + .8], { c: 0x1a1918 }); k.quad([-X, .05, f + .8], [X, .05, f + .8], [X, .05, f - 9], [-X, .05, f - 9], { c: 0x35332f }); }
-    else for (const g of [-1, 1]) k.box(g * X / 2, .1, f + 1.15, X + .05, Y - .05, .35, leaf);
-    // blast wall behind, vents on the back, a lamp over the doors
-    k.box(0, 0, -f - 4.2, 11, 3.2, .6, conc); for (const g of [-3, 3]) k.box(g, 1, -f - .2, 2.2, 1.6, .4, dark); k.box(0, Y + .8, f + 1, .7, .3, .5, dark); for (const g of [-1, 1]) k.box(g * 8.2, 0, f + 2.6, .5, 1.2, .5, { c: 0xb3211a });
-  });
-}
 /** Bank of earth of height h along the points, 2 m wide on top. */
 function bank(k: Kit, pts: [number, number][], h: number, tone = 0x6f6a46) {
   const o = 1 + h * 1.35, ring = Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < .1; let way: [number, number][] = [];
@@ -85,7 +72,7 @@ function mast(k: Kit, u: number, v: number, h: number, yaw: number) { k.at(u, v,
   k.only(.4, h, .4); }); }
 
 export class Site {
-  group = new THREE.Group(); private spin: THREE.Object3D | null = null; private flag: THREE.Mesh | null = null; private beacon: THREE.Sprite[] = [];
+  group = new THREE.Group(); private spin: THREE.Object3D | null = null; /** What is drawn only when the eye is near: where, and how near. */ private close: { o: THREE.Object3D; u: number; v: number; far: number }[] = []; private flag: THREE.Mesh | null = null; private beacon: THREE.Sprite[] = [];
   constructor(glow: THREE.Texture) {
     const W = new Kit(), M = new Kit(), E = new Kit(), T = Math.PI;
     // ---- west: the apron, its hall with the red roof, the squadron, the garrison behind
@@ -103,22 +90,21 @@ export class Site {
     W.at(-772, 409, 0, () => { W.bar([0, 0, 0], [0, 11, 0], .07, white, 8, .04); W.box(0, 0, 0, 1.4, .3, 1.4, conc); W.drum([0, 11, 0], [0, 11.12, 0], .09, { c: 0xc9a227, k: 'steel' }, 8); });
     // ---- middle: tower, radar, the white sunshade over the flight line
     const tu = 25, tv = 236;
-    M.at(tu, tv, 0, () => { const w: Skin = { c: 0xd3ccba, k: 'wall', a: 2.6, b: 3.4 }; M.box(0, 0, 0, 8, 17.5, 8, w, grey); M.box(-4.4, 0, 0, 1.2, 17, 2.6, { c: 0xa89f8c }); M.box(0, 17.5, 0, 11, .45, 11, conc, grey, true); for (let i = 0; i < 4; i++) { const s = Math.sin(i * T / 2), c = Math.cos(i * T / 2), at = (x: number, y: number, z: number): [number, number, number] => [x * c + z * s, y, -x * s + z * c]; for (let x = -5.4; x <= 5.5; x += 1.8) M.bar(at(x, 17.95, 5.4), at(x, 19, 5.4), .03, steel); for (const y of [18.5, 19]) M.bar(at(-5.4, y, 5.4), at(5.4, y, 5.4), .03, steel); } });
-    M.at(tu, tv, 0, () => { const n = 8, at = (i: number, q: number, y: number): [number, number, number] => { const a = -(i + .5) / n * 2 * T; return [Math.cos(a) * q, y, Math.sin(a) * q]; }; for (let i = 0; i < n; i++) { M.quad(at(i + 1, 4.3, 17.9), at(i, 4.3, 17.9), at(i, 4.3, 18.9), at(i + 1, 4.3, 18.9), white); M.quad(at(i + 1, 4.3, 18.9), at(i, 4.3, 18.9), at(i, 4.95, 21.3), at(i + 1, 4.95, 21.3), glass); M.quad(at(i + 1, 5.6, 21.3), at(i, 5.6, 21.3), at(i, 5.6, 21.8), at(i + 1, 5.6, 21.8), white); M.quad(at(i, 5.6, 21.3), at(i + 1, 5.6, 21.3), at(i + 1, 3, 21.3), at(i, 3, 21.3), grey); } M.drum([0, 21.79, 0], [0, 22, 0], 5.5, grey, 16); M.bar([1.5, 22, 0], [1.5, 29, 0], .06, steel); M.bar([-1.5, 22, 1], [-1.5, 26, 1], .04, steel); M.bar([-2, 22, -1.5], [-2, 27.5, -1.5], .035, steel); M.box(0, 22, -2, 1.4, .9, 1.1, pipe); });
+    const TW = new Kit(); TW.at(tu, tv, 0, () => { M.at(tu, tv, 0, () => controlTower(M, TW)); TW.still(); });
     house(M, tu + 19, tv + 3, 0, { w: 26, d: 11, n: 1, flat: true, storey: 3.8, wall: 0xcdc6b5 }); house(M, tu - 16, tv + 6, 0, { w: 14, d: 9, n: 1, roof: slate, wall: 0xc2bba8 });
-    for (const q of [0, 1, 2]) M.at(10 + q * 9, 340 + q * 6, .2, () => { M.box(0, .4, 0, 6, 2.5, 2.4, { c: 0x55604a, k: 'sheet' }, { c: 0x4c5643 }); for (const x of [-2, 2]) M.bar([x, .45, -1.25], [x, .45, 1.25], .45, dark, 10); });
-    M.at(12, 168, 0, () => { M.box(0, 0, 0, 7, 3.2, 5, { c: 0xc24a2a }, white); for (let i = 0; i < 4; i++) { const x = i < 2 ? -2.4 : 2.4, z = i % 2 ? -1.8 : 1.8; M.bar([x, 3.2, z], [x * .5, 8, z * .5], .09, steel); } M.box(0, 8, 0, 3, .15, 2.4, steel); M.box(-6, 0, 2, 3, 2.4, 2.4, { c: 0x55604a, k: 'sheet' }, grey); });
+    for (const q of [0, 1, 2]) M.at(10 + q * 9.5, 340 + q * 6, [.2, .26, .17][q], () => trailer(M, [0x5a5e4a, 0x53574a, 0x666852][q], q % 2));
+    M.at(12, 168, 0, () => station(M)); M.at(12, 161.5, 0, () => tower(M)); M.at(4.5, 161, .4, () => generator(M));
     const ang = Math.atan2(113, 302); for (let s = 0; s < 3; s++) { const c = -161 + 54 + s * 107, cu = -61 + Math.cos(ang) * c, cv = 611 + Math.sin(ang) * c, L = 104, D = 38, n = 10; M.at(cu, cv, ang, () => { const cloth: Skin = { c: 0xe6e5de, k: 'cloth' }, under: Skin = { c: 0xc9c7bd, k: 'cloth', a: .55 }, y = (i: number) => 6.2 + 4.6 * (1 - ((i / n) * 2 - 1) ** 2), z = (i: number) => D / 2 - i / n * D; for (let i = 0; i < n; i++) { M.quad([-L / 2, y(i), z(i)], [L / 2, y(i), z(i)], [L / 2, y(i + 1), z(i + 1)], [-L / 2, y(i + 1), z(i + 1)], cloth, [0, i * 4]); M.quad([L / 2, y(i) - .15, z(i)], [-L / 2, y(i) - .15, z(i)], [-L / 2, y(i + 1) - .15, z(i + 1)], [L / 2, y(i + 1) - .15, z(i + 1)], under); }
       for (let x = -L / 2; x <= L / 2 + .1; x += L / 8) { for (const q of [-1, 1]) { M.box(x, 0, q * (D / 2 - .4), .7, .6, .7, conc); M.bar([x, .5, q * (D / 2 - .4)], [x, 6.3, q * (D / 2 - .4)], .17, steel, 6); } for (let i = 0; i < n; i++) { M.bar([x, y(i) - .2, z(i)], [x, y(i + 1) - .2, z(i + 1)], .09, steel); const b = (j: number) => 5.4 + 3.6 * (1 - ((j / n) * 2 - 1) ** 2); M.bar([x, b(i), z(i)], [x, b(i + 1), z(i + 1)], .07, steel); M.bar([x, y(i) - .2, z(i)], [x, b(i + 1), z(i + 1)], .05, steel); } } for (const q of [-1, 1]) M.bar([-L / 2, 6.1, q * (D / 2 - .1)], [L / 2, 6.1, q * (D / 2 - .1)], .12, steel); }); }
     // ---- shelters on both sides of their taxiway
-    const way = -27 * T / 180, tones = [0xa98a7c, 0x9d8f80, 0xa68f78, 0xb0958a]; for (const [i, [u, v, side]] of ([[228, 665, 1], [262, 655, 1], [303, 627, 1], [553, 478, 1], [590, 458, 1], [624, 435, 1], [166, 585, 0], [203, 566, 0], [284, 521, 0], [318, 506, 0], [360, 475, 0], [398, 450, 0], [430, 437, 0], [466, 415, 0]] as const).entries()) shelter(E, u, v, side ? way : way + T, i === 3 || i === 9 || i === 6, tones[i % 4]);
+const NEAR = [0, 1, 2].map(() => new Kit()); for (const [i, [u, v, side]] of SHELTERS.entries()) shelter(E, NEAR[u < 310 ? 0 : u < 500 ? 1 : 2], u, v, turnOf(side), i === 3 || i === 9 || i === 6, [0xa59a87, 0x999385, 0xa3967e, 0xa89c8c][i % 4], i);
     // ---- parking places between banks in the east, the store behind its walls of earth
     for (const u of [765, 888, 1012, 1140]) for (const s of [1, -1]) { const v = 345, a = v + s * 34, b = v + s * 74, w = 21; bank(E, [[u - w, a], [u - w, b], [u + w, b], [u + w, a]], 2.8); }
     bank(E, [[778, 542], [925, 542], [925, 682], [778, 682], [778, 560]], 3.4); for (const [u, v] of [[820, 585], [880, 590], [818, 640], [882, 642]]) hall(E, u, v, .05, 34, 12, 4.6, slate, { c: 0xb0a890, k: 'concrete' }, 1, 1.8); hall(E, 1392, 462, .62, 34, 26, 7, zinc, { c: 0x8fa3b0, k: 'sheet' }, 1);
     house(E, 1262, 200, T / 2, { w: 20, d: 9, n: 1, roof: slate }); fence(E, [[700, 505], [760, 470], [1230, 455]]);
     const m = skin(), s = shade(); for (const k of [W, M, E]) { const o = k.build(m, s); this.halls.push(o); this.group.add(o); } const th = this.things = new Things(m, s); this.group.add(th.group); this.moves = new Moves(m, s, glow); this.group.add(this.moves.group, this.green.group, fleet.group); this.dark = shade(.5); this.faces = W.faces + M.faces + E.faces + th.faces;
     // radar that turns
-    const R = new Kit(); R.at(0, 0, 0, () => { const c: Skin = { c: 0xb9bdb8, k: 'steel' }; for (let i = 0; i < 9; i++) { const x = -4 + i, z = .9 - x * x * .055; R.bar([x, -1, z - .5], [x, 0, z], .05, c); R.bar([x, 0, z], [x, 1.3, z - .5], .05, c); } for (const [y, o] of [[-1, -.5], [-.5, -.2], [0, 0], [.45, -.13], [.9, -.3], [1.3, -.5]]) for (let i = 0; i < 8; i++) { const x = -4 + i, x1 = x + 1; R.bar([x, y, .9 - x * x * .055 + o], [x1, y, .9 - x1 * x1 * .055 + o], .035, c); } R.bar([0, -1.6, 0], [0, 0, .8], .12, c); R.bar([0, -1, .5], [0, -.6, -2.2], .06, c); R.box(0, -.8, -2.3, .5, .4, .4, dark, dark, true); R.still(); }); const q = R.build(m, s); q.position.set(12, 9.8, -168); this.spin = q; this.group.add(q);
+    const R = new Kit(), F = new Kit(), Y = new Kit(); R.at(0, 0, 0, () => { dish(R, false); R.still(); }); F.at(0, 0, 0, () => { dish(F, true); F.still(); }); Y.at(10.5, 164, 0, () => yard(Y, 21, 17)); const q = R.build(m, s); q.position.set(12, 9.85, -161.5); const near = (k: Kit, u: number, v: number, far: number) => { const o = k.build(m, s); this.close.push({ o, u, v, far }); return o; }; q.add(near(F, 12, 164, 320)); this.spin = q; this.group.add(q, near(Y, 12, 164, 320), near(TW, tu, tv, 420), near(NEAR[0], 232, 620, 380), near(NEAR[1], 395, 460, 380), near(NEAR[2], 589, 457, 340));
     this.hoist(); const lamp = (x: number, y: number, z: number) => { const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: new THREE.Color(1.6, .12, .05), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, sizeAttenuation: false })); o.scale.setScalar(.006); o.position.set(x, y, z); this.group.add(o); this.beacon.push(o); }; lamp(tu + 1.5, 29.2, -tv);
   }
   moves!: Moves; private green = new Green(); private blades = new Blades(); private dark!: THREE.Material;
@@ -139,5 +125,5 @@ export class Site {
       float a_ = position.x / 3., w_ = sin(position.x * 2.6 - time * 4.2 + position.y * .6) * .2 * a_ + sin(position.x * 5.1 - time * 6.7) * .06 * a_; transformed.z += w_; transformed.y -= a_ * a_ * .35; transformed.x *= .94;`).replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(vec3(-(cos(position.x * 2.6 - time * 4.2 + position.y * .6) * .52 * position.x / 3.), 0., 1.));'); }, 'flag'));
     m.position.set(-772, 10.1, -409); m.rotation.y = .5; m.userData.time = u.time; this.flag = m; this.group.add(m);
   }
-  update(t: number, eye: THREE.Vector3, cam?: THREE.Camera) { const e = this.group.worldToLocal(this.local.copy(eye)); this.things.update(e); this.moves.update(t, e); fleet.update(e, cam); this.green.update(t, e); this.blades.update(t, e); for (const o of this.halls) casts(o, e); if (this.spin) this.spin.rotation.y = -t * .9; if (this.flag) (this.flag.userData.time as { value: number }).value = t; for (const b of this.beacon) b.visible = t % 1.6 < .8; }
+  update(t: number, eye: THREE.Vector3, cam?: THREE.Camera) { const e = this.group.worldToLocal(this.local.copy(eye)); this.things.update(e); this.moves.update(t, e); fleet.update(e, cam); this.green.update(t, e); this.blades.update(t, e); const seen = e.length() < 18000; for (const o of this.halls) { o.visible = seen; /* further off a hangar is thinner than a dot */ casts(o, e); } if (this.spin) this.spin.rotation.y = -t * .9; for (const c of this.close) if (c.o.visible = Math.hypot(e.x - c.u, e.y, e.z + c.v) < c.far) casts(c.o, e); if (this.flag) (this.flag.userData.time as { value: number }).value = t; for (const b of this.beacon) b.visible = t % 1.6 < .8; }
 }
