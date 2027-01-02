@@ -10,7 +10,7 @@ import { Hud, type Nav } from './hud';
 import * as T14 from './tomcat';
 import { Glare } from './glare';
 import { pedal, well } from './well';
-import { posts, sill as edge } from './sill';
+import { posts, rail, sill as edge } from './sill';
 import { bat, flanks, lid, neck } from './switch';
 import { bulk } from './bulk';
 import { aft, belt, headbox, loops } from './headbox';
@@ -136,7 +136,7 @@ export class Cockpit {
   private common() {
     const f14 = this.id === 'f14', f35 = this.id === 'f35', sill = f14 ? -.565 : f35 ? -.40 : -.365, half = f14 ? .565 : .535, con = f14 ? -.707 : -.607, floor = -SPECS[this.id].eye[1] - .41;
     // side walls, consoles, floor
-    for (const s of [-1, 1]) { this.box('grey', .03, sill - floor, 2.35, s * (half - .004), (sill + floor) / 2, -.25, 0, 0, 0, .004); this.box('black', .075, .028, 2.3, s * (half - .03), sill - .004, -.28, 0, 0, 0, .01); this.box('panel', .205, con - floor - .002, 1.25, s * (half - .125), (con + floor) / 2, -.06, 0, 0, 0, .008);
+    for (const s of [-1, 1]) { this.box('grey', .03, sill - floor, 2.35, s * (half - .004), (sill + floor) / 2, -.25, 0, 0, 0, .004); { const q = rail(s, half - .03, sill - .004); this.put('black', q.bars); this.put('rubber', q.pad); this.put('grey', q.screws); } this.box('panel', .205, con - floor - .002, 1.25, s * (half - .125), (con + floor) / 2, -.06, 0, 0, 0, .008);
       this.box('black', .03, .02, .8, s * (half - .03), sill - .06, -.2); }
     { const q = edge(this.id, half, sill + .010); this.handle(this.root, q.shelf, 0, false); this.lidded = q.frame; if (f14) this.handle(this.root, posts(), 0, false); }
     { const w = walls(f14, half, sill, con); this.handle(this.root, w.things, 0, false); const q = new THREE.Mesh(w.signs, this.matter.coat(new THREE.MeshStandardMaterial({ map: w.sheet, roughness: .7, envMapIntensity: 1 }), 0, .4)); q.receiveShadow = true; this.root.add(q); }
