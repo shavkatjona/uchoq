@@ -235,7 +235,7 @@ function firstTime() { try { if (localStorage.getItem('v2-where')) return; } cat
 /** What the pilot needs now stands out: a yellow edge, and a word at the throttle. */
 let ask: Ask | null = null, askAt = 0, askOf = '';
 function point(a: Ask) {
-  const same = ask && ask.gas === a.gas && ask.brake === a.brake && ask.stick === a.stick; const now = play!.w.step.id; if (same || ask && t < askAt && askOf === now) return; ask = a; askOf = now; askAt = t + 1.5;
+  const same = ask && ask.gas === a.gas && ask.brake === a.brake && ask.stick === a.stick; const now = play!.w.step.id; if (same || ask && t < askAt && askOf === now && !(ask.stick === 2 && !a.stick) /* a pull held on too long lifts the jet off the runway again */) return; ask = a; askOf = now; askAt = t + 1.5;
   box.lever.classList.toggle('ask', !!a.gas); box.tell.classList.toggle('hide', !a.gas); box.tell.textContent = a.gas > 0 ? '▲ gazni oching' : /^(hold|slow|stand|off)$/.test(play!.w.step.id) ? '▼ gazni yoping' : '▼ gazni kamaytiring'; box.tell.dataset.to = a.gas > 0 ? 'up' : 'dn';
   box.brk.classList.toggle('ask', a.brake); box.stick?.classList.toggle('ask', !!a.stick); box.pull?.classList.toggle('hide', a.stick !== 2); box.keys?.classList.toggle('ask', !!a.stick);
 }
