@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tinted } from './gear';
 
@@ -11,9 +12,9 @@ export const bat = () => new THREE.LatheGeometry(([[0, .004], [.0023, .005], [.0
 /** A cover that swings up on its hinge: cheeks with a slanting edge, a top, a lip for the finger. The hinge at zero, the cover lies towards +z. */
 export function lid(k = 1) {
   const W = .0195, L = .034, t = .0015, side = new THREE.Shape(([[0, -.002], [L - .002, -.002], [L, .004], [L - .004, .0265], [.007, .0265], [0, .014]] as const).map(([z, y]) => new THREE.Vector2(z, y))), l: THREE.BufferGeometry[] = [];
-  for (const s of [-1, 1]) l.push(new THREE.ExtrudeGeometry(side, { depth: t, bevelEnabled: false }).rotateY(-Math.PI / 2).translate(s * (W / 2 - t / 2) + t / 2, 0, 0));
-  const plate = (a: [number, number], b: [number, number]) => { const dz = b[0] - a[0], dy = b[1] - a[1]; l.push(new THREE.BoxGeometry(W, t, Math.hypot(dz, dy)).rotateX(-Math.atan2(dy, dz)).translate(0, (a[1] + b[1]) / 2, (a[0] + b[0]) / 2)); };
-  plate([0, .0135], [.007, .0262]); plate([.0065, .0262], [L - .0035, .0262]); plate([L - .004, .0262], [L - .0005, .006]); plate([L - .003, .026], [L + .003, .0285]); l.push(new THREE.CylinderGeometry(.0021, .0021, W + .003, 10).rotateZ(Math.PI / 2)); return merged(l).scale(k, k, k);
+  for (const s of [-1, 1]) l.push(new THREE.ExtrudeGeometry(side, { depth: t - .0009, bevelEnabled: true, bevelThickness: .00045, bevelSize: .00045, bevelOffset: -.00045, bevelSegments: 2 }).rotateY(-Math.PI / 2).translate(s * (W / 2 - t / 2) + t / 2 - .00045, 0, 0));
+  const plate = (a: [number, number], b: [number, number]) => { const dz = b[0] - a[0], dy = b[1] - a[1]; l.push(new RoundedBoxGeometry(W, t, Math.hypot(dz, dy) + .0006, 2, .0006).rotateX(-Math.atan2(dy, dz)).translate(0, (a[1] + b[1]) / 2, (a[0] + b[0]) / 2)); };
+  plate([0, .0135], [.007, .0262]); plate([.0065, .0262], [L - .0035, .0262]); plate([L - .004, .0262], [L - .0005, .006]); plate([L - .003, .026], [L + .003, .0285]); /* ribs for the finger, a step round the foot, the ears of the hinge */ for (let i = 0; i < 5; i++) l.push(new RoundedBoxGeometry(W - .005, .0012, .0013, 1, .0004).translate(0, .0273, .0125 + i * .0032)); for (const s of [-1, 1]) { l.push(new RoundedBoxGeometry(.0012, .0022, L - .005, 1, .0005).translate(s * (W / 2 + .0003), .0002, L / 2)); l.push(new THREE.CylinderGeometry(.0036, .0036, .0016, 14).rotateZ(Math.PI / 2).translate(s * (W / 2 + .0006), 0, 0)); } l.push(new THREE.CylinderGeometry(.0021, .0021, W + .003, 10).rotateZ(Math.PI / 2)); return merged(l).scale(k, k, k);
 }
 /** The sides of the consoles and what lies beside the feet in front of them: screwed-on doors, a strip against kicks, a duct along the wall with its clamps and two pipes. By judgement. */
 export function flanks(half: number, con: number, floor: number, end = -.685, ahead = -1.36): THREE.BufferGeometry {
