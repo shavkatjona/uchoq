@@ -1,4 +1,4 @@
-"""broad.webp: the picture and town map of mid.webp over 102.4 km instead of 51.2, 25 m to the dot; only computers load it. The inner square keeps mid.webp's own town map (square.py, city.py).
+"""broad.webp: the picture and town map of mid.webp over 102.4 km instead of 51.2, 25 m to the dot; phones load a smaller one (broad-s.webp). The inner square keeps mid.webp's own town map (square.py, city.py).
 Run in a folder with geo/w00.npy, w10, w01, w11: the four quarters (west-north, east-north, west-south, east-south) at 12.5 m, 4096 dots a side, from `python broad.py get <0|1> <0|1>`. Sentinel-2, 11 April 2026 (two gaps: 13 April)."""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
@@ -37,5 +37,10 @@ def pack():
     lo, hi = (110000 - W) / 220000 * 1024, (110000 + W) / 220000 * 1024; u = np.linspace(lo, hi, N); hill = map_coordinates(hill, np.meshgrid(u, u, indexing='ij'), order=1); small = A < .5; near = gaussian_filter((gaussian_filter((~small).astype(np.float32), 6) > .6).astype(np.float32), 50) > .08
     A *= np.clip((.03 - hill) / .008, 0, 1) * (near | ~small); print('slope', np.percentile(hill, [10, 50, 90, 98]).round(4))
     m = enc(np.clip(mean(r[:3].astype(np.float32)) / 10000 * 1.35, 0, 1)).transpose(1, 2, 0); a = 255 - np.round(np.clip(gaussian_filter(A, 1.), 0, 1) * 9) * 14; old = np.asarray(Image.open(f'{D}/mid.webp')); print('houses on', (A > .28).mean(), 'inner colour differs by', np.abs(m[1024:3072, 1024:3072] * 255 - old[..., :3]).mean())
-    a[1024:3072, 1024:3072] = old[..., 3]; Image.fromarray(np.dstack([(m * 255 + .5).astype('u1'), a.astype('u1')])).save(f'{D}/broad.webp', quality=70, method=4, exact=True); print(os.path.getsize(f'{D}/broad.webp') // 1024, 'KB')
-if __name__ == '__main__': get(int(sys.argv[2]), int(sys.argv[3])) if sys.argv[1:2] == ['get'] else pack()
+    a[1024:3072, 1024:3072] = old[..., 3]; Image.fromarray(np.dstack([(m * 255 + .5).astype('u1'), a.astype('u1')])).save(f'{D}/broad.webp', quality=70, method=4, exact=True); print(os.path.getsize(f'{D}/broad.webp') // 1024, 'KB'); small()
+def small():
+    """The same for phones, 33 m to the dot."""
+    from PIL import Image
+    from towns import D
+    i = Image.open(f'{D}/broad.webp'); n = 3072; a = np.asarray(i.getchannel('A').resize((n, n), Image.BILINEAR)).astype(int); a = 255 - np.round((255 - a) / 14) * 14; Image.fromarray(np.dstack([np.asarray(i.convert('RGB').resize((n, n), Image.LANCZOS)), a.astype('u1')])).save(f'{D}/broad-s.webp', quality=66, method=4, exact=True); print(os.path.getsize(f'{D}/broad-s.webp') // 1024, 'KB for phones')
+if __name__ == '__main__': small() if sys.argv[1:2] == ['small'] else get(int(sys.argv[2]), int(sys.argv[3])) if sys.argv[1:2] == ['get'] else pack()
