@@ -9,6 +9,7 @@ import type { Home, Homes } from './homes';
 import { free, poles, thin } from './poles';
 import { TOWN, yards, type Yard } from './quarter';
 import { tracks } from './tracks';
+import { Shrubs } from './shrubs';
 import { Throng, lot, type Lot } from './throng';
 
 /** What the land lends: its height, its sunlight and the houses, yards and trees it already knows how to draw. */
@@ -93,7 +94,7 @@ export class Life {
   }
   /** A house found on the satellite picture, for the square it stands in. */
   give(x: number, z: number, yaw: number, yard: Yard | null, narrow: boolean, px: number, pz: number) { const k = Math.floor(x / TILE) + ',' + Math.floor(z / TILE); (this.given.get(k) ?? this.given.set(k, []).get(k)!).push({ x, z, yaw, yard, narrow, px, pz }); }
-  start(land: Lent, town: Uint8ClampedArray, wide: Uint8ClampedArray) { this.land = land; this.town = town; this.wide = wide; this.lay(); this.bridges(); this.fleet(); this.ovens(); void this.dress(); }
+  start(land: Lent, town: Uint8ClampedArray, wide: Uint8ClampedArray, open: Uint8ClampedArray) { this.land = land; this.town = town; this.wide = wide; this.lay(); this.bridges(); this.fleet(); this.ovens(); void this.dress(); this.group.add((this.shrubs = new Shrubs({ height: land.height, sunAt: land.sunAt, wild: (x, z) => { const [s, t] = strip(x, z), i = Math.floor(s / 50), j = Math.floor((8000 - t) / 50); return i < 0 || j < 0 || i > 1023 || j > 319 ? 0 : open[j * 1024 + i] && this.built(x, z) < .1 && !this.onRoad(x, z, 7) && this.toRiver(x, z) > 30 ? open[j * 1024 + i] / 255 : 0; } })).group); }
   private key(x: number, z: number) { return Math.round(x / 14) * 65536 + Math.round(z / 14); }
   /** How thickly built a place is, 0 to 1. */
   private built(x: number, z: number) {
@@ -183,12 +184,12 @@ export class Life {
         #include <colorspace_fragment>
       }` })); this.smoke.frustumCulled = false; this.smoke.renderOrder = 5; this.group.add(this.smoke);
   }
-  private throng?: Throng; private seen = 0;
+  private shrubs?: Shrubs; private throng?: Throng; private seen = 0;
   update(t: number, eye: THREE.Vector3, cam?: THREE.Camera) {
     if (!this.throng && this.land.homes.ready) this.group.add((this.throng = new Throng(this.land.homes.mat)).group);
     this.t.value = t; const over = eye.y - this.height(eye.x, eye.z), cut = TOWN.value = this.land.homes.ready ? Math.round(FULL * clamp((GONE - over) / (GONE - 120)) * (this.throng?.pull ?? 1) / 100) * 100 : 0, low = cut > 0, [s] = strip(eye.x, eye.z); this.group.visible = s < 56000; if (!this.group.visible) return;
     for (const o of this.strips) o.m.visible = o.at.distanceTo(eye) < o.far + 1200 && !lost(o.m, o.at, eye, over);
-    this.hedgerows(eye, over);
+    this.hedgerows(eye, over); this.shrubs?.update(eye, over);
     // villages: one new square a frame at most, the nearest first
     let best = 1e9; if (low) { let bx = 0, bz = 0; const n = Math.ceil(NEAR / TILE), ex = Math.floor(eye.x / TILE), ez = Math.floor(eye.z / TILE); for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) { const x = ex + a, z = ez + b, d = Math.hypot((x + .5) * TILE - eye.x, (z + .5) * TILE - eye.z); if (d < NEAR && d < best && !this.tiles.has(x + ',' + z)) { best = d; bx = x; bz = z; } } if (best < 1e9) { const o = this.settle(bx, bz); this.tiles.set(bx + ',' + bz, o); this.group.add(o.g); this.next = 0; } else { let t: { todo?: () => void } | null = null, n = 3000; for (const o of this.tiles.values()) if (o.todo) { const d = Math.hypot(o.x - eye.x, o.z - eye.z); if (d < n) { n = d; t = o; } } if (t) { const f = t.todo!; t.todo = undefined; f(); } } }
     const reach = this.land.near.set(eye.x, eye.z, low ? Math.min(NEAR, best, cut + 500) : 0).z; // further out, or while a square is still missing, the plain far houses stand
