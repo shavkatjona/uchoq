@@ -22,7 +22,7 @@ export function asks(n: Now, was: Ask | null = null): Ask {
   else if (!n.ground && !n.held) {
     if (s === 'out') { if (n.kt > n.cruise + (fast ? 45 : 60)) slower(false); else if (n.kt < n.cruise - (weak ? 70 : 90) && n.lever < .6) a.gas = 1; }
     else if (s === 'back' || s === 'down') { if (n.kt > (n.top ?? (s === 'down' ? 250 : 320)) - (fast ? 15 : 0)) slower(!n.airbrake); else if (n.kt < (n.least ?? n.app + 15) + (weak ? 10 : 0) && n.lever < (n.step === 'back' ? .9 : .5)) a.gas = 1; }
-    else if (s === 'final') { if (n.lever > .78 && n.agl < 140 && n.agl >= 6 && n.kt > n.app - 5) a.stick = 2; /* going round */ else if (n.agl < 6) { if (open) a.gas = -1; } else if (n.power) { if (n.power > 0 || open) a.gas = n.power; } else if (n.kt > n.app + (fast ? 7 : 14) && n.agl > 22) slower(!n.airbrake); else if (n.agl > 22 && n.kt < n.app - (weak ? 2 : 7)) a.gas = 1; }
+    else if (s === 'final') { if (n.lever > .78 && n.agl < 140 && n.agl >= 6 && n.kt > n.app - 5) a.stick = 2; /* going round */ else if (n.agl < 6 && !n.power && n.power !== 0) { if (open) a.gas = -1; } else if (n.power) { if (n.power > 0 || open) a.gas = n.power; } else if (n.kt > n.app + (fast ? 7 : 14) && n.agl > 22) slower(!n.airbrake); else if (n.agl > 22 && n.kt < n.app - (weak ? 2 : 7)) a.gas = 1; }
   }
   if (n.nose && !n.ground) a.stick = 2;
   return a;
