@@ -184,7 +184,7 @@ export class Flow {
   flare(helped = false) {
     const f = this.f, u = field(f.pos)[0]; if (this.away > .6) return 'Ikkinchi doiraga ketyapsiz: burunni ko‘taring'; if (f.onGround || f.agl > 22 || u > 1700) { this.nose = 99; return ''; }
     const e = beam(f).v, side = Math.abs(e) > 9 ? `, ${beam(f).loc > 0 ? 'o‘ngga' : 'chapga'} oling` : ''; if (this.nose > 90) { this.nose = f.pitch / D2R; this.enough = false; }
-    if (this.kt < f.s.app - (this.slowly ? 9 : 12) && f.agl > 6) { this.slowly = true; return 'Tezlik kam, gaz bering' + side; } this.slowly = false; if (helped) return 'Yordam o‘zi qo‘ndiradi, dastakni qo‘yib turing' + side;
+    if (this.kt < f.s.app - (this.slowly ? 9 : 12) && f.agl > 6) { this.slowly = true; return 'Tezlik kam, gaz bering' + side; } this.slowly = false; if (helped) return 'Yordam o‘zi qo‘ndiradi, dastakni qo‘yib turing'; /* and no side with it: who turned as told dipped a wing just above the runway */
     /* where the nose will be once the thumb has answered: said at the full three degrees it would go on to six, and the jet would climb again */
     const left = this.nose + 3 - f.pitch / D2R - Math.max(0, this.lifts) * .5, sink = -f.vel.y;
     if (left < .5 || sink < 1.2) this.enough = true; else if (left > 2.1 && sink > 2.4) this.enough = false; const over = f.pitch / D2R - this.nose > 5 && sink < .8 && f.agl > 4;
