@@ -91,6 +91,7 @@ export class Flow {
   update(dt: number) {
     const f = this.f; this.t += dt; this.kt = f.cas * KT; this.still = f.vel.length() < .3 && f.onGround ? this.still + dt : 0; this.out = Math.hypot(f.pos.x - WAYPOINT.x, f.pos.z - WAYPOINT.z); this.toField = Math.hypot(f.pos.x, f.pos.z);
     const c = f.c; this.seen[0] = Math.max(this.step.id === 'check' ? this.seen[0] : 0, c.pitch); this.seen[1] = Math.max(this.step.id === 'check' ? this.seen[1] : 0, -c.pitch); this.seen[2] = Math.max(this.step.id === 'check' ? this.seen[2] : 0, c.roll); this.seen[3] = Math.max(this.step.id === 'check' ? this.seen[3] : 0, -c.roll);
+    this.hop = this.step.id === 'slow' && !f.onGround ? this.hop + dt : 0;
     if (this.step.id === 'slow' && f.onGround && f.vel.length() > 14 && Math.abs(field(f.pos)[1]) > RUNWAY.width / 2) this.ran = true;
     // not down by the middle of the runway, or climbing away again: once more round
     { const n = f.pitch / D2R; this.lifts += ((n - this.nose0) / Math.max(dt, .001) - this.lifts) * Math.min(1, dt * 6); this.nose0 = n; }
@@ -158,6 +159,8 @@ export class Flow {
   /** On the runway: a word when the jet strays from the middle line, and what to do once it has left the paving. The words look two and a half seconds ahead: a jet already on its way back is not told to turn more, or the player weaves from edge to edge. */
   aside() { const f = this.f; if (!f.onGround) return ''; const way = Math.abs(turn(f.heading, 76.6)) < 90 ? 1 : -1, v = field(f.pos)[1], out = v * way, soon = field({ x: f.pos.x + f.vel.x * 2.5, z: f.pos.z + f.vel.z * 2.5 })[1] * way, to = (x: number) => x > 0 ? 'o‘ngga' : 'chapga', d = Math.abs(v); if (d > RUNWAY.width / 2 + 1) return this.step.id === 'roll' ? `, yo‘lakdan chiqdingiz: gazni yoping, ${to(out)} qayting` : `, yo‘lakdan chiqdingiz: ${to(out)} qayting`;
     const back = (out - soon) * Math.sign(out); if (d > 3 && back > d + 2) return ', burunni yo‘lak bo‘ylab tekislang'; return d > 4 && back < 2 ? `, ${to(out)} oling` : Math.abs(soon) > 5 && back < 0 ? `, ${to(soon)} oling` : ''; }
+  /** Touched so softly that the wheels left the runway again: it is still to be landed. */
+  get skip() { return this.hop > .3; } private hop = 0;
   /** The last seconds before the wheels touch. The nose comes up first and the power goes last: closed at 20 m, the F-14 comes down hard enough to break its gear. */
   flare(helped = false) {
     const f = this.f, u = field(f.pos)[0]; if (this.away > .6) return 'Ikkinchi doiraga ketyapsiz: burunni ko‘taring'; if (f.onGround || f.agl > 22 || u > 1700) { this.nose = 99; return ''; }
