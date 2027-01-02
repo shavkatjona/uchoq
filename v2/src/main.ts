@@ -8,7 +8,7 @@ import { People } from './world/people';
 import { Helper } from './sim/helper';
 import { key, list, mean, sign, type Deed } from './binds';
 import { asks, keep, prefs, shape, where, type Ask, type Spot } from './pads';
-import { clamp, D2R, lerp, load, PHONE, opened, shown, setAnisotropy, smooth, tex, toward, TOUCH, turn, wait } from './util';
+import { clamp, D2R, lerp, load, PHONE, hurry, opened, shown, setAnisotropy, smooth, tex, toward, TOUCH, turn, wait } from './util';
 import { Sky } from './world/sky'; import { frontFirst } from './world/order';
 import { Land } from './world/land';
 import { Base, field, HANGAR, world, YAW } from './world/base';
@@ -63,21 +63,22 @@ const jets = {} as Record<JetId, Own>; let id: JetId = (localStorage.getItem('v2
 const HERE: JetId[] = [], coming: Partial<Record<JetId, Promise<void>>> = {};
 const fetchJet = async (k: JetId) => { const m = await new JetModel(k).load(); jets[k] = { id: k, bay: IDS.indexOf(k), m, g: new THREE.Group(), home: new THREE.Vector3(), yaw: YAW + Math.PI, cock: null } as unknown as Own; };
 /** The light in the hangar goes with the hour; what shines in it sees it anew. */
-async function dusk() { if (!await base.hour()) return; sky.update(2, scene); base.look(gl, scene); people.look(base.probe!, HALL); for (const k of HERE) inHall(jets[k]); }
+async function dusk() { if (!await base.hour()) return; sky.update(2, scene); if (now.time.lamps) base.look(gl, scene); else base.lookDay(); people.look(base.probe!, HALL); for (const k of HERE) inHall(jets[k]); }
 const inHall = (j: Own) => { j.m.surroundings(base.probe, HALL); j.paint.surroundings(base.probe, HALL); };
 function place(k: JetId) { const j = jets[k], s = SPECS[k]; first(j.m.root, -5); j.paint = new Livery(j.m); { const b = new THREE.Box3().setFromObject(j.m.root), c = [(b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2] as [number, number]; j.under = new Contact(gl, j.m.root, s.ground, b.max.x - b.min.x + 5, b.max.z - b.min.z + 5, c, .96); scene.add(j.under.mesh); } j.home.copy(world(HANGAR.u - HANGAR.bays[j.bay], HANGAR.v + s.cg[0] - 9.5)); j.parked = new Parked(s, j.m.root); j.crew = people.crew(s); j.crew.g.visible = false; j.chocks = people.chocks(s); j.m.root.add(j.crew.g, j.chocks); j.g.add(j.m.root); scene.add(j.g); park(j); signs(j.paint).catch((e) => console.warn(e)); void j.paint.restore(); HERE.push(k); }
 const haul = (k: JetId) => coming[k] ??= HERE.includes(k) ? Promise.resolve() : (async () => { try { await fetchJet(k); } catch (e) { delete coming[k]; delete (jets as Partial<typeof jets>)[k]; throw e; } const j = jets[k]; place(k); inHall(j); if (mode !== 'garage' && mode !== 'deco') j.parked.show(false); })();
 let others: Promise<void> | null = null;
 /** People, trees and grass: fetched behind the garage, waited for at the door. */
-let outdoors: Promise<void>, there = false; const door = (b: HTMLButtonElement, go: () => unknown) => { if (there) return void fade(go as () => void); const was = b.textContent; b.textContent = 'Yuklanmoqda'; b.disabled = true; outdoors.then(() => { b.textContent = was; b.disabled = false; if (b.isConnected) void fade(go as () => void); }, () => { b.textContent = 'Yuklanmadi, yangilash'; b.disabled = false; b.onclick = () => location.reload(); }); };
+let outdoors: Promise<void>, there = false; const door = (b: HTMLButtonElement, go: () => unknown) => { if (there) return void fade(go as () => void); const was = b.textContent; b.textContent = 'Yuklanmoqda'; b.disabled = true; hurry.on = true; outdoors.then(() => { b.textContent = was; b.disabled = false; if (b.isConnected) void fade(go as () => void); }, () => { b.textContent = 'Yuklanmadi, yangilash'; b.disabled = false; b.onclick = () => location.reload(); }); };
 async function build() {
   load.tell = () => { ($('#loadb') as HTMLElement).style.width = `${Math.round(load.done / Math.max(18, load.all) * 92)}%`; };
   const [, , far] = await Promise.all([land.load(), base.load(), tex('land/far.webp', { srgb: true }), clouds.load(), people.load(), fetchJet(id)]); chart = far.image as ImageBitmap; $('#loadt').textContent = 'Samolyotlar joyiga qo‘yilmoqda'; await wait(20);
   scene.add(land.group, base.group, clouds.group, rain.group, trails.group, smoke.group, cast.mesh); sky.update(2, scene); base.update(new THREE.Vector3(), 0); sky.dome.renderOrder = -2.5; /* before the land: far land is as deep as the sky and would be painted over */
   place(id);
   { const g = base.shop.group, c = new Contact(gl, g, 0, 92, 46, [0, 0], .85, 512); c.mesh.position.y = .012; g.add(c.mesh); }
-  base.look(gl, scene); people.look(base.probe!, HALL); inHall(jets[id]);
-  { const k = localStorage.getItem('v2-wx') as Sort | null; if (k && DAYS[k]) choose(k); const h = localStorage.getItem('v2-vaqt') as Hour | null; if (h && HOURS[h]) { chooseHour(h); await dusk(); } } garage(); view(0); await gl.compileAsync(scene, cam).catch(() => 0); ($('#loadb') as HTMLElement).style.width = '100%'; frame(performance.now()); $('#load').classList.add('off'); shown(); outdoors = (async () => { await Promise.all([people.come(), base.site.grown]); people.look(base.probe!, HALL); scene.add(people.chief.root); base.site.moves.staff(people); there = true; })(); others = (async () => { await outdoors.catch((e) => console.warn(e)); for (const k of IDS) await haul(k).catch((e) => console.warn(e)); opened(); })();
+  if (import.meta.env.DEV && location.hash === '#hall') { const o = [jets[id].g, jets[id].under.mesh]; for (const e of o) e.visible = false; base.look(gl, scene); for (const e of o) e.visible = true; } /* for tools/hall.cjs */ else base.lookDay();
+  people.look(base.probe!, HALL); inHall(jets[id]);
+  { const k = localStorage.getItem('v2-wx') as Sort | null; if (k && DAYS[k]) choose(k); const h = localStorage.getItem('v2-vaqt') as Hour | null; if (h && HOURS[h]) { chooseHour(h); await dusk(); } } garage(); view(0); await gl.compileAsync(scene, cam).catch(() => 0); ($('#loadb') as HTMLElement).style.width = '100%'; frame(performance.now()); $('#load').classList.add('off'); shown(); outdoors = (async () => { await Promise.all([people.come(), base.site.grown, land.settled]); people.look(base.probe!, HALL); scene.add(people.chief.root); base.site.moves.staff(people); there = true; })(); others = (async () => { await outdoors.catch((e) => console.warn(e)); for (const k of IDS) await haul(k).catch((e) => console.warn(e)); opened(); })();
 }
 /** A place on the hangar's floor, metres to the right of a parked jet's nose and behind it. */
 /** What to do otherwise the next time, after a crash. */
@@ -419,5 +420,5 @@ function tick(dt: number) {
 }
 addEventListener('visibilitychange', () => { if (document.hidden && mode === 'fly') pause(); });
 // for looking at the game while it is built
-if (import.meta.env.DEV) Object.assign(window, { G: { people, choose, chooseHour, meter, tick, gl, scene, cam, jets, look, orbit, get play() { return play; }, get walker() { return walker; }, get mode() { return mode; }, set chase(v: boolean) { chase = v; snap = true; }, set fov(v: number) { look.zoom = v; }, pick: (k: JetId) => { id = k; garage(); }, start, walk, board, garage, deco, fields, tap, robot: () => { play!.robot = new Robot(play!.w, play!.j.bay); }, run(s: number, h = 1 / 30) { for (let i = 0; i < s / h; i++) tick(h); }, draw() { gl.render(scene, cam); reflect(); gl.render(scene, cam); return { calls: gl.info.render.calls, tri: gl.info.render.triangles }; } } });
+if (import.meta.env.DEV) Object.assign(window, { G: { people, base, choose, chooseHour, meter, tick, gl, scene, cam, jets, look, orbit, get play() { return play; }, get walker() { return walker; }, get mode() { return mode; }, set chase(v: boolean) { chase = v; snap = true; }, set fov(v: number) { look.zoom = v; }, pick: (k: JetId) => { id = k; garage(); }, start, walk, board, garage, deco, fields, tap, robot: () => { play!.robot = new Robot(play!.w, play!.j.bay); }, run(s: number, h = 1 / 30) { for (let i = 0; i < s / h; i++) tick(h); }, draw() { gl.render(scene, cam); reflect(); gl.render(scene, cam); return { calls: gl.info.render.calls, tri: gl.info.render.triangles }; } } });
 void build().then(async () => { if (import.meta.env.DEV) await others; /* scripts that look at the game pick any jet at once */ (window as unknown as { ready: boolean }).ready = true; }).catch((e) => { console.error(e); $('#loadt').innerHTML = 'Yuklab bo‘lmadi. Internetni tekshirib, sahifani yangilang.'; }); void toward; void turn;

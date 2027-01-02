@@ -12,6 +12,9 @@ export const TOUCH = PHONE || navigator.maxTouchPoints > 0 && !matchMedia('(poin
 export let opened = () => {}; export const open_ = new Promise<void>((f) => { opened = f; });
 /** Settles as soon as the garage can be seen: people, trees and grass outside come right after it. */
 export let shown = () => {}; export const shown_ = new Promise<void>((f) => { shown = f; });
+/** For long work behind a page that is in use: `await rest()` now and then lets the page draw and answer. It works about as long as the page takes to draw, and longer when somebody waits for it. */
+export const hurry = { on: false };
+export function breather() { let t = performance.now(), ms = 10; const c = new MessageChannel(); return () => performance.now() - t < (hurry.on ? 250 : ms) ? null : new Promise<void>((f) => { const a = performance.now(); c.port1.onmessage = () => { t = performance.now(); ms = Math.min(120, Math.max(10, t - a)); f(); }; c.port2.postMessage(0); }); }
 /** What is being loaded, for the line on the first screen. */
 export const load = { all: 0, done: 0, tell: () => {} };
 const track = <T>(p: Promise<T>) => { load.all++; load.tell(); return p.finally(() => { load.done++; load.tell(); }); };

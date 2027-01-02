@@ -26,6 +26,8 @@ import { BAYS, PAVE, STAND, WAYS, px } from './paving';
 const near = <M extends THREE.Material>(m: M) => { m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <fog_vertex>', '{ vec4 q = projectionMatrix * vec4(mvPosition.xyz * .35, 1.); gl_Position.z = q.z / q.w * gl_Position.w; }'); }; m.customProgramCacheKey = () => 'lamp'; return m; };
 /** How much of the lamps' baked light, which was made six times too strong, is used. */
 const LAMPS = .8;
+/** land/hall.webp holds ln(1 + 50 x) of the light, this much at most (as in tools/hall.cjs). */
+const HALLTOP = 8;
 /** Paint on steel that has stood in a hangar for years: uneven coats, dust on what lies flat, runs of dirt, knocks down to the grey primer where carts and boots reach. By judgement. */
 const used = (s: THREE.WebGLProgramParametersWithUniforms) => {
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOld;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOld = (modelMatrix * vec4(position, 1.)).xyz;');
@@ -45,10 +47,11 @@ export class Base {
   /** Where the air goes, metres a second east and south. */ wind = { x: 0, z: 2 };
   private flats: Flat[] = []; /** Concrete or grass, by the outlines that are drawn. */ paved(u: number, v: number) { return Math.abs(v) < 20.5 && Math.abs(u) < 1242 || this.flats.some((f) => inside(f, u, v)); }
   group = new THREE.Group(); site!: Site; hangar!: THREE.Group; probe: THREE.Texture | null = null; papi: { at: THREE.Vector3; dir: THREE.Vector3; m: THREE.MeshBasicMaterial[] }[] = []; private sock!: THREE.Object3D; private lampMat!: THREE.MeshBasicMaterial;
+  private hallDay!: THREE.Texture;
   async load() {
     void glb('land/shop.glb').catch(() => 0); // asked for now, not when all else is there
     const g = this.group; g.position.set(OX, 0, OZ); g.rotation.y = A;
-    const [con, conN, floor, floorR, sheet, sheetN, light, lightF, hg] = await Promise.all([tex('tex/concrete.webp', { srgb: true, repeat: true }), tex('tex/concrete-n.webp', { repeat: true }), tex('tex/floor.webp', { srgb: true, repeat: true }), tex('tex/floor-r.webp', { repeat: true }), tex('tex/sheet.webp', { srgb: true, repeat: true }), tex('tex/sheet-n.webp', { repeat: true }), tex('land/hangar-light.webp'), tex('land/hangar-floor.webp'), glb('land/hangar.glb')]);
+    const [con, conN, floor, floorR, sheet, sheetN, light, lightF, hall, hg] = await Promise.all([tex('tex/concrete.webp', { srgb: true, repeat: true }), tex('tex/concrete-n.webp', { repeat: true }), tex('tex/floor.webp', { srgb: true, repeat: true }), tex('tex/floor-r.webp', { repeat: true }), tex('tex/sheet.webp', { srgb: true, repeat: true }), tex('tex/sheet-n.webp', { repeat: true }), tex('land/hangar-light.webp'), tex('land/hangar-floor.webp'), tex('land/hall.webp'), glb('land/hangar.glb')]);
     // ---- paving: slabs of 6 m, tar in the joints, stains; the runway draws its own paint. It leaves no depth behind: long faces lift by distance unevenly and would bury the lines close to the eye
     const [c, d] = canvas(512, 256); d.fillStyle = '#fff'; d.font = '700 250px "Arial Narrow", Arial, sans-serif'; d.textAlign = 'center'; d.textBaseline = 'middle'; for (const [i, t] of ['07', '25'].entries()) { d.save(); d.translate(128 + i * 256, 134); d.scale(.82, 1); d.fillText(t, 0, 0); d.restore(); }
     const digits = new THREE.CanvasTexture(c); digits.anisotropy = 8;
@@ -115,7 +118,7 @@ export class Base {
       const q = this.bed = new THREE.Mesh(k, b); q.renderOrder = -3; g.add(q); }
     this.lights(g); this.sockAt(g); g.add(edges([...flats, { p: [[-1240, 0], [1240, 0]], w: 40 }])); this.site = new Site(this.glow()); g.add(this.site.group); this.site.grow(flats);
     // ---- hangar
-    this.hangar = hg; hg.position.set(HANGAR.u, .0, -HANGAR.v); hg.rotation.y = Math.PI; g.add(hg); await this.shop.load();
+    this.hallDay = hall; this.hangar = hg; hg.position.set(HANGAR.u, .0, -HANGAR.v); hg.rotation.y = Math.PI; g.add(hg); await this.shop.load();
     const lm = THREE.ShaderChunk.lights_fragment_maps.replace('vec4 lightMapTexel = texture2D( lightMap, vLightMapUv );', 'vec4 lightMapTexel = texture2D( lightMap, vLightMapUv ); lightMapTexel.rgb *= lightMapTexel.rgb;');
     light.channel = lightF.channel = 1; const done = new Set<THREE.Material>(); const mats: Record<string, THREE.MeshStandardMaterial> = {
       floor: new THREE.MeshStandardMaterial({ map: floor, roughnessMap: floorR, roughness: 1, envMapIntensity: 1 }), wall: new THREE.MeshStandardMaterial({ map: con, color: 0xc9cec8, roughness: .8, envMapIntensity: 0, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide }), sheet: new THREE.MeshStandardMaterial({ map: sheet, normalMap: sheetN, color: 0xb9c0c2, roughness: .6, envMapIntensity: 0, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide }),
@@ -146,7 +149,16 @@ export class Base {
   /** What shiny things inside the hangar see round them. */
   look(gl: THREE.WebGLRenderer, scene: THREE.Scene) {
     this.probe?.dispose(); const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }), cam = new THREE.CubeCamera(.3, 6000, rt); cam.position.copy(world(HANGAR.u + 8, HANGAR.v - 4, 2.2)); scene.add(cam); const tm = gl.toneMapping; gl.toneMapping = THREE.NoToneMapping; gl.shadowMap.needsUpdate = true; cam.update(gl, scene); gl.toneMapping = tm; scene.remove(cam);
-    const g = new THREE.PMREMGenerator(gl); this.probe = g.fromCubemap(rt.texture).texture; rt.dispose(); g.dispose(); this.hangar.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; if (m?.map && m.roughnessMap) { m.envMap = this.probe; m.needsUpdate = true; } }); this.shop.look(this.probe, 2.3); return this.probe;
+    const g = new THREE.PMREMGenerator(gl); const t = g.fromCubemap(rt.texture).texture; rt.dispose(); g.dispose(); return this.worn(t);
+  }
+  /** What shines in the hangar by day, taken beforehand (tools/hall.cjs): to take it anew, half of all shaders are built once more, only for that. */
+  lookDay() {
+    const b = this.hallDay.image as ImageBitmap, [, c] = canvas(b.width, b.height), one = THREE.DataUtils.toHalfFloat(1), l = Uint16Array.from({ length: 256 }, (_, i) => THREE.DataUtils.toHalfFloat((Math.exp(i / 255 * HALLTOP) - 1) / 50)); c.drawImage(b, 0, 0);
+    const level = (y: number, n: number) => Array.from({ length: 6 }, (_, k) => { const d = c.getImageData(k * n, y, n, n).data, o = new Uint16Array(d.length); for (let i = 0; i < d.length; i += 4) { o[i] = l[d[i]]; o[i + 1] = l[d[i + 1]]; o[i + 2] = l[d[i + 2]]; o[i + 3] = one; } return new THREE.DataTexture(o, n, n, THREE.RGBAFormat, THREE.HalfFloatType); }), all: THREE.DataTexture[][] = []; for (let n = b.width / 6, y = 0; n >= 8; y += n, n /= 2) all.push(level(y, n));
+    const t = new THREE.CubeTexture(all[0] as unknown as HTMLImageElement[], THREE.CubeReflectionMapping, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping, THREE.LinearFilter, THREE.LinearMipmapLinearFilter, THREE.RGBAFormat, THREE.HalfFloatType); t.mipmaps = all.slice(1).map((e) => ({ image: e })) as unknown as typeof t.mipmaps; t.generateMipmaps = false; t.isPMREMTexture = true; t.needsUpdate = true; return this.worn(t);
+  }
+  private worn(t: THREE.Texture) {
+    this.probe = t; this.hangar.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; if (m?.map && m.roughnessMap) { m.envMap = this.probe; m.needsUpdate = true; } }); this.shop.look(this.probe, 2.3); return this.probe;
   }
   /** Cuts faces until no side is longer than 26 m: they lift by distance at their corners, and a long face would float over what lies flat beside it. */
   private fine(g: THREE.BufferGeometry) {
