@@ -97,8 +97,8 @@ export class Flow {
     this.hop = this.step.id === 'slow' && !f.onGround ? this.hop + dt : 0;
     if (this.step.id === 'slow' && f.onGround && f.vel.length() > 14 && this.grass(Math.abs(field(f.pos)[1]))) this.ran = true;
     // not down by the middle of the runway, or climbing away again: once more round
-    { const n = f.pitch / D2R; this.lifts += ((n - this.nose0) / Math.max(dt, .001) - this.lifts) * Math.min(1, dt * 6); this.nose0 = n; const b = f.bank / D2R; this.rolls += ((b - this.bank0) / Math.max(dt, .001) - this.rolls) * Math.min(1, dt * 8); this.bank0 = b; }
-    this.away = (this.step.id === 'final' || this.step.id === 'down') && !f.onGround && this.lost < 0 && (f.c.throttle > .93 || f.c.throttle > .78 && f.vel.y > 3.5 /* power given because the card asked for it is not a landing broken off */) && this.kt > f.s.app - 5 /* slower, full power only mends the speed */ && field(f.pos)[0] < AIM + 2500 ? this.away + dt : 0; if (this.away > 1 && f.vel.y > 2 && f.agl > 20) this.around();
+    { const n = f.pitch / D2R; this.lifts += ((n - this.nose0) / Math.max(dt, .001) - this.lifts) * Math.min(1, dt * 6); this.nose0 = n; const d = Math.atan2(-f.vel.y, Math.hypot(f.vel.x, f.vel.z)) / D2R; this.dips += ((d - this.dive) / Math.max(dt, .001) - this.dips) * Math.min(1, dt * 4); this.dive = d; { const up = this.above && this.eased <= 0; /* still too high: the speed may fall a little further */ this.faded = f.c.throttle < .15 && this.loss > .7 && this.kt - this.loss * 4 < f.s.app - (up ? 6 : 2) && this.kt < f.s.app + (up ? 2 : 8) ? 2 : Math.max(0, this.faded - dt); this.slack = this.eased > 0 && this.step.id === 'final' ? this.slack + dt : 0; } const b = f.bank / D2R; this.rolls += ((b - this.bank0) / Math.max(dt, .001) - this.rolls) * Math.min(1, dt * 8); this.bank0 = b; }
+    this.away = (this.step.id === 'final' || this.step.id === 'down') && !f.onGround && this.lost < 0 && (f.c.throttle > .93 || f.c.throttle > .78 && f.vel.y > 3.5 /* power given because the card asked for it is not a landing broken off */) && this.kt > f.s.app - 5 /* slower, full power only mends the speed */ && (field(f.pos)[0] < AIM + 2500 || this.lofty /* told to go round further out */) ? this.away + dt : 0; if (this.away > 1 && f.vel.y > 2 && f.agl > 20) this.around();
     if (!f.onGround && f.agl > 12 && (this.step.id === 'final' || this.step.id === 'slow' || this.step.id === 'down' && this.toField < 4000)) { const u = field(f.pos)[0]; if (u < -100 || (u < AIM + 1500 && f.vel.y > 4 && f.agl > 45)) this.around(); }
     if (!this.bent && !f.onGround && Math.max(f.harm.gear, f.harm.flap) >= 1) { this.bent = true; const wheels = f.harm.gear >= 1, n = wheels ? 'Shassi' : 'Zakrilka'; if (this.at('rotate') && !this.at('back')) { this.turnBack(`${n} shikastlandi: aerodromga qayting`, `${n} endi yig‘ilmaydi. Tezlikni ${this.f.limits[wheels ? 'gear' : 'flap']} tugundan oshirmang,`); this.go('back'); } }
     this.strayOff(); if (this.step.id === 'down' && !f.onGround && f.agl < 40) this.around(); /* too low for the gear to come out in time */ if (this.step.id === 'final' && !f.onGround && this.t > .5) { if (!this.s.on.gear && f.harm.gear < 1) this.go('down'); else if (this.index('flapdn') > 0 && !this.s.on.flap && f.harm.flap < 1) this.go('flapdn'); } // taken in again by mistake: asked for once more
@@ -196,7 +196,7 @@ export class Flow {
   /** Speed lost, knots a second. */
   private loss = 0;
   /** On final with the throttle shut and the speed running away below the approach speed: the engines need some seconds, so the word comes before the speed is low. */
-  get fading() { const f = this.f; return this.step.id === 'final' && !f.onGround && f.agl > 22 && f.c.throttle < .15 && this.loss > .7 && this.kt - this.loss * 4 < f.s.app - 2 && this.kt < f.s.app + 8; }
+  get fading() { return this.faded > 0 && this.step.id === 'final' && !this.f.onGround && this.f.agl > 22 && this.f.c.throttle < .2; } private faded = 0; /* stands at least two seconds, so that it can be read */
   /** Coming down on the ground in front of the runway: the nose goes before the speed. Once said it stands until the sink is caught. */
   short() {
     const f = this.f, u = field(f.pos)[0], sink = -f.vel.y, was = this.brief; this.brief = false; if (f.onGround || this.step.id !== 'final' || f.agl > 110 || this.away > .6) return '';
@@ -204,10 +204,17 @@ export class Flow {
     this.brief = true; return 'Yer yaqin: burunni ko‘taring' + (this.kt < f.s.app - 5 ? ', gaz bering' : '');
   }
   brief = false;
+  /** So high that the runway can no longer be reached without a dive: the landing is to be broken off while there is still room. */
+  get lofty() { const f = this.f, b = beam(f); return this.gone = this.step.id === 'final' && !f.onGround && f.agl > 30 && f.agl / Math.tan((this.gone ? 5.8 : 6.5) * D2R) > b.d + 600; } private gone = false;
+  private above = false; /** How steeply the jet comes down, degrees, and how fast that changes. */ private dive = 0; private dips = 0; private slack = 0; private eased: -1 | 0 | 1 = 0;
   /** Height against the way down to the runway. */
   slope() {
-    const b = beam(this.f), v = this.f.vel.y; if (b.gs > .35 && b.d > 700) return v > 1.5 ? 'pastdasiz: burunni ozgina tushiring' : v > -1.2 ? 'pastdasiz: balandlikni shunday ushlang' : b.gs > .8 ? 'juda pastdasiz: burunni ko‘taring' : 'pastdasiz'; /* level is enough, the slope comes down to the jet: told to raise the nose on and on, players climbed away */
-    const flat = v > (b.gs < -.5 ? -4 : -1.5) ? ': burunni ozgina tushiring' : ''; return b.gs > .35 ? 'pastdasiz' : b.gs < -.5 ? 'balanddasiz' + flat : flat ? 'pastlashni boshlang' + flat : 'balandlik yaxshi';
+    const b = beam(this.f), v = this.f.vel.y; if (b.gs > .35 && b.d > 700) return v > 1.5 ? 'pastdasiz: burunni ozgina tushiring' : v > -1.2 ? 'pastdasiz: balandlikni shunday ushlang' : b.gs > .8 ? 'juda pastdasiz: burunni ko‘taring' : this.dive > 4 ? 'pastdasiz: burunni ozgina ko‘taring' : 'pastdasiz'; /* level is enough, the slope comes down to the jet: told to raise the nose on and on, players climbed away */
+    /* high: what counts is whether the jet comes down more steeply than the way to the runway, not how fast it sinks. Judged by the sink alone the card said only "balanddasiz", for a minute and a half, until the jet was over the runway at 200 m */
+    const way = this.dive + clamp(this.dips, -3, 3) * 1.2, h = this.f.agl, high = b.gs < (this.above ? -.25 : -.5), most = h < 130 ? 5 : h < 220 ? 6.2 : 7.5, need = Math.min(most, 3.4 - b.gs * 1.5), was = this.eased; this.above = high; this.eased = 0; if (b.gs > .35) return 'pastdasiz';
+    if (way > (was > 0 ? most - 1 : most + 1) || !high && way > (was > 0 ? 3.6 : 4.8)) this.eased = 1; else if (high ? way < (was < 0 ? need : need - 1) : v > -1.5) this.eased = -1;
+    const bit = this.slack > 1.5 && this.dips > -.6 ? '' : 'ozgina '; /* a little was not enough */
+    return high ? 'balanddasiz: burunni ' + (this.eased > 0 ? bit + 'ko‘taring' : this.eased < 0 ? need - way > 2.5 ? 'tushiring' : 'ozgina tushiring' : 'shunday ushlang') : this.eased > 0 ? 'tez pastlayapsiz: burunni ' + bit + 'ko‘taring' : this.eased < 0 ? 'pastlashni boshlang: burunni ozgina tushiring' : 'balandlik yaxshi';
   }
   /** Touched so softly that the wheels left the runway again: it is still to be landed. */
   get skip() { return this.hop > .3; } private hop = 0;
