@@ -15,12 +15,19 @@ type Kind = 'chief' | 'man' | 'pilot'; type Bones = Record<string, THREE.Bone>;
 /** Skin, told from cloth by its colour: pores and fine lines seen from near, and light that goes in and comes out red where the shade begins. Fades within three metres, so it costs nothing to see on a small screen further off. By judgement. */
 const skinned = (m: THREE.MeshStandardMaterial) => {
   m.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBody;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBody = position;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vBody; float fleshy = 0.;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aFace; varying vec3 vBody, vFace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBody = position; vFace = aFace;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vBody, vFace; float fleshy = 0.;
       float h31(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
       float grain(vec3 p) { vec3 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); return mix(mix(mix(h31(i), h31(i + vec3(1,0,0)), f.x), mix(h31(i + vec3(0,1,0)), h31(i + vec3(1,1,0)), f.x), f.y), mix(mix(h31(i + vec3(0,0,1)), h31(i + vec3(1,0,1)), f.x), mix(h31(i + vec3(0,1,1)), h31(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { vec3 c = diffuseColor.rgb; fleshy = smoothstep(1.25, 1.5, c.r / max(c.g, .01)) * smoothstep(3.6, 2.6, c.r / max(c.g, .01)) * smoothstep(1.12, 1.35, c.g / max(c.b, .01)) * smoothstep(.06, .12, c.r);
+        /* a grown man's face: shaved this morning, folds beside the mouth, weather on cheeks and nose. vFace is measured from the head's joint: eyes at .042, tip of the nose .005, mouth -.035, chin -.065; the face looks to -z */
+        float age = fleshy * smoothstep(9., 4., length(vViewPosition)) * smoothstep(.01, -.03, vFace.z) * step(-.16, vFace.y); if (age > .01) { float x = abs(vFace.x), y = vFace.y, lips = smoothstep(.030, .022, x) * smoothstep(.013, .008, abs(y + .036));
+          float cheek = -.016 + .75 * max(0., x - .030), beard = smoothstep(cheek + .010, cheek - .010, y) * smoothstep(-.115, -.085, y) * (1. - lips), hair = mix(.5, grain(vFace * 1500.), smoothstep(2.2, .9, length(vViewPosition)));
+          float fold = smoothstep(.0050, .0, abs(x - (.019 + (-.004 - y) * .42))) * smoothstep(-.046, -.034, y) * smoothstep(.004, -.008, y);
+          float arch = .0560 + .004 * smoothstep(.012, .036, x) - .009 * smoothstep(.036, .056, x), brow = smoothstep(.0052, .0022, abs(y - arch)) * smoothstep(.011, .017, x) * smoothstep(.056, .044, x) * (.55 + .45 * grain(vec3(vFace.x * 1500. + y * 900., y * 260., 3.)));
+          float red = smoothstep(.032, .0, length(vec2(x - .042, y - .006))) + smoothstep(.018, .0, length(vec2(x, y - .004)));
+          diffuseColor.rgb *= mix(vec3(1.), vec3(.50, .56, .64), age * beard * (.38 + .62 * hair)) * mix(vec3(1.), vec3(.70, .58, .54), age * fold * .7) * mix(vec3(1.), vec3(1.02, .86, .82), age * min(red, 1.) * .7) * mix(vec3(1.), vec3(.88, .83, .78), age) * mix(vec3(1.), vec3(.13, .11, .10), age * brow * .85); roughnessFactor = min(1., roughnessFactor + .12 * age * beard); }
         float near = fleshy * smoothstep(3., 1., length(vViewPosition)) * smoothstep(.12, .55, dot(normal, normalize(vViewPosition)));
         if (near > .01) { vec3 q = vBody * 620.; float e = .55, a = grain(q) + .5 * grain(q * 2.3); vec3 g = vec3(grain(q + vec3(e, 0, 0)) + .5 * grain((q + vec3(e, 0, 0)) * 2.3) - a, grain(q + vec3(0, e, 0)) + .5 * grain((q + vec3(0, e, 0)) * 2.3) - a, grain(q + vec3(0, 0, e)) + .5 * grain((q + vec3(0, 0, e)) * 2.3) - a); g = mat3(viewMatrix) * g; normal = normalize(normal - (g - normal * dot(g, normal)) * .14 * near); diffuseColor.rgb *= 1. + (a - .75) * .16 * near; roughnessFactor = clamp(roughnessFactor - .10 * near + (a - .75) * .22 * near, .3, 1.); } }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -29,13 +36,15 @@ const skinned = (m: THREE.MeshStandardMaterial) => {
       #endif`);
   }; m.customProgramCacheKey = () => 'skinned'; return m;
 };
+/** Each corner's place in metres from the head's joint at rest: the files hold places as whole numbers of a scale of their own. */
+const faced = (m: THREE.SkinnedMesh) => { const g = m.geometry, i = m.skeleton.bones.findIndex((b) => b.name === 'head'); if (g.attributes.aFace || i < 0) return; const p = g.attributes.position, a = new Float32Array(p.count * 3), v = new THREE.Vector3(); for (let k = 0; k < p.count; k++) v.fromBufferAttribute(p, k).applyMatrix4(m.skeleton.boneInverses[i]).toArray(a, k * 3); g.setAttribute('aFace', new THREE.BufferAttribute(a, 3)); };
 /** One person's body with its bones; far away a mesh with fewer faces hangs on the same bones. */
 class Folk {
   root = new THREE.Group(); b: Bones = {}; private near!: THREE.SkinnedMesh; private far: THREE.SkinnedMesh | null = null;
   constructor(src: THREE.Object3D, thin: THREE.Object3D | null, mat: THREE.Material, size = 1) {
     const s = Skel.clone(src); s.traverse((o) => { if ((o as THREE.Bone).isBone) this.b[o.name] = o as THREE.Bone; if ((o as THREE.SkinnedMesh).isSkinnedMesh) this.near = o as THREE.SkinnedMesh; }); this.root.add(s); this.root.scale.setScalar(size);
     if (thin) { let t!: THREE.SkinnedMesh; thin.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) t = o as THREE.SkinnedMesh; }); const f = this.far = new THREE.SkinnedMesh(t.geometry, mat); f.bindMode = t.bindMode; f.bind(new THREE.Skeleton(t.skeleton.bones.map((q) => this.b[q.name]), t.skeleton.boneInverses), t.bindMatrix); f.visible = false; this.near.parent!.add(f); f.position.copy(t.position); f.quaternion.copy(t.quaternion); f.scale.copy(t.scale); }
-    for (const m of [this.near, this.far]) if (m) { m.material = mat; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; }
+    for (const m of [this.near, this.far]) if (m) { faced(m); m.material = mat; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; }
   }
   /** Which of the two is drawn. */
   coarse(k: boolean, shade = true) { if (this.far) { this.far.visible = k; this.near.visible = !k; this.far.castShadow = shade; } }
@@ -102,7 +111,7 @@ export class Chief {
 export class People {
   private src: Record<string, THREE.Object3D> = {}; private mats: Record<string, THREE.MeshStandardMaterial> = {}; private wedge!: THREE.Mesh; private wood = misty(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, metalness: 0 })); chief!: Chief; private n = 0;
   async load() {
-    await Promise.all([...(['chief', 'man', 'pilot'] as Kind[]).map(async (k) => { const [a, b, c, n, r] = await Promise.all([glb(`land/${k}.glb`), glb(`land/${k}-far.glb`), tex(`land/${k}-c.webp`, { srgb: true }), tex(`land/${k}-n.webp`), tex(`land/${k}-r.webp`)]); this.src[k] = a; this.src[k + '-far'] = b; this.mats[k] = lit(misty(skinned(new THREE.MeshStandardMaterial({ map: c, normalMap: n, aoMap: r, roughnessMap: r, metalnessMap: r, metalness: 1, roughness: 1, aoMapIntensity: .6, alphaTest: .5 })))); }),
+    await Promise.all([...(['chief', 'man', 'pilot'] as Kind[]).map(async (k) => { const [a, b, c, n, r] = await Promise.all([glb(`land/${k}.glb`), glb(`land/${k}-far.glb`), tex(`land/${k}-c.webp`, { srgb: true }), tex(`land/${k}-n.webp`), tex(`land/${k}-r.webp`)]); this.src[k] = a; this.src[k + '-far'] = b; this.mats[k] = lit(misty(skinned(new THREE.MeshStandardMaterial({ map: c, normalMap: n, aoMap: r, roughnessMap: r, metalnessMap: r, metalness: 1, roughness: 1, aoMapIntensity: .6, alphaTest: .5, alphaToCoverage: true })))); }),
       glb('land/chock.glb').then((g) => { g.updateMatrixWorld(true); g.traverse((o) => { if ((o as THREE.Mesh).isMesh && (o.name === 'chock' || o.parent!.name === 'chock')) { const q = this.wedge = new THREE.Mesh((o as THREE.Mesh).geometry, this.wood); o.matrixWorld.decompose(q.position, q.quaternion, q.scale); q.castShadow = true; } }); })]); this.chief = this.another(); this.chief.coarse(true); return this; }
   private body(k: Kind, size = 1) { return new Folk(this.src[k], this.src[k + '-far'], this.mats[k], size); }
   /** One more of them, for whoever walks about outside. */
