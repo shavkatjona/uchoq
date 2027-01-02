@@ -97,7 +97,7 @@ export class Flow {
     this.hop = this.step.id === 'slow' && !f.onGround ? this.hop + dt : 0;
     if (this.step.id === 'slow' && f.onGround && f.vel.length() > 14 && this.grass(Math.abs(field(f.pos)[1]))) this.ran = true;
     // not down by the middle of the runway, or climbing away again: once more round
-    { const n = f.pitch / D2R; this.lifts += ((n - this.nose0) / Math.max(dt, .001) - this.lifts) * Math.min(1, dt * 6); this.nose0 = n; }
+    { const n = f.pitch / D2R; this.lifts += ((n - this.nose0) / Math.max(dt, .001) - this.lifts) * Math.min(1, dt * 6); this.nose0 = n; const b = f.bank / D2R; this.rolls += ((b - this.bank0) / Math.max(dt, .001) - this.rolls) * Math.min(1, dt * 8); this.bank0 = b; }
     this.away = (this.step.id === 'final' || this.step.id === 'down') && !f.onGround && this.lost < 0 && (f.c.throttle > .93 || f.c.throttle > .78 && f.vel.y > 3.5 /* power given because the card asked for it is not a landing broken off */) && this.kt > f.s.app - 5 /* slower, full power only mends the speed */ && field(f.pos)[0] < AIM + 2500 ? this.away + dt : 0; if (this.away > 1 && f.vel.y > 2 && f.agl > 20) this.around();
     if (!f.onGround && f.agl > 12 && (this.step.id === 'final' || this.step.id === 'slow' || this.step.id === 'down' && this.toField < 4000)) { const u = field(f.pos)[0]; if (u < -100 || (u < AIM + 1500 && f.vel.y > 4 && f.agl > 45)) this.around(); }
     if (!this.bent && !f.onGround && Math.max(f.harm.gear, f.harm.flap) >= 1) { this.bent = true; const wheels = f.harm.gear >= 1, n = wheels ? 'Shassi' : 'Zakrilka'; if (this.at('rotate') && !this.at('back')) { this.turnBack(`${n} shikastlandi: aerodromga qayting`, `${n} endi yig‘ilmaydi. Tezlikni ${this.f.limits[wheels ? 'gear' : 'flap']} tugundan oshirmang,`); this.go('back'); } }
@@ -175,11 +175,22 @@ export class Flow {
   /** On the way down to the runway: which way to turn so that the jet comes onto the middle line, looking ahead by what the bank still turns; and when to put the wings level.
    *  "To the right" alone kept a player turning until the jet stood on its wing at 130 knots and sank into the fields. */
   private told: -1 | 0 | 1 | 2 | 3 = 0; line() {
-    const f = this.f, b = beam(f), bank = f.bank / D2R, rate = 9.81 * Math.tan(clamp(f.bank, -1.2, 1.2)) / Math.max(40, f.vel.length()) / D2R, e = turn(f.track, 256.6 + clamp(b.loc * 6, -30, 30)) - rate * 2.5, a = Math.abs(bank), d = Math.max(5, Math.round(Math.abs(e) / 5) * 5);
+    if (this.f.agl < 60 && beam(this.f).d < 1400) return this.drift(); const f = this.f, b = beam(f), bank = f.bank / D2R, rate = 9.81 * Math.tan(clamp(f.bank, -1.2, 1.2)) / Math.max(40, f.vel.length()) / D2R, e = turn(f.track, 256.6 + clamp(b.loc * 6, -30, 30)) - rate * 2.5, a = Math.abs(bank), d = Math.max(5, Math.round(Math.abs(e) / 5) * 5);
     /* a word once said goes out only at a second limit further on, so that it can be read */
     const was = this.told; if (a > (was === 3 ? 18 : 25)) this.told = 3; else if (b.d > 300 && Math.abs(e) > (Math.sign(e) === was ? 2.5 : b.d < 3500 ? 4 : 6)) this.told = e > 0 ? 1 : -1; else this.told = a > (was === 2 || was === 3 ? 4 : 10) ? 2 : 0;
     return this.told === 3 ? ', og‘ish katta: qanotni tekislang' : this.told === 2 ? ', qanotni tekislang' : this.told ? `, ${d}° ${e > 0 ? 'o‘ngga' : 'chapga'}` : '';
   }
+  /** The last seconds: where the jet will be across the runway a few seconds on, from its sideways speed and what the bank still turns; the wings level before everything else, since a wing held down to go aside touches the ground.
+   *  The distance alone was named here before: a jet sliding across from one side heard of it only when it was 9 m out on the other, and who held the stick over for as long as the word stood put a wing into the runway. */
+  private way0: -1 | 0 | 1 | 2 = 0; drift() {
+    const f = this.f, b = beam(f), high = f.agl > 22, low = f.agl < 5, o = field({ x: f.pos.x + f.vel.x, z: f.pos.z + f.vel.z })[1] - b.v, bank = f.bank / D2R + this.rolls * .5, flat = b.v + o * (high ? 9 : 4), most = high ? 8 : 6;
+    /* the bank that brings the jet back without carrying it over to the other side; in the last metres none */
+    const want = low || Math.abs(flat) < 4 ? 0 : clamp(-flat * .35, -most, most), e = want - bank, was = this.way0, to = e > 0 ? 1 : -1, level = want * bank <= 0 ? Math.abs(want) < 2 : Math.abs(want) < Math.abs(bank);
+    this.way0 = Math.abs(e) < (was === 2 ? 1.5 : was === to ? 1 : 3) ? 0 : level ? 2 : to;
+    return this.way0 === 2 ? ', qanotni tekislang' : this.way0 ? `, ozgina ${this.way0 > 0 ? 'o‘ngga' : 'chapga'}` : '';
+  }
+  /** How fast the jet rolls, degrees a second. */
+  private rolls = 0; private bank0 = 0;
   /** The throttle is open a little and the jet still does not roll: wheels sink into the grass, in rain deeper. */
   get stuck() { return this.stood > 3; } private stood = 0;
   /** Speed lost, knots a second. */
@@ -203,7 +214,7 @@ export class Flow {
   /** The last seconds before the wheels touch. The nose comes up first and the power goes last: closed at 20 m, the F-14 comes down hard enough to break its gear. */
   flare(helped = false) {
     this.power = 0; const f = this.f, u = field(f.pos)[0]; if (this.away > .6) return 'Ikkinchi doiraga ketyapsiz: burunni ko‘taring'; if (f.onGround || f.agl > 22 || u > 1700) { this.nose = 99; this.shut = false; return ''; }
-    const e = beam(f).v, side = Math.abs(e) > 9 ? `, ${beam(f).loc > 0 ? 'o‘ngga' : 'chapga'} oling` : ''; if (this.nose > 90) { this.nose = f.pitch / D2R; this.enough = false; }
+    const side = helped ? '' : this.drift(); if (this.nose > 90) { this.nose = f.pitch / D2R; this.enough = false; }
     if (this.kt < f.s.app - (this.slowly ? 9 : 12) && f.agl > 6 && (f.agl > 15 || f.vel.y < -1.5) /* level and close to the ground, slowing down is the landing itself: told to add power there, the jet ran off at 200 kt */) { this.slowly = true; this.power = 1; return (f.agl < 15 ? 'Tezlik kam, ozgina gaz bering' : 'Tezlik kam, gaz bering') + side; } this.slowly = false; if (helped) this.power = f.agl < 6 ? -1 : 0; if (helped) return 'Yordam o‘zi qo‘ndiradi, dastakni qo‘yib turing'; /* and no side with it: who turned as told dipped a wing just above the runway */
     /* where the nose will be once the thumb has answered: said at the full three degrees it would go on to six, and the jet would climb again */
     const sink = -f.vel.y, more = clamp((sink - 4) * 1.2, 0, Math.max(0, Math.min(4, 10 - this.nose))) /* coming down hard, three degrees do not catch it */, left = this.nose + 3 + more - f.pitch / D2R - Math.max(0, this.lifts) * .5;
