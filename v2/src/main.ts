@@ -311,6 +311,8 @@ function keepPicture() { (canvas as HTMLCanvasElement).toBlob((b) => { if (!b) r
 /** The legs push in under load and hang out in the air; the wheel always stands on the ground. */
 const nozOf = (f: Flight, i: number) => { const e = f.engines[i]; return e.burn > .05 ? 1 : lerp(.9, 0, smooth(f.s.idle, 1, e.n)); };
 const hang = [0, 0, 0], legs = (f: Flight, dt: number) => { for (let i = 0; i < 3; i++) hang[i] = f.wow[i] ? Math.min(.2, f.comp[i] - .16) : Math.max(-.16, hang[i] - dt * 1.1); return hang; };
+/** How far the head goes out to the side when he looks back, metres. */
+const LEAN: Record<JetId, number> = { f14: .17, f35: .12, f22: .14 };
 const P: Pose = { ...REST }, sys = { power: false, apu: 0, canopy: 1, warn: [] as string[], t: 0, map: null as ImageBitmap | null, route: [{ x: 0, z: 0 }, WAYPOINT], leg: 1, boot: 0, test: 0 }, eye = new THREE.Vector3(), q0 = new THREE.Quaternion(), e0 = new THREE.Euler(0, 0, 0, 'YXZ'), v0 = new THREE.Vector3(), v1 = new THREE.Vector3(); let lean = 0, flew = 0, bent = 0, touched = 0, shiver = 0, swept = false, torn = false;
 function fly(dt: number) {
   const p = play!, { f, s, w, hands } = p, c = f.c, g = f.onGround, K = (a: string, b = '') => (keys.has(a) || keys.has(b) ? 1 : 0), up = prefs.flip ? -1 : 1; const want = { p: clamp(K('KeyS', 'ArrowDown') - K('KeyW', 'ArrowUp') + shape(clamp(pad.y + asked.y, -1, 1)) * up, -1, 1), r: clamp(K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft') + shape(clamp(pad.x + asked.x, -1, 1)), -1, 1), y: clamp(K('KeyE') - K('KeyQ') + asked.yaw, -1, 1) };
@@ -370,7 +372,7 @@ function view(dt: number) {
     const f = play.f; if (chase) {
 if (snap) outside.reset(); snap = false; outside.update(paused ? 0 : dt, f.pos, f.vel, f.heading * D2R, (f.s.id === 'f35' ? 24 : 28) * far, look.yaw, look.pitch, (x, z) => land.height(x, z)); cam.position.copy(outside.at); cam.up.set(0, 1, 0); cam.lookAt(outside.aim); fov = wide ? 52 : 68; near = .4; span = 26;
     } else {
-      const s = f.s; lean += (smooth(5, 10, f.alpha / D2R) * f.gear * (f.onGround ? 0 : 1) - lean) * (1 - Math.exp(-dt * 1.2)); /* on approach the nose is high: the pilot sits up to keep the runway above the dashboard */ play.cock.root.localToWorld(eye.set(seat.x, seat.y + lean * (f.s.id === 'f14' ? .03 : .05), seat.z)); cam.position.copy(eye); e0.set(look.pitch + seat.pitch, look.yaw + seat.yaw, seat.roll); cam.quaternion.copy(j.g.quaternion).multiply(q0.setFromEuler(e0)); fov = (wide ? 64 : 76) * (1 - .5 * look.zoom); near = .08; span = 4.2; void s;
+      const s = f.s; lean += (smooth(5, 10, f.alpha / D2R) * f.gear * (f.onGround ? 0 : 1) - lean) * (1 - Math.exp(-dt * 1.2)); /* on approach the nose is high: the pilot sits up to keep the runway above the dashboard */ const back = smooth(1.35, 2.3, Math.abs(look.yaw)) * -Math.sign(look.yaw); /* to look past his own seat he leans out to that side */ play.cock.root.localToWorld(eye.set(seat.x + back * LEAN[f.s.id], seat.y + lean * (f.s.id === 'f14' ? .03 : .05), seat.z - Math.abs(back) * .05)); cam.position.copy(eye); e0.set(look.pitch + seat.pitch, look.yaw + seat.yaw, seat.roll); cam.quaternion.copy(j.g.quaternion).multiply(q0.setFromEuler(e0)); fov = (wide ? 64 : 76) * (1 - .5 * look.zoom); near = .08; span = 4.2; void s;
     }
   }
   if (play) j.m.seen(cam);
