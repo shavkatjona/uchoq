@@ -187,12 +187,12 @@ export class Flow {
     const e = beam(f).v, side = Math.abs(e) > 9 ? `, ${beam(f).loc > 0 ? 'o‘ngga' : 'chapga'} oling` : ''; if (this.nose > 90) { this.nose = f.pitch / D2R; this.enough = false; }
     if (this.kt < f.s.app - (this.slowly ? 9 : 12) && f.agl > 6 && (f.agl > 15 || f.vel.y < -1.5) /* level and close to the ground, slowing down is the landing itself: told to add power there, the jet ran off at 200 kt */) { this.slowly = true; this.power = 1; return (f.agl < 15 ? 'Tezlik kam, ozgina gaz bering' : 'Tezlik kam, gaz bering') + side; } this.slowly = false; if (helped) this.power = f.agl < 6 ? -1 : 0; if (helped) return 'Yordam o‘zi qo‘ndiradi, dastakni qo‘yib turing'; /* and no side with it: who turned as told dipped a wing just above the runway */
     /* where the nose will be once the thumb has answered: said at the full three degrees it would go on to six, and the jet would climb again */
-    const left = this.nose + 3 - f.pitch / D2R - Math.max(0, this.lifts) * .5, sink = -f.vel.y;
+    const sink = -f.vel.y, more = clamp((sink - 4) * 1.2, 0, Math.max(0, Math.min(4, 10 - this.nose))) /* coming down hard, three degrees do not catch it */, left = this.nose + 3 + more - f.pitch / D2R - Math.max(0, this.lifts) * .5;
     if (left < .5 || sink < 1.2) this.enough = true; else if (left > 2.1 && sink > 2.4) this.enough = false; const over = f.pitch / D2R - this.nose > 5 && sink < .8 && f.agl > 4;
     /* slow or still sinking fast after a hard pull: the power stays until the last two metres, or it hits harder */
     this.shut = f.agl < 6 && (this.shut || f.agl < 2 || sink < 2.6 && this.kt > f.s.app - 25); const gas = this.shut ? ', gazni yoping' : sink < 1.5 && this.kt > f.s.app - 5 && (this.float > 1.5 || this.kt > f.s.app + 8) ? this.kt > f.s.app + 14 ? ', gazni kamaytiring' : ', gazni biroz kamaytiring' : ', gazga tegmang'; /* the air under the wings holds the jet up with the power left as it was: the F-22 hung there for 20 s */
     if (/yoping|kamaytiring/.test(gas)) this.power = -1;
-    return (sink < -.2 || over ? 'Burunni ozgina tushiring' : this.enough ? 'Burunni shunday ushlang' : `Burunni ${clamp(Math.round(this.nose + 3 - f.pitch / D2R), 1, 3)}° ko‘taring`) + gas + side;
+    return (sink < -.2 || over ? 'Burunni ozgina tushiring' : this.enough ? 'Burunni shunday ushlang' : `Burunni ${clamp(Math.round(this.nose + 3 + more - f.pitch / D2R), 1, 3)}° ko‘taring`) + gas + side;
   }
   /** The nose at the start of the flare, degrees; whether it is up far enough; how fast it comes up, degrees a second. */
   /** What the flare's words ask of the throttle: 1 more, -1 less, for its yellow light. */
