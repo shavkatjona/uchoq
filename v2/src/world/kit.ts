@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { LAID } from './order';
 import { inAir, near, SUN } from './sky';
 import { A } from './field';
+import { merged, type Piece } from './outline';
 
 /** What a face is made of; the shader paints each in metres, so nothing repeats and no picture is loaded. */
 export const K = { plain: 0, wall: 1, sheet: 2, concrete: 3, glass: 4, steel: 5, brick: 6, felt: 7, door: 8, fence: 9, cloth: 10, earth: 11, paint: 12, tyre: 13, hide: 14, plate: 15, rubber: 16, entry: 17, cooler: 18 } as const;
@@ -86,6 +87,8 @@ export class Kit {
   only(w: number, h: number, d: number) { this.hull = []; for (const x of [-w / 2, w / 2]) for (const z of [-d / 2, d / 2]) for (const y of [0, h]) { const q = this.p([x, y, z]); this.hull.push([q.x + LX * q.y, q.z + LZ * q.y]); } }
   /** Only the shadow of these points: x, height, z. */
   hullOf(l: [number, number, number?][]) { this.hull = l.map(([x, y, z = 0]) => { const q = this.p([x, y, z]); return [q.x + LX * q.y, q.z + LZ * q.y]; }); }
+  /** The shadow of something made of several pieces, in its true shape. */
+  shape(l: Piece[]) { this.hull = []; const t = merged(l.map((p) => hull(p.map(([x, y, z = 0]): [number, number] => { const q = this.p([x, y, z]); return [q.x + LX * q.y, q.z + LZ * q.y]; })))); for (let i = 0; i < t.length; i += 2) { this.si.push(this.sp.length / 3); this.sp.push(t[i], 0, t[i + 1]); } }
   get faces() { return this.I.length / 3; }
   build(skin: THREE.Material, shade: THREE.Material) {
     const o = new THREE.Group(), g = new THREE.BufferGeometry(), f = (n: string, a: number[], k: number) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, k)); f('position', this.P, 3); f('normal', this.N, 3); f('color', this.C, 3); f('face', this.S, 4); f('stuff', this.D, 4); g.setIndex(this.I); const m = new THREE.Mesh(g, skin); m.receiveShadow = true; m.userData.spots = this.spots; o.add(m);
