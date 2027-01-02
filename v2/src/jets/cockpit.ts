@@ -12,7 +12,7 @@ import { Glare } from './glare';
 import { pedal, well } from './well';
 import { posts, sill as edge } from './sill';
 import { bat, flanks, lid, neck } from './switch';
-import { headbox } from './headbox';
+import { belt, headbox } from './headbox';
 import { dash } from './dash';
 import { now } from '../world/weather';
 import { walls } from './walls';
@@ -128,7 +128,7 @@ export class Cockpit {
     this.box('black', 1.1, .03, 2.4, 0, floor, -.25); this.box('grey', 1.1, .9, .03, 0, floor + .45, -1.44); this.box('grey', 1.08, 1.1, .03, 0, floor + .5, .62);
     // ejection seat
     const back = f35 ? .36 : f14 ? .22 : .25, sy = -.80, sz = .20; this.box('black', .46, .16, .46, 0, sy - .09, sz - .17, .06, 0, 0, .02); this.box('cloth', .40, .07, .44, 0, sy, sz - .17, .06, 0, 0, .03); this.box('black', .44, .86, .10, 0, sy + .42, sz + .20, back, 0, 0, .02); this.box('cloth', .36, .60, .06, 0, sy + .34, sz + .115, back, 0, 0, .025); this.box('black', .36, .22, .14, 0, .02, sz + .22 + .06, back * .5, 0, 0, .03); this.box('cloth', .24, .17, .05, 0, .02, sz + .15 + .05, back * .5, 0, 0, .02);
-    for (const s of [-1, 1]) { this.box('black', .035, .28, .5, s * .235, sy + .03, sz - .14, 0, 0, 0, .012); this.box('strap', .045, .5, .008, s * .11, sy + .40, sz + .075, back, 0, s * .12); this.box('steel', .03, .03, .012, s * .09, sy + .26, sz + .03, back); this.box('steel', .02, .9, .04, s * .21, sy + .5, sz + .27, back); }
+    for (const s of [-1, 1]) { this.box('black', .035, .28, .5, s * .235, sy + .03, sz - .14, 0, 0, 0, .012); { const b = this.handle(this.root, belt(s), sy + .40, false); b.position.set(s * .099, sy + .40, sz + .077); b.rotation.set(back, 0, s * .12); } this.box('steel', .03, .03, .012, s * .09, sy + .26, sz + .03, back); this.box('steel', .02, .9, .04, s * .21, sy + .5, sz + .27, back); }
     { const q = headbox(f14), h = this.handle(this.root, q.head), b = this.handle(this.root, q.back, 0, false); h.position.set(0, .02, sz + .20); h.rotation.x = back * .5; b.position.set(0, sy + .34, sz + .115); b.rotation.x = back; }
     { const at: Record<JetId, [number, number, number]> = { f14: [-.50, -.737, -.14], f35: [-.50, -.72, -.32], f22: [-.44, -.735, -.30] }, [y, z, rx] = at[this.id], lim = new Flight(SPECS[this.id], () => 0).limits, g = new THREE.Group(), k = dash(this.id, lim.gear, lim.flap); g.position.set(0, y, z); g.rotation.x = rx; g.translateZ(.0152); this.handle(g, k.things, 0, false); const q = new THREE.Mesh(k.signs, this.matter.coat(new THREE.MeshStandardMaterial({ map: k.sheet, transparent: true, alphaTest: .3, roughness: .7, envMapIntensity: 1 }), 0, .3)); q.receiveShadow = true; g.add(q); this.root.add(g); for (const n of k.knobs) { const c = this.handle(g, n.cap, n.y, false); c.position.x = n.x; this.dials.push(c); } this.dials.forEach((c, i) => { c.rotation.z = turned(Cockpit.set[i]); }); }
     // pedals and the tunnel between the legs

@@ -18,8 +18,13 @@ export function headbox(f14: boolean) {
   const back = mk((add) => {
     add(edge(.178, .298, .0042, 0, -.026), PIPE, 0, 0, 0); for (const y of [.13, 0, -.13]) add(box(.330, .0024, .0026), SEAM, 0, y, -.0302);
     // belts come over the edge of the seat out of the reel, with their stitches, and a steel tongue each
-    add(box(.215, .052, .040, .008), DARK, 0, .345, -.012); add(box(.190, .004, .012), METAL, 0, .345, -.034); for (const q of [-1, 1]) { add(box(.046, .012, .030, .003), METAL, q * .070, .322, -.032); add(box(.040, .075, .0035, .001), WEB, q * .074, .283, -.036); for (let i = 0; i < 6; i++) add(box(.026, .0016, .001), SEAM, q * .074, .312 - i * .0055, -.0383); add(bolt(.005), METAL, q * .095, .356, -.034); }
+    add(box(.215, .052, .040, .008), DARK, 0, .345, -.012); add(box(.190, .004, .012), METAL, 0, .345, -.034); for (const q of [-1, 1]) { add(box(.046, .012, .030, .003), METAL, q * .070, .322, -.032); add(bolt(.005), METAL, q * .095, .356, -.034); }
     add(box(.070, .030, .002), f14 ? YEL : CARD, 0, .402, -.0085); for (let i = 0; i < 3; i++) add(box(.050 - i * .010, .003, .001), DARK, 0, .410 - i * .008, -.0100);
   });
   return { head, back };
+}
+/** A shoulder belt between the reel behind the head and the harness: woven band with a darker edge, sewn double near its upper end, hanging a little loose. Middle at zero, `s` the side. */
+export function belt(s: number): THREE.BufferGeometry {
+  const l: THREE.BufferGeometry[] = [], band = (w: number, x: number, t: number, c: number, a = -.25, b = .270) => { const g = new THREE.BoxGeometry(w, b - a, t, 1, Math.max(1, Math.round((b - a) * 32))).translate(x, (a + b) / 2, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i) / .25, k = s * .16 * y, X = p.getX(i), Z = p.getZ(i); p.setXYZ(i, X * Math.cos(k) - Z * Math.sin(k), p.getY(i), X * Math.sin(k) + Z * Math.cos(k) - .016 * Math.cos(Math.min(1.25, y) * 1.25) - .003 * Math.sin(y * 7)); } g.computeVertexNormals(); l.push(tinted(g, c)); };
+  band(.042, 0, .0032, WEB); for (const q of [-1, 1]) { band(.0042, q * .0195, .0042, 0x504e3c); band(.0012, q * .013, .0040, 0x8d8a6c); } band(.041, 0, .0060, 0x625f49, .10, .19); for (let i = 0; i < 5; i++) band(.030, 0, .0068, 0x8d8a6c, .112 + i * .016, .1136 + i * .016); return mergeGeometries(l)!;
 }
