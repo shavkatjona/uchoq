@@ -35,3 +35,15 @@ export function sill(id: JetId, half: number, rail: number): { frame: THREE.Buff
   }
   return { frame: mergeGeometries(frame)!, shelf: mergeGeometries(shelf)! };
 }
+/** F-14: the two slanting posts of the windscreen, round over the outer model's six-sided ones, with the strip that clamps the glass, its screws and rubber. */
+export function posts(): THREE.BufferGeometry {
+  const list: THREE.BufferGeometry[] = []; for (const s of [-1, 1]) {
+    const a = new THREE.Vector3(s * .2855, -.012, -.645), b = new THREE.Vector3(s * .306, -.44, -1.49), up = a.clone().sub(b), L = up.length(), mid = a.clone().add(b).multiplyScalar(.5); up.normalize();
+    // the face of the strip looks at the pilot
+    const n = mid.clone().negate(); n.addScaledVector(up, -n.dot(up)).normalize(); const x = new THREE.Vector3().crossVectors(up, n), m = new THREE.Matrix4().makeBasis(x, up, n).setPosition(mid), put = (g: THREE.BufferGeometry, c: number) => list.push(tinted(g.applyMatrix4(m), c));
+    put(new THREE.CylinderGeometry(.0268, .0268, L, 28, 1, true), INSIDE); put(new RoundedBoxGeometry(.036, L, .010, 2, .0025).translate(0, 0, .0255), 0x2d3133);
+    for (const k of [-1, 1]) put(new THREE.CylinderGeometry(.0034, .0034, L, 8, 1, true).translate(k * .0205, 0, .0235), RUBBER);
+    for (let i = 0; i < 13; i++) put(new THREE.CylinderGeometry(.0036, .0042, .0016, 12).rotateX(Math.PI / 2).translate(0, L * ((i + .5) / 13 - .5), .0311), METAL);
+  }
+  return mergeGeometries(list)!;
+}
