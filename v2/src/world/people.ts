@@ -25,7 +25,7 @@ const skinned = (m: THREE.MeshStandardMaterial) => {
         if (near > .01) { vec3 q = vBody * 620.; float e = .55, a = grain(q) + .5 * grain(q * 2.3); vec3 g = vec3(grain(q + vec3(e, 0, 0)) + .5 * grain((q + vec3(e, 0, 0)) * 2.3) - a, grain(q + vec3(0, e, 0)) + .5 * grain((q + vec3(0, e, 0)) * 2.3) - a, grain(q + vec3(0, 0, e)) + .5 * grain((q + vec3(0, 0, e)) * 2.3) - a); g = mat3(viewMatrix) * g; normal = normalize(normal - (g - normal * dot(g, normal)) * .14 * near); diffuseColor.rgb *= 1. + (a - .75) * .16 * near; roughnessFactor = clamp(roughnessFactor - .10 * near + (a - .75) * .22 * near, .3, 1.); } }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       #if NUM_DIR_LIGHTS > 0
-      if (fleshy > .01) { float d = dot(normal, directionalLights[0].direction), b = smoothstep(-.30, .05, d) * smoothstep(.45, .05, d); reflectedLight.directDiffuse += directionalLights[0].color * material.diffuseColor * vec3(.06, .014, .006) * b * fleshy; }
+      if (fleshy > .01) { float d = dot(normal, directionalLights[0].direction), b = smoothstep(-.30, .05, d) * smoothstep(.45, .05, d); reflectedLight.directDiffuse += directLight.color * material.diffuseColor * vec3(.026, .012, .007) * b * fleshy; /* directLight still holds the sun as it falls here, so nothing glows under a helmet or a cap */ }
       #endif`);
   }; m.customProgramCacheKey = () => 'skinned'; return m;
 };
