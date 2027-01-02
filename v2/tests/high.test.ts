@@ -11,3 +11,5 @@ const fly = (id: JetId, h: number, d: number, vy: number, hard: number) => {
 test.each((['f14', 'f35', 'f22'] as JetId[]).flatMap((id) => [[780, 6700, -6], [560, 6700, 0], [420, 4500, -5], [330, 3000, -4], [500, 3000, -6], [700, 2500, 0]].flatMap(([h, d, vy]) => [.3, .5].map((k) => [id, h, d, vy, k] as [JetId, number, number, number, number]))))('%s %f m high, %f m out, %f m/s, stick %f', (id, h, d, vy, k) => {
   const r = fly(id, h, d, vy, k); if (process.env.LOOK) return; expect(r.crashed).toBe(''); expect(r.worst).toBeLessThan(2); if (r.step !== 'back') { expect(r.n).toBe(1); expect(r.vs).toBeLessThan(5.2); expect(r.u).toBeGreaterThan(0); expect(r.u).toBeLessThan(1300); } else expect(r.told).toBeGreaterThan(-300); if (Math.atan2(h, d) * 57.3 < 7) expect(r.step).not.toBe('back');
 });
+// told to go round far out as well: the card must then really begin the second circuit, not repeat itself
+test('too high far from the runway: full power begins the second circuit', () => { const r = fly('f22', 1500, 6000, -4, .3); expect(r.told).toBeGreaterThan(5500); expect(r.step).toBe('back'); expect(r.u).toBeGreaterThan(4000); });
