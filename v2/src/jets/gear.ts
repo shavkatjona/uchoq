@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { vest } from './gsuit';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from '../util';
 
@@ -41,8 +42,7 @@ export function gear(skin: Skin, wall: V3): { cloth: THREE.BufferGeometry; metal
   strap([-70, -45, -22, 0, 22, 45, 70].map((a) => on(-.395, a, 4)), .036, WEB, .0052); buckle(on(-.395, 0, 4), .030, .044, 0);
   strap([-100, -72, -44, -18, 0, 18, 44, 72, 100].map((a) => on(-.575 - Math.abs(a) * .0002, a)), .050, WEB, .0045, .004);
   { const p = on(-.575, 0); metal.push(tinted(lay(box(.068, .054, .014, .005), p, .013), METAL), tinted(lay(box(.050, .018, .006, .003).translate(0, .010, .009), p, .013), BRASS)); }
-  // the zip of the suit between the straps
-  { const z = [on(-.34, 0, 62), on(-.35, 0, 40), on(-.37, 0, 18)]; strap(z, .016, VEST, .0015, .0015); strap(z, .0035, 0x3c3e3e, .0035, .0010); { const p = on(-.345, 0, 47); metal.push(tinted(lay(box(.007, .022, .003, .001), p, .008), METAL)); } }
+  cloth.push(vest(skin));
   /** A ribbed hose. */
   const hose = (pts: V3[], rad: number, step: number, c: number, deep = .11) => { const line = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), E = 4, n = Math.round(line.getLength() / step) * E, R = 14, { normals, binormals, tangents } = line.computeFrenetFrames(n), pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [], mid = new THREE.Vector3(), d = new THREE.Vector3(), q = new THREE.Vector3(), k = new THREE.Color(c);
     for (let i = 0; i <= n; i++) { line.getPointAt(i / n, mid); const w = i * Math.PI * 2 / E, h = -Math.cos(w), slope = rad * deep * Math.sin(w) * Math.PI * 2 / step * .8, f = [.28, .95, 1.45, .95][i % E]; for (let j = 0; j <= R; j++) { const a = j / R * Math.PI * 2; d.copy(normals[i]).multiplyScalar(Math.cos(a)).addScaledVector(binormals[i], Math.sin(a)); q.copy(mid).addScaledVector(d, rad * (1 + deep * h)); pos.push(q.x, q.y, q.z); d.addScaledVector(tangents[i], -slope).normalize(); nor.push(d.x, d.y, d.z); /* the grooves between the ribs lie in the shade */ col.push(k.r * f, k.g * f, k.b * f); } }
