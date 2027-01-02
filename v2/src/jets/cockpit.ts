@@ -10,6 +10,7 @@ import { Hud, type Nav } from './hud';
 import * as T14 from './tomcat';
 import { Glare } from './glare';
 import { pedal, well } from './well';
+import { sill as edge } from './sill';
 import { headbox } from './headbox';
 import { dash } from './dash';
 import { now } from '../world/weather';
@@ -120,6 +121,7 @@ export class Cockpit {
     // side walls, consoles, floor
     for (const s of [-1, 1]) { this.box('grey', .03, sill - floor, 2.35, s * (half - .004), (sill + floor) / 2, -.25, 0, 0, 0, .004); this.box('black', .075, .028, 2.3, s * (half - .03), sill - .004, -.28, 0, 0, 0, .01); this.box('panel', .205, con - floor - .002, 1.25, s * (half - .125), (con + floor) / 2, -.06, 0, 0, 0, .008);
       this.box('black', .03, .02, .8, s * (half - .03), sill - .06, -.2); }
+    { const q = edge(this.id, half, sill + .010); this.handle(this.root, q.shelf, 0, false); this.lidded = q.frame; }
     { const w = walls(f14, half, sill, con); this.handle(this.root, w.things, 0, false); const q = new THREE.Mesh(w.signs, this.matter.coat(new THREE.MeshStandardMaterial({ map: w.sheet, roughness: .7, envMapIntensity: 1 }), 0, .4)); q.receiveShadow = true; this.root.add(q); }
     this.box('black', 1.1, .03, 2.4, 0, floor, -.25); this.box('grey', 1.1, .9, .03, 0, floor + .45, -1.44); this.box('grey', 1.08, 1.1, .03, 0, floor + .5, .62);
     // ejection seat
@@ -195,11 +197,12 @@ export class Cockpit {
 
   /** What moves with the glass: the smooth arch round it, the mirrors of the F-14, the cord of the F-35 that blows the glass out. */
   private above: THREE.Object3D[] = [];
-  private glare: Glare | null = null; mirrors: Mirrors | null = null;
+  private lidded: THREE.BufferGeometry | null = null; private glare: Glare | null = null; mirrors: Mirrors | null = null;
   show(v: boolean) { this.root.visible = v; this.glare?.show(v); for (const o of this.above) o.visible = v; }
   attach(m: JetModel) {
     { const g: THREE.Mesh[] = []; m.root.traverse((o) => { if (m.panes.includes(o as THREE.Mesh)) g.push(o as THREE.Mesh); }); this.glare = new Glare(g, this.root, this.root, this.screens.map((s) => s.mesh)); this.glare.show(this.root.visible); }
-    if (this.id === 'f22') return; const f14 = this.id === 'f14', lid = m.parts.canopy, e = SPECS[this.id].eye; m.turn('canopy', 0); m.root.updateMatrixWorld(true); const hold = (o: THREE.Object3D, to: THREE.Object3D) => { m.root.add(o); o.updateMatrixWorld(true); to.attach(o); this.above.push(o); o.traverse((x) => { if ((x as THREE.Mesh).isMesh) this.matter.follow(x); }); };
+    const f14 = this.id === 'f14', lid = m.parts.canopy, e = SPECS[this.id].eye; m.turn('canopy', 0); m.root.updateMatrixWorld(true); const hold = (o: THREE.Object3D, to: THREE.Object3D) => { m.root.add(o); o.updateMatrixWorld(true); to.attach(o); this.above.push(o); o.traverse((x) => { if ((x as THREE.Mesh).isMesh) this.matter.follow(x); }); };
+    if (this.lidded) { const g = new THREE.Group(); g.position.set(...e); this.handle(g, this.lidded, 0, false); this.lidded = null; hold(g, lid); } if (this.id === 'f22') return;
     // half of the arch from the top down, as the glass runs there
     const half: [number, number][] = f14 ? [[0, 1.164], [.062, 1.156], [.128, 1.135], [.196, 1.102], [.261, 1.060], [.322, 1.012], [.376, .961], [.426, .898], [.469, .823], [.507, .740], [.541, .652], [.563, .533], [.575, .45]] : [[0, .947], [.05, .942], [.103, .926], [.165, .898], [.224, .863], [.281, .823], [.328, .783], [.380, .723], [.424, .655], [.462, .580], [.499, .506], [.53, .43]];
     const line = new THREE.CatmullRomCurve3([...half.slice(1).reverse().map(([x, y]) => new THREE.Vector3(-x, y, 0)), ...half.map(([x, y]) => new THREE.Vector3(x, y, 0))], false, 'centripetal'), sweep = (prof: [number, number][], zz: number, n = 88) => { const pos: number[] = [], idx: number[] = [], t = new THREE.Vector3(), p = new THREE.Vector3(), L = prof.length; for (let i = 0; i <= n; i++) { line.getPointAt(i / n, p); line.getTangentAt(i / n, t); for (const [out, z] of prof) pos.push(p.x - t.y * out, p.y + t.x * out, zz + z); } for (let i = 0; i < n; i++) for (let j = 0; j < L; j++) { const a = i * L + j, b = i * L + (j + 1) % L; idx.push(a, b, a + L, b, b + L, a + L); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g; };
