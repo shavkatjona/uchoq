@@ -6,7 +6,7 @@ import { rng } from '../util';
 type V3 = [number, number, number];
 /** How far a spot is from the pilot's body, minus inside. */
 export type Skin = (x: number, y: number, z: number) => number;
-const WEB = 0x54533f, VEST = 0x34372b, DARK = 0x1d1f1b, HOSE = 0x23251f, SLEEVE = 0x3d4232, METAL = 0x8d9092, BRASS = 0x6d6a5c;
+const WEB = 0x3a3b30, VEST = 0x34372b, DARK = 0x1d1f1b, HOSE = 0x23251f, SLEEVE = 0x3d4232, METAL = 0x8d9092, BRASS = 0x6d6a5c;
 /** One colour for all corners; three corners for each triangle, without places on a picture. */
 export const tinted = (g: THREE.BufferGeometry, c: number) => { const q = g.index ? g.toNonIndexed() : g, n = q.attributes.position.count, k = new THREE.Color(c), a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([k.r, k.g, k.b], i * 3); q.setAttribute('color', new THREE.BufferAttribute(a, 3)); q.deleteAttribute('uv'); return q; };
 /** What a pilot wears over the suit: vest with pockets, harness of woven straps with its buckles, the hoses for oxygen and for the trousers.
@@ -28,8 +28,10 @@ export function gear(skin: Skin, wall: V3): { cloth: THREE.BufferGeometry; metal
   /** A frame that a strap runs through, with its bar. */
   const buckle = (p: THREE.Vector3, w: number, h: number, turn = 0) => { const f: [number, number, number, number][] = [[0, h / 2, w, .006], [0, -h / 2, w, .006], [-w / 2, 0, .006, h + .006], [w / 2, 0, .006, h + .006], [0, 0, w, .007]]; for (const [x, y, a, b] of f) metal.push(tinted(lay(box(a, b, .005, .002).translate(x, y, 0), p, .0095, turn), METAL)); };
   // straps over the shoulders and down to the belt
+  /** The top of the body at a place: looked for from above. */
+  const crown = (x: number, z: number) => { P.set(x, -.12, z); for (let i = 0; i < 80; i++) { const q = skin(P.x, P.y, P.z); if (q < .0004) break; P.y -= q * .8; } return P.clone(); };
   for (const s of [-1, 1]) {
-    strap([on(-.34, s * 64, 52), on(-.35, s * 50, 34), on(-.37, s * 36, 16), on(-.42, s * 30, 0), on(-.48, s * 27, 0), on(-.55, s * 25, 0)], .044, WEB);
+    strap([crown(s * .096, .252), crown(s * .101, .228), crown(s * .108, .195), crown(s * .114, .150), crown(s * .116, .105), on(-.35, s * 50, 34), on(-.37, s * 36, 16), on(-.42, s * 30, 0), on(-.48, s * 27, 0), on(-.55, s * 25, 0)], .044, WEB);
     { const p = on(-.355, s * 45, 27); metal.push(tinted(lay(box(.048, .026, .008, .003), p, .0115, s * -.35), METAL), tinted(lay(box(.022, .013, .005, .002).translate(0, 0, .005), p, .012, s * -.35), DARK)); }
     buckle(on(-.455, s * 28.5), .050, .024, s * -.06);
     // pockets of the vest: flap with a stud, a bulge below it
