@@ -30,6 +30,7 @@ float n31(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); 
 float band(float x, float a, float b, float w) { return clamp((x - a) / w + .5, 0., 1.) * clamp((b - x) / w + .5, 0., 1.); }`;
 
 import { Shop } from './shop';
+import { DRIVES } from './shelter';
 /** Far away the depth of the picture is too coarse to tell a lamp from the ground under it: lamps are tested as if they were nearer to the eye. */
 const near = <M extends THREE.Material>(m: M) => { m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <fog_vertex>', '{ vec4 q = projectionMatrix * vec4(mvPosition.xyz * .35, 1.); gl_Position.z = q.z / q.w * gl_Position.w; }'); }; m.customProgramCacheKey = () => 'lamp'; return m; };
 /** How much of the lamps' baked light, which was made six times too strong, is used. */
@@ -81,6 +82,7 @@ export class Base {
     const rw = new THREE.PlaneGeometry(2480, 40, 62, 1).rotateX(-Math.PI / 2), rm = new THREE.Mesh(rw, slab(true, .62)); rm.receiveShadow = true; rm.renderOrder = -.9; g.add(rm);
     const flats = this.flats; const old = slab(false, .74), fresh = slab(false, 1.02), lay = (pts: (readonly [number, number])[], m: THREE.Material, hole?: [number, number][], order = -1) => { flats.push({ p: pts }); const s = new THREE.Shape(pts.map(([u, v]) => new THREE.Vector2(u, v))); if (hole) s.holes.push(new THREE.Path(hole.map(([u, v]) => new THREE.Vector2(u, v)))); const sg = this.fine(new THREE.ShapeGeometry(s)).rotateX(-Math.PI / 2), up = sg.getAttribute('position'); sg.setAttribute('uv', new THREE.Float32BufferAttribute(Array.from({ length: up.count }, (_, i) => [up.getX(i), up.getZ(i)]).flat(), 2)); sg.computeVertexNormals(); const q = new THREE.Mesh(sg, m); q.receiveShadow = true; q.renderOrder = order; g.add(q); };
     for (const p of PAVE) lay(p.map(([x, y]) => px(x, y)), old);
+    for (const p of DRIVES) lay(p, old, undefined, -1.01); // from the shelters' doors to their taxiway
     for (const [w, p] of WAYS) { flats.push({ p: p.map(([x, y]) => px(x, y)), w }); const q = new THREE.Mesh(this.ribbon(p.map(([x, y]) => px(x, y)), w), w > 30 ? fresh : old); q.receiveShadow = true; q.renderOrder = -1; g.add(q); }
     // the hangar's own forecourt and the yellow line to the runway
     lay([[-945, 300], [-855, 300], [-855, 430], [-945, 430]], old, [[HANGAR.u - 39, HANGAR.v - 16], [HANGAR.u - 39, HANGAR.v + 16], [HANGAR.u + 39, HANGAR.v + 16], [HANGAR.u + 39, HANGAR.v - 16]], -1.02); // the hangar has its own floor

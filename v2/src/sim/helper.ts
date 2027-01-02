@@ -32,6 +32,8 @@ export class Helper {
       /* too low to go on down: off the line the way is never left pointing at the ground */ if (this.held !== null) this.ap.pitchTo(f, f.agl < 250 ? Math.max(this.held, 1) : this.held); else c.pitch = 0;
       if (id === 'rotate' || id === 'up' || id === 'flapup') c.pitch = clamp((10 - f.pitch / D2R) * .05, -.3, .5);
     }
-    c.pitch = clamp(mine.p + kp * c.pitch, -1, 1); c.roll = clamp(mine.r + kr * c.roll, -1, 1); c.yaw = f.engines.some((e) => e.dead) ? clamp(mine.y + room(mine.y) * this.ap.straight(f, dt), -1, 1) : mine.y; c.throttle = mine.t; c.speedbrake = mine.s;
+    /* who holds the stick aside until the card says something else would swing from side to side across the line: near the ground the help lets the wings lean so far and no further */
+    const most = line || f.agl < 250 && id !== 'up' && id !== 'flapup' ? 12 + 18 * clamp((f.agl - 80) / 170) : 60, lean = (f.bank - f.w.z * .4) / D2R, ease = clamp((most - Math.sign(mine.r) * lean) / 10), hold = Math.max(kr, 1 - ease); mine.r *= ease;
+    c.pitch = clamp(mine.p + kp * c.pitch, -1, 1); c.roll = clamp(mine.r + hold * c.roll, -1, 1); c.yaw = f.engines.some((e) => e.dead) ? clamp(mine.y + room(mine.y) * this.ap.straight(f, dt), -1, 1) : mine.y; c.throttle = mine.t; c.speedbrake = mine.s;
   }
 }
