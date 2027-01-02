@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { smooth } from '../util';
 /**
  * The cover over the instruments: one skin of dull black cloth over a thin shell, its lip bent down towards the pilot, a rubber bead along the lip, a seam and press studs behind it.
@@ -16,5 +17,7 @@ export function cover(c: Cover) {
   const on = (u: number, ahead: number, up = 0) => { const q = at(u, ahead); return new THREE.Vector3(q.x, q.y + up, q.z); };
   const bead = along((u) => { const q = at(u); return new THREE.Vector3(q.x, q.y - q.th + .002, q.z - .004); }, .0042), seams = [along((u) => on(u, .026, .0004), .0013, .97), along((u) => on(u, .032, .0004), .0013, .97)];
   const studs: THREE.BufferGeometry[] = []; const n = Math.round(c.w * 2 / .13); for (let i = 0; i <= n; i++) { const u = (i / n * 2 - 1) * .93, q = on(u, .060); studs.push(new THREE.CylinderGeometry(.0042, .0052, .0026, 14).translate(q.x, q.y + .0008, q.z)); }
-  return { skin, bead, seams, studs };
+  // two rows of thread hold the cloth round the lip, one above the bead and one under the top edge
+  const thread: THREE.BufferGeometry[] = []; for (const top of [false, true]) { const y = (u: number) => { const q = at(u); return top ? q.y - .013 : q.y - q.th + .013; }, m = Math.round(c.w * 2 / .0085); for (let i = 1; i < m; i++) { const u = (i / m * 2 - 1) * .985, d = .002, q = at(u), dx = d * 2 * c.w, dy = y(u + d) - y(u - d), dz = at(u + d).z - at(u - d).z; thread.push(new THREE.BoxGeometry(.0052, .0011, .0012).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), new THREE.Vector3(dx, dy, dz).normalize())).translate(q.x, y(u), q.z + .0002)); } }
+  return { skin, bead, seams, studs, thread: mergeGeometries(thread)! };
 }
