@@ -32,7 +32,7 @@ export function dash(id: JetId, gearMax: number, flapMax: number) {
     seam(-.298, -.122, .298, -.122); knob(-.128, -.056, 'LIGHTS'); knob(.128, -.056, 'DISPLAY'); limits(-.215, -.060, .072); words(.220, -.060, .080, ['CABIN AIR', 'ACCESS'], null, '#aeb2b0');
   } else {
     for (const q of [-1, 1]) { seam(q * .162, -.170, q * .162, .130); for (const y of [-.155, .125]) screw(q * .152, y); for (let i = 0; i < 5; i++) screw(q * (.175 + i * .066), -.168); seam(q * .17, -.128, q * .44, -.128); screw(q * .462, .14); screw(q * .462, -.14); }
-    knob(-.385, -.143, 'LIGHTS'); knob(-.325, -.143, 'DISPLAY'); limits(-.235, -.148, .060); words(.250, -.148, .084, ['CABIN AIR  ACCESS'], null, '#aeb2b0');
+    knob(-.272, -.146, 'LIGHTS'); knob(-.204, -.146, 'DISPLAY'); /* where the side screens do not hide them */ limits(.208, -.148, .060); words(.300, -.148, .070, ['CABIN AIR  ACCESS'], null, '#aeb2b0');
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return { things: mergeGeometries(l)!, signs: mergeGeometries(quads)!, sheet: t, /** first the lights, then the screens */ knobs };
 }
