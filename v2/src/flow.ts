@@ -93,8 +93,9 @@ export class Flow {
     const f = this.f; this.t += dt; this.loss += ((this.kt - f.cas * KT) / Math.max(dt, .001) - this.loss) * Math.min(1, dt * 1.5); this.kt = f.cas * KT; this.still = f.vel.length() < .3 && f.onGround ? this.still + dt : 0; this.out = Math.hypot(f.pos.x - WAYPOINT.x, f.pos.z - WAYPOINT.z); this.toField = Math.hypot(f.pos.x, f.pos.z);
     const c = f.c; this.seen[0] = Math.max(this.step.id === 'check' ? this.seen[0] : 0, c.pitch); this.seen[1] = Math.max(this.step.id === 'check' ? this.seen[1] : 0, -c.pitch); this.seen[2] = Math.max(this.step.id === 'check' ? this.seen[2] : 0, c.roll); this.seen[3] = Math.max(this.step.id === 'check' ? this.seen[3] : 0, -c.roll);
     { const level = this.step.id === 'final' && !f.onGround && f.agl < 22 && f.vel.y > -.9; this.float = level ? this.float + dt : Math.max(0, this.float - dt); }
+    { const c = f.c, v = f.vel.length() * KT, wants = f.onGround && /^(taxi|vacate|home|short|offback|line)$/.test(this.step.id) && c.throttle >= .1 && c.brake < .05 && !c.park; this.stood = !wants || v > (this.stuck ? 4 : 1) ? 0 : this.stood + dt; }
     this.hop = this.step.id === 'slow' && !f.onGround ? this.hop + dt : 0;
-    if (this.step.id === 'slow' && f.onGround && f.vel.length() > 14 && Math.abs(field(f.pos)[1]) > RUNWAY.width / 2) this.ran = true;
+    if (this.step.id === 'slow' && f.onGround && f.vel.length() > 14 && this.grass(Math.abs(field(f.pos)[1]))) this.ran = true;
     // not down by the middle of the runway, or climbing away again: once more round
     { const n = f.pitch / D2R; this.lifts += ((n - this.nose0) / Math.max(dt, .001) - this.lifts) * Math.min(1, dt * 6); this.nose0 = n; }
     this.away = (this.step.id === 'final' || this.step.id === 'down') && !f.onGround && this.lost < 0 && (f.c.throttle > .93 || f.c.throttle > .78 && f.vel.y > 3.5 /* power given because the card asked for it is not a landing broken off */) && this.kt > f.s.app - 5 /* slower, full power only mends the speed */ && field(f.pos)[0] < AIM + 2500 ? this.away + dt : 0; if (this.away > 1 && f.vel.y > 2 && f.agl > 20) this.around();
@@ -106,8 +107,10 @@ export class Flow {
   }
   /** Off the paving while taking off: the card, the lever and the brake all ask for the same, first a stop, then the way back to the line, and the take-off begins anew. These steps stand in the place of 'roll' for that time. */
   private was: Step | null = null; private put(s: Step) { const i = this.was ? this.i : this.index('roll'); this.was ??= this.steps[i]; this.steps[i] = s; this.i = i; this.t = 0; this.onStep(s); }
+  /** Past the edge with a wheel on the grass, or past the concrete shoulder beside the runway. */
+  private grass(v: number) { return v > RUNWAY.width / 2 + 1 && (v > RUNWAY.width / 2 + 13 || !this.f.paved.every((x) => x)); }
   private strayOff() {
-    const f = this.f, id = this.step.id, [u, v] = field(f.pos), sp = f.vel.length(), none = () => false, off = Math.abs(v) > RUNWAY.width / 2 + 1, whole = () => { this.steps[this.i] = this.was!; this.was = null; };
+    const f = this.f, id = this.step.id, [u, v] = field(f.pos), sp = f.vel.length(), none = () => false, off = this.grass(Math.abs(v)), whole = () => { this.steps[this.i] = this.was!; this.was = null; };
     if ((id === 'roll' || id === 'rotate') && f.onGround && off) this.put({ id: 'off', part: 'Uchish', do: 'Yo‘lakdan chiqdingiz: gazni yoping, tormozni bosing', why: 'O‘tda g‘ildirak botadi, silkinadi, tez yursangiz shassi sinadi. Avval to‘xtating.', key: 'brake', done: none });
     else if ((id === 'line' || id === 'short') && f.onGround && off && !f.paved.some((x) => x)) this.put({ ...BACK });
     else if (!this.was) return;
@@ -167,7 +170,7 @@ export class Flow {
     return '';
   }
   /** On the runway: a word when the jet strays from the middle line, and what to do once it has left the paving. The words look two and a half seconds ahead: a jet already on its way back is not told to turn more, or the player weaves from edge to edge. */
-  aside() { const f = this.f; if (!f.onGround) return ''; const way = Math.abs(turn(f.heading, 76.6)) < 90 ? 1 : -1, v = field(f.pos)[1], out = v * way, soon = field({ x: f.pos.x + f.vel.x * 2.5, z: f.pos.z + f.vel.z * 2.5 })[1] * way, to = (x: number) => x > 0 ? 'o‘ngga' : 'chapga', d = Math.abs(v); if (d > RUNWAY.width / 2 + 1) return this.step.id === 'roll' ? `, yo‘lakdan chiqdingiz: gazni yoping, ${to(out)} qayting` : `, yo‘lakdan chiqdingiz: ${to(out)} qayting`;
+  aside() { const f = this.f; if (!f.onGround) return ''; const way = Math.abs(turn(f.heading, 76.6)) < 90 ? 1 : -1, v = field(f.pos)[1], out = v * way, soon = field({ x: f.pos.x + f.vel.x * 2.5, z: f.pos.z + f.vel.z * 2.5 })[1] * way, to = (x: number) => x > 0 ? 'o‘ngga' : 'chapga', d = Math.abs(v); if (d > RUNWAY.width / 2 + 1 && !this.grass(d)) return `, yo‘lak chetidasiz: ${to(out)} qayting`; if (d > RUNWAY.width / 2 + 1) return this.step.id === 'roll' ? `, yo‘lakdan chiqdingiz: gazni yoping, ${to(out)} qayting` : `, yo‘lakdan chiqdingiz: ${to(out)} qayting`;
     const back = (out - soon) * Math.sign(out); if (d > 3 && back > d + 2) return ', burunni yo‘lak bo‘ylab tekislang'; return d > 4 && back < 2 ? `, ${to(out)} oling` : Math.abs(soon) > 5 && back < 0 ? `, ${to(soon)} oling` : ''; }
   /** On the way down to the runway: which way to turn so that the jet comes onto the middle line, looking ahead by what the bank still turns; and when to put the wings level.
    *  "To the right" alone kept a player turning until the jet stood on its wing at 130 knots and sank into the fields. */
@@ -177,6 +180,8 @@ export class Flow {
     const was = this.told; if (a > (was === 3 ? 18 : 25)) this.told = 3; else if (b.d > 300 && Math.abs(e) > (Math.sign(e) === was ? 2.5 : b.d < 3500 ? 4 : 6)) this.told = e > 0 ? 1 : -1; else this.told = a > (was === 2 || was === 3 ? 4 : 10) ? 2 : 0;
     return this.told === 3 ? ', og‘ish katta: qanotni tekislang' : this.told === 2 ? ', qanotni tekislang' : this.told ? `, ${d}° ${e > 0 ? 'o‘ngga' : 'chapga'}` : '';
   }
+  /** The throttle is open a little and the jet still does not roll: wheels sink into the grass, in rain deeper. */
+  get stuck() { return this.stood > 3; } private stood = 0;
   /** Speed lost, knots a second. */
   private loss = 0;
   /** On final with the throttle shut and the speed running away below the approach speed: the engines need some seconds, so the word comes before the speed is low. */
