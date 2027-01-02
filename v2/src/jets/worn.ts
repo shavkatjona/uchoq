@@ -21,9 +21,9 @@ float wornN(vec3 p) { vec3 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); v
 float wornR = 0.; { float far = length(vViewPosition), mid = smoothstep(110., 30., far); if (mid > 0. && vOwn.z != 0.) { mid *= uWorn;
   float low = smoothstep(.35, -.6, vOwn.w), up = smoothstep(.45, .9, vOwn.w), near = smoothstep(13., 3., far);
   float smear = smoothstep(.42, .85, wornN(vec3(vOwn.xy * 8., vOwn.z * .7)) * .6 + wornN(vec3(vOwn.xy * 29., vOwn.z * 1.9) + 7.) * .4);
-  float blot = wornN(vOwn.xyz * 1.6 + 3.), fresh = smoothstep(.27, .24, blot), grain = near > 0. ? near * (wornN(vOwn.xyz * 140.) - .5) : 0.;
+  float blot = wornN(vOwn.xyz * 1.6 + 3.), fresh = smoothstep(.30, .16, blot), grain = near > 0. ? near * (wornN(vOwn.xyz * 140.) - .5) : 0.;
   float dirt = mid * (smear * (.12 + .05 * low) * mix(.45, 1., smoothstep(45., 12., far)) + up * smoothstep(.45, .8, blot) * .10);
-  diffuseColor.rgb *= (1. + mid * ((blot - .5) * .12 - fresh * .07) + grain * .07) * mix(vec3(1.), vec3(.41, .40, .38), dirt);
-  wornR = mid * ((blot - .5) * .16 + dirt * .4 - fresh * .10) + grain * .18; } }`)
+  diffuseColor.rgb *= (1. + mid * ((blot - .5) * .12 - fresh * .05) + grain * .07) * mix(vec3(1.), vec3(.41, .40, .38), dirt);
+  wornR = mid * ((blot - .5) * .16 + dirt * .4 - fresh * .04) + grain * .18; } }`)
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + wornR, .12, 1.);');
 }

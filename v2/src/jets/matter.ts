@@ -30,7 +30,7 @@ export class Matter {
           float dust = smoothstep(.45, .8, big.g) * max(k.y, 0.);
           diffuseColor.rgb *= 1. + (gSpot.r - .5) * .30 * uRough + (big.g - .5) * .16 * uRough; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.30, .28, .25), dust * .035 * uRough);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .43, .43), gWorn); }`)
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + (gSpot.g - .5) * .28 * uRough - gWorn * .25, .03, 1.);')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + (gSpot.g - .5) * .13 * uRough - gWorn * .25, .03, 1.);')
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { vec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition); float h = gSpot.r, hx = dFdx(h), hy = dFdy(h);
           if (uFold > 0.) { /* creases of cloth: their slopes lie in a picture of their own, so they stay soft however near they are */ vec3 k = normalize(vOwnN + 1e-5), w = pow(abs(k), vec3(4.)); w /= w.x + w.y + w.z; vec3 p = vOwn * 3.4, a = texture2D(uCloth, p.zy).rgb, b = texture2D(uCloth, p.xz + .31).rgb, c = texture2D(uCloth, p.xy + .67).rgb; float deep = a.b * w.x + b.b * w.y + c.b * w.z; a = a * 2. - 1.; b = b * 2. - 1.; c = c * 2. - 1.; diffuseColor.rgb *= 1. + (deep - .45) * .35 * uFold;
