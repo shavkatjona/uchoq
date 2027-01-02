@@ -1,8 +1,8 @@
-import { COPTER, FIGHTER, TRANSPORT } from './outline';
+import { CARS, COPTER, FIGHTER, TRANSPORT } from './outline';
 import * as THREE from 'three';
 import { canvas } from '../util';
 import { inAir } from './sky';
-import { Kit, casts, type Skin } from './kit';
+import { Kit, casts, hull, type Skin } from './kit';
 import { fleet, PAINT, SIZE, type Kind as VKind } from './fleet';
 
 /** Vehicles, parked aircraft, people and the small things of an airfield. Shapes follow well-known types roughly; who stands where is judgement. */
@@ -12,7 +12,7 @@ const P = (c: number): Skin => ({ c, k: 'paint' });
 const wheel = (k: Kit, x: number, z: number, r: number, w: number) => { const s = Math.sign(z); k.drum([x, r, z - s * w], [x, r, z], r, tyre, 14); k.drum([x, r, z - s * .05], [x, r, z + s * .02], r * .55, hub, 10); };
 
 // Vehicles: fleet.ts draws them, the kit keeps only their flat shadow.
-const ride = (k: Kit, n: VKind, c: readonly number[]) => { fleet.add(n, c, k.here()); k.only(SIZE[n][0], SIZE[n][1], SIZE[n][2]); };
+const ride = (k: Kit, n: VKind, c: readonly number[]) => { fleet.add(n, c, k.here()); if (CARS[n]) k.shape(CARS[n]); else k.only(SIZE[n][0], SIZE[n][1], SIZE[n][2]); };
 const lorry = (k: Kit, c: readonly number[], body: 'tank' | 'box' | 'fire') => ride(k, body, c), van = (k: Kit, c: readonly number[]) => ride(k, 'van', c), jeep = (k: Kit, c: readonly number[]) => ride(k, 'jeep', c), bus = (k: Kit) => ride(k, 'bus', PAINT.blue);
 /** The tractor and the bar it pulls aircraft with. */
 const tug = (k: Kit) => { const pole: Skin = { c: 0xb9a24a, k: 'paint' }; k.bar([2.15, .5, 0], [6.2, .3, 0], .045, pole, 10); k.bar([6.2, .3, -.28], [6.2, .3, .28], .04, steel, 8); /* the head that holds the nose leg, held by pins that break first; the eye for the tractor; red bands; a jack with its crank */
@@ -21,7 +21,16 @@ const tug = (k: Kit) => { const pole: Skin = { c: 0xb9a24a, k: 'paint' }; k.bar(
   k.bar([4.6, .38, 0], [5.0, .36, -.42], .018, steel, 6); k.bar([4.6, .38, 0], [5.0, .36, .42], .018, steel, 6); for (const z of [-.42, .42]) { k.drum([4.6, .2, z - .06], [4.6, .2, z + .06], .2, tyre, 20); k.drum([4.6, .2, z - .065], [4.6, .2, z + .065], .1, hub, 14); } k.bar([4.6, .2, -.42], [4.6, .2, .42], .025, steel, 8); k.bar([4.6, .2, 0], [4.6, .38, 0], .03, steel, 8); k.still(); ride(k, 'tug', PAINT.yellow); };
 
 // Parked aircraft: fleet.ts draws them too, here only the outline their flat shadow takes.
-const fighter = (k: Kit, c: readonly number[]) => { fleet.add('fighter', c, k.here()); k.shape(FIGHTER); };
+/** Under a roof there is no sun to throw a shadow: only the sky is kept from the ground, most right under the body. One soft picture of that for all, from the same solids. */
+const roofed: THREE.Matrix4[] = [], ROOM = [20, 15];
+const calm = (k: Kit, c: readonly number[]) => { fleet.add('fighter', c, k.here()); roofed.push(k.here().clone()); k.still(); };
+function dimmed() {
+  const w = 128, h = 96, [, c] = canvas(w, h), X = (x: number) => (x / ROOM[0] + .5) * w, Z = (z: number) => (z / ROOM[1] + .5) * h; c.fillStyle = '#fff'; for (const p of FIGHTER) { const q = hull(p.map(([x, , z = 0]): [number, number] => [X(x), Z(z)])); c.beginPath(); q.forEach(([x, z], i) => i ? c.lineTo(x, z) : c.moveTo(x, z)); c.fill(); }
+  const d = c.getImageData(0, 0, w, h).data; let a = Float32Array.from({ length: w * h }, (_, i) => d[i * 4 + 3] / 255);
+  const soft = (r: number) => { for (const [s, n] of [[1, w], [w, h]]) { const o = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, at = s === 1 ? x : y; let t = 0; for (let k = -r; k <= r; k++) if (at + k >= 0 && at + k < n) t += a[i + k * s]; o[i] = t / (2 * r + 1); } a = o; } }; for (const r of [7, 6, 4]) soft(r); // the wings are two metres up: a rim as soft as that
+  const p = new Uint8Array(w * h * 4); for (let i = 0; i < a.length; i++) p[i * 4 + 3] = 255 * Math.min(1, a[i] * 1.15); const t = new THREE.DataTexture(p, w, h); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(ROOM[0], ROOM[1]).rotateX(Math.PI / 2).translate(0, .05, 0), inAir(new THREE.MeshBasicMaterial({ map: t, color: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, opacity: .62, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -24 }), undefined, 'calm'), roofed.length); roofed.forEach((q, i) => m.setMatrixAt(i, q)); m.computeBoundingSphere(); m.renderOrder = .5; return m;
+}
 const transport = (k: Kit) => { fleet.add('transport', PAINT.white, k.here()); k.shape(TRANSPORT); };
 const copter = (k: Kit) => { fleet.add('copter', PAINT.white, k.here()); k.shape(COPTER); };
 /** Someone standing. pose: 0 at ease, 1 pointing, 2 hands on hips, 3 carrying a case. */
@@ -51,14 +60,14 @@ export class Things {
     for (const u of [-1000, -1034, -815]) for (const s of [-5, 5]) put(S, u + s, 250, 0, cone);
     put(V, -1230, 436, .1, (k) => van(k, PAINT.grey)); put(V, -1120, 430, 1.4, (k) => jeep(k, khaki)); put(V, -700, 446, .1, (k) => lorry(k, khaki, 'box'));
     // ---- flight line under the white roof, shelters
-    const ang = Math.atan2(113, 302); for (let i = 0; i < 16; i++) { const c = -148 + i * 19.8 + (i > 4 ? 3 : 0) + (i > 9 ? 3 : 0); if (i === 6 || i === 11) continue; put(F, -61 + Math.cos(ang) * c + Math.sin(ang) * 1, 611 + Math.sin(ang) * c - Math.cos(ang) * 1, ang - T / 2, (k) => fighter(k, i % 5 === 2 ? PAINT.slate : PAINT.sky)); for (const z of [-1, 1]) this.mark(-61 + Math.cos(ang) * c + Math.sin(ang) * 1, 611 + Math.sin(ang) * c - Math.cos(ang) * 1, ang - T / 2, [6.02, 2.0], i, .36, z, .45, 2.01, -.1); }
+    const ang = Math.atan2(113, 302); for (let i = 0; i < 16; i++) { const c = -148 + i * 19.8 + (i > 4 ? 3 : 0) + (i > 9 ? 3 : 0); if (i === 6 || i === 11) continue; put(F, -61 + Math.cos(ang) * c + Math.sin(ang) * 1, 611 + Math.sin(ang) * c - Math.cos(ang) * 1, ang - T / 2, (k) => calm(k, i % 5 === 2 ? PAINT.slate : PAINT.sky)); for (const z of [-1, 1]) this.mark(-61 + Math.cos(ang) * c + Math.sin(ang) * 1, 611 + Math.sin(ang) * c - Math.cos(ang) * 1, ang - T / 2, [6.02, 2.0], i, .36, z, .45, 2.01, -.1); }
     put(F, -30, 585, ang, (k) => lorry(k, khaki, 'tank')); put(F, -110, 560, ang + .2, (k) => van(k, PAINT.sage)); put(F, 41, 218, .1, (k) => jeep(k, khaki)); put(F, 52, 226, .1, (k) => van(k, PAINT.white));
     // ---- posts that carry the approach lights, aerials of the landing beam, near beacons
     const red: Skin = { c: 0xb4371c, k: 'paint' }, wht: Skin = { c: 0xd8d6cc, k: 'paint' }; for (const s of [-1, 1]) { const E = s < 0 ? B : A; for (let d = 60; d <= 720; d += 60) E.at(s * (1240 + d), 0, 0, () => { const w = d === 300 ? 12.4 : 1.9; E.box(0, .82, 0, .1, .08, w * 2, red, red, true); for (let z = -w + .4; z <= w; z += d === 300 ? 3 : 1.5) { E.box(0, 0, z, .3, .1, .3, conc); E.bar([0, 0, z], [0, .85, z], .04, red); } for (const z of d === 300 ? [-12, -9, -6, -3, 0, 3, 6, 9, 12] : [-1.5, 0, 1.5]) { E.drum([-s * -.12, 1, z], [-s * .1 + s * .3, 1, z], .13, dark, 8); } E.still(); }); }
     B.at(-1525, 0, 0, () => { for (let i = -10; i <= 10; i++) { const z = i * 2.1, c = i & 1 ? red : wht; B.bar([0, 0, z], [0, 2.9, z], .06, c); B.bar([0, 2.9, z], [2.6, 2.9, z], .05, c); for (const x of [.4, 1.1, 1.8, 2.4]) B.bar([x, 2.9, z - .55 + x * .08], [x, 2.9, z + .55 - x * .08], .03, c); } B.bar([0, 1.6, -21], [0, 1.6, 21], .05, red); B.still(); }); B.at(-1540, 62, 0, () => { B.box(0, 0, 0, 5, 2.8, 3, { c: 0xd9622a }, wht); B.bar([1, 2.8, 0], [1, 7, 0], .05, steel); });
     A.at(930, -125, 0, () => { const h = 15; for (const [x, z] of [[-.35, -.35], [.35, -.35], [.35, .35], [-.35, .35]]) for (let y = 0; y < h; y += 2.5) A.bar([x, y, z], [x, y + 2.5, z], .045, (y / 2.5) & 1 ? wht : red); for (let y = 0; y < h; y += 1.25) { const c = Math.floor(y / 2.5) & 1 ? wht : red, a = (y / 1.25) & 1 ? 1 : -1; for (const q of [-.35, .35]) { A.bar([-.35 * a, y, q], [.35 * a, y + 1.25, q], .025, c); A.bar([q, y, -.35 * a], [q, y + 1.25, .35 * a], .025, c); } } for (const y of [4.5, 9, 13.5]) A.box(.7, y, 0, .25, .7, 2.6, wht, wht, true); A.only(.7, h, .7); }); A.at(930, -133, 0, () => { A.box(0, 0, 0, 4, 2.7, 2.6, { c: 0xd9622a }, wht); });
     for (const s of [-1, 1]) { const E = s < 0 ? B : A; E.at(s * 2280, 0, 0, () => { E.box(0, 0, 9, 6, 3, 4, { c: 0xcfc8b6, k: 'wall', a: 2.6, b: 3 }, { c: 0x6b2f27, k: 'sheet' }); for (const z of [-14, 26]) { E.bar([0, 0, z], [0, 8, z], .07, steel); } E.bar([0, 7.8, -14], [0, 7.8, 26], .015, dark, 3); E.still(); }); }
-    for (const [k, far] of [[W, 2500], [V, 1400], [F, 1800], [A, 2500], [B, 2500], [S, 500]] as const) { const o = k.build(skin, shade); this.group.add(o); const b = (o.children[0] as THREE.Mesh).geometry; b.computeBoundingSphere(); this.parts.push({ o, far: far + b.boundingSphere!.radius, at: b.boundingSphere!.center }); } this.faces = W.faces + V.faces + F.faces + A.faces + B.faces + S.faces; this.boards(); this.numbers();
+    for (const [k, far] of [[W, 2500], [V, 1400], [F, 1800], [A, 2500], [B, 2500], [S, 500]] as const) { const o = k.build(skin, shade); this.group.add(o); if (k === F) o.add(dimmed()); const b = (o.children[0] as THREE.Mesh).geometry; b.computeBoundingSphere(); this.parts.push({ o, far: far + b.boundingSphere!.radius, at: b.boundingSphere!.center }); } this.faces = W.faces + V.faces + F.faces + A.faces + B.faces + S.faces; this.boards(); this.numbers();
   }
   private marks: { p: V3[]; n: number; t: [number, number] }[] = [];
   /** A number on the side of an aircraft: where it stands, then how far ahead and how high on it, which one, its height, which side; the body there has half width r round the height cy, changing by `slope` a metre ahead. */
