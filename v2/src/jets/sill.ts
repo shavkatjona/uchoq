@@ -1,0 +1,37 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import type { JetId } from './model';
+import { tinted } from './gear';
+
+const METAL = 0x54585a, RUBBER = 0x121313, INSIDE = 0x26292b;
+type P = [number, number];
+/** The lower edge of the glass on the right, from the front back: z, x, y from the eye. Measured on the models. */
+const EDGE: Record<JetId, [number, number, number][]> = {
+  f14: [[-.66, .603, -.5], [-.5, .610, -.5], [-.2, .623, -.5], [.1, .632, -.5], [.4, .638, -.5], [.7, .642, -.5], [1, .646, -.5]],
+  f35: [[-1.5, .482, -.406], [-1.1, .553, -.386], [-.8, .592, -.371], [-.5, .616, -.356], [-.2, .640, -.342], [.1, .657, -.326], [.4, .685, -.311], [.7, .721, -.296], [1, .761, -.281]],
+  f22: [[-1.5, .414, -.382], [-1.2, .486, -.372], [-.8, .547, -.358], [-.4, .578, -.344], [0, .596, -.330], [.4, .599, -.316], [.8, .597, -.302], [1, .596, -.295]],
+};
+/** The edge between the cockpit and the glass: the frame the glass sits in (moves with it), with its seal and screws, and the longeron between it and the rail.
+ *  The jet's own model is made to be seen from outside and is laid in flat faces here; this lies a few millimetres over it. Section by judgement, no drawing was found. */
+export function sill(id: JetId, half: number, rail: number): { frame: THREE.BufferGeometry; shelf: THREE.BufferGeometry } {
+  const c = new THREE.CatmullRomCurve3(EDGE[id].map(([z, x, y]) => new THREE.Vector3(x, y, z))), N = 72, paint = id === 'f14' ? 0xa3a8a8 : 0x5d6367, line = Array.from({ length: N + 1 }, (_, i) => c.getPointAt(i / N));
+  /** A skin along the edge through the same points of every section; `s`: side. */
+  const skin = (s: number, sec: (p: THREE.Vector3) => P[], color: number) => { const pos: number[] = [], idx: number[] = []; let n = 0; for (const p of line) { const q = sec(p); n = q.length; for (const [x, y] of q) pos.push(s * x, y, p.z); } for (let i = 0; i < N; i++) for (let k = 0; k < n - 1; k++) { const a = i * n + k, b = a + 1, e = a + n, d = e + 1; idx.push(...(s > 0 ? [a, e, b, b, e, d] : [a, b, e, b, d, e])); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); return tinted(g, color); };
+  const tube = (s: number, dx: number, dy: number, r: number) => tinted(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line.filter((_, i) => i % 6 === 0).map((p) => new THREE.Vector3(s * (p.x + dx), p.y + dy, p.z))), 72, r, 7), RUBBER);
+  const frame: THREE.BufferGeometry[] = [], shelf: THREE.BufferGeometry[] = [], foot = (p: THREE.Vector3) => p.x - .032;
+  for (const s of [-1, 1]) {
+    // the frame: its inner face leans out towards the foot, a round edge, the flat top the glass is clamped under
+    frame.push(skin(s, (p) => ([[-.030, -.088], [-.0485, -.026], [-.0505, -.018], [-.0500, -.012], [-.0470, -.0072], [-.0420, -.0045], [-.0365, -.0030], [-.018, .0030], [-.004, .0052]] as P[]).map(([x, y]) => [p.x + x, p.y + y] as P), INSIDE));
+    frame.push(skin(s, (p) => ([[-.004, .0052], [.002, .0042], [.006, .0015], [.0095, -.004], [.026, -.040], [.033, -.058], [.034, -.064], [.032, -.070]] as P[]).map(([x, y]) => [p.x + x, p.y + y] as P), paint));
+    // rubber on both sides of the glass, and the hollow seal under the frame
+    frame.push(tube(s, -.0215, .0035, .0042), tube(s, .002, .0055, .0032), tube(s, -.0375, -.058, .0062));
+    const L = c.getLength(), n = Math.round(L / .075); for (let i = 1; i < n; i++) { const p = c.getPointAt(i / n); if (p.x - .05 < half - .01) continue;
+      frame.push(tinted(new THREE.CylinderGeometry(.0036, .0042, .0018, 10).rotateZ(s * .32).translate(s * (p.x - .0335), p.y - .0015, p.z), METAL));
+      if (i % 5 === 2) { frame.push(tinted(new RoundedBoxGeometry(.006, .026, .048, 1, .002).rotateZ(s * .28).translate(s * (p.x - .0455), p.y - .036, p.z), METAL)); frame.push(tinted(new THREE.CylinderGeometry(.005, .005, .010, 12).rotateZ(Math.PI / 2).translate(s * (p.x - .050), p.y - .036, p.z), INSIDE)); } }
+    // the longeron: up from the rail in a small step, then flat to the seal
+    shelf.push(skin(s, (p) => { const f = Math.max(foot(p) + .012, half + .016), y = Math.max(p.y - .047, rail + .004); return [[half - .004, rail + .002], [half + .004, rail + .004], [half + .0075, y - .003], [half + .0095, y - .0008], [half + .013, y], [(half + f) / 2 + .006, y + .0003], [f, y], [f + .012, y - .012]]; }, 0x33373a));
+    for (let i = 1; i < n; i++) { const p = c.getPointAt((i + .5) / (n + .5)), w = foot(p) - half; if (w > .045) shelf.push(tinted(new THREE.CylinderGeometry(.0034, .004, .0016, 10).translate(s * (half + .021), Math.max(p.y - .047, rail + .004) + .0008, p.z), METAL)); }
+  }
+  return { frame: mergeGeometries(frame)!, shelf: mergeGeometries(shelf)! };
+}
