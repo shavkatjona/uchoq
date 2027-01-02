@@ -37,3 +37,9 @@ export function aft(): THREE.BufferGeometry {
     for (let i = 0; i < 3; i++) add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(q * (.20 + i * .03), .09, -.05), new THREE.Vector3(q * (.19 + i * .03), .135 + i * .008, -.055), new THREE.Vector3(q * .13, .16 + i * .012, -.030), new THREE.Vector3(0, .165 + i * .012, -.020)]), 20, .0048, 7), i === 1 ? 0xa39a86 : 0x1b1d1e, 0, 0, 0); for (let i = 0; i < 9; i++) add(new THREE.CylinderGeometry(.003, .003, .003, 6).rotateX(Math.PI / 2), METAL, q * (.03 + i * .042), .215, -.017); }
   return mergeGeometries(l)!;
 }
+
+/** F-14: the two joined loops over the head that pull the curtain before the face and fire the seat, yellow with black bands. Shape after the outer model. Middle of the bar at zero, the head before it. */
+export function loops(): THREE.BufferGeometry {
+  const half = [[0, 0, 0], [.040, .006, .001], [.078, .030, 0], [.104, .034, .010], [.114, .016, .045], [.100, -.018, .100], [.084, -.042, .140]], c = new THREE.CatmullRomCurve3([...half.slice(1).reverse().map(([x, y, z]) => new THREE.Vector3(-x, y, z)), ...half.map(([x, y, z]) => new THREE.Vector3(x, y, z))]), n = 27, l: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < n; i++) { const a = i / n, b = (i + 1) / n, part = new THREE.CatmullRomCurve3([0, 1, 2, 3].map((k) => c.getPointAt(a + (b - a) * k / 3))); l.push(tinted(new THREE.TubeGeometry(part, 3, .0062, 8), i % 2 ? YEL : DARK)); } return mergeGeometries(l)!;
+}
