@@ -88,7 +88,15 @@ export class JetModel {
   /** From the seat: the nose hides nothing above the line that the real pilot can see over (about 15 degrees down). */
   cut(on: boolean, q: THREE.Quaternion) { this.own.uCut.value = on ? 1 : 0; if (this.id === 'f14') this.own.uRoom.value.y = -.62; this.own.uAhead.value.set(0, 0, -1).applyQuaternion(q); this.own.uUp.value.set(0, 1, 0).applyQuaternion(q); }
   /** The seat and panel seen from outside; the real cockpit takes their place once the pilot is near. */
-  crew(on: boolean) { const o = this.parts.crew; if (o) o.visible = on; }
+  crew(on: boolean) { const o = this.parts.crew; if (!o) return; o.visible = on; if (this.id === 'f14') (this.rear ??= this.behind(o)).visible = !on; }
+  private rear: THREE.Object3D | null = null;
+  /** F-14: what lies behind the pilot's own seat, the second man's panel, rails and seat; it stays when the cockpit takes the place of the front. */
+  private behind(o: THREE.Object3D) {
+    const all = new THREE.Group(), meshes: THREE.Mesh[] = []; this.root.updateMatrixWorld(true); const back = this.root.matrixWorld.clone().invert(); o.traverse((c) => { const m = c as THREE.Mesh, t = m.material as THREE.MeshPhysicalMaterial; if (m.isMesh && m.geometry.index && t.isMeshStandardMaterial && !t.isMeshPhysicalMaterial) meshes.push(m); });
+    for (const m of meshes) { const to = back.clone().multiply(m.matrixWorld), q = m.geometry, p = q.attributes.position, far = Array.from({ length: p.count }, (_, i) => V.fromBufferAttribute(p, i).applyMatrix4(to).z > 5.72), ix = q.index!.array, n = Math.min(ix.length, this.far ? q.drawRange.start : q.drawRange.count), l: number[] = [];
+      for (let i = 0; i < n; i += 3) if (far[ix[i]] && far[ix[i + 1]] && far[ix[i + 2]]) l.push(ix[i], ix[i + 1], ix[i + 2]); const g = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(q.attributes)) g.setAttribute(k, a); g.setIndex(l); const r = new THREE.Mesh(g, m.material); to.decompose(r.position, r.quaternion, r.scale); r.receiveShadow = true; r.renderOrder = m.renderOrder; all.add(r); } this.root.add(all);
+    return all;
+  }
   turn(n: string, deg: number, axis: 'x' | 'y' | 'z' = 'x') { const o = this.parts[n]; if (!o) return; Q.setFromAxisAngle(AX[axis], deg * D); o.quaternion.copy(this.rest[n]).multiply(Q); }
   set(p: Pose, t = 0) {
     const f14 = this.id === 'f14', f22 = this.id === 'f22', g = p.gear;
