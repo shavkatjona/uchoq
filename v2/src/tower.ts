@@ -6,7 +6,7 @@ const ONES = ['nol', 'bir', 'ikki', 'uch', 'to‘rt', 'besh', 'olti', 'yetti', '
 /** Headings are said figure by figure. */
 export const digits = (n: number, k = 3) => String(Math.round(n)).padStart(k, '0').split('').map((d) => ONES[+d]).join(' ');
 /** Where the wind comes from, to ten degrees, and metres a second. */
-export function wind(w: Flow) { const { x, z } = w.f.wind, v = Math.hypot(x, z), from = Math.round(((Math.atan2(-x, z) / D2R + 360) % 360) / 10) * 10 || 360; return v < 1.5 ? 'Shamol kuchsiz.' : `Shamol ${digits(from)}, ${ONES[Math.min(9, Math.round(v))]} metr.`; }
+export function wind(w: Flow) { const { x, z } = w.f.wind, v = Math.hypot(x, z), from = Math.round(((Math.atan2(-x, z) / D2R + 360) % 360) / 10) * 10 || 360; return v < 1.5 ? 'Shamol kuchsiz.' : `Shamol ${digits(from)} gradus, ${ONES[Math.min(9, Math.round(v))]} metr.`; }
 /** Every flight has its own wind: mostly across the runway from the north, as the two directions are used one after the other, never more than a light push from behind. */
 export function breeze(r = Math.random) { const from = ((r() < .75 ? 347 : 167) + (r() * 2 - 1) * 28) * D2R, v = 1.5 + 4.5 * r(); return { x: -Math.sin(from) * v, z: Math.cos(from) * v }; }
 /** How the runway is, when it is not dry. */
@@ -15,16 +15,16 @@ const T = (text: string): Say => ({ who: 'Minora', text }), Y = (text: string): 
 
 export function talk(w: Flow, id: string): Say[] {
   const first = w.steps[1]?.id, fog = w.f.wet > .1 && w.f.wet <= .6;
-  if (id === first) return [Y('Minora, Lochin bir, angardaman. Dvigatelni ishga tushirishga ruxsat so‘rayman.'), T(`Lochin bir, ishga tushirishga ruxsat. Yo‘lak nol yetti. ${wind(w)}`), Y('Ishga tushiryapman, yo‘lak nol yetti, Lochin bir.')];
+  if (id === first) return [Y(`Minora, Lochin bir, angardaman. ${w.f.s.id === 'f35' ? 'Dvigatelni' : 'Dvigatellarni'} ishga tushirishga ruxsat so‘rayman.`), T(`Lochin bir, ishga tushirishga ruxsat. Yo‘lak nol yetti. ${wind(w)}`), Y('Ishga tushirishga ruxsat, yo‘lak nol yetti, Lochin bir.')];
   switch (id) {
-    case 'park': return [Y('Lochin bir, yurishga ruxsat so‘rayman.'), T('Lochin bir, nol yetti yo‘lagi oldigacha yuring. Yo‘lakka chiqmang.'), Y('Yo‘lak oldida to‘xtayman, Lochin bir.')];
-    case 'hold': return [Y('Lochin bir, yo‘lak oldidaman, uchishga tayyorman.')];
-    case 'line': return [T(`Lochin bir, nol yetti yo‘lagidan uchishga ruxsat. ${wind(w)}${state(w)}`), Y('Uchishga ruxsat, nol yetti, Lochin bir.')];
-    case 'out': return [T('Lochin bir, uchdingiz. Chimqo‘rg‘on tomonga, balandlik uch ming metr.'), Y('Chimqo‘rg‘on, uch ming metr, Lochin bir.')];
-    case 'back': if (w.bent && w.lost < 0 && !w.missed) return [Y(`Minora, Lochin bir, ${w.f.harm.gear >= 1 ? 'shassi' : 'zakrilka'} shikastlandi. Qaytyapman.`), T(`Lochin bir, tushundim. Yo‘lak yigirma besh siz uchun bo‘sh. ${wind(w)}`), Y('Yigirma besh, Lochin bir.')]; if (w.lost >= 0 && !w.missed) return [Y(`Minora, Lochin bir, favqulodda holat: ${w.lost ? 'o‘ng' : 'chap'} dvigatel o‘chdi, qaytyapman.`), T(`Lochin bir, tushundim. Yo‘lak yigirma besh siz uchun bo‘sh, yong‘in mashinalari tayyor. ${wind(w)}`), Y('Yo‘lak yigirma besh, rahmat, Lochin bir.')]; if (w.missed) return [Y('Lochin bir, ikkinchi doiraga ketyapman.'), T('Lochin bir, tushundim. Sakkiz yuz metrga chiqing, yo‘lakning shimolidan sharqqa uching.'), Y('Sakkiz yuz metr, shimoldan sharqqa, Lochin bir.')]; return [Y('Lochin bir, Chimqo‘rg‘on ustidaman, qaytishga tayyorman.'), T('Lochin bir, qayting, sakkiz yuz metrga pasaying. Yo‘lak yigirma besh.'), Y('Sakkiz yuz metr, yo‘lak yigirma besh, Lochin bir.')];
+    case 'park': return [Y('Lochin bir, yurishga ruxsat so‘rayman.'), T('Lochin bir, yurishga ruxsat. Yo‘lak nol yetti oldida to‘xtang.'), Y('Yo‘lak nol yetti oldida to‘xtayman, Lochin bir.')];
+    case 'hold': return [Y('Lochin bir, yo‘lak nol yetti oldidaman, uchishga tayyorman.')];
+    case 'line': return [T(`Lochin bir, yo‘lak nol yetti, uchishga ruxsat. ${wind(w)}${state(w)}`), Y('Yo‘lak nol yetti, uchishga ruxsat, Lochin bir.')];
+    case 'out': return [T('Lochin bir, Chimqo‘rg‘onga kurs oling, uch ming metrga ko‘tariling.'), Y('Chimqo‘rg‘onga, uch ming metr, Lochin bir.')];
+    case 'back': if (w.bent && w.lost < 0 && !w.missed) return [Y(`Minora, Lochin bir, ${w.f.harm.gear >= 1 ? 'shassi' : 'zakrilka'} shikastlandi. Qaytyapman.`), T(`Lochin bir, tushundim. Yo‘lak yigirma besh siz uchun bo‘sh. ${wind(w)}`), Y('Yo‘lak yigirma besh, rahmat, Lochin bir.')]; if (w.lost >= 0 && !w.missed) return [Y(`Minora, Lochin bir, favqulodda holat: ${w.lost ? 'o‘ng' : 'chap'} dvigatel o‘chdi, qaytyapman.`), T(`Lochin bir, tushundim. Yo‘lak yigirma besh siz uchun bo‘sh, yong‘in mashinalari tayyor. ${wind(w)}`), Y('Yo‘lak yigirma besh, rahmat, Lochin bir.')]; if (w.missed) return [Y('Lochin bir, ikkinchi doiraga ketyapman.'), T('Lochin bir, tushundim. Sakkiz yuz metrga chiqing, yo‘lakning shimolidan sharqqa uching.'), Y('Sakkiz yuz metr, shimoldan sharqqa, Lochin bir.')]; return [Y('Lochin bir, Chimqo‘rg‘on ustidaman, qaytishga tayyorman.'), T('Lochin bir, qayting, sakkiz yuz metrga pasaying. Yo‘lak yigirma besh.'), Y('Sakkiz yuz metr, yo‘lak yigirma besh, Lochin bir.')];
     case 'down': return [T('Lochin bir, shassi chiqqach xabar bering.'), Y('Xabar beraman, Lochin bir.')];
-    case 'final': return [Y(fog ? 'Lochin bir, qo‘nish chizig‘idaman, shassi chiqdi.' : 'Lochin bir, yo‘lakni ko‘ryapman, shassi chiqdi.'), T(`Lochin bir, yigirma beshinchi yo‘lakka qo‘nishga ruxsat. ${wind(w)}${state(w)}`), Y('Qo‘nishga ruxsat, yigirma besh, Lochin bir.')];
-    case 'vacate': return [T('Lochin bir, qo‘ndingiz. Yo‘lak oxirida o‘ngga chiqing.'), Y('Oxirida o‘ngga, Lochin bir.')];
+    case 'final': return [Y(fog ? 'Lochin bir, qo‘nish chizig‘idaman, shassi chiqdi.' : 'Lochin bir, yo‘lakni ko‘ryapman, shassi chiqdi.'), T(`Lochin bir, yo‘lak yigirma besh, qo‘nishga ruxsat. ${wind(w)}${state(w)}`), Y('Yo‘lak yigirma besh, qo‘nishga ruxsat, Lochin bir.')];
+    case 'vacate': return [T('Lochin bir, yo‘lak oxirida o‘ngga chiqing.'), Y('Yo‘lak oxirida o‘ngga, Lochin bir.')];
     case 'home': return [Y('Lochin bir, yo‘lakni bo‘shatdim.'), T('Lochin bir, angargacha yuring. Xush kelibsiz.'), Y('Angargacha, rahmat, Lochin bir.')];
   }
   return [];
