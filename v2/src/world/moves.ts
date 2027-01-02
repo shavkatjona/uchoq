@@ -15,7 +15,9 @@ type P2 = [number, number];
 const r1 = (u: number) => 446 + .25 * (u + 1230), gF = (u: number) => 535 + .25 * (u + 1392), gG = (u: number) => 588 + .25 * (u + 1392), GATE: P2 = [-1206, 477.5];
 export const ROADS: { p: P2[]; w: number }[] = [
   { p: [[-1228, r1(-1228)], [-650, r1(-650)], [-300, 678]], w: 7 }, { p: [[-1100, 352], [-1100, r1(-1100)]], w: 7 }, { p: [[-766, 388], [-766, r1(-766)]], w: 7 }, { p: [[-1206, r1(-1206)], [-1206, gG(-1206)]], w: 7 },
-  { p: [[-1202, gF(-1202)], [-1440, gF(-1440)]], w: 6 }, { p: [[-1440, gF(-1440) - 3], [-1440, gG(-1440) + 3]], w: 6 }, { p: [[-1202, gG(-1202)], [-1440, gG(-1440)]], w: 6 }, { p: [[-815, 406], [-752, 406]], w: 15 }, { p: [[-1104, 350], [-1090, 350]], w: 16 } ];
+  { p: [[-1202, gF(-1202)], [-1440, gF(-1440)]], w: 6 }, { p: [[-1440, gF(-1440) - 3], [-1440, gG(-1440) + 3]], w: 6 }, { p: [[-1202, gG(-1202)], [-1440, gG(-1440)]], w: 6 }, { p: [[-815, 406], [-752, 406]], w: 15 }, { p: [[-1104, 350], [-1090, 350]], w: 16 },
+  // from the white roof down to the tower, where the cars stand before it, and on to the radar: this track is on the picture too
+  { p: [[90, 628], [86, 560], [74, 450], [62, 345], [63, 262], [63, 222]], w: 5.5 }, { p: [[4, 221], [69, 221]], w: 14 }, { p: [[30, 216], [30, 166], [27, 155], [20, 151], [8, 151]], w: 4 } ];
 /** Metres from the edge of the nearest road. */
 export const offRoad = (u: number, v: number) => Math.min(...ROADS.map(({ p, w }) => Math.min(...p.slice(1).map(([c, d], i) => { const [a, b] = p[i], x = c - a, y = d - b, t = clamp(((u - a) * x + (v - b) * y) / (x * x + y * y)); return Math.hypot(u - a - x * t, v - b - y * t); })) - w / 2));
 
