@@ -16,7 +16,7 @@ export class JetLights {
       vertexShader: flexed(`#include <common>\nattribute vec4 tint; uniform float uHigh; varying vec4 c; ${AIR}\nvoid main() { vec3 transformed = position;\n#include <project_vertex>
         float d = length(mvPosition.xyz), k = tint.a; vec3 e = normalize(-mvPosition.xyz * mat3(modelViewMatrix)); float back = e.z, side = e.x;
         // red and green end 110 degrees from the nose, white begins there, but a little of them still shows on the tips from behind; the flashing one shines all round
-        if (tint.b > .6) k *= smoothstep(.25, .45, back); else if (tint.g > .6) k *= smoothstep(-.06, .04, side) * (.55 + .45 * smoothstep(.45, .28, back)); else if (tint.b < .04) k *= smoothstep(-.06, .04, -side) * (.55 + .45 * smoothstep(.45, .28, back));
+        if (tint.b > .6) k *= smoothstep(.25, .45, back); else if (tint.g > .6) k *= max(smoothstep(-.06, .04, side), smoothstep(.3, .6, back)) * (.55 + .45 * smoothstep(.45, .28, back)); else if (tint.b < .04) k *= max(smoothstep(-.06, .04, -side), smoothstep(.3, .6, back)) * (.55 + .45 * smoothstep(.45, .28, back));
         float size = uHigh * clamp(.075 * pow(20. / max(d, 4.), .38), .014, .11) * (.6 + .4 * min(k, 2.));
         c = vec4(tint.rgb, k * min(1., pow(900. / d, .8)) * dot(through(cameraPosition, (modelMatrix * vec4(position, 1.)).xyz), vec3(.5, .4, .1)) * mix(.10, 1., uNight.x));
         vec4 q = projectionMatrix * vec4(mvPosition.xyz * (1. - min(tint.b > .04 && tint.g < .5 || tint.b > .6 ? .35 : 3.5, d * .14) / d), 1.); gl_Position.z = q.z / q.w * gl_Position.w; gl_PointSize = max(size, 3.); if (c.a < .01) gl_Position = vec4(2., 2., 2., 1.); }`),
