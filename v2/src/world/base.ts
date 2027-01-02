@@ -12,17 +12,7 @@ import { now, sheet } from './weather';
 export * from './field';
 
 /** From the satellite picture (400 points of 10 m, shown four times as large) to the field. */
-const px = (x: number, y: number) => field({ x: x * 2.5 - 2000, z: y * 2.5 - 2000 });
 
-const PAVE: [number, number][][] = [
-  [[283, 766], [478, 720], [494, 706], [496, 745], [480, 768], [352, 797], [346, 830], [332, 862], [330, 890], [296, 896], [294, 800], [284, 796]],
-  [[487, 690], [618, 600], [634, 625], [508, 712]],
-  [[500, 700], [634, 606], [640, 614], [506, 712]],
-];
-const WAYS: [number, [number, number][]][] = [
-  [17, [[492, 708], [512, 745], [539, 832]]], [20, [[625, 612], [778, 522], [800, 522], [900, 545], [1035, 582]]], [15, [[1035, 582], [1039, 640], [1042, 716]]], [15, [[1035, 582], [1130, 562], [1247, 540]]], [18, [[1247, 540], [1262, 600], [1269, 664]]],
-  [42, [[355, 992], [1300, 764]]], [34, [[314, 890], [310, 955], [352, 993]]], [34, [[1269, 664], [1305, 728], [1292, 766]]],
-];
 const MARKS = /* glsl */`
 uniform sampler2D digits; varying vec2 vP;
 float h31(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -31,6 +21,7 @@ float band(float x, float a, float b, float w) { return clamp((x - a) / w + .5, 
 
 import { Shop } from './shop';
 import { DRIVES } from './shelter';
+import { BAYS, PAVE, STAND, WAYS, px } from './paving';
 /** Far away the depth of the picture is too coarse to tell a lamp from the ground under it: lamps are tested as if they were nearer to the eye. */
 const near = <M extends THREE.Material>(m: M) => { m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <fog_vertex>', '{ vec4 q = projectionMatrix * vec4(mvPosition.xyz * .35, 1.); gl_Position.z = q.z / q.w * gl_Position.w; }'); }; m.customProgramCacheKey = () => 'lamp'; return m; };
 /** How much of the lamps' baked light, which was made six times too strong, is used. */
@@ -96,6 +87,7 @@ export class Base {
     const rw = new THREE.PlaneGeometry(2480, 40, 62, 1).rotateX(-Math.PI / 2), rm = new THREE.Mesh(rw, slab(true, .62)); rm.receiveShadow = true; rm.renderOrder = -.9; g.add(rm);
     const flats = this.flats; const old = slab(false, .74), fresh = slab(false, 1.02), lay = (pts: (readonly [number, number])[], m: THREE.Material, hole?: [number, number][], order = -1) => { flats.push({ p: pts }); const s = new THREE.Shape(pts.map(([u, v]) => new THREE.Vector2(u, v))); if (hole) s.holes.push(new THREE.Path(hole.map(([u, v]) => new THREE.Vector2(u, v)))); const sg = this.fine(new THREE.ShapeGeometry(s)).rotateX(-Math.PI / 2), up = sg.getAttribute('position'); sg.setAttribute('uv', new THREE.Float32BufferAttribute(Array.from({ length: up.count }, (_, i) => [up.getX(i), up.getZ(i)]).flat(), 2)); sg.computeVertexNormals(); const q = new THREE.Mesh(sg, m); q.receiveShadow = true; q.renderOrder = order; g.add(q); };
     for (const p of PAVE) lay(p.map(([x, y]) => px(x, y)), old);
+    for (const s of [-1, 1]) { flats.push({ p: [[-1242, s * 19.8], [1242, s * 19.8], [1242, s * 32], [-1242, s * 32]] }); const e = new THREE.PlaneGeometry(2484, 12.2, 62, 1).rotateX(-Math.PI / 2).translate(0, 0, s * 25.9), q = new THREE.Mesh(e, old), at = e.getAttribute('position'); e.setAttribute('uv', new THREE.Float32BufferAttribute(Array.from({ length: at.count }, (_, i) => [at.getX(i), at.getZ(i)]).flat(), 2)); q.receiveShadow = true; q.renderOrder = -1.005; g.add(q); } /* shoulders: in the picture the concrete is some 65 m wide, the runway itself is 40 */ for (const p of BAYS) lay(p.map(([x, y]) => px(x, y)), fresh); lay(STAND.map(([x, y]) => px(x, y)), old);
     for (const p of DRIVES) lay(p, old, undefined, -1.01); // from the shelters' doors to their taxiway
     for (const [w, p] of WAYS) { flats.push({ p: p.map(([x, y]) => px(x, y)), w }); const q = new THREE.Mesh(this.ribbon(p.map(([x, y]) => px(x, y)), w), w > 30 ? fresh : old); q.receiveShadow = true; q.renderOrder = -1; g.add(q); }
     // the hangar's own forecourt and the yellow line to the runway
