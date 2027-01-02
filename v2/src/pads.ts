@@ -3,7 +3,7 @@ import { clamp } from './maths';
 
 /** `gas` 1 open it, -1 close it. `stick` 1 move it all round, 2 pull it. */
 export interface Ask { gas: -1 | 0 | 1; brake: boolean; stick: 0 | 1 | 2; }
-export interface Now { step: string; /** knots over the ground and through the air */ gs: number; kt: number; lever: number; ground: boolean; agl: number; app: number; cruise: number; /** the card asks for the nose to come up before the touch */ nose?: boolean; /** no faster than this on the way back */ top?: number; /** no slower than this there */ least?: number; /** something else holds the speed */ held: boolean; braking: boolean; airbrake: boolean; /** metres to the stop line */ line: number; }
+export interface Now { step: string; /** knots over the ground and through the air */ gs: number; kt: number; lever: number; ground: boolean; agl: number; app: number; cruise: number; /** the card asks for the nose to come up before the touch */ nose?: boolean; /** no faster than this on the way back */ top?: number; /** no slower than this there */ least?: number; /** what the words say about the throttle in the last seconds: 1 more, -1 less */ power?: -1 | 0 | 1; /** something else holds the speed */ held: boolean; braking: boolean; airbrake: boolean; /** metres to the stop line */ line: number; }
 const GROUND = /^(taxi|line|vacate|home|offback|short)$/;
 /** `was` is the last call: one that stands goes out only at a second limit further on, so that it does not flicker when the speed hovers at the first. */
 export function asks(n: Now, was: Ask | null = null): Ask {
@@ -22,7 +22,7 @@ export function asks(n: Now, was: Ask | null = null): Ask {
   else if (!n.ground && !n.held) {
     if (s === 'out') { if (n.kt > n.cruise + (fast ? 45 : 60)) slower(false); else if (n.kt < n.cruise - (weak ? 70 : 90) && n.lever < .6) a.gas = 1; }
     else if (s === 'back' || s === 'down') { if (n.kt > (n.top ?? (s === 'down' ? 250 : 320)) - (fast ? 15 : 0)) slower(!n.airbrake); else if (n.kt < (n.least ?? n.app + 15) + (weak ? 10 : 0) && n.lever < (n.step === 'back' ? .9 : .5)) a.gas = 1; }
-    else if (s === 'final') { if (n.lever > .78 && n.agl < 140 && n.agl >= 6 && n.kt > n.app - 5) a.stick = 2; /* going round */ else if (n.agl < 6) { if (open) a.gas = -1; } else if (n.kt > n.app + (fast ? 7 : 14) && n.agl > 22) slower(!n.airbrake); else if (n.kt < n.app - (weak ? 2 : 7)) a.gas = 1; }
+    else if (s === 'final') { if (n.lever > .78 && n.agl < 140 && n.agl >= 6 && n.kt > n.app - 5) a.stick = 2; /* going round */ else if (n.agl < 6) { if (open) a.gas = -1; } else if (n.power) { if (n.power > 0 || open) a.gas = n.power; } else if (n.kt > n.app + (fast ? 7 : 14) && n.agl > 22) slower(!n.airbrake); else if (n.agl > 22 && n.kt < n.app - (weak ? 2 : 7)) a.gas = 1; }
   }
   if (n.nose && !n.ground) a.stick = 2;
   return a;
