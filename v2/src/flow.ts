@@ -185,7 +185,10 @@ export class Flow {
   }
   brief = false;
   /** Height against the way down to the runway. */
-  slope() { const b = beam(this.f); return b.gs > .8 && b.d > 1500 ? 'juda pastdasiz: burunni ko‘taring' : b.gs > .35 ? 'pastdasiz' : b.gs < -.5 ? 'balanddasiz' : 'balandlik yaxshi'; }
+  slope() {
+    const b = beam(this.f), v = this.f.vel.y; if (b.gs > .35 && b.d > 700) return v > 1.5 ? 'pastdasiz: burunni ozgina tushiring' : v > -1.2 ? 'pastdasiz: balandlikni shunday ushlang' : b.gs > .8 ? 'juda pastdasiz: burunni ko‘taring' : 'pastdasiz'; /* level is enough, the slope comes down to the jet: told to raise the nose on and on, players climbed away */
+    const flat = v > (b.gs < -.5 ? -4 : -1.5) ? ': burunni ozgina tushiring' : ''; return b.gs > .35 ? 'pastdasiz' : b.gs < -.5 ? 'balanddasiz' + flat : flat ? 'pastlashni boshlang' + flat : 'balandlik yaxshi';
+  }
   /** Touched so softly that the wheels left the runway again: it is still to be landed. */
   get skip() { return this.hop > .3; } private hop = 0;
   /** The last seconds before the wheels touch. The nose comes up first and the power goes last: closed at 20 m, the F-14 comes down hard enough to break its gear. */
