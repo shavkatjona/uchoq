@@ -99,6 +99,16 @@ export class Kit {
 /** The real shadow map reaches 40 m at most: whatever has nothing within REACH of the eye is left out of it. */
 const REACH = 110;
 export const casts = (o: THREE.Object3D, eye: THREE.Vector3) => { const m = o.children[0]; m.castShadow = (m.userData.spots as [number, number, number][]).some(([x, z, r]) => Math.hypot(x - eye.x, z - eye.z) < r + REACH); };
+/** Leaves out of a mesh of four-cornered faces what the eye cannot see from where it is: faces smaller than a dot, and far ones that look away. `eye` in the mesh's own axes; does its work again only after a stretch. */
+export function slim(o: THREE.Object3D, eye: THREE.Vector3) {
+  const m = o.children[0] as THREE.Mesh, g = m.geometry, d = m.userData as { slim?: { q: Float32Array; all: Uint32Array; at: THREE.Vector3 } };
+  if (!d.slim) { const I = g.index!, P = g.getAttribute('position'), F = g.getAttribute('face'), n = I.count / 6, q = new Float32Array(n * 7), all = new Uint32Array(I.array); const e = [0, 1, 2, 3].map(() => new THREE.Vector3()), N = new THREE.Vector3(), M = new THREE.Vector3(); for (let i = 0; i < n; i++) { const a = all[i * 6], c = all[i * 6 + 2]; e.forEach((v, k) => v.fromBufferAttribute(P, a + k)); N.crossVectors(e[2].clone().sub(e[0]), e[3].clone().sub(e[1])); M.copy(N).normalize(); q.set([(P.getX(a) + P.getX(c)) / 2, (P.getY(a) + P.getY(c)) / 2, (P.getZ(a) + P.getZ(c)) / 2, Math.sqrt(F.getZ(a) * F.getW(a)) || .01, M.x, M.y, M.z], i * 7); } const i = new THREE.BufferAttribute(new Uint32Array(all), 1); i.setUsage(THREE.DynamicDrawUsage); g.computeBoundingSphere(); g.setIndex(i); d.slim = { q, all, at: new THREE.Vector3(1e9, 0, 0) }; }
+  const { q, all, at } = d.slim, b = g.boundingSphere!, move = Math.max(12, (b.center.distanceTo(eye) - b.radius) * .08); if (at.distanceTo(eye) < move) return; at.copy(eye);
+  const out = g.index!.array as Uint32Array; let k = 0; for (let i = 0, n = q.length / 7; i < n; i++) { const j = i * 7, x = eye.x - q[j], y = eye.y - q[j + 1], z = eye.z - q[j + 2], l = Math.sqrt(x * x + y * y + z * z), size = q[j + 3]; if (l > NEAR_ + size) { if (size < (l - move) * DOT) continue; if (x * q[j + 4] + y * q[j + 5] + z * q[j + 6] < -(move + size)) continue; } for (let c = 0; c < 6; c++) out[k++] = all[i * 6 + c]; }
+  g.setDrawRange(0, k); g.index!.needsUpdate = true;
+}
+/** Within NEAR_ metres all faces stay: the real shadow needs them too. DOT: how much of its distance a face must measure to be worth drawing. */
+const NEAR_ = 170, DOT = .0011;
 /** One material for everything built. */
 export function skin() {
   return inAir(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85 }), (s) => {
