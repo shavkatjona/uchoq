@@ -1,5 +1,5 @@
 """Where rows of trees stand between the fields: straight borders between two fields, found on near.webp (5 m) and way.webp (12.5 m). That a border carries trees at all is made up in life.ts.
-Writes public/land/rows.bin: int16 quadruples, both ends of each border in steps of two metres along the way and to its left (the strip's own axes). python v2/tools/rows.py"""
+Writes public/land/rows.bin: int16 quadruples, both ends of each border in steps of two metres along the way and to its left (the strip's own axes). python v2/tools/rows.py geo/m12.png"""
 import numpy as np, sys
 from PIL import Image
 from scipy.ndimage import gaussian_filter, label, find_objects
@@ -40,6 +40,15 @@ for w, a, b, c, d in find('v2/public/land/near.webp', 5, 130, 1.3, 72):
 def inside(s, t): x, z = s * C - t * S, -s * S - t * C; return max(abs(x), abs(z)) < 4900
 way = [l for l in way if not inside(l[1], l[2]) and not inside(l[3], l[4]) and l[1] > 2600]
 out = clean(near + way, 45.)
+if len(sys.argv) > 1: # the picture square.py leaves: the land to both sides of the strip
+    T = (255 - np.asarray(Image.open('v2/public/land/mid.webp'))[..., 3].astype(float)) / 126
+    def off(s, t): x, z = s * C - t * S, -s * S - t * C; return max(abs(x), abs(z)) > 4950 and max(abs(x), abs(z)) < 23400 and not (s > 2300 and abs(t) < 7600) and T[int((z + 25600) / 25), int((x + 25600) / 25)] < .1
+    side = []
+    for w, a, b, c, d in find(sys.argv[1], 12.5, 260, .8, 70):
+        p = [*st((a + .5) * 12.5 - 25600, (b + .5) * 12.5 - 25600), *st((c + .5) * 12.5 - 25600, (d + .5) * 12.5 - 25600)]
+        if all(off(p[0] + (p[2] - p[0]) * k, p[1] + (p[3] - p[1]) * k) for k in (0, .25, .5, .75, 1)): side.append((w, *p))
+    side = clean(side, 45.)
+else: side = []
 def built(s, t):
     i, j = int(s / 25), int((8000 - t) / 25); return not (0 <= i < 2048 and 0 <= j < 640) or K[1024 + j, i, 1] > .12 or K[1024 + j, i, 0] > .2
 def built2(s, t):
@@ -47,4 +56,5 @@ def built2(s, t):
 def field(s, t): # the airfield and what lies under the last of the approach stay free
     x, z = s * C - t * S, -s * S - t * C; u, v = (x + 6) * .973 - (z + 49) * .2315, -(x + 6) * .2315 - (z + 49) * .973; return -2400 < u < 3600 and abs(v) < (900 if abs(u) < 1900 else 260)
 keep = [p for p in out if not any(field(*(p[:2] + (p[2:] - p[:2]) * k)) for k in np.linspace(0, 1, 9)) and not any((built2 if inside(*(p[:2] + (p[2:] - p[:2]) * k)) else built)(*(p[:2] + (p[2:] - p[:2]) * k)) for k in (0, .25, .5, .75, 1))]
+print('beside the strip', len(side)); keep += side
 B = np.round(np.array(keep) / 2).astype('<i2'); B.tofile('v2/public/land/rows.bin'); print(len(near), len(way), len(out), len(B), round(np.hypot(B[:, 2] - B[:, 0], B[:, 3] - B[:, 1].astype(float)).sum() / 500), 'km', B.nbytes)
