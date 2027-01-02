@@ -1,3 +1,4 @@
+import { placed, worn } from './worn';
 import { loops } from './headbox';
 import { JetLights } from './lights';
 import { sheet } from '../world/weather';
@@ -18,15 +19,15 @@ export class JetModel {
   async load() {
     const s = PHONE ? '-s' : '', big = (k: string) => tex(`jets/${this.id}-${k}${s}.webp`, { srgb: k === 'color' });
     const [lo, g, color, normal, orm] = await Promise.all([raw(`jets/${this.id}.bin`), glb(`jets/${this.id}.glb`), big('color'), big('normal'), tex(`jets/${this.id}-orm.webp`)]);
-    this.skin = new THREE.MeshStandardMaterial({ map: color, normalMap: normal, aoMap: orm, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1, aoMapIntensity: .7, normalScale: new THREE.Vector2(.8, .8) });
+    this.skin = new THREE.MeshStandardMaterial({ map: color, normalMap: normal, aoMap: orm, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1, aoMapIntensity: .7, normalScale: new THREE.Vector2(.8, .8) }); if (this.id === 'f14') this.skin.color.setScalar(.84);
     // a canopy: the sky lies on it as on glass, more at its edges, and what is behind is only a little darker; the newer two have a thin film of gold
     const f14 = this.id === 'f14'; this.glass = new THREE.MeshPhysicalMaterial({ color: f14 ? 0x0c0f0f : 0x120b03, roughness: .04, metalness: 0, ior: f14 ? 1.5 : 2.1, specularColor: f14 ? 0xffffff : 0xffe2b8, transparent: true, premultipliedAlpha: true, opacity: f14 ? .12 : .34, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1 });
     /* the sun stays a small hard spark, the surroundings lie softer on the film of gold */ this.glass.customProgramCacheKey = () => f14 ? 'glass' : 'gold'; this.glass.onBeforeCompile = (q) => { q.uniforms.shine = this.shine; q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nuniform float shine;').replace('#include <premultiplied_alpha_fragment>', 'gl_FragColor.rgb *= shine;').replace('#include <lights_fragment_maps>', `${f14 ? '' : 'material.roughness = .27;'}\n#include <lights_fragment_maps>`); };
     this.tint = new THREE.MeshBasicMaterial({ color: this.glass.color, transparent: true, opacity: f14 ? .07 : .10, side: THREE.DoubleSide, depthWrite: false }); this.wet = new Wet(this.tint);
-    this.skin.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.own); opened(s); }; lit(misty(this.skin));
+    this.skin.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.own); opened(s); worn(s, f14 ? 1.7 : 1.1); }; lit(misty(this.skin));
     const lamp = (c: number) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0, roughness: .2 }); this.lamps = { lampR: lamp(0xff1808), lampG: lamp(0x10ff50), lampW: lamp(0xfff2dd), lampS: lamp(0xff2010) }; for (const m of Object.values(this.lamps)) this.bends(m);
     this.root.add(g); g.traverse((o) => { if (o.name && !o.name.startsWith('m_') && !(o as THREE.Mesh).isMesh) { this.parts[o.name] = o; this.rest[o.name] = o.quaternion.clone(); this.at[o.name] = o.position.clone(); } const m = o as THREE.Mesh; if (!m.isMesh) return; const k = (m.material as THREE.Material).name; m.material = k === 'glass' ? this.glass : this.lamps[k] ?? this.skin; m.castShadow = k === 'jet'; m.receiveShadow = true; if (k === 'glass') { m.renderOrder = 5; this.panes.push(m); } });
-    this.struts(); this.lighten(g, lo); if (this.id === 'f14') { this.plates(); this.curtains(); } this.fire(); this.lights.find(this.lamps, f14 ? [] : this.id === 'f22' ? [new THREE.Vector3(0, .1, 17.2)] : [new THREE.Vector3(0, .55, 14.3)]); return this;
+    this.struts(); placed(this.root, this.skin); this.lighten(g, lo); if (this.id === 'f14') { this.plates(); this.curtains(); } this.fire(); this.lights.find(this.lamps, f14 ? [] : this.id === 'f22' ? [new THREE.Vector3(0, .1, 17.2)] : [new THREE.Vector3(0, .55, 14.3)]); return this;
   }
   /** Each part also has a coarse list of triangles over the same corners (tools/lo.mjs): the shadow is thrown by it, and from afar the jet is drawn with it. */
   private lighten(g: THREE.Object3D, b: ArrayBuffer) {
