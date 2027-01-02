@@ -26,6 +26,9 @@ export const AIM = 940; // where the slope lamps point
 /** Landing beam of 25: how far off, degrees, and metres to go. Positive: fly right, fly up. */
 export function beam(f: Flight) { const [u, v] = field(f.pos), d = u - AIM; return { d, loc: Math.atan2(v, u + 1240) / D2R * -1, gs: 3 - Math.atan2(f.agl, Math.max(50, d)) / D2R, v }; }
 
+/** Which way to bring the jet for the line of 25: 1 right, -1 left, 0 when it already goes the right way. Looks three seconds ahead, so that who holds the stick as long as a side is named does not swing across the line for ever. `was`: what it said last; a side once named stands until the way is right, or the words would change every second. */
+export function lineup(f: Flight, was = 0) { const b = beam(f), ahead = Math.tan(clamp(f.bank, -1, 1)) * 9.81 / Math.max(50, f.vel.length()) / D2R * 3, e = turn(f.track + ahead, 256.6 - clamp(b.v * .05, -25, 25)); return e * was > 0 ? (Math.abs(e) > 1 ? was : 0) : Math.abs(e) > 4.5 ? Math.sign(e) : 0; }
+
 const spool = (k: 'engR' | 'engL') => (w: Flow) => { const e = w.s.engine(k); return e.on && e.n > w.f.s.idle - .02; };
 const START: Record<Flight['s']['id'], Step[]> = {
   f35: [

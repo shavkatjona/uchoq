@@ -17,7 +17,7 @@ export function cruise(w: Flow, ap: Autopilot, dt: number) {
 }
 /** Down the landing beam to the touch, with the nose raised in the last seconds. Also what the help for beginners does with the stick let go. */
 export function approach(f: Flight, ap: Autopilot, dt: number) {
-  const c = f.c, b = beam(f), h = f.agl; ap.maxBank = h < 40 ? 7 : 20; ap.hdg = f.heading + 1.6 * clamp(turn(f.track, 256.6 - clamp(b.v * .1, -25, 25)), -15, 15); /* asks for a way over the ground that leads to the middle line, whatever the nose does in the wind */ ap.alt = f.pos.y; const sp = f.s.app + 4; ap.kt = sp; ap.fly(f, dt); const fl = f.s.id === 'f14' ? 34 : 18, g = h > fl ? -3 - clamp(-b.gs * 2.2, -2.5, 2.5) : -3 + (1 - h / fl) * 2.4; ap.pitchTo(f, clamp(g, -6, 0), .09); if (h < 8) c.throttle = Math.min(c.throttle, .25); c.speedbrake = f.cas * KT > sp + 10 ? 1 : 0;
+  const c = f.c, b = beam(f), h = f.agl; ap.maxBank = h < 40 ? 7 : 20; ap.hdg = f.heading + 1.6 * clamp(turn(f.track, 256.6 - clamp(b.v * .1, -25, 25)), -15, 15); /* asks for a way over the ground that leads to the middle line, whatever the nose does in the wind */ ap.alt = f.pos.y; const sp = f.s.app + 4; ap.kt = sp; ap.fly(f, dt); const fl = f.s.id === 'f14' ? 34 : 18, g = h > fl ? -3 + (b.gs > 0 ? clamp(b.gs * 4, 0, 3) /* below the line: level until it is met again */ : Math.max(b.gs * 2.2, -2.5)) : -3 + (1 - h / fl) * 2.4; ap.pitchTo(f, clamp(g, -6, 0), .09); if (h < 8) c.throttle = Math.min(c.throttle, .25); c.speedbrake = f.cas * KT > sp + 10 ? 1 : 0;
 }
 /** Does every step by itself, from the first switch to the stop. For the tests and for looking at the game while building it. */
 export class Robot {
