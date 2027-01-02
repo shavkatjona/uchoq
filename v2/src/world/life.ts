@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAID } from './order';
+import { lost, LAID } from './order';
 import { Laid, POPLAR, card, tall } from './trees';
 import { clamp, PHONE, rng } from '../util';
 import { AIR, air, inAir } from './sky';
@@ -181,7 +181,7 @@ export class Life {
   update(t: number, eye: THREE.Vector3, cam?: THREE.Camera) {
     if (!this.throng && this.land.homes.ready) this.group.add((this.throng = new Throng(this.land.homes.mat)).group);
     this.t.value = t; const over = eye.y - this.height(eye.x, eye.z), cut = TOWN.value = this.land.homes.ready ? Math.round(FULL * clamp((GONE - over) / (GONE - 120)) * (this.throng?.pull ?? 1) / 100) * 100 : 0, low = cut > 0, [s] = strip(eye.x, eye.z); this.group.visible = s < 56000; if (!this.group.visible) return;
-    for (const o of this.strips) o.m.visible = o.at.distanceTo(eye) < o.far + 1200;
+    for (const o of this.strips) o.m.visible = o.at.distanceTo(eye) < o.far + 1200 && !lost(o.m, o.at, eye, over);
     this.hedgerows(eye, over);
     // villages: one new square a frame at most, the nearest first
     let best = 1e9; if (low) { let bx = 0, bz = 0; const n = Math.ceil(NEAR / TILE), ex = Math.floor(eye.x / TILE), ez = Math.floor(eye.z / TILE); for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) { const x = ex + a, z = ez + b, d = Math.hypot((x + .5) * TILE - eye.x, (z + .5) * TILE - eye.z); if (d < NEAR && d < best && !this.tiles.has(x + ',' + z)) { best = d; bx = x; bz = z; } } if (best < 1e9) { const o = this.settle(bx, bz); this.tiles.set(bx + ',' + bz, o); this.group.add(o.g); this.next = 0; } }
