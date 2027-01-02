@@ -120,3 +120,10 @@ html.tall { height: auto; overflow-y: auto; } html.tall body { height: calc(100v
 @media (max-width: 630px) and (max-height: 480px) and (orientation: landscape) { .flyp .card small, .flyp .card h3 { margin-right: max(0px, calc(628px + var(--l) + var(--r) - 100vw)); } }
 /* the lowest phones: the card ends above the throttle, its button stands clear of it */
 @media (max-height: 340px) and (orientation: landscape) { .flyp .card { padding: 5px 12px; } .flyp .card h3 { font-size: 17.5px; margin: 0 0 2px; } .flyp .card p { font-size: 14px; line-height: 1.2; } .flyp .card .live { margin-top: 2px; } .flyp .card > button { display: block; height: 34px; margin: 4px 0 0 auto; } .flyp:not(.lefty) .lever { bottom: calc(14px + var(--b)); } }
+/* outside camera on small screens: speed and height in a low box, the tower's words above it; where there is no room for both, the words come first */
+@media (max-height: 560px), (orientation: portrait) and (max-height: 700px) { #ui .strip { padding: 4px 12px 5px; gap: 13px; font-size: 17px; line-height: 1.15; white-space: nowrap; } #ui .strip small { font-size: 12px; line-height: 1.15; } }
+@media (orientation: landscape) and (max-height: 560px) { #ui:has(.strip) .radio { bottom: calc(68px + var(--b)); } #ui.pc:has(.strip) .radio, .pc #ui:has(.strip) .radio, #ui .pc:has(.strip) .radio { bottom: calc(118px + var(--b)); } }
+@media (orientation: portrait) and (max-height: 700px) { #ui .strip { top: calc(248px + var(--t)); } }
+@media (orientation: portrait) and (max-height: 620px) { #ui .strip { top: calc(228px + var(--t)); } #ui:has(.strip) .card p:not(.live) { display: none; } #ui:has(.radio:not(.off)) .strip { visibility: hidden; } }
+@media (orientation: landscape) and (max-width: 600px) { #ui .strip { left: 53%; gap: 11px; } }
+@media (orientation: portrait) and (max-width: 345px) { #ui .strip { left: calc(12px + var(--l)); transform: none; gap: 10px; padding: 4px 9px 5px; } }

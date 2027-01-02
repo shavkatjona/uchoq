@@ -26,10 +26,21 @@ export function parts(g: THREE.BufferGeometry, small = .010, thin = .0055): numb
   const out = new Set<number>(); for (const [r, q] of all) { const big = Math.max(q.hi[0] - q.lo[0], q.hi[1] - q.lo[1], q.hi[2] - q.lo[2]); if (big < small || Math.hypot(q.d[0], q.d[1], q.d[2]) < q.S * .1 && 4 * Math.abs(q.V) < q.S * thin) out.add(r); }
   const keep: number[] = [], rest: number[] = []; for (let i = 0; i < n; i += 3) (out.has(top(ix.getX(i))) ? rest : keep).push(ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)); (ix.array as Uint16Array).set(keep); (ix.array as Uint16Array).set(rest, keep.length); return keep.length;
 }
-/** Leaves what is too small for a shadow out of the shadow's pass, in the same single call. */
+/**
+ * A coarser skin for the shadow alone, made of the same corners: of all the corners in one cell of `cell` metres the one nearest to their middle stands for the rest, and triangles that shrink to nothing go.
+ * It is written behind the first index, of which only the first `k` are looked at; gives where it starts and how long it is.
+ */
+export function coarse(g: THREE.BufferGeometry, k: number, cell: number): [number, number] {
+  const ix = g.index!, p = g.attributes.position, n = ix.count, cells = new Map<string, { x: number; y: number; z: number; n: number; all: Set<number> }>(), key = (i: number) => `${Math.floor(p.getX(i) / cell)},${Math.floor(p.getY(i) / cell)},${Math.floor(p.getZ(i) / cell)}`, of = new Map<number, string>();
+  for (let j = 0; j < k; j++) { const i = ix.getX(j); if (of.has(i)) continue; const q = key(i); of.set(i, q); let c = cells.get(q); if (!c) cells.set(q, c = { x: 0, y: 0, z: 0, n: 0, all: new Set() }); c.x += p.getX(i); c.y += p.getY(i); c.z += p.getZ(i); c.n++; c.all.add(i); }
+  const one = new Map<string, number>(); for (const [q, c] of cells) { let best = -1, far = 1e9; for (const i of c.all) { const d = Math.hypot(p.getX(i) - c.x / c.n, p.getY(i) - c.y / c.n, p.getZ(i) - c.z / c.n); if (d < far) { far = d; best = i; } } one.set(q, best); }
+  const out: number[] = [], seen = new Set<string>(); for (let j = 0; j < k; j += 3) { const [a, b, c] = [0, 1, 2].map((e) => one.get(of.get(ix.getX(j + e))!)!); if (a === b || b === c || c === a) continue; const t = a < b && a < c ? `${a},${b},${c}` : b < c ? `${b},${c},${a}` : `${c},${a},${b}`; if (seen.has(t)) continue; seen.add(t); out.push(a, b, c); }
+  const all = new (ix.array.constructor as Uint16ArrayConstructor)(n + out.length); all.set(ix.array); all.set(out, n); g.setIndex(new THREE.BufferAttribute(all, 1)); return [n, out.length];
+}
+/** Leaves what is too small for a shadow out of the shadow's pass, in the same single call; where `userData.soft` names a cell, the shadow is thrown by a coarser skin. */
 function lighten(m: THREE.Mesh) {
-  const g = m.geometry; if (!m.castShadow || !g.index || g.index.count < 900 || g.groups.length) return; const k = g.userData.solid ??= parts(g); if (k === g.index.count) return; if (!k) { m.castShadow = false; return; }
-  m.onBeforeShadow = () => { g.drawRange.count = k; }; m.onAfterShadow = () => { g.drawRange.count = Infinity; };
+  const g = m.geometry, soft = g.userData.soft as number | undefined; if (!m.castShadow || !g.index || g.index.count < 900 || g.groups.length) return; const n = g.userData.whole ??= g.index.count, k = g.userData.solid ??= parts(g); if (!k) { m.castShadow = false; return; } if (k === n && !soft) return;
+  const [from, much] = g.userData.shade ??= soft ? coarse(g, k, soft) : [0, k]; g.setDrawRange(0, n); m.onBeforeShadow = () => { g.setDrawRange(from, much); }; m.onAfterShadow = () => { g.setDrawRange(0, n); };
 }
 /** The same for everything under `o`. */
 export function weldAll(o: THREE.Object3D) { o.traverse((x) => { const m = x as THREE.Mesh; if (m.isMesh) { weld(m.geometry); lighten(m); } }); }
