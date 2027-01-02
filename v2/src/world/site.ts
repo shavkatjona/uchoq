@@ -3,7 +3,7 @@ import { canvas, rng, tex } from '../util';
 import { MASTS, world } from './field';
 import { Blades, type Flat } from './blades';
 import { inAir } from './sky';
-import { Kit, casts, shade, skin, type Skin } from './kit';
+import { Kit, casts, shade, skin, slim, type Skin } from './kit';
 import { Things } from './things';
 import { controlTower } from './tower';
 import { SHELTERS, shelter, turnOf } from './shelter';
@@ -125,5 +125,5 @@ const NEAR = [0, 1, 2].map(() => new Kit()); for (const [i, [u, v, side]] of SHE
       float a_ = position.x / 3., w_ = sin(position.x * 2.6 - time * 4.2 + position.y * .6) * .2 * a_ + sin(position.x * 5.1 - time * 6.7) * .06 * a_; transformed.z += w_; transformed.y -= a_ * a_ * .35; transformed.x *= .94;`).replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(vec3(-(cos(position.x * 2.6 - time * 4.2 + position.y * .6) * .52 * position.x / 3.), 0., 1.));'); }, 'flag'));
     m.position.set(-772, 10.1, -409); m.rotation.y = .5; m.userData.time = u.time; this.flag = m; this.group.add(m);
   }
-  update(t: number, eye: THREE.Vector3, cam?: THREE.Camera) { const e = this.group.worldToLocal(this.local.copy(eye)); this.things.update(e); this.moves.update(t, e); fleet.update(e, cam); this.green.update(t, e); this.blades.update(t, e); const seen = e.length() < 18000; for (const o of this.halls) { o.visible = seen; /* further off a hangar is thinner than a dot */ casts(o, e); } if (this.spin) this.spin.rotation.y = -t * .9; for (const c of this.close) if (c.o.visible = Math.hypot(e.x - c.u, e.y, e.z + c.v) < c.far) casts(c.o, e); if (this.flag) (this.flag.userData.time as { value: number }).value = t; for (const b of this.beacon) b.visible = t % 1.6 < .8; }
+  update(t: number, eye: THREE.Vector3, cam?: THREE.Camera) { const e = this.group.worldToLocal(this.local.copy(eye)); this.things.update(e); this.moves.update(t, e); fleet.update(e, cam); this.green.update(t, e); this.blades.update(t, e); const seen = e.length() < 18000; for (const o of this.halls) { o.visible = seen; /* further off a hangar is thinner than a dot */ if (seen) slim(o, e); casts(o, e); } if (this.spin) this.spin.rotation.y = -t * .9; for (const c of this.close) if (c.o.visible = Math.hypot(e.x - c.u, e.y, e.z + c.v) < c.far) casts(c.o, e); if (this.flag) (this.flag.userData.time as { value: number }).value = t; for (const b of this.beacon) b.visible = t % 1.6 < .8; }
 }
