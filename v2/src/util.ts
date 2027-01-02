@@ -28,17 +28,17 @@ export let anisotropy = 8;
 export const setAnisotropy = (n: number) => { anisotropy = n; };
 export function tex(url: string, o: { srgb?: boolean; repeat?: boolean; flip?: boolean } = {}) {
   let t = texs.get(url);
-  if (!t) texs.set(url, t = track((async () => {
+  if (!t) { texs.set(url, t = track((async () => {
     const b = await createImageBitmap(await (await get(url)).blob(), { imageOrientation: o.flip ? 'flipY' : 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
     const x = new THREE.Texture(b); x.flipY = false; x.colorSpace = o.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; x.anisotropy = anisotropy;
     if (o.repeat) x.wrapS = x.wrapT = THREE.RepeatWrapping;
     x.needsUpdate = true; return x;
-  })()));
+  })())); t.catch(() => texs.delete(url)); } /* what failed is asked for anew the next time */
   return t;
 }
 const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), glbs = new Map<string, Promise<THREE.Group>>();
 export const raw = (url: string) => track(get(url).then((r) => r.arrayBuffer()));
-export function glb(url: string) { let g = glbs.get(url); if (!g) glbs.set(url, g = track(get(url).then((r) => r.arrayBuffer()).then((b) => gl.parseAsync(b, '')).then((x) => x.scene))); return g; }
+export function glb(url: string) { let g = glbs.get(url); if (!g) { glbs.set(url, g = track(get(url).then((r) => r.arrayBuffer()).then((b) => gl.parseAsync(b, '')).then((x) => x.scene))); g.catch(() => glbs.delete(url)); } return g; }
 export const bin = (url: string, packed: boolean) => track(get(url).then(async (r) => {
   const b = new Uint8Array(await r.arrayBuffer());
   // some servers unpack .bin by themselves
