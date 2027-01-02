@@ -1,3 +1,4 @@
+import { loops } from './headbox';
 import { JetLights } from './lights';
 import { sheet } from '../world/weather';
 import { Wet } from './wet';
@@ -25,7 +26,7 @@ export class JetModel {
     this.skin.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.own); opened(s); }; lit(misty(this.skin));
     const lamp = (c: number) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0, roughness: .2 }); this.lamps = { lampR: lamp(0xff1808), lampG: lamp(0x10ff50), lampW: lamp(0xfff2dd), lampS: lamp(0xff2010) }; for (const m of Object.values(this.lamps)) this.bends(m);
     this.root.add(g); g.traverse((o) => { if (o.name && !o.name.startsWith('m_') && !(o as THREE.Mesh).isMesh) { this.parts[o.name] = o; this.rest[o.name] = o.quaternion.clone(); this.at[o.name] = o.position.clone(); } const m = o as THREE.Mesh; if (!m.isMesh) return; const k = (m.material as THREE.Material).name; m.material = k === 'glass' ? this.glass : this.lamps[k] ?? this.skin; m.castShadow = k === 'jet'; m.receiveShadow = true; if (k === 'glass') { m.renderOrder = 5; this.panes.push(m); } });
-    this.struts(); this.lighten(g, lo); if (this.id === 'f14') this.plates(); this.fire(); this.lights.find(this.lamps, f14 ? [] : this.id === 'f22' ? [new THREE.Vector3(0, .1, 17.2)] : [new THREE.Vector3(0, .55, 14.3)]); return this;
+    this.struts(); this.lighten(g, lo); if (this.id === 'f14') { this.plates(); this.curtains(); } this.fire(); this.lights.find(this.lamps, f14 ? [] : this.id === 'f22' ? [new THREE.Vector3(0, .1, 17.2)] : [new THREE.Vector3(0, .55, 14.3)]); return this;
   }
   /** Each part also has a coarse list of triangles over the same corners (tools/lo.mjs): the shadow is thrown by it, and from afar the jet is drawn with it. */
   private lighten(g: THREE.Object3D, b: ArrayBuffer) {
@@ -90,6 +91,11 @@ export class JetModel {
   /** The seat and panel seen from outside; the real cockpit takes their place once the pilot is near. */
   crew(on: boolean) { const o = this.parts.crew; if (!o) return; o.visible = on; if (this.id === 'f14') (this.rear ??= this.behind(o)).visible = !on; }
   private rear: THREE.Object3D | null = null;
+  /** F-14: the plain orange loops over both seats give way to banded ones. The old ones are found by their place on the picture of the skin. */
+  private curtains() {
+    const o = this.parts.crew; if (!o) return; o.traverse((c) => { const m = c as THREE.Mesh; if (!m.isMesh || !m.geometry.index || !m.geometry.attributes.uv) return; const u = m.geometry.attributes.uv, ix = m.geometry.index, old = (i: number) => Math.abs(u.getX(i) - .97) < .002 && u.getY(i) > .788 && u.getY(i) < .799; for (let i = 0; i < ix.count; i += 3) if (old(ix.getX(i)) && old(ix.getX(i + 1))) { const k = ix.getX(i); ix.setX(i + 1, k); ix.setX(i + 2, k); } ix.needsUpdate = true; });
+    this.root.updateMatrixWorld(true); const g = loops(), t = lit(misty(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .6 }))); for (const [y, z] of [[1.175, 5.165], [1.235, 6.865]]) { const q = new THREE.Mesh(g, t); q.castShadow = q.receiveShadow = true; q.position.set(0, y, z); this.root.add(q); q.updateMatrixWorld(true); if (z < 6) o.attach(q); }
+  }
   /** F-14: what lies behind the pilot's own seat, the second man's panel, rails and seat; it stays when the cockpit takes the place of the front. */
   private behind(o: THREE.Object3D) {
     const all = new THREE.Group(), meshes: THREE.Mesh[] = []; this.root.updateMatrixWorld(true); const back = this.root.matrixWorld.clone().invert(); o.traverse((c) => { const m = c as THREE.Mesh, t = m.material as THREE.MeshPhysicalMaterial; if (m.isMesh && m.geometry.index && t.isMeshStandardMaterial && !t.isMeshPhysicalMaterial) meshes.push(m); });
