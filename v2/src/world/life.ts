@@ -44,7 +44,7 @@ export class Life {
   group = new THREE.Group(); roads: Road[] = []; private tiles = new Map<string, { g: THREE.Group; homes: Lot[]; dark?: THREE.Mesh; leaf?: THREE.Object3D; wood?: THREE.Object3D; line?: THREE.Object3D; track?: THREE.Mesh; todo?: () => void; x: number; z: number; smoke: number[] }>(); private strips: { m: THREE.Object3D; at: THREE.Vector3; far: number }[] = [];
   private by = new Set<number>(); private cars: { r: Road; s: number; v: number; off: number; big: boolean; l: number; h: number }[] = []; private small!: THREE.InstancedMesh; private big!: THREE.InstancedMesh; private smoke!: THREE.Mesh; private fumes = new THREE.InstancedBufferAttribute(new Float32Array(COLUMNS * PUFFS * 4), 4); private t = { value: 0 }; private next = 0;
   constructor(private height: (x: number, z: number) => number, roads: { k: number; p: [number, number][] }[]) { this.roads = roads.map((r) => pave(r.k, r.p, height)); for (const r of this.roads) for (let i = 0; i < r.n - 1; i++) for (const f of [0, .5]) for (const e of r.k > 2 ? [-.4, 0, .4] : [0]) { const dx = r.p[i * 3 + 3] - r.p[i * 3], dz = r.p[i * 3 + 5] - r.p[i * 3 + 2]; this.by.add(this.key(r.p[i * 3] + dx * f - dz * e, r.p[i * 3 + 2] + dz * f + dx * e)); } }
-  private land!: Lent; private town!: Uint8ClampedArray; private wide!: Uint8ClampedArray; private old = new Set<number>();
+  private land!: Lent; private town!: Uint8ClampedArray; private wide!: Uint8ClampedArray; private reach = 25600; private old = new Set<number>();
   /** True when a road passes within about `d` metres. */
   onRoad(x: number, z: number, d: number) { for (let a = -d; a <= d; a += 7) for (let b = -d; b <= d; b += 7) if (this.by.has(this.key(x + a, z + b))) return true; return false; }
   /** The nearest point of a road's middle, 2.5 km away at most. */
@@ -95,12 +95,14 @@ export class Life {
   }
   /** A house found on the satellite picture, for the square it stands in. */
   give(x: number, z: number, yaw: number, yard: Yard | null, narrow: boolean, px: number, pz: number) { const k = Math.floor(x / TILE) + ',' + Math.floor(z / TILE); (this.given.get(k) ?? this.given.set(k, []).get(k)!).push({ x, z, yaw, yard, narrow, px, pz }); }
+  /** A map of the towns over more ground, in dots of 50 m. */
+  spread(wide: Uint8ClampedArray, reach: number) { this.wide = wide; this.reach = reach; }
   start(land: Lent, town: Uint8ClampedArray, wide: Uint8ClampedArray, open: Uint8ClampedArray, close: Uint8ClampedArray) { this.land = land; this.town = town; this.wide = wide; this.lay(); this.bridges(); this.fleet(); this.ovens(); void this.dress(); this.group.add((this.shrubs = new Shrubs({ height: land.height, sunAt: land.sunAt, wild: (x, z) => { if (Math.max(Math.abs(x), Math.abs(z)) < 5000) { const u = Math.abs(x * .973 - z * .2315), v = Math.abs(x * .2315 + z * .973); return (u > 1420 || v > 900) && v > 45 && close[Math.floor((z + 5120) / 20) * 512 + Math.floor((x + 5120) / 20)] && !this.old.has(this.key(x, z)) && this.built(x, z) < .1 && !this.onRoad(x, z, 7) ? 1 : 0; } const [s, t] = strip(x, z), i = Math.floor(s / 50), j = Math.floor((8000 - t) / 50); return i < 0 || j < 0 || i > 1023 || j > 319 ? 0 : open[j * 1024 + i] && this.built(x, z) < .1 && !this.onRoad(x, z, 7) && this.toRiver(x, z) > 30 ? open[j * 1024 + i] / 255 : 0; } })).group); }
   private key(x: number, z: number) { return Math.round(x / 14) * 65536 + Math.round(z / 14); }
   /** How thickly built a place is, 0 to 1. */
   private built(x: number, z: number) {
     const [s, t] = strip(x, z), i = Math.floor(s / 25), j = Math.floor((8000 - t) / 25), k = clamp((s - 500) / 2000) * clamp((51100 - s) / 2100) * clamp((7950 - Math.abs(t)) / 1050), a = k > 0 && i >= 0 && j >= 0 && i < 2048 && j < 640 ? this.town[j * 2048 + i] / 255 : 0; if (k >= 1) return a;
-    const p = Math.floor((x + 25600) / 50), q = Math.floor((z + 25600) / 50), b = p < 0 || q < 0 || p > 1023 || q > 1023 || Math.max(Math.abs(x), Math.abs(z)) > 24400 ? 0 : this.wide[q * 1024 + p] / 255; return b + (a - b) * k * k * (3 - 2 * k); // the strip's own map where there is one, the wider one elsewhere, as in the land's shader
+    const R = this.reach, n = R / 25, p = Math.floor((x + R) / 50), q = Math.floor((z + R) / 50), b = p < 0 || q < 0 || p >= n || q >= n || Math.max(Math.abs(x), Math.abs(z)) > R - 1200 ? 0 : this.wide[q * n + p] / 255; return b + (a - b) * k * k * (3 - 2 * k); // the strip's own map where there is one, the wider one elsewhere, as in the land's shader
   }
   /** One square kilometre of houses, each on a plot that the land's shader paints. */
   private settle(tx: number, tz: number) {
