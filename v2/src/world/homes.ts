@@ -3,18 +3,20 @@ import { open_, PHONE, raw, tex } from '../util';
 import { inAir } from './sky';
 
 /** Village houses and yards made by tools/homes.py: light bodies that wear pictures of full models. `far`: only walls and roofs; `all`: with eaves, porches, sheds, chimneys too. */
-export interface Home { name: string; dim: [number, number, number, number]; far: THREE.BufferGeometry; all: THREE.BufferGeometry }
+export interface Home { name: string; dim: [number, number, number, number]; /** Only the large faces, for whoever is further off than some 600 m. */ mid: THREE.BufferGeometry; far: THREE.BufferGeometry; all: THREE.BufferGeometry }
 interface Raw { name: string; dim: [number, number, number, number]; far: number; p: number[]; n: number[]; u: number[]; i: number[] }
 const H = (a: number, b: number) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
 /** Roofs as they are after some years, linear: most are grey asbestos sheets or zinc, the painted ones are faded. */
 export const ROOFS = [[.30, .30, .285], [.35, .345, .33], [.245, .24, .23], [.33, .32, .30], [.42, .43, .43], [.24, .165, .12], [.27, .12, .09], [.19, .24, .29], [.165, .22, .17], [.29, .27, .24]];
 /** Walls, linear, by the same number the shader takes from the place: whitewash, cream, clay, pale blue, cement, ochre. */
 export const WALLS = `vec3 wallTone(float i) { return i < .30 ? vec3(.53, .51, .465) : i < .48 ? vec3(.50, .43, .325) : i < .64 ? vec3(.37, .30, .22) : i < .76 ? vec3(.41, .455, .455) : i < .90 ? vec3(.36, .35, .33) : vec3(.45, .345, .255); }`;
+/** The largest triangles, until they make up this share of the whole surface. */
+const large = (p: number[], i: number[], share: number) => { const t: [number, number][] = []; let sum = 0; for (let k = 0; k < i.length; k += 3) { const [a, b, c] = [i[k] * 3, i[k + 1] * 3, i[k + 2] * 3], ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2], s = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx); t.push([s, k]); sum += s; } t.sort((a, b) => b[0] - a[0]); const o: number[] = []; let got = 0; for (const [s, k] of t) { if (got > sum * share) break; got += s; o.push(i[k], i[k + 1], i[k + 2]); } return o; };
 export class Homes {
   houses: Home[] = []; yards: Home[] = []; mat!: THREE.Material; /** False until the pictures are there, after the first screen. */ ready = false; done!: Promise<void>;
   async load() {
     const l = JSON.parse(new TextDecoder().decode(await raw('land/homes.json'))) as Raw[];
-    for (const r of l) { const all = new THREE.BufferGeometry(); all.setAttribute('position', new THREE.Float32BufferAttribute(r.p, 3)); all.setAttribute('normal', new THREE.Float32BufferAttribute(r.n, 3)); all.setAttribute('uv', new THREE.Float32BufferAttribute(r.u, 2)); all.setIndex(r.i); all.computeBoundingSphere(); const far = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv']) far.setAttribute(k, all.getAttribute(k)); far.setIndex(r.i.slice(0, r.far)); far.boundingSphere = all.boundingSphere; (r.name.startsWith('yard') ? this.yards : this.houses).push({ name: r.name, dim: r.dim, far, all }); }
+    for (const r of l) { const all = new THREE.BufferGeometry(); all.setAttribute('position', new THREE.Float32BufferAttribute(r.p, 3)); all.setAttribute('normal', new THREE.Float32BufferAttribute(r.n, 3)); all.setAttribute('uv', new THREE.Float32BufferAttribute(r.u, 2)); all.setIndex(r.i); all.computeBoundingSphere(); const far = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv']) far.setAttribute(k, all.getAttribute(k)); far.setIndex(r.i.slice(0, r.far)); far.boundingSphere = all.boundingSphere; const mid = far.clone(); for (const k of ['position', 'normal', 'uv']) mid.setAttribute(k, all.getAttribute(k)); mid.setIndex(large(r.p, r.i.slice(0, r.far), .965)); mid.boundingSphere = all.boundingSphere; (r.name.startsWith('yard') ? this.yards : this.houses).push({ name: r.name, dim: r.dim, mid, far, all }); }
     this.done = this.dress();
   }
   private async dress() {
