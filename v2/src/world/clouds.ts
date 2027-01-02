@@ -8,10 +8,12 @@ interface Puff { x: number; y: number; z: number; r: number; turn: number; tile:
 interface Cloud { x: number; z: number; w: number; base: number; top: number; all: Puff[]; main: number }
 const BASE = 2050, far = PHONE ? 52000 : 64000;
 function grow(r: () => number, x: number, z: number, w: number): Cloud {
-  const base = BASE + (r() - .5) * 90, H = Math.min(w * .8, 420 + w * .24) * (.45 + r() * .5) + 50, yaw = .5 + (r() - .5) * .7, c = Math.cos(yaw), s = Math.sin(yaw), all: Puff[] = [], add = (a: number, y: number, b: number, q: number) => all.push({ x: x + a * c + b * s, y: base + y, z: z - a * s + b * c, r: q, turn: (r() - .5) * 1.1, tile: Math.floor(r() * 4), sun: 1, n: [0, 1, 0] });
+  const base = BASE + (r() - .5) * 90, kind = r(), H = Math.min(w * .8, 420 + w * .24) * (w < 700 ? .22 + .62 * kind * kind : .42 + .5 * kind) + 40, thin = w < 700 ? .34 + .3 * r() : .62, yaw = .5 + (r() - .5) * .7, c = Math.cos(yaw), s = Math.sin(yaw), all: Puff[] = [], add = (a: number, y: number, b: number, q: number) => all.push({ x: x + a * c + b * s, y: base + y, z: z - a * s + b * c, r: q, turn: (r() - .5) * 1.1, tile: Math.floor(r() * 4), sun: 1, n: [0, 1, 0] });
   // towers, the highest near the middle, each a pile that gets narrower
-  const towers = w < 260 ? 1 + Math.round(r() * 1.4) : 3 + Math.round(w / 230 + r() * 2); const T: [number, number, number, number][] = []; for (let i = 0; i < towers; i++) { const a = r() * 6.283, q = i ? Math.sqrt(r()) * .78 : .1, h = H * (1 - .75 * q * q) * (.55 + .45 * r()), t = Math.min(w * (.34 + .2 * r()), h * .7 + 70); T.push([Math.cos(a) * q * w, Math.sin(a) * q * w * .62, h, t]); }
+  const towers = w < 260 ? 2 + Math.round(r() * 2) : 4 + Math.round(w / 230 + r() * 3); const T: [number, number, number, number][] = []; for (let i = 0; i < towers; i++) { const a = r() * 6.283, q = i ? Math.sqrt(r()) * .78 : .1, h = H * (1 - .75 * q * q) * (.4 + .6 * r()), t = Math.min(w * (.24 + .2 * r()), h * .7 + 60); T.push([Math.cos(a) * q * w, Math.sin(a) * q * w * thin, h, t]); }
   for (const [a, b, h, t] of T) { const k = Math.max(1, Math.round(h / (t * .75))); for (let i = 0; i < k; i++) { const f = k === 1 ? .35 : i / (k - 1), q = t * (1.1 - .42 * f); add(a + (r() - .5) * t * .4, Math.max(q * .28, h * f - q * .35), b + (r() - .5) * t * .4, q); } }
+  // one level floor under them all, with torn bits at its rim
+  for (let i = 0, n = 4 + Math.round(Math.min(w / 190, 7)); i < n; i++) { const a = (i + r() * .7) / n * 6.283, q = .3 + .55 * r(), t = Math.min(w * .28, 60 + H * .5) * (1.15 - .5 * q) * (.75 + .5 * r()) + 14; add(Math.cos(a) * q * w, t * (.05 + .16 * r()), Math.sin(a) * q * w * thin, t); }
   const main = all.length; for (let i = 0; i < main * (PHONE ? .7 : 1.1); i++) { const p = all[Math.floor(r() * main)], e = Math.acos(1 - r() * 1.15), g = r() * 6.283, q = p.r * (.4 + .3 * r()), d = p.r * .74, y = p.y - base + Math.cos(e) * d; if (y < q * .15) continue; all.push({ x: p.x + Math.sin(e) * Math.cos(g) * d, y: base + y, z: p.z + Math.sin(e) * Math.sin(g) * d, r: q, turn: r() * 6.283, tile: Math.floor(r() * 4), sun: 1, n: [0, 1, 0] }); }
   const top = Math.max(...all.map((p) => p.y + p.r)) - base, my = base + top * .3;
   for (const p of all) { let way = 0; for (let i = 0; i < main; i++) { const o = all[i]; if (o === p) continue; const a = o.x - p.x, b = o.y - p.y, d = o.z - p.z, l = a * SUN.x + b * SUN.y + d * SUN.z; if (l < 0) continue; const m = a * a + b * b + d * d - l * l, R = o.r * .72; if (m < R * R) way += Math.min(l + R * .5, 2 * Math.sqrt(R * R - m)); } p.sun = .34 + .66 * Math.exp(-way / 420); const v = new THREE.Vector3((p.x - x) / w, (p.y - my) / (top * .6), (p.z - z) / w).normalize(); p.n = [v.x, v.y, v.z]; }
@@ -23,7 +25,7 @@ const sky: Cloud[] = (() => {
   for (let n = 0; l.length < want && n < want * 30; n++) {
     const along = (r() - .5) * 150000, row = Math.round((r() - .5) * 30) * 4600 + (r() - .5) * 1500, x = 18000 + along * c - row * s, z = -6000 + along * s + row * c, m = patch(x / 13000, z / 13000); if (r() > smooth(.25, .62, m)) continue;
     const w = 230 + 2500 * r() ** 2.3 * (.3 + .7 * m), k = BASE / SUN.y, sx = x - SUN.x * k, sz = z - SUN.z * k; if (Math.hypot(x, z) < 5200 + w || Math.hypot(sx, sz) < 3600 + w || l.some((o) => Math.hypot(o.x - x, o.z - z) < (o.w + w) * .8)) continue;
-    l.push(grow(r, x, z, w));
+    l.push(grow(rng(900 + l.length), x, z, w)); // a cloud's own numbers: its shape may change without moving the others
   }
   return l;
 })();
@@ -52,8 +54,8 @@ export class Clouds {
         a *= smoothstep(-.03, .13, h + (t.b - .5) * .10) * smoothstep(.15, 1.1, by) * (1. - smoothstep(${(far * .72).toFixed(0)}., ${far}., l)); if (a < .006) discard;
         // the picture knows from which side light gets in: right and top, left and bottom, and how much in all
         vec2 e = (t.rg - .5) / .6; vec3 s = vec3(dot(uSun, X), dot(uSun, Y), dot(uSun, Z)), d = normalize(w - cameraPosition); float mu = dot(d, uSun), sun = mix(k.y, .30 + .2 * k.y, under), heap = smoothstep(-.7, .8, dot(normalize(out_ + Z * .35), uSun));
-        float lit = clamp(t.b * (.80 + .42 * s.z) + .46 * (e.x * s.x + e.y * s.y), .02, 1.15) * mix(.45, 1., heap) * mix(.58, 1., smoothstep(-.02, .42, h)) * sun; vec3 c = vec3(1., .96, .90) * ${(S * .40).toFixed(2)} * lit * uBeam;
-        c += uVault * (vec3(.56, .65, .80) * ${(S * .125).toFixed(2)} * (.35 + .75 * t.b) * (.72 + .28 * e.y) * (.55 + .45 * smoothstep(0., .5, h)) + vec3(.42, .38, .30) * ${(S * .035).toFixed(2)} * (1. - .5 * e.y) * (1. - smoothstep(0., .5, h)));
+        float lit = clamp(t.b * (.80 + .42 * s.z) + .46 * (e.x * s.x + e.y * s.y), .02, 1.15) * mix(.45, 1., heap) * mix(.30, 1., smoothstep(-.02, .46, h + (t.b - .5) * .16)) * sun; vec3 c = vec3(1., .96, .90) * ${(S * .40).toFixed(2)} * lit * uBeam;
+        c += uVault * (vec3(.56, .65, .80) * ${(S * .125).toFixed(2)} * (.35 + .75 * t.b) * (.72 + .28 * e.y) * (.50 + .50 * smoothstep(0., .5, h)) + vec3(.34, .34, .32) * ${(S * .035).toFixed(2)} * (1. - .5 * e.y) * (1. - smoothstep(0., .5, h)));
         c += uBeam * vec3(1., .95, .86) * ${(S * .20).toFixed(2)} * pow(max(mu, 0.), 7.) * (.35 + .65 * sun) * (1. - .75 * a); // sun through the thin rim
         gl_FragColor = vec4(hazed(c, cameraPosition, w), a);
         #include <tonemapping_fragment>
