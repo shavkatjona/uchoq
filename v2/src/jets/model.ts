@@ -48,7 +48,7 @@ export class JetModel {
   private whole: THREE.Mesh | null = null; private hid: THREE.Object3D[] = [];
   /** A parked jet hundreds of metres away: its coarse skin joined into one mesh as it stands now, with the canopy; the small things are left out. Two draw calls instead of thirty. Layers, not `visible`, which others switch. */
   apart(on: boolean) {
-    if (on === !!this.whole) return; if (!on) { for (const o of this.hid) o.layers.set(0); this.hid = []; this.root.remove(this.whole!); this.whole!.geometry.dispose(); this.whole = null; return; }
+    if (on === !!this.whole || on && !this.root.visible) return; if (!on) { for (const o of this.hid) o.layers.set(0); this.hid = []; this.root.remove(this.whole!); this.whole!.geometry.dispose(); this.whole = null; return; }
     this.coarse(true); this.root.updateWorldMatrix(true, true); const back = this.root.matrixWorld.clone().invert(), P: number[] = [], N: number[] = [], U: number[] = [], L: number[] = [], to = new THREE.Matrix4(), nm = new THREE.Matrix3(); let size = 0;
     this.root.traverseVisible((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; const t = m.material as THREE.MeshStandardMaterial, glass = (t as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial; if (glass) return; this.hid.push(m); if (t !== this.skin) return;
       const q = m.geometry, { position: p, normal: n, uv: u, aLeg: l } = q.attributes, ix = q.index!, end = Math.min(ix.count, q.drawRange.start + q.drawRange.count); to.multiplyMatrices(back, m.matrixWorld); nm.getNormalMatrix(to); const flip = to.determinant() < 0; size = l?.itemSize ?? size;
