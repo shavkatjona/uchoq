@@ -3,7 +3,7 @@ import { clamp } from './maths';
 
 /** `gas` 1 open it, -1 close it. `stick` 1 move it all round, 2 pull it. */
 export interface Ask { gas: -1 | 0 | 1; brake: boolean; stick: 0 | 1 | 2; }
-export interface Now { step: string; /** knots over the ground and through the air */ gs: number; kt: number; lever: number; ground: boolean; agl: number; app: number; cruise: number; /** the card asks for the nose to come up before the touch */ nose?: boolean; /** no faster than this on the way back */ top?: number; /** no slower than this there */ least?: number; /** what the words say about the throttle in the last seconds: 1 more, -1 less */ power?: -1 | 0 | 1; /** something else holds the speed */ held: boolean; braking: boolean; airbrake: boolean; /** metres to the stop line */ line: number; }
+export interface Now { step: string; /** knots over the ground and through the air */ gs: number; kt: number; lever: number; ground: boolean; agl: number; app: number; cruise: number; /** the card asks for the nose to come up before the touch */ nose?: boolean; /** no faster than this on the way back */ top?: number; /** no slower than this there */ least?: number; /** what the words say about the throttle in the last seconds: 1 more, -1 less */ power?: -1 | 0 | 1; /** the jet stands although the throttle is open a little */ stuck?: boolean; /** something else holds the speed */ held: boolean; braking: boolean; airbrake: boolean; /** metres to the stop line */ line: number; }
 const GROUND = /^(taxi|line|vacate|home|offback|short)$/;
 /** `was` is the last call: one that stands goes out only at a second limit further on, so that it does not flicker when the speed hovers at the first. */
 export function asks(n: Now, was: Ask | null = null): Ask {
@@ -12,7 +12,7 @@ export function asks(n: Now, was: Ask | null = null): Ask {
   /** Too fast: first the throttle, and only once it is shut the brake. */
   const slower = (brake = true) => { if (open) a.gas = -1; else a.brake = brake; };
   if (s === 'check') a.stick = 1;
-  else if (GROUND.test(s) && n.ground) { if (n.gs > (fast ? 22 : 27)) slower(); else if (n.gs < 3 && n.lever < .1) a.gas = 1; }
+  else if (GROUND.test(s) && n.ground) { if (n.gs > (fast ? 22 : 27)) slower(); else if (n.stuck || n.gs < 3 && n.lever < .1) a.gas = 1; }
   else if (s === 'hold') { if (n.line > 45 && n.gs < 3 && n.lever < .1) a.gas = 1; else if (n.line < 45) { if (open) a.gas = -1; a.brake = true; } }
   else if (s === 'run') { a.brake = !n.braking; if (n.lever < .4) a.gas = 1; }
   else if (s === 'roll') { if (n.lever < .95) a.gas = 1; }

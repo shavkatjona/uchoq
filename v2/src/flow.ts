@@ -93,6 +93,7 @@ export class Flow {
     const f = this.f; this.t += dt; this.loss += ((this.kt - f.cas * KT) / Math.max(dt, .001) - this.loss) * Math.min(1, dt * 1.5); this.kt = f.cas * KT; this.still = f.vel.length() < .3 && f.onGround ? this.still + dt : 0; this.out = Math.hypot(f.pos.x - WAYPOINT.x, f.pos.z - WAYPOINT.z); this.toField = Math.hypot(f.pos.x, f.pos.z);
     const c = f.c; this.seen[0] = Math.max(this.step.id === 'check' ? this.seen[0] : 0, c.pitch); this.seen[1] = Math.max(this.step.id === 'check' ? this.seen[1] : 0, -c.pitch); this.seen[2] = Math.max(this.step.id === 'check' ? this.seen[2] : 0, c.roll); this.seen[3] = Math.max(this.step.id === 'check' ? this.seen[3] : 0, -c.roll);
     { const level = this.step.id === 'final' && !f.onGround && f.agl < 22 && f.vel.y > -.9; this.float = level ? this.float + dt : Math.max(0, this.float - dt); }
+    { const c = f.c, v = f.vel.length() * KT, wants = f.onGround && /^(taxi|vacate|home|short|offback|line)$/.test(this.step.id) && c.throttle >= .1 && c.brake < .05 && !c.park; this.stood = !wants || v > (this.stuck ? 4 : 1) ? 0 : this.stood + dt; }
     this.hop = this.step.id === 'slow' && !f.onGround ? this.hop + dt : 0;
     if (this.step.id === 'slow' && f.onGround && f.vel.length() > 14 && Math.abs(field(f.pos)[1]) > RUNWAY.width / 2) this.ran = true;
     // not down by the middle of the runway, or climbing away again: once more round
@@ -177,6 +178,8 @@ export class Flow {
     const was = this.told; if (a > (was === 3 ? 18 : 25)) this.told = 3; else if (b.d > 300 && Math.abs(e) > (Math.sign(e) === was ? 2.5 : b.d < 3500 ? 4 : 6)) this.told = e > 0 ? 1 : -1; else this.told = a > (was === 2 || was === 3 ? 4 : 10) ? 2 : 0;
     return this.told === 3 ? ', og‘ish katta: qanotni tekislang' : this.told === 2 ? ', qanotni tekislang' : this.told ? `, ${d}° ${e > 0 ? 'o‘ngga' : 'chapga'}` : '';
   }
+  /** The throttle is open a little and the jet still does not roll: wheels sink into the grass, in rain deeper. */
+  get stuck() { return this.stood > 3; } private stood = 0;
   /** Speed lost, knots a second. */
   private loss = 0;
   /** On final with the throttle shut and the speed running away below the approach speed: the engines need some seconds, so the word comes before the speed is low. */
