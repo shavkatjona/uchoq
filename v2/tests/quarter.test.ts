@@ -11,3 +11,7 @@ test('yards stand clear of the wide roads and of each other', () => {
 test('squares side by side hold the same yards as one large one', () => {
   const all = yards(0, 0, 2000, 1000).map((y) => y.id).sort(), two = [...yards(0, 0, 1000, 1000), ...yards(1000, 0, 2000, 1000)].map((y) => y.id).sort(); expect(two).toEqual(all); expect(new Set(all).size).toBe(all.length);
 });
+test('which quarters lie across their neighbours does not hang on rounding', () => {
+  let across = 0, least = 1; for (let i = -75; i <= 75; i++) for (let j = -75; j <= 75; j++) { const s = Math.sin(i * 1.848 + j * 2.58719 + .09); least = Math.min(least, Math.abs(s)); if (s > 0) across++; } // the graphics chip has 32 bits only
+  expect(least).toBeGreaterThan(.03); expect(across / 151 ** 2).toBeGreaterThan(.4); expect(across / 151 ** 2).toBeLessThan(.6);
+});

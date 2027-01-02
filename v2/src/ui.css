@@ -112,6 +112,8 @@ html.tall { height: auto; overflow-y: auto; } html.tall body { height: calc(100v
 @media (max-width: 345px) and (orientation: portrait) { .fields h2 { font-size: 21px; } .fields { top: calc(14px + var(--t)); bottom: calc(14px + var(--b)); } }
 /* small phones held upright: while the radio speaks, the card keeps only its heading and the live line, or one lies over the other */
 @media (orientation: portrait) and (max-height: 620px) { #ui:has(.radio:not(.off)) .card p:not(.live) { display: none; } }
+@media (orientation: portrait) and (max-height: 680px) { .card.low p:not(.live) { display: none; } }
+@media (orientation: portrait) and (max-height: 580px) { .flyp .card { padding: 8px 12px; } .flyp .card p { font-size: 15px; line-height: 1.25; } }
 /* on the narrowest phones the radio line wraps beside the column of buttons, not under it */
 @media (max-width: 345px) and (orientation: portrait) { #ui .radio { left: 12px; transform: none; width: calc(100vw - 88px); } }
 /* on a narrow sideways phone the row of round buttons reaches over the card: its first two lines end before them */

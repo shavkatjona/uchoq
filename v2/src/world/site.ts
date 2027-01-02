@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { canvas, rng, tex } from '../util';
+import { canvas, rng, shown_, tex } from '../util';
 import { MASTS, world } from './field';
 import { Blades, type Flat } from './blades';
 import { inAir } from './sky';
@@ -109,13 +109,12 @@ const NEAR = [0, 1, 2].map(() => new Kit()); for (const [i, [u, v, side]] of SHE
   }
   moves!: Moves; private green = new Green(); private blades = new Blades(); private dark!: THREE.Material;
   /** Trees in rows along the roads and round the houses, never on a road or in a wall. */
-  async grow(flats: Flat[]) {
+  grown!: Promise<void>; grow(flats: Flat[]) {
     const q = rng(41), l: Tree[] = [], r1 = (u: number) => 446 + .25 * (u + 1230), free = (u: number, v: number, k: number) => offRoad(u, v) > 2.2 && v > 400 && !(u > -990 && u < -768 && v < 432) && FOOT.every(([a, b, y, w, d]) => { const x = u - a, z = v - b, c = Math.cos(y), s = Math.sin(y), e = k === 1 ? 4.6 : 2.6; return Math.abs(x * c + z * s) > w / 2 + e || Math.abs(z * c - x * s) > d / 2 + e; }) && l.every((t) => Math.hypot(t[0] - u, t[1] - v) > (k === 1 || t[2] === 1 ? 6.5 : 3)), add = (u: number, v: number, k: number, z = 1) => { if (q() > .07 && free(u, v, k)) l.push([u + q() * .6, v + q() * .6, k, z]); };
     for (let u = -1222; u < -655; u += 5.2) add(u, r1(u) + 12, 0); for (let u = -1222; u < -655; u += 11) add(u, r1(u) - 7.5, 1, .9); // along the fence and across the road from it
     for (let u = -1440; u < -1210; u += 10) { add(u, 528.5 + .25 * (u + 1392), 1); add(u, 595 + .25 * (u + 1392), 1, .85); } for (let v = 384; v < 470; v += 5) { add(-1106.5, v, 0, .9); add(-1093.5, v, 0, .9); } for (let v = 420; v < 560; v += 7) add(-759.5, v, 2); for (let v = 500; v < 600; v += 6) add(-1448, v, 0);
     for (const [a, b, y, w, d] of FOOT) { if (a < -1460 || a > -690 || b < 410) continue; const c = Math.cos(y), s = Math.sin(y); for (let x = -w / 2 + 2; x < w / 2; x += 8.5) for (const e of [-1, 1]) { const z = e * (d / 2 + (e > 0 ? 6.2 : 7)); add(a + x * c - z * s, b + x * s + z * c, q() < .45 ? 2 : 1, .6 + q() * .3); } }
-    await this.green.plant(l);
-    this.group.add(this.blades.make(await tex('land/near.webp', { srgb: true }), world, flats, FOOT, l.map((t) => [t[0], t[1], t[2], t[3] ?? 1] as const)));
+    this.grown = shown_.then(async () => { await this.green.plant(l); this.group.add(this.blades.make(await tex('land/near.webp', { srgb: true }), world, flats, FOOT, l.map((t) => [t[0], t[1], t[2], t[3] ?? 1] as const))); }); this.grown.catch(() => 0);
   }
   faces = 0; private halls: THREE.Object3D[] = []; things!: Things; private local = new THREE.Vector3();
   /** The flag of Uzbekistan by the squadron's door. */
@@ -125,5 +124,5 @@ const NEAR = [0, 1, 2].map(() => new Kit()); for (const [i, [u, v, side]] of SHE
       float a_ = position.x / 3., w_ = sin(position.x * 2.6 - time * 4.2 + position.y * .6) * .2 * a_ + sin(position.x * 5.1 - time * 6.7) * .06 * a_; transformed.z += w_; transformed.y -= a_ * a_ * .35; transformed.x *= .94;`).replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(vec3(-(cos(position.x * 2.6 - time * 4.2 + position.y * .6) * .52 * position.x / 3.), 0., 1.));'); }, 'flag'));
     m.position.set(-772, 10.1, -409); m.rotation.y = .5; m.userData.time = u.time; this.flag = m; this.group.add(m);
   }
-  update(t: number, eye: THREE.Vector3, cam?: THREE.Camera) { const e = this.group.worldToLocal(this.local.copy(eye)); this.things.update(e); this.moves.update(t, e); fleet.update(e, cam); this.green.update(t, e); this.blades.update(t, e); const seen = e.length() < 18000; for (const o of this.halls) { o.visible = seen; /* further off a hangar is thinner than a dot */ if (seen) slim(o, e); casts(o, e); } if (this.spin) this.spin.rotation.y = -t * .9; for (const c of this.close) if (c.o.visible = Math.hypot(e.x - c.u, e.y, e.z + c.v) < c.far) casts(c.o, e); if (this.flag) (this.flag.userData.time as { value: number }).value = t; for (const b of this.beacon) b.visible = t % 1.6 < .8; }
+  update(t: number, eye: THREE.Vector3, cam?: THREE.Camera) { const e = this.group.worldToLocal(this.local.copy(eye)); this.things.update(e); this.moves.update(t, e); fleet.update(e, cam); this.green.update(t, e); if (this.blades.mesh) this.blades.update(t, e); const seen = e.length() < 18000; for (const o of this.halls) { o.visible = seen; /* further off a hangar is thinner than a dot */ if (seen) slim(o, e); casts(o, e); } if (this.spin) this.spin.rotation.y = -t * .9; for (const c of this.close) if (c.o.visible = Math.hypot(e.x - c.u, e.y, e.z + c.v) < c.far) casts(c.o, e); if (this.flag) (this.flag.userData.time as { value: number }).value = t; for (const b of this.beacon) b.visible = t % 1.6 < .8; }
 }
