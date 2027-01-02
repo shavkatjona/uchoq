@@ -26,8 +26,6 @@ export const AIM = 940; // where the slope lamps point
 /** Landing beam of 25: how far off, degrees, and metres to go. Positive: fly right, fly up. */
 export function beam(f: Flight) { const [u, v] = field(f.pos), d = u - AIM; return { d, loc: Math.atan2(v, u + 1240) / D2R * -1, gs: 3 - Math.atan2(f.agl, Math.max(50, d)) / D2R, v }; }
 
-/** Which way to bring the jet for the line of 25: 1 right, -1 left, 0 when it already goes the right way. Looks three seconds ahead, so that who holds the stick as long as a side is named does not swing across the line for ever. `was`: what it said last; a side once named stands until the way is right, or the words would change every second. */
-export function lineup(f: Flight, was = 0) { const b = beam(f), ahead = Math.tan(clamp(f.bank, -1, 1)) * 9.81 / Math.max(50, f.vel.length()) / D2R * 3, e = turn(f.track + ahead, 256.6 - clamp(b.v * .05, -25, 25)); return e * was > 0 ? (Math.abs(e) > 1 ? was : 0) : Math.abs(e) > 4.5 ? Math.sign(e) : 0; }
 
 const spool = (k: 'engR' | 'engL') => (w: Flow) => { const e = w.s.engine(k); return e.on && e.n > w.f.s.idle - .02; };
 const START: Record<Flight['s']['id'], Step[]> = {
@@ -140,7 +138,12 @@ export class Flow {
     const left = to * e > 0 ? a : 360 - a; this.bound = left > 90 && a > 15 ? to : 0; const d = Math.round(left / 5) * 5; return a < (Math.abs(v) < 4 ? 15 : 7.5) ? '' : left > 90 ? `, orqaga buriling: dastak ${to > 0 ? 'o‘ngga' : 'chapga'} oxirigacha` : `, ${to > 0 ? 'o‘ngga' : 'chapga'} buriling, ${d}°`;
   }
   /** Far above the way down to the runway. */
-  high() { return this.f.pos.y > 700 + .075 * this.toField ? ', pastroq tushing' : ''; }
+  high() {
+    const f = this.f, h = f.pos.y; if (h > 700 + .075 * this.toField) return ', pastroq tushing'; if (f.onGround || f.agl < 200 || f.vel.y > 1.5) return '';
+    return this.step.id === 'back' ? h < 720 ? `, balandlik ${Math.round(h / 10) * 10} m, 800 ga chiqing` : '' : h < Math.min(800, beam(f).d * .0524) - 80 ? ', pastdasiz, tekis uching' : '';
+  }
+  /** Slower than this on the way back, the card asks for power: well before the jet is slow enough to be in trouble. */
+  get least() { const a = this.f.s.app; return this.step.id !== 'back' ? a + (this.toField < 6000 ? -7 : 15) : this.round || this.toField < 20000 || this.top < 260 ? a + 40 : 245; }
   /** Once more round, and the ground still near: first full power. */
   get late() { return this.step.id === 'back' && !this.f.onGround && this.f.agl < 60 && !this.up && this.kt < this.top + 10; }
   /** Surely climbing: now the wheels may come in. */
@@ -151,17 +154,30 @@ export class Flow {
   get top() { const f = this.f, l = f.limits; return this.step.id === 'down' ? 250 : Math.min(320, f.gear > .05 && f.harm.gear < 1 ? l.gear - 20 : 999, f.flap > .05 && f.harm.flap < 1 ? l.flap - 20 : 999); }
   /** Where the runway lies, seen from the seat. */
   private side() { const v = field(this.f.pos)[1], e = turn(this.f.heading, v > 0 ? 166.6 : 346.6); return Math.abs(e) < 30 ? 'oldinda' : Math.abs(e) > 150 ? 'orqada' : e > 0 ? 'o‘ngda' : 'chapda'; }
-  private strayed: { at: number; say: string } | null = null;
+  private strayed: { at: number; say: string; to: number } | null = null;
   /** What the yellow line does next: words for the next bend within 130 m, or nothing; where it is, when the jet has left it. */
   bend(r: [number, number][]) {
     const [u, v] = field(this.f.pos); let best = 1e9, k = 1, q = 0; for (let i = 1; i < r.length; i++) { const [a, b] = [r[i - 1], r[i]], dx = b[0] - a[0], dy = b[1] - a[1], t = clamp(((u - a[0]) * dx + (v - a[1]) * dy) / (dx * dx + dy * dy)), d = Math.hypot(u - a[0] - dx * t, v - a[1] - dy * t); if (d < best - .01) { best = d; k = i; q = (1 - t) * Math.hypot(dx, dy); } }
-    if (best > (this.strayed ? 6 : k === 1 ? 20 : 11)) { /* the line begins before the hangar */ /* far off the line: the way to a point on it some 15 m further on; each word stays long enough to be read */ const now = this.f.time, [a, b] = [r[k - 1], r[k]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), s = Math.min(1, 1 - (q - 15) / l), e = turn(this.f.heading, Math.atan2(a[0] + (b[0] - a[0]) * s - u, a[1] + (b[1] - a[1]) * s - v) / D2R + 76.6 - 90); if (!this.strayed || now - this.strayed.at > 2.5) this.strayed = { at: now, say: `, ${this.f.paved.every((x) => x) ? '' : 'o‘tga chiqdingiz, '}sariq chiziq ${Math.round(best / 5) * 5} m ${Math.abs(e) < 30 ? 'oldinda' : Math.abs(e) > 140 ? 'orqada' : e > 0 ? 'o‘ngda' : 'chapda'}` }; return this.strayed.say; } this.strayed = null;
+    if (best > (this.strayed ? 6 : k === 1 ? 20 : 11)) { /* the line begins before the hangar */ /* far off the line: the way to a point on it some 15 m further on; each word stays long enough to be read */ const now = this.f.time, [a, b] = [r[k - 1], r[k]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), s = Math.min(1, 1 - (q - 15) / l), e = turn(this.f.heading, Math.atan2(a[0] + (b[0] - a[0]) * s - u, a[1] + (b[1] - a[1]) * s - v) / D2R + 76.6 - 90); if (!this.strayed || now - this.strayed.at > 2.5) { /* behind: a full turn, and the side once named stands, or the player turns to and fro */
+        const was = this.strayed?.to ?? 0, to = Math.abs(e) > (was ? 90 : 130) ? was || (e > 0 ? 1 : -1) : 0, m = `sariq chiziq ${Math.round(best / 5) * 5} m`;
+        this.strayed = { at: now, to, say: `, ${this.f.paved.every((x) => x) ? '' : 'o‘tga chiqdingiz, '}${to ? `orqaga buriling: dastak ${to > 0 ? 'o‘ngga' : 'chapga'} oxirigacha, ${m} orqada` : `${m} ${Math.abs(e) < 30 ? 'oldinda' : e > 0 ? 'o‘ngda' : 'chapda'}`}` }; }
+      return this.strayed.say; } this.strayed = null;
     const dir = (i: number) => Math.atan2(r[i][0] - r[i - 1][0], r[i][1] - r[i - 1][1]) / D2R; for (let i = k, d = q; i < r.length - 1 && d < 130; i++) { const e = turn(dir(i), dir(Math.min(r.length - 1, i + 2))) ; if (Math.abs(e) > 30) return (d < 45 && this.f.vel.length() * KT > 17.5 && this.f.vel.length() * KT <= 21 ? ', tormozni bosing' : '') + (d < 15 ? `, hozir ${e > 0 ? 'o‘ngga' : 'chapga'}` : `, ${Math.round(d / 10) * 10} m dan keyin ${e > 0 ? 'o‘ngga' : 'chapga'}`); d += Math.hypot(r[i + 1][0] - r[i][0], r[i + 1][1] - r[i][1]); }
     return '';
   }
   /** On the runway: a word when the jet strays from the middle line, and what to do once it has left the paving. The words look two and a half seconds ahead: a jet already on its way back is not told to turn more, or the player weaves from edge to edge. */
   aside() { const f = this.f; if (!f.onGround) return ''; const way = Math.abs(turn(f.heading, 76.6)) < 90 ? 1 : -1, v = field(f.pos)[1], out = v * way, soon = field({ x: f.pos.x + f.vel.x * 2.5, z: f.pos.z + f.vel.z * 2.5 })[1] * way, to = (x: number) => x > 0 ? 'o‘ngga' : 'chapga', d = Math.abs(v); if (d > RUNWAY.width / 2 + 1) return this.step.id === 'roll' ? `, yo‘lakdan chiqdingiz: gazni yoping, ${to(out)} qayting` : `, yo‘lakdan chiqdingiz: ${to(out)} qayting`;
     const back = (out - soon) * Math.sign(out); if (d > 3 && back > d + 2) return ', burunni yo‘lak bo‘ylab tekislang'; return d > 4 && back < 2 ? `, ${to(out)} oling` : Math.abs(soon) > 5 && back < 0 ? `, ${to(soon)} oling` : ''; }
+  /** On the way down to the runway: which way to turn so that the jet comes onto the middle line, looking ahead by what the bank still turns; and when to put the wings level.
+   *  "To the right" alone kept a player turning until the jet stood on its wing at 130 knots and sank into the fields. */
+  private told: -1 | 0 | 1 | 2 | 3 = 0; line() {
+    const f = this.f, b = beam(f), bank = f.bank / D2R, rate = 9.81 * Math.tan(clamp(f.bank, -1.2, 1.2)) / Math.max(40, f.vel.length()) / D2R, e = turn(f.track, 256.6 + clamp(b.loc * 6, -30, 30)) - rate * 2.5, a = Math.abs(bank), d = Math.max(5, Math.round(Math.abs(e) / 5) * 5);
+    /* a word once said goes out only at a second limit further on, so that it can be read */
+    const was = this.told; if (a > (was === 3 ? 18 : 25)) this.told = 3; else if (b.d > 300 && Math.abs(e) > (Math.sign(e) === was ? 2.5 : b.d < 3500 ? 4 : 6)) this.told = e > 0 ? 1 : -1; else this.told = a > (was === 2 || was === 3 ? 4 : 10) ? 2 : 0;
+    return this.told === 3 ? ', og‘ish katta: qanotni tekislang' : this.told === 2 ? ', qanotni tekislang' : this.told ? `, ${d}° ${e > 0 ? 'o‘ngga' : 'chapga'}` : '';
+  }
+  /** Height against the way down to the runway. */
+  slope() { const b = beam(this.f); return b.gs > .8 && b.d > 1500 ? 'juda pastdasiz: burunni ko‘taring' : b.gs > .35 ? 'pastdasiz' : b.gs < -.5 ? 'balanddasiz' : 'balandlik yaxshi'; }
   /** Touched so softly that the wheels left the runway again: it is still to be landed. */
   get skip() { return this.hop > .3; } private hop = 0;
   /** The last seconds before the wheels touch. The nose comes up first and the power goes last: closed at 20 m, the F-14 comes down hard enough to break its gear. */

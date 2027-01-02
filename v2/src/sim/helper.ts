@@ -21,7 +21,8 @@ export class Helper {
       else if (id === 'roll' || id === 'rotate' || id === 'slow') { const v = field(f.pos)[1], k = room(mine.y), way = id === 'slow' ? 256.6 - clamp(v, -6, 6) : 76.6 + clamp(v * 1.2, -6, 6); c.yaw = mine.y + k * clamp(turn(f.heading, way) * .06, -1, 1); }
       return;
     }
-    const b = beam(f), line = id === 'final' || w.skip || (id === 'down' || id === 'flapdn') && b.d < 15000 && b.d > 0 && Math.abs(b.loc) < 12 && Math.abs(turn(f.heading, 256.6)) < 40, kr = room(mine.r), off = w.away > .6;
+    const b = beam(f), line = id === 'final' || w.skip || (id === 'down' || id === 'flapdn') && b.d < 15000 && b.d > 0 && Math.abs(b.loc) < 12 && Math.abs(turn(f.heading, 256.6)) < 40, off = w.away > .6;
+    /* low and slow the wings cannot carry a jet that stands on one of them */ if (line && !off && mine.r * f.bank > 0) mine.r *= clamp((32 - Math.abs(f.bank / D2R)) / 10); const kr = room(mine.r);
     /* the last metres: the card asks for the nose up and the helper raises it already. Both together would carry the jet along above the runway for ever, so the hand adds only
        while the jet sinks faster than the way down to the touch asks. A hard pull, or the throttle opened by hand, is meant: then the landing is broken off */
     if (line && !off && gas && f.agl < 25 && mine.p > 0) { const due = f.vel.length() * Math.sin((.6 + 2.4 * clamp(f.agl / (f.s.id === 'f14' ? 34 : 18))) * D2R); mine.p *= Math.max(clamp(-f.vel.y - due - .4), clamp((mine.p - .6) / .2)); }
