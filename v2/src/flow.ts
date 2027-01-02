@@ -90,14 +90,14 @@ export class Flow {
   at(id: string) { return this.i >= this.index(id); } index(id: string) { return this.steps.findIndex((x) => x.id === id); }
   go(id: string) { this.i = Math.max(0, this.index(id)); this.t = 0; this.still = 0; this.step.begin?.(this); this.onStep(this.step); }
   update(dt: number) {
-    const f = this.f; this.t += dt; this.kt = f.cas * KT; this.still = f.vel.length() < .3 && f.onGround ? this.still + dt : 0; this.out = Math.hypot(f.pos.x - WAYPOINT.x, f.pos.z - WAYPOINT.z); this.toField = Math.hypot(f.pos.x, f.pos.z);
+    const f = this.f; this.t += dt; this.loss += ((this.kt - f.cas * KT) / Math.max(dt, .001) - this.loss) * Math.min(1, dt * 1.5); this.kt = f.cas * KT; this.still = f.vel.length() < .3 && f.onGround ? this.still + dt : 0; this.out = Math.hypot(f.pos.x - WAYPOINT.x, f.pos.z - WAYPOINT.z); this.toField = Math.hypot(f.pos.x, f.pos.z);
     const c = f.c; this.seen[0] = Math.max(this.step.id === 'check' ? this.seen[0] : 0, c.pitch); this.seen[1] = Math.max(this.step.id === 'check' ? this.seen[1] : 0, -c.pitch); this.seen[2] = Math.max(this.step.id === 'check' ? this.seen[2] : 0, c.roll); this.seen[3] = Math.max(this.step.id === 'check' ? this.seen[3] : 0, -c.roll);
     { const level = this.step.id === 'final' && !f.onGround && f.agl < 22 && f.vel.y > -.9; this.float = level ? this.float + dt : Math.max(0, this.float - dt); }
     this.hop = this.step.id === 'slow' && !f.onGround ? this.hop + dt : 0;
     if (this.step.id === 'slow' && f.onGround && f.vel.length() > 14 && Math.abs(field(f.pos)[1]) > RUNWAY.width / 2) this.ran = true;
     // not down by the middle of the runway, or climbing away again: once more round
     { const n = f.pitch / D2R; this.lifts += ((n - this.nose0) / Math.max(dt, .001) - this.lifts) * Math.min(1, dt * 6); this.nose0 = n; }
-    this.away = (this.step.id === 'final' || this.step.id === 'down') && !f.onGround && this.lost < 0 && f.c.throttle > .78 && this.kt > f.s.app - 5 /* slower, full power only mends the speed */ && field(f.pos)[0] < AIM + 2500 ? this.away + dt : 0; if (this.away > 1 && f.vel.y > 2 && f.agl > 20) this.around();
+    this.away = (this.step.id === 'final' || this.step.id === 'down') && !f.onGround && this.lost < 0 && (f.c.throttle > .93 || f.c.throttle > .78 && f.vel.y > 3.5 /* power given because the card asked for it is not a landing broken off */) && this.kt > f.s.app - 5 /* slower, full power only mends the speed */ && field(f.pos)[0] < AIM + 2500 ? this.away + dt : 0; if (this.away > 1 && f.vel.y > 2 && f.agl > 20) this.around();
     if (!f.onGround && f.agl > 12 && (this.step.id === 'final' || this.step.id === 'slow' || this.step.id === 'down' && this.toField < 4000)) { const u = field(f.pos)[0]; if (u < -100 || (u < AIM + 1500 && f.vel.y > 4 && f.agl > 45)) this.around(); }
     if (!this.bent && !f.onGround && Math.max(f.harm.gear, f.harm.flap) >= 1) { this.bent = true; const wheels = f.harm.gear >= 1, n = wheels ? 'Shassi' : 'Zakrilka'; if (this.at('rotate') && !this.at('back')) { this.turnBack(`${n} shikastlandi: aerodromga qayting`, `${n} endi yig‘ilmaydi. Tezlikni ${this.f.limits[wheels ? 'gear' : 'flap']} tugundan oshirmang,`); this.go('back'); } }
     this.strayOff(); if (this.step.id === 'down' && !f.onGround && f.agl < 40) this.around(); /* too low for the gear to come out in time */ if (this.step.id === 'final' && !f.onGround && this.t > .5) { if (!this.s.on.gear && f.harm.gear < 1) this.go('down'); else if (this.index('flapdn') > 0 && !this.s.on.flap && f.harm.flap < 1) this.go('flapdn'); } // taken in again by mistake: asked for once more
@@ -177,6 +177,10 @@ export class Flow {
     const was = this.told; if (a > (was === 3 ? 18 : 25)) this.told = 3; else if (b.d > 300 && Math.abs(e) > (Math.sign(e) === was ? 2.5 : b.d < 3500 ? 4 : 6)) this.told = e > 0 ? 1 : -1; else this.told = a > (was === 2 || was === 3 ? 4 : 10) ? 2 : 0;
     return this.told === 3 ? ', og‘ish katta: qanotni tekislang' : this.told === 2 ? ', qanotni tekislang' : this.told ? `, ${d}° ${e > 0 ? 'o‘ngga' : 'chapga'}` : '';
   }
+  /** Speed lost, knots a second. */
+  private loss = 0;
+  /** On final with the throttle shut and the speed running away below the approach speed: the engines need some seconds, so the word comes before the speed is low. */
+  get fading() { const f = this.f; return this.step.id === 'final' && !f.onGround && f.agl > 22 && f.c.throttle < .15 && this.loss > .7 && this.kt - this.loss * 4 < f.s.app - 2 && this.kt < f.s.app + 8; }
   /** Coming down on the ground in front of the runway: the nose goes before the speed. Once said it stands until the sink is caught. */
   short() {
     const f = this.f, u = field(f.pos)[0], sink = -f.vel.y, was = this.brief; this.brief = false; if (f.onGround || this.step.id !== 'final' || f.agl > 110 || this.away > .6) return '';
