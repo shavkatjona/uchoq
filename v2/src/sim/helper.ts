@@ -27,7 +27,7 @@ export class Helper {
        while the jet sinks faster than the way down to the touch asks. A hard pull, or the throttle opened by hand, is meant: then the landing is broken off */
     if (line && !off && gas && f.agl < 25 && mine.p > 0) { const due = f.vel.length() * Math.sin((.6 + 2.4 * clamp(f.agl / (f.s.id === 'f14' ? 34 : 18))) * D2R); mine.p *= Math.max(clamp(-f.vel.y - due - .4), clamp((mine.p - .6) / .2)); }
     /* the air cushion does not save an F-14, nor an F-35 with its throttle far back: coming down slow and steep they hit hard however the nose is held, so power goes on until the sink is broken. The engines need two seconds, hence from 45 m */
-    if (line && !off && f.s.id !== 'f22' && f.agl < 45 && f.agl > 5) { const from = gas ? 4.6 : 3.2; /* the automatic throttle keeps the usual 3.7 m/s by itself */ if (-f.vel.y > from) mine.t = Math.max(mine.t, clamp(.3 + (-f.vel.y - 3.2) * .2, 0, .7)); }
+    if (line && !off && f.s.id !== 'f22' && f.agl < 45 && f.agl > 5) { const from = gas ? f.vel.length() * .0523 + (w.kt < f.s.app + 5 ? 1.1 : 1.8) : 3.2; /* the automatic throttle keeps to the slope by itself: only what sinks faster than three degrees ask at this speed is steep. Against a fixed number power made the F-35 faster, it sank faster for that and got more power, up to 185 kt */ if (-f.vel.y > from) mine.t = Math.max(mine.t, clamp(.3 + (-f.vel.y - 3.2) * .2, 0, .7)); }
     const kp = room(mine.p);
     if (line && !off) { approach(f, this.ap, dt, w.skip); this.held = null; /* the air under the wings carries a jet that hardly sinks any more: with the power shut it settles */ if (gas) mine.t = Math.min(mine.t, f.agl < 5 ? .25 * clamp((-f.vel.y - .4) / .9) : f.agl < 8 ? .25 : 1); }
     else {
