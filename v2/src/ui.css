@@ -127,3 +127,5 @@ html.tall { height: auto; overflow-y: auto; } html.tall body { height: calc(100v
 @media (orientation: portrait) and (max-height: 620px) { #ui .strip { top: calc(228px + var(--t)); } #ui:has(.strip) .card p:not(.live) { display: none; } #ui:has(.radio:not(.off)) .strip { visibility: hidden; } }
 @media (orientation: landscape) and (max-width: 600px) { #ui .strip { left: 53%; gap: 11px; } }
 @media (orientation: portrait) and (max-width: 345px) { #ui .strip { left: calc(12px + var(--l)); transform: none; gap: 10px; padding: 4px 9px 5px; } }
+/* short phones held upright: the switch that is asked for stands in the middle of the free picture, the radio line goes under it, between the throttle and the edge */
+@media (orientation: portrait) and (max-height: 720px) { #ui .radio.ask { left: calc(94px + var(--l)); right: 12px; bottom: auto; top: calc(50% + 2px); transform: none; width: auto; } #ui .lefty .radio.ask, #ui.lefty .radio.ask { left: 12px; right: calc(94px + var(--r)); } }
