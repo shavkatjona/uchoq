@@ -1,7 +1,7 @@
 import { City } from './city';
 import { QUARTERS, TOWN, quarterAt } from './quarter';
 import * as THREE from 'three';
-import { GROUND } from './order';
+import { lost, GROUND } from './order';
 import { bin, canvas, clamp, rng, tex, PHONE } from '../util';
 import { overcast } from './clouds';
 import { Laid, POPLAR, card, tall, treeMat, treeShade } from './trees';
@@ -65,6 +65,7 @@ ${QUARTERS}
         float box1(float x, float h, float w, float every) { float k = clamp((min(x + .5 * w, h) - max(x - .5 * w, -h)) / w, 0., 1.); return mix(k, 2. * h / every, smoothstep(.5, 1., w / every)); } // how much of a dot w wide lies within h of the middle; of a dot as wide as the whole row, the usual share
         vec3 tufts(vec2 p, float s, float fill, vec2 away, float fp) { vec2 g = p / s, i = floor(g), f = g - i; i = mod(i, 311.); float a = h21(i + 3.), b = h21(i + 71.), q = h21(i + 137.); if (q > fill) return vec3(0.); float R = .09 + .18 * b * b, e = max(fp / s, .03); vec2 d = f - vec2(.34 + .32 * a, .34 + .32 * fract(a * 17.)); d += .05 * (n21(p / s * 7.) - .5); float l = length(d); return vec3(1. - smoothstep(R - e, R + e, l), 1. - smoothstep(R * 1.05 - e, R * 1.05 + e, length(d - away * R * 1.1)), clamp(.5 - dot(d, away) / R * .5, 0., 1.)) * min(1., R * 2.2 / e); }
         vec3 waveN(vec2 p) { vec2 i = floor(p), f = p - i, u = f * f * (3. - 2. * f), d = 6. * f * (1. - f); i = mod(i, 289.); float a = h21(i), b = h21(mod(i + vec2(1., 0.), 289.)), c = h21(mod(i + vec2(0., 1.), 289.)), e = h21(mod(i + 1., 289.)); return vec3((b - a + (a - b - c + e) * u.y) * d.x, (c - a + (a - b - c + e) * u.x) * d.y, a + (b - a) * u.x + (c - a) * u.y + (a - b - c + e) * u.x * u.y); }
+        float folds(vec2 q) { float a = abs(n21(q * .0047 + 33.) - .5), b = abs(n21(vec2(q.x * .8 - q.y * .6, q.x * .6 + q.y * .8) * .0131 + 71.) - .5); a = sqrt(a * a + .0016); b = sqrt(b * b + .0025); return a * (1. - .8 * a) * 2.3 + b * (1. - .8 * b) * .95; } // shallow valleys between low rises, as rain cuts them into open steppe
         vec3 gully(vec2 p, vec2 down, float fp) {
           vec3 o = vec3(0.); float k = 1. / 700., amp = 1.; p = mat2(.8, .6, -.6, .8) * p; down = mat2(.8, .6, -.6, .8) * down;
           for (int j = 0; j < 4; j++) { float on = 1. - smoothstep(.25, .8, fp * k); if (on <= 0.) break; vec3 w = waveN(p * k + o.xy * .35 + float(j) * 17.3); float r = w.z * 2. - 1., sg = r < 0. ? -1. : 1.; o += vec3(-sg * w.xy * 2., 1. - abs(r) - .5) * amp * on; k *= 2.03; amp *= .62; }
@@ -102,7 +103,7 @@ ${QUARTERS}
             float row = sin(r.y * 6.2831853 / .8); c *= 1. + (.16 + .14 * earth) * row * fields * till * (1. - smoothstep(.08, .32, fp)) * (1. - .5 * grown); }
           if (D < 9000. && fields > .01) { // grazed and resting ground is never even: patches of some tens of metres with a clear edge, dry grass, bare clay, damper hollows
             float a = fields * (1. - smoothstep(6000., 9000., D)) * (1. - .8 * sown * (1. - .4 * kn)) * (1. - .72 * earth), s1 = .05 + fp * .012, s2 = .05 + fp * .03, v = n21(p * .019 + 17.), r1 = n21(p * .0061 + 50.) + .34 * (v - .5) + .13 * (n21(p * .071 + 3.) - .5) - .5, r2 = v + .5 * (n21(p * .047 + 31.) - .5) + .28 * (n21(p * .13 + 11.) - .5) - .52;
-            float one_ = smoothstep(-s1, s1, r1), two = smoothstep(-s2, s2, r2); float far_ = 1. + .7 * smoothstep(1.5, 4., fp); /* from a height only the large patches are left: they stand out more */ c *= 1. + a * far_ * (.17 * (one_ - .5) + .26 * (two - .5)); c = mix(c, vec3(dot(c, vec3(.3, .6, .1))) * vec3(1.16, 1., .68), a * .30 * (1. - one_)); c += vec3(.026, .021, .012) * a * two * one_;
+            float one_ = smoothstep(-s1, s1, r1), two = smoothstep(-s2, s2, r2); float far_ = 1. - .5 * smoothstep(.8, 3., fp); /* from a height the patches run into one another and the lie of the land shows instead */ if (fp < 24. && a > .02) { vec2 k = p + 30. * vec2(n21(p * .017 + 2.), n21(p * .017 + 70.)), S = uSun.xz / max(length(uSun.xz), .01) * (5. + fp * 1.5); float h0 = folds(k), lit_ = (h0 - folds(k + S)) * 60. / (5. + fp * 1.5), low_ = 1. - smoothstep(.0, .16 + fp * .006, h0); c *= 1. + a * (1. - smoothstep(12., 24., fp)) * clamp(lit_, -.34, .26) * .9; c = mix(c, c * vec3(.74, .86, .66), a * low_ * .8 * (1. - smoothstep(12., 24., fp))); } c *= 1. + a * far_ * (.17 * (one_ - .5) + .26 * (two - .5)); c = mix(c, vec3(dot(c, vec3(.3, .6, .1))) * vec3(1.16, 1., .68), a * .30 * (1. - one_)); c += vec3(.026, .021, .012) * a * two * one_;
             if (fp < 9.) { // the same at a smaller scale: grass stands in clumps of some metres with clear rims, and rain has cut shallow channels where it stays green longer
               vec2 t = mat2(.79, .61, -.61, .79) * p; float few = 1. - smoothstep(4., 9., fp), g1 = n21(t * .083 + 3.), g2 = n21(t * .21 + 19.), g3 = fp < 2.5 ? mix(n21(p * .61 + 41.), .5, smoothstep(1., 2.5, fp)) : .5, e = .05 + fp * .035, lump = smoothstep(-e, e, g1 * .46 + g2 * .36 + g3 * .26 - .54 + .30 * (v - .5)), dust = smoothstep(-e, e, g2 * .5 + g3 * .3 + (1. - g1) * .3 - .66 + .22 * (r1 + .1));
               c *= 1. + a * few * (.22 * (.45 - lump)); c = mix(c, c * 1.20 + vec3(.018, .014, .006), a * few * dust * .6);
@@ -169,7 +170,7 @@ ${QUARTERS}
   private boxes: THREE.Box3[] = []; private was: number[] = []; private seen = new THREE.Frustum(); private vp = new THREE.Matrix4();
   private time = { value: 0 }; private plots: { at: THREE.Vector3; m: THREE.Object3D; far: number }[] = [];
   update(eye: THREE.Vector3, cam?: THREE.Camera) {
-    this.time.value = performance.now() / 1000 % 3600; for (const c of this.plots) c.m.visible = c.at.distanceTo(eye) < c.far; this.city?.update(eye); this.life.update(this.time.value, eye, cam); this.lamps.update();
+    this.time.value = performance.now() / 1000 % 3600; const over = eye.y - this.height(eye.x, eye.z); for (const c of this.plots) c.m.visible = c.at.distanceTo(eye) < c.far && !lost(c.m, c.at, eye, over); this.city?.update(eye, over); this.life.update(this.time.value, eye, cam); this.lamps.update();
     // high up the smallest squares are not needed
     const lift = clamp(Math.floor(Math.log2(Math.max(1, eye.y / 900))), 0, 4);
     if (cam) this.seen.setFromProjectionMatrix(this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
