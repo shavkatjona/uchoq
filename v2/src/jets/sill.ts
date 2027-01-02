@@ -47,3 +47,14 @@ export function posts(): THREE.BufferGeometry {
   }
   return mergeGeometries(list)!;
 }
+/** The rail the pilot's arm lies along, `x` and `y` its middle: six lengths of cast metal with a gap between them, each held by screws from above and from the side, and a ribbed rubber pad where the elbow rests. Lengths and pad by judgement. */
+export function rail(s: number, x: number, y: number): { bars: THREE.BufferGeometry; pad: THREE.BufferGeometry; screws: THREE.BufferGeometry } {
+  const bars: THREE.BufferGeometry[] = [], pad: THREE.BufferGeometry[] = [], screws: THREE.BufferGeometry[] = [], n = 6, L = 2.3 / n, W = .075, top = .014, X = s * x; const box = (w: number, h: number, l: number, r: number, dx: number, dy: number, z: number) => new RoundedBoxGeometry(w, h, l, 3, r).translate(X + dx, y + dy, z);
+  pad.push(new THREE.BoxGeometry(W - .006, .022, 2.28).toNonIndexed().translate(X, y - .001, -.28)); const head = (g: THREE.BufferGeometry, cut: THREE.BufferGeometry, dx: number, dy: number, z: number) => { screws.push(g.toNonIndexed().translate(X + dx, y + dy, z)); pad.push(cut.toNonIndexed().translate(X + dx, y + dy, z)); };
+  for (let i = 0; i < n; i++) { const z = -1.43 + (i + .5) * L; bars.push(box(W, .028, L - .0024, .009, 0, 0, z));
+    for (const e of [-1, 1]) { for (const k of [-1, 1]) head(new THREE.CylinderGeometry(.0042, .0048, .0012, 14), new THREE.BoxGeometry(.0064, .0016, .001).rotateY(i * 2.1 + e + k * .7), k * .020 - s * .004, top + .0004, z + e * (L / 2 - .022));
+      head(new THREE.CylinderGeometry(.0034, .004, .0012, 12).rotateZ(Math.PI / 2), new THREE.BoxGeometry(.0016, .005, .0009).rotateX(i * 1.7 + e), -s * (W / 2 + .0003), 0, z + e * L * .25); } }
+  // the pad lies on the length beside the pilot, its ribs run across
+  const z = -1.43 + 3.5 * L, l = L - .085; pad.push(box(.060, .005, l, .0022, 0, top + .0008, z)); for (let i = 0; i < 20; i++) pad.push(box(.050, .0034, .0074, .0015, 0, top + .0036, z + ((i + .5) / 20 - .5) * (l - .016)));
+  return { bars: mergeGeometries(bars)!, pad: mergeGeometries(pad)!, screws: mergeGeometries(screws)! };
+}
