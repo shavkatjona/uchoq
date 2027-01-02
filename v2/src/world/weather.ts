@@ -35,3 +35,6 @@ export function feel(h: number, sine: number) {
   const m = d.lid ? d.mist[0] * now.lid : d.mist[0], up = m * d.mist[1] * Math.exp(-y / d.mist[1]) / sine; now.sun = (d.lid ? 1 - .97 * now.lid : 1) * Math.exp(-(d.lid ? 0 : up) * 4);
   sheet.uMist.value.set(m, d.mist[1], 0, 0); sheet.uWhite.value.set(...d.white).multiply(sheet.uVault.value); sheet.uDay.value.set(now.sun * now.time.edge, d.wet, now.lid, clamp(d.rain * now.lid));
 }
+
+/** By day, in clear air, a lamp drawn at a fixed size on the screen is lost beyond `m` metres: how much of its size is left. At night and in mist all of it. */
+export const faint = (d: number, m: number) => { const on = Math.max(sheet.uNight.value.y, Math.min(1, sheet.uMist.value.x / 2e-3)); return Math.min(1, m / Math.max(d, 1)) * (1 - on) + on; };
