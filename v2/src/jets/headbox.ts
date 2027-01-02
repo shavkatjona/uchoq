@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tinted } from './gear';
 
-const SEAM = 0x30341f, PIPE = 0x2b2e24, METAL = 0x8d9194, DARK = 0x17191a, WEB = 0x6c6a52, YEL = 0xc89b14, CARD = 0xb9b7a8, GREY = 0x4c5255;
+const SEAM = 0x30341f, PIPE = 0x2b2e24, METAL = 0x4f5356, DARK = 0x17191a, WEB = 0x6c6a52, YEL = 0xc89b14, CARD = 0xb9b7a8, GREY = 0x4c5255;
 /** What one sees on turning round: the top of the ejection seat with the seams of its cushions, the tubes that hold the small parachute, belts that run into
  *  the reel, warning stripes, plates and bolts. By judgement, from what such seats have in common. Two pieces: round the head, and on the back. */
 export function headbox(f14: boolean) {
@@ -13,15 +13,19 @@ export function headbox(f14: boolean) {
   const head = mk((add) => {
     add(edge(.118, .083, .0042, 0, -.021), PIPE, 0, 0, 0); for (const y of [-.028, .028]) add(box(.214, .0022, .0026), SEAM, 0, y, -.0252); for (const x of [-.06, .06]) add(box(.0022, .150, .0026), SEAM, x, 0, -.0252);
     for (const q of [-1, 1]) { add(tube(.021, .30, 16), GREY, q * .204, .03, .085); for (const y of [-.07, .05, .165]) add(tube(.0235, .012, 16), METAL, q * .204, y, .085); add(new THREE.SphereGeometry(.021, 14, 8, 0, 7, 0, 1.6), DARK, q * .204, .18, .085);
-      for (let i = 0; i < 5; i++) add(box(.030, .0155, .0025), i % 2 ? DARK : YEL, q * .155, -.072 + i * .0155, .0085); for (const y of [-.094, .094]) add(bolt(), METAL, q * .160, y, .0095); add(box(.030, .050, .003, .001), CARD, q * .155, .050, .0085); for (let i = 0; i < 5; i++) add(box(.022 - (i % 2) * .006, .0022, .001), DARK, q * .155, .066 - i * .008, .0068); }
+      for (const y of [-.094, .094]) add(bolt(), METAL, q * .160, y, .0095); for (const y of [.050, -.041]) add(box(.032, y > 0 ? .052 : .0795, .0016), DARK, q * .155, y, .0092); }
   });
   const back = mk((add) => {
     add(edge(.178, .298, .0042, 0, -.026), PIPE, 0, 0, 0); for (const y of [.13, 0, -.13]) add(box(.330, .0024, .0026), SEAM, 0, y, -.0302);
     // belts come over the edge of the seat out of the reel, with their stitches, and a steel tongue each
     add(box(.215, .052, .040, .008), DARK, 0, .345, -.012); add(box(.190, .004, .012), METAL, 0, .345, -.034); for (const q of [-1, 1]) { add(box(.046, .012, .030, .003), METAL, q * .070, .322, -.032); add(bolt(.005), METAL, q * .095, .356, -.034); }
-    add(box(.070, .030, .002), f14 ? YEL : CARD, 0, .402, -.0085); for (let i = 0; i < 3; i++) add(box(.050 - i * .010, .003, .001), DARK, 0, .410 - i * .008, -.0100);
+    add(box(.070, .030, .002), f14 ? YEL : METAL, 0, .402, -.0085);
   });
   return { head, back };
+}
+/** What is printed on the seat beside the head, on the picture made in walls.ts; same middle and same turn as the piece round the head. */
+export function seatSigns(): THREE.BufferGeometry {
+  const l: THREE.BufferGeometry[] = []; for (const q of [-1, 1]) for (const [w, h, y, x0, x1] of [[.030, .050, .050, 0, 150], [.030, .0775, -.041, 160, 256]]) { const g = new THREE.PlaneGeometry(w, h).rotateY(Math.PI).translate(q * .155, y, .0080), uv = g.attributes.uv, y0 = 260, y1 = x0 ? 508 : 510; for (let i = 0; i < uv.count; i++) uv.setXY(i, (x0 + uv.getX(i) * (x1 - x0)) / 512, 1 - (y1 - uv.getY(i) * (y1 - y0)) / 512); l.push(g); } return mergeGeometries(l)!;
 }
 /** A shoulder belt between the reel behind the head and the harness: woven band with a darker edge, sewn double near its upper end, hanging a little loose. Middle at zero, `s` the side. */
 export function belt(s: number): THREE.BufferGeometry {
