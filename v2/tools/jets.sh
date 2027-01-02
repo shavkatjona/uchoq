@@ -1,0 +1,1 @@
+cd ~/w; . ve/bin/activate; for j in "$@"; do (python ~/uchoq/v2/tools/bake.py $j ${SZ:-2048} 2>&1 | grep "KB\|Error\|error\|File" | sed "s/^/$j /") & done; wait; cd gt; for j in "$@"; do node pack.mjs /tmp/$j.glb ~/uchoq/v2/public/jets/$j.glb | grep -v rune; done

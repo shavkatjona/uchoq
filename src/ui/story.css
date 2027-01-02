@@ -1,0 +1,41 @@
+/* The story: a picture across the top, and under it the sheet with what is said */
+#story{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;--side:20px}
+#story-picture{flex:0 0 24%;background:#181e22 center 62%/cover}
+/* After a flight there is less to read and more to see. */
+#story.later #story-picture{flex-basis:34%}
+#story .scroll{flex:1;min-height:0;padding:18px calc(var(--r) + var(--side)) 0 calc(var(--l) + var(--side))}
+#story-sound{position:absolute;z-index:1;top:calc(var(--t) + 10px);right:calc(var(--r) + 12px);width:48px;height:48px;display:grid;place-items:center;background:var(--paper)}
+#story-sound[aria-pressed=true] .off,#story-sound[aria-pressed=false] .on{display:none}
+#story-small{font-size:var(--small);color:var(--soft)}
+#story-body{margin-top:14px}
+#story .talk{display:grid;gap:12px}
+#story .talk p{animation:said .45s calc(var(--at)*.32s) both;text-wrap:pretty}
+#story .talk b{display:block;font-size:var(--small);line-height:1.3}
+#story .told{color:var(--soft)}
+/* While it is read aloud, the line that is being said stands out */
+#story .talk p{transition:color .3s}#story .told-aloud p:not(.now) span{color:#7f8a91}#story .told-aloud .now b::after{content:"";display:inline-block;width:7px;height:7px;margin-left:7px;border-radius:50%;background:currentColor;vertical-align:1px}
+@keyframes said{from{opacity:0;transform:translateY(8px)}}
+#story .task{margin-top:18px;padding:12px 14px;border:1.5px solid #ffffff5c;font-weight:700}
+#story .wrong{margin-top:12px;font-weight:700}
+#story .pair{padding:12px calc(var(--r) + var(--side)) calc(var(--b) + 16px) calc(var(--l) + var(--side))}
+#story .pair .plain{padding-inline:14px}
+#story:has(#story-go[hidden]) #story-back{flex:1}
+#story .crown{display:grid;justify-items:center;gap:14px;text-align:center}
+#story .crown .disc{width:92px;height:92px}#story .crown .disc svg{width:56px;height:56px;stroke-width:1.5}
+#story .crown p{font-weight:700;text-wrap:balance}
+#story .crown dl{width:100%;display:grid;grid-template-columns:repeat(3,1fr);border-block:1px solid var(--rule)}#story .crown dl>div{padding:9px 6px}#story .crown dl>div+div{border-left:1px solid var(--rule)}#story .crown dt{font-size:var(--small);color:var(--soft)}#story .crown dd{font-weight:700}
+#story .crown .send{min-height:46px;padding:0 26px;border:1.5px solid #ffffff5c;font-weight:700}
+#story .crown+.told{margin-top:14px;text-align:center}
+#story .chapters button{width:100%;min-height:52px;padding:6px 0;display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:8px;align-items:center;text-align:left;border-top:1px solid var(--rule)}
+#story .chapters button>i{font-style:normal;font-weight:700}
+#story .chapters small{color:var(--soft);font-size:var(--small)}#story .chapters .done b{font-weight:400}
+#story .chapters :disabled{color:#7f8a91;cursor:default}#story .chapters :disabled b{font-weight:400}
+#story .chapters button:not(:disabled):active{background:var(--paper-down)}.desk #story .chapters button:not(:disabled):hover{background:var(--paper-down)}
+.wide #story{display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr) clamp(340px,42cqw,560px)}
+.wide #story-picture{grid-area:1/1/3/2;background-position:center}
+.wide #story .scroll{padding:calc(var(--t) + 32px) calc(var(--r) + 28px) 0 28px}.wide #story .pair{padding-left:28px;padding-right:calc(var(--r) + 28px)}
+.wide #story-sound{left:calc(var(--l) + 14px);right:auto}
+.wide:not(.desk) #story{padding:0;gap:0;line-height:1.3}.wide:not(.desk) #story .scroll{padding:calc(var(--t) + 12px) calc(var(--r) + 18px) 0 18px}.wide:not(.desk) #story .pair{padding:8px calc(var(--r) + 18px) calc(var(--b) + 10px) 18px}.wide:not(.desk) #story .talk{gap:8px}.wide:not(.desk) #story .task{margin-top:10px;padding:8px 12px}
+.wide:not(.desk) #story .crown{gap:8px}.wide:not(.desk) #story .crown .disc{width:56px;height:56px}.wide:not(.desk) #story .crown .disc svg{width:34px;height:34px}
+@media(prefers-reduced-motion:reduce){#story *{animation:none!important}}
+@container(max-height:700px){#stage:not(.wide) #story-picture{flex-basis:15%}#stage:not(.wide) #story.later #story-picture{flex-basis:22%}#stage:not(.wide) #story .talk{gap:9px}#stage:not(.wide) #story .task{margin-top:12px;padding:9px 12px}}

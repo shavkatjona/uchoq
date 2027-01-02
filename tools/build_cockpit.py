@@ -116,7 +116,7 @@ dial(136, 1356, 57, ['0', '1', '2', '3', '4', '5', '6', '7', '8'], 5, 0, q * 1.8
 dial(287, 1356, 57, ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'], 5, 0, q * 2, 'ALT', '1000 FT')
 dial(285, 1205, 56, ['-6', '-4', '-2', '0', '2', '4', '6'], 4, -q * 1.25, q * 1.5, 'CLIMB', '1000 FT/M')
 dial(828, 1357, 57, ['0', '20', '40', '60', '80', '100'], 5, -q * .75, q * 1.5, 'RPM', '%', .92)
-dial(980, 1355, 57, ['0', '1', '2', '3'], 5, -q * .75, q * 1.5, 'FUEL', '1000 KG')
+dial(980, 1355, 57, list('01234567'), 2, -q * .75, q * 1.5, 'FUEL', '1000 LB')
 img = np.asarray(pil).copy()
 
 # Screens and the horizon ball are live, so their glass is left dark.
@@ -138,14 +138,20 @@ band = np.zeros((H, W), np.uint8)
 cv2.fillPoly(band, [np.vstack([outer, inner[::-1]])], 48, cv2.LINE_AA)
 cv2.polylines(band, [outer], False, 175, 3, cv2.LINE_AA)
 cv2.polylines(band, [inner], False, 130, 4, cv2.LINE_AA)
+# A real combiner lets 70 to 80% of the light through (dtic.mil ADA047998): the rest of the shade is drawn by src/ui/hud.ts, which knows day from night.
 glass = np.zeros((H, W), np.uint8)
-cv2.fillPoly(glass, [P((342, 642), (452, 509), (668, 509), (774, 642), (718, 1046), (398, 1046))], 72, cv2.LINE_AA)
+cv2.fillPoly(glass, [P((342, 642), (452, 509), (668, 509), (774, 642), (718, 1046), (398, 1046))], 14, cv2.LINE_AA)
 band = np.maximum(band, glass)
 use = a8 < band
 tint = np.array([196, 214, 210], np.float32)
-t = (band != 72)[..., None]
-img[use] = np.where(t, tint, np.array([16, 30, 26]))[use].astype(np.uint8)
+t = (band != 14)[..., None]
+img[use] = np.where(t, tint, np.array([6, 14, 12]))[use].astype(np.uint8)
 a8 = np.maximum(a8, band)
+# The real canopy is one bubble without a bow in front: above the panel only the sight's glass is left.
+keep = np.zeros((H, W), np.uint8)
+cv2.fillPoly(keep, [P((312, 644), (424, 482), (690, 482), (806, 644))], 1)
+top = int(P((0, 600))[0][1])
+a8[:top][keep[:top] == 0] = 0
 
 rgba = np.dstack([img, a8])
 rgba[a8 == 0, :3] = 20

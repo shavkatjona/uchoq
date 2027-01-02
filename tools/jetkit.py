@@ -21,11 +21,16 @@ CHART = {}
 SW = ['white', 'rubber', 'steel', 'dark', 'frame', 'seat', 'helmet', 'suit', 'chrome', 'doorIn']
 for i, n in enumerate(SW): R[n] = (4 + i * 72, 1650, 64, 64)
 
+# Small plain patches in a second row, painted alike on every jet: colour, roughness, metal
+MORE = {'tread': ((52, 50, 47), .95, 0), 'vest': ((44, 50, 38), .9, 0), 'visor': ((16, 17, 21), .06, .75), 'red': ((150, 34, 26), .6, 0),
+        'hole': ((9, 9, 10), .9, 0), 'alloy': ((158, 161, 163), .38, .55), 'brake': ((66, 60, 56), .55, .7), 'strap': ((92, 98, 84), .85, 0), 'skin': ((150, 112, 88), .7, 0)}
+for i, n in enumerate(MORE): R[n] = (4 + i * 72, 1722, 64, 64); SW.append(n)
+
 parts = {}   # name -> dict(v, n, uv, f lists, pivot, axis)
 
 
 def part(name, pivot=(0, 0, 8.0), axis=(1, 0, 0)):
-    return parts.setdefault(name, dict(v=[], n=[], uv=[], f=[], c=0, pivot=pivot, axis=axis))
+    return parts.setdefault(name, dict(v=[], n=[], uv=[], f=[], a=[], c=0, pivot=pivot, axis=axis))
 
 
 def rect(name, u, v):
@@ -45,7 +50,7 @@ def grid_normals(P):
     return n
 
 
-def add(name, P, uv, N=None, flip=False, **kw):
+def add(name, P, uv, N=None, flip=False, shade=None, **kw):
     """Adds a grid of points (n, m, 3) in s, x, y order given as x, y, s."""
     p = part(name, **kw)
     N = grid_normals(P) if N is None else N
@@ -58,7 +63,7 @@ def add(name, P, uv, N=None, flip=False, **kw):
     v = P.reshape(-1, 3)
     area = np.linalg.norm(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]), axis=1)
     f = f[area > 1e-9]
-    p['v'].append(v); p['n'].append(N.reshape(-1, 3)); p['uv'].append(uv.reshape(-1, 2)); p['f'].append(f + p['c'])
+    p['v'].append(v); p['n'].append(N.reshape(-1, 3)); p['uv'].append(uv.reshape(-1, 2)); p['f'].append(f + p['c']); p['a'].append(np.ones(n * m) if shade is None else np.ravel(shade))
     p['c'] += n * m
 
 
@@ -177,14 +182,17 @@ def thick(c, t): return 5 * t * (.2969 * np.sqrt(c) - .126 * c - .3516 * c ** 2 
 
 
 def blade(name, plan, chart, t, s0, s1, c0, c1, place, ns=10, nc=14, camber=0.0, nose=True, two=None, **kw):
-    """One closed piece of an aerofoil. plan(s) -> leading edge, chord; place(span, s, y) -> xyz."""
+    """One closed piece of an aerofoil. plan(s) -> leading edge, chord; place(span, s, y) -> xyz.
+    c0 and c1, the shares of the chord where it begins and ends, may change along the span: then they are functions of it."""
     sp = np.linspace(s0, s1, ns)
     q = np.linspace(0, 1, nc)
-    c = c0 + (c1 - c0) * (q ** 2 if c0 == 0 else q)
+    if np.isscalar(c0) and c0 == 0: q = q ** 2
+    from_, to = (np.asarray(k(sp) if callable(k) else np.full(ns, float(k)))[:, None] for k in (c0, c1)); c0 = from_.max()
+    c = from_ + (to - from_) * q[None]
     le, ch = plan(sp)
-    S = le[:, None] + c[None] * ch[:, None]
+    S = le[:, None] + c * ch[:, None]
     X = np.repeat(sp[:, None], nc, 1)
-    H = thick(c, t)[None] * ch[:, None]
+    H = thick(c, t) * ch[:, None]
     C = camber * 4 * c * (1 - c) * ch[:, None]
     charts = two or (chart, chart)
     faces = []
@@ -237,19 +245,120 @@ def plate(name, chart, pts, t, **kw):
         add(name, P, rect(chart, u, w), -N if fl else N, flip=fl, **kw)
 
 
-def wheel(name, x, s, r, w, **kw):
-    for x0, x1, q0, q1 in ((-w, -w * .7, .80, .95), (-w * .7, -w * .35, .95, 1), (-w * .35, w * .35, 1, 1), (w * .35, w * .7, 1, .95), (w * .7, w, .95, .80)):
-        rod(name, 'rubber', (x + x0, -2 + r, s), (x + x1, -2 + r, s), r * q0, r * q1, 22, cap=False, **kw)
-    rod(name, 'rubber', (x - w * .97, -2 + r, s), (x + w * .97, -2 + r, s), r * .82, m=22, **kw)
-    rod(name, 'white', (x - w * 1.04, -2 + r, s), (x + w * 1.04, -2 + r, s), r * .56, m=18, **kw)
-    rod(name, 'steel', (x - w * 1.2, -2 + r, s), (x + w * 1.2, -2 + r, s), r * .2, m=8, **kw)
+def lathe(name, chart, c, prof, m=28, shade=None, **kw):
+    """A round body about an axle that lies across the jet: (x, radius) from left to right, round the point c."""
+    q = np.array(prof, float); a = np.linspace(0, 2 * np.pi, m + 1); C = np.stack([a * 0, np.cos(a), np.sin(a)], -1)
+    P = np.array(c, float) + q[:, None, :1] * [1, 0, 0] + q[:, None, 1:] * C
+    d = np.gradient(q, axis=0); d /= np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9)
+    N = d[:, None, :1] * C - d[:, None, 1:] * [1, 0, 0]
+    fl = np.sum(np.cross(P[1, 0] - P[0, 0], P[1, 1] - P[1, 0]) * N[1, 0]) + np.sum(np.cross(P[-1, 0] - P[-2, 0], P[-2, 1] - P[-2, 0]) * N[-2, 0]) < 0
+    half = np.full(P.shape[:2], .5)
+    add(name, P, rect(chart, half, half), -N if fl else N, flip=fl, shade=None if shade is None else np.repeat(np.array(shade, float)[:, None], m + 1, 1), **kw)
+
+
+def wheel(name, x, s, r, w, brake=0, **kw):
+    """Tyre and hub turn on their own; the brake (-1: on the side of the middle line) stays with the leg."""
+    turn, y = name.replace('gear', 'wheel'), -2 + r
+    K = dict(pivot=(0 if name.endswith('N') else x, y, s)); at = (x, y, s)
+    for sg in (-1, 1):
+        o = [(sg * w * a, r * b) for a, b in ((.70, .57), (.84, .60), (.97, .70), (1.0, .80), (.95, .895), (.82, .955), (.70, .982))]
+        lathe(turn, 'rubber', at, o if sg < 0 else o[::-1], 30, **K)
+        h = [(sg * w * a, r * b) for a, b in ((.72, .585), (.80, .575), (.78, .53), (.52, .50), (.42, .44), (.42, .30), (.56, .25), (.62, .22))]
+        lathe(turn, 'white', at, h[::sg], 22, [1, 1, .8, .6, .6, .7, 1, 1][::sg], **K)
+        lathe(turn, 'alloy', at, [(sg * w * a, r * b) for a, b in ((.62, .001), (.74, .10), (.74, .17), (.60, .225))][::1 if sg < 0 else -1], 12, **K)
+        for k in range(8):
+            q = k * np.pi / 4; c, z = y + np.cos(q) * r * .37, s + np.sin(q) * r * .37
+            rod(turn, 'hole', (x + sg * w * .36, c, z), (x + sg * w * .435, c, z), r * .062, m=7, **K)
+            c, z = y + np.cos(q + .39) * r * .27, s + np.sin(q + .39) * r * .27
+            if k % 2: rod(turn, 'steel', (x + sg * w * .42, c, z), (x + sg * w * .56, c, z), r * .022, m=5, **K)
+    tread, dark = [(-w * .70, r * .982), (-w * .60, r * .994)], [1, 1]
+    for g in (-.40, 0, .40):
+        tread += [(w * (g - .05), r), (w * (g - .03), r * .972), (w * (g + .03), r * .972), (w * (g + .05), r)]; dark += [1, .25, .25, 1]
+    lathe(turn, 'tread', at, tread + [(w * .60, r * .994), (w * .70, r * .982)], 30, dark + [1, 1], **K)
+    if brake:
+        for a, b, q, c in ((.46, .62, .50, 'brake'), (.62, .74, .53, 'alloy'), (.74, .96, .50, 'brake'), (.96, 1.10, .40, 'white')):
+            rod(name, c, (x + brake * w * a, y, s), (x + brake * w * b, y, s), r * q, m=18, **kw)
+        for k in range(6):
+            q = k * np.pi / 3; rod(name, 'steel', (x + brake * w * 1.08, y + np.cos(q) * r * .33, s + np.sin(q) * r * .33), (x + brake * w * 1.24, y + np.cos(q) * r * .33, s + np.sin(q) * r * .33), r * .055, m=7, **kw)
+
+
+# ---------------------------------------------------------------- landing gear
+def hose(name, pts, r=.011, chart='rubber'):
+    """A bent pipe or hose through the given points."""
+    q = np.array(pts, float); f = PchipInterpolator(range(len(q)), q)(np.linspace(0, len(q) - 1, (len(q) - 1) * 4 + 1))
+    for a, b in zip(f, f[1:]): rod(name, chart, a, b, r, m=5, cap=False)
+
+
+def oleo(name, a, b, r, share=.62, **kw):
+    """A shock strut: painted cylinder with collars, bright piston below."""
+    a, b = np.array(a, float), np.array(b, float); at = lambda k: a + (b - a) * k; L = np.linalg.norm(b - a)
+    rod(name, 'white', a, at(share), r, m=16, **kw); rod(name, 'chrome', at(share), b, r * .62, m=14)
+    for k, w, q in ((.12, .05, 1.16), (share - .09, .045, 1.13), (share - .02, .035, 1.22)): rod(name, 'white' if q < 1.2 else 'alloy', at(k), at(k + w / L), r * q, m=16)
+
+
+def scissors(name, top, bottom, knee, w):
+    """The folding link that keeps the piston from turning."""
+    top, bottom, knee = (np.array(c, float) for c in (top, bottom, knee)); x = np.array([1., 0, 0])
+    for end in (top, bottom):
+        for sg in (-1, 1): rod(name, 'white', end + x * w * sg, knee + x * w * .35 * sg, .017, .013, 7)
+        rod(name, 'steel', end - x * w * 1.25, end + x * w * 1.25, .018, m=7)
+        rod(name, 'white', (end * .55 + knee * .45) - x * w * .7, (end * .55 + knee * .45) + x * w * .7, .012, m=6)
+    rod(name, 'steel', knee - x * w * .6, knee + x * w * .6, .018, m=7)
+
+
+def door(name, chart, p, t, teeth=0, edge='doorIn', ribs=3, **kw):
+    """A gear door: p = hinge front, hinge rear, free rear, free front. Skin outside (away from the middle line), white and ribbed inside."""
+    p = np.array(p, float); n = 2 * teeth + 1 if teeth else 2
+    v = np.linspace(0, 1, n); u = np.linspace(0, 1, 3)
+    d = np.linalg.norm(p[3] - p[0]) / max(teeth, 1) * .32 / np.linalg.norm(p[1] - p[0])
+    zig = np.where(np.arange(n) % 2, d, 0.) if teeth else np.zeros(n)
+    U = zig[None] + (1 - 2 * zig[None]) * u[:, None]; V = np.repeat(v[None], 3, 0)
+    Q = ((1 - U) * (1 - V))[..., None] * p[0] + (U * (1 - V))[..., None] * p[1] + (U * V)[..., None] * p[2] + ((1 - U) * V)[..., None] * p[3]
+    o = np.cross(p[1] - p[0], p[3] - p[0]); o /= np.linalg.norm(o); o = o if o[0] > 0 else -o
+    for sg, c in ((1, chart), (-1, 'doorIn')):
+        P = Q + o * t * sg / 2; fl = grid_normals(P)[1, 0] @ o * sg < 0
+        add(name, P, rect(c, .03 + .94 * U, .03 + .94 * V) if sg > 0 else rect(c, U * 0 + .5, V * 0 + .5), np.broadcast_to(o * sg * (-1 if fl else 1), P.shape).copy() * 1., flip=fl, **kw)
+    rim = np.concatenate([Q[:, 0], Q[-1, 1:], Q[::-1, -1][1:], Q[0, ::-1][1:]]); mid = Q.mean((0, 1))
+    for a, b in zip(rim, rim[1:]):
+        W = np.stack([[a + o * t / 2, b + o * t / 2], [a - o * t / 2, b - o * t / 2]]); g = grid_normals(W)[0, 0]; fl = g @ ((a + b) / 2 - mid) < 0
+        add(name, W, rect(edge, np.full((2, 2), .5), np.full((2, 2), .5)), flip=fl)
+    at = lambda u, v: p[0] * (1 - u) * (1 - v) + p[1] * u * (1 - v) + p[2] * u * v + p[3] * (1 - u) * v - o * (t / 2 + .008)
+    for k in range(ribs): c = (k + .7) / (ribs + .4); rod(name, 'doorIn', at(c, .06), at(c, .92), .016, .011, 6)
+    rod(name, 'doorIn', at(.08, .5), at(.92, .5), .012, m=6)
+
+
+# ---------------------------------------------------------------- the pilot
+def pilot(y, s, helmet='helmet'):
+    """Sits with the middle of the head at height y, s metres behind the nose; hands on the stick and the throttle."""
+    B = lambda c, a, b, r0, r1=None, m=10: rod('body', c, (a[0], y + a[1], s + a[2]), (b[0], y + b[1], s + b[2]), r0, r1, m)
+    th, ph = np.meshgrid(np.linspace(0, np.pi, 16), np.linspace(0, np.pi, 15), indexing='ij')
+    ball = lambda k, z=0: np.stack([.138 * k * np.sin(th) * np.sin(ph), y + .012 + .150 * k * np.cos(th), s + z - .175 * k * np.sin(th) * np.cos(ph) * np.where(np.cos(ph) < 0, 1.05, .94)], -1)
+    P = ball(1); add('body', P, rect(helmet, th * 0 + .5, th * 0 + .5), flip=grid_normals(P)[8, 7, 0] < 0)
+    # The visor is a second shell over the face, edged by the shell of the helmet
+    a, b = np.meshgrid(np.linspace(1.12, 1.92, 7), np.linspace(0, 1.12, 9), indexing='ij')
+    P = np.stack([.148 * np.sin(a) * np.sin(b), y + .012 + .158 * np.cos(a), s - .004 - .178 * np.sin(a) * np.cos(b)], -1)
+    add('body', P, rect('visor', a * 0 + .5, a * 0 + .5), flip=grid_normals(P)[3, 4, 2] > 0)
+    B('hole', (0, -.075, -.10), (0, -.095, -.215), .072, .046); B('hole', (0, -.10, -.18), (0, -.17, -.17), .026, .022, 8)
+    hose('body', [(0, y - .16, s - .17), (.05, y - .27, s - .19), (.10, y - .36, s - .16), (.15, y - .44, s - .06)], .019, 'hole')
+    B('vest', (0, -.10, .01), (0, -.22, .04), .075, .10)                                     # neck
+    loft('body', 'suit', [(s - .15, .10, .13, y - .42), (s - .11, .18, .21, y - .41), (s + .02, .225, .25, y - .40), (s + .13, .20, .24, y - .39), (s + .19, .1, .12, y - .39)], 16, 3)
+    loft('body', 'vest', [(s - .175, .05, .10, y - .42), (s - .155, .13, .15, y - .42), (s - .10, .165, .19, y - .42), (s - .04, .17, .19, y - .42)], 12, 2)
+    B('suit', (.19, -.215, .04), (.305, -.40, -.03), .078, .062, 12); B('suit', (.305, -.40, -.03), (.30, -.47, -.33), .062, .046, 12)
+    B('vest', (.30, -.465, -.32), (.295, -.46, -.43), .048, .036, 9)
+    plate('body', 'strap', [(.055, y - .20, s - .13), (.105, y - .20, s - .115), (.115, y - .50, s - .175), (.065, y - .50, s - .195)], .012)
+    # Seat: back, head box with its pad, rails up the sides
+    box = lambda w, lo, hi: [(-w, y + hi), (w, y + hi), (w, y + lo), (-w, y + lo)]
+    tube('body', 'seat', [(s + .185, box(.17, -.70, -.14)), (s + .20, box(.215, -.72, -.10)), (s + .32, box(.215, -.72, -.10)), (s + .335, box(.18, -.70, -.13))], 3, 1, .3)
+    tube('body', 'seat', [(s + .195, box(.12, -.10, .11)), (s + .21, box(.15, -.12, .15)), (s + .33, box(.13, -.12, .21)), (s + .345, box(.09, -.10, .18))], 3, 1, .35)
+    tube('body', 'vest', [(s + .150, box(.075, -.055, .075)), (s + .165, box(.095, -.075, .095)), (s + .20, box(.095, -.075, .095)), (s + .205, box(.09, -.07, .09))], 3, 1, .35)
+    rod('body', 'frame', (.205, y - .72, s + .33), (.165, y + .19, s + .345), .022, m=7)
 
 
 # ---------------------------------------------------------------- painting
 def rasterise():
     """Where on the jet every pixel of the atlas lies, which way it faces, and whether it is used."""
     for p in parts.values():
-        for k in ('v', 'n', 'uv', 'f'): p[k] = np.concatenate(p[k])
+        for k in ('v', 'n', 'uv', 'f', 'a'): p[k] = np.concatenate(p[k])
     pos = np.zeros((SIZE, SIZE, 3), np.float32); nor = np.zeros((SIZE, SIZE, 3), np.float32); hit = np.zeros((SIZE, SIZE), bool)
     sw_top = R['white'][1]
     for name, p in parts.items():
@@ -274,14 +383,14 @@ def rasterise():
 def both(names=None):
     V, Fc, o = [], [], 0
     for n, p in parts.items():
-        if n in ('glass', 'gun') or n.startswith(('gear', 'door', 'brace', 'well', 'tag')): continue
+        if n in ('glass', 'gun') or n.startswith(('gear', 'wheel', 'door', 'brace', 'well', 'tag')): continue
         V += [p['v'], p['v'] * [-1, 1, 1]]; Fc += [p['f'] + o, p['f'][:, ::-1] + o + len(p['v'])]; o += 2 * len(p['v'])
     return np.concatenate(V), np.concatenate(Fc)
 
 
 def ambient(pos, nor, hit):
     """Contact shadow: how much of the sky each spot sees. Also fills the gaps between the areas."""
-    V, Fc = both(); rays = RayMeshIntersector(trimesh.Trimesh(V, Fc, process=False))
+    V, Fc = both(); rays = RayMeshIntersector(trimesh.Trimesh(V, Fc, process=False)); shade_points(rays)
     Q = 4; hs = hit[2::Q, 2::Q]; ps, ns = pos[2::Q, 2::Q][hs], nor[2::Q, 2::Q][hs]
     ns = ns / np.maximum(np.linalg.norm(ns, axis=1, keepdims=True), 1e-6)
     seen = np.zeros(len(ps)); K = 72
@@ -297,7 +406,24 @@ def ambient(pos, nor, hit):
     ao = zoom(gaussian_filter(ao, .8), Q, order=1)
     i = distance_transform_edt(~hit, return_indices=True)[1]
     pos, nor = pos[i[0], i[1]], nor[i[0], i[1]]
+    if 'doors' in R: m = chart_mask('doors'); ao[m] = np.maximum(ao[m], .6)      # a hinge that starts inside the body would leave a black spot
+    # So would a tailplane's root, and the boom beside it, when the tailplane turns and shows what was inside.
+    for n in ('stab', 'boom'):
+        if n in R: m = chart_mask(n); ao[m] = np.maximum(ao[m], .55)
     return pos, nor, ao
+
+
+def shade_points(rays, K=64):
+    """The plain patches are shared, so legs, doors, seat and pipes carry their shadow in their points."""
+    for name, p in parts.items():
+        if name in ('glass', 'tag'): continue
+        q = np.nonzero(p['uv'][:, 1] * SIZE >= R['white'][1])[0]
+        if not len(q): continue
+        v, n = p['v'][q], p['n'][q] / np.maximum(np.linalg.norm(p['n'][q], axis=1, keepdims=True), 1e-6); seen = np.zeros(len(q))
+        for k in range(K):
+            y = 1 - 2 * (k + .5) / K; r, h = np.sqrt(1 - y * y), k * 2.39996; d = np.array([r * np.cos(h), y, r * np.sin(h)])
+            d = n + d * .999; d /= np.linalg.norm(d, axis=1, keepdims=True); seen += ~rays.intersects_any(v + n * .012, d)
+        p['a'][q] *= .12 + .88 * seen / K
 
 
 # Panel lines and rivets, drawn at double size in atlas pixels
@@ -360,6 +486,7 @@ def seep(line, keep=.965):
 
 def save_textures(path, col, line, rivet, ao, rough, metal, smooth):
     """Colour, depth of seams and rivets as normals, and shadow, roughness and metal in one picture."""
+    for name, (c, ro, me) in MORE.items(): m = chart_mask(name); col[m] = lin(c); rough[m] = ro; metal[m] = me; ao[m] = 1
     rgb = np.clip(col, 0, 1) ** (1 / 2.2) * 255
     Image.fromarray(rgb.round().astype(np.uint8)).save(f'{path}-color.webp', quality=84, method=6)
     hgt = -gaussian_filter(line, .7) * 1.5 - gaussian_filter(rivet, .5) * .5 + noise(16, 16) * .10 * (~chart_mask(*smooth, *SW))
@@ -372,29 +499,21 @@ def save_textures(path, col, line, rivet, ao, rough, metal, smooth):
 
 
 def save_mesh(path, CG, single):
-    """One buffer for all parts. Those named in single exist once; names ending in R get a twin on the left."""
-    head, vb, ib, vo, io = [], [], [], 0, 0
+    """One buffer for all parts, right halves only: the reader makes the left ones. A part named in single exists once,
+    a name ending in R gets a twin called L (twin 1), any other is mirrored within itself (twin 2)."""
+    head, vb, ib, vo, io, whole = [], [], [], 0, 0, 0
     SCALE = 9.0
     for name, p in parts.items():
-        lone = name.endswith('R')
-        variants = [(name, 1), (name[:-1] + 'L', -1)] if lone else [(name, 0)]
-        for nm, side in variants:
-            v, n, uv, f = p['v'], p['n'], p['uv'], p['f']
-            mirror = side == 0 and name not in single
-            if side == -1 or mirror:
-                v2, n2, f2 = v * [-1, 1, 1], n * [-1, 1, 1], f[:, ::-1]
-                if mirror:
-                    v, n, uv, f = np.concatenate([v, v2]), np.concatenate([n, n2]), np.concatenate([uv, uv]), np.concatenate([f, f2 + len(v)])
-                else: v, n, f = v2, n2, f2
-            piv = np.array(p['pivot'], float) * [side or 1, 1, 1]; # The same angle moves both sides like a mirror image.
-            ax = np.array(p['axis'], float) * [1, side or 1, side or 1]
-            q = v - piv
-            assert np.abs(q).max() < SCALE and len(v) < 65536, (nm, np.abs(q).max(), len(v))
-            a = np.zeros(len(v), dtype=[('p', '<i2', 4), ('n', 'i1', 4), ('t', '<u2', 2)])
-            a['p'][:, :3] = np.round(q / SCALE * 32767); a['n'][:, :3] = np.round(n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9) * 127); a['t'] = np.round(np.clip(uv, 0, 1) * 65535)
-            head.append(dict(name=nm, v=[vo, len(v)], i=[io, f.size], pivot=[round(float(c), 4) for c in piv - [0, 0, CG]], axis=[round(float(c), 5) for c in ax]))
-            vb.append(a); ib.append(f.astype('<u2').ravel()); vo += len(v); io += f.size
+        piv, f = np.array(p['pivot'], float), p['f']; q = p['v'] - piv
+        a = np.zeros(len(q), dtype=[('p', '<i2', 4), ('n', 'i1', 4), ('t', '<u2', 2)])
+        a['p'][:, :3] = np.round(q / SCALE * 32767); a['p'][:, 3] = np.round(np.clip(p['a'], .01, 1) * 32767)
+        a['n'][:, :3] = np.round(p['n'] / np.maximum(np.linalg.norm(p['n'], axis=1, keepdims=True), 1e-9) * 127); a['t'] = np.round(np.clip(p['uv'], 0, 1) * 65535)
+        a, back = np.unique(a[f.ravel()], return_inverse=True); f = back.reshape(f.shape)      # equal points once, unused ones not at all
+        twin = 1 if name.endswith('R') else 0 if name in single else 2
+        assert np.abs(q).max() < SCALE and len(a) * max(twin, 1) < 65536, (name, np.abs(q).max(), len(a))
+        head.append(dict(name=name, twin=twin, v=[vo, len(a)], i=[io, f.size], pivot=[round(float(c), 4) for c in piv - [0, 0, CG]], axis=[round(float(c), 5) for c in p['axis']]))
+        vb.append(a); ib.append(f.astype('<u2').ravel()); vo += len(a); io += f.size; whole += f.size // 3 * (2 if twin else 1)
     js = json.dumps(dict(scale=SCALE, vertices=vo, indices=io, parts=head)).encode(); js += b' ' * (-len(js) % 4)
     raw = b''.join([struct.pack('<I', len(js)), js] + [a.tobytes() for a in vb + ib])
     with open(f'{path}.json', 'w') as fh: json.dump(dict(mesh=base64.b64encode(raw).decode()), fh)
-    print(vo, 'vertices', io // 3, 'triangles', [os.path.getsize(path + e) // 1024 for e in ('.json', '-color.webp', '-normal.webp', '-orm.webp')], 'KB')
+    print(vo, 'vertices stored', whole, 'triangles', [os.path.getsize(path + e) // 1024 for e in ('.json', '-color.webp', '-normal.webp', '-orm.webp')], 'KB')

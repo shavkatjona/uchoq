@@ -1,0 +1,215 @@
+/* Everything on the screen during a flight. The parts look like the cockpit's own: dark metal, a small lamp for the state,
+   a lit edge, so they can be read over snow and over dark rock alike. */
+#flight,#radio{--ink:#f1f4f5;--dim:#aeb9c0;--green:#5be39a;--amber:#ffb53d;--red:#ff6a4a;
+  --console:clamp(196px,26.5%,250px);--metal:linear-gradient(#30373d,#20262b 45%,#171b1f);--glass:#0c1013c7;
+  --edge:inset 0 1px 0 #ffffff2b,inset 0 -1px 0 #0009,0 0 0 1px #05070a,0 0 0 2px #ffffff26,0 3px 8px #0007}
+#flight svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#flight kbd{border-radius:5px;background:linear-gradient(#3a4249,#22282d);box-shadow:inset 0 1px 0 #ffffff33,0 0 0 1px #05070a,0 2px 0 #05070a;color:var(--ink)}
+
+/* Top row */
+#top{position:absolute;inset:calc(var(--t) + 8px) 10px auto;display:flex;align-items:flex-start;gap:8px}
+#top button{flex:none;width:44px;height:44px;border-radius:10px;background:var(--glass);box-shadow:var(--edge)}
+#top svg{width:22px;height:22px;display:block;margin:auto}
+#top button:active{background:#3a434a;color:var(--amber)}
+#hint{position:relative;flex:1;min-width:0;min-height:44px;padding:5px 7px 5px 11px;display:grid;place-items:center;text-align:center;font-weight:600;line-height:1.2;border-radius:10px;background:var(--glass);box-shadow:var(--edge);transition:opacity .3s;overflow:hidden;text-wrap:balance}
+#hint::before{content:"";position:absolute;inset:0 auto 0 0;width:4px;background:var(--amber)}
+#hint:empty{opacity:0;transition:none}
+#hint.alarm{background:#7c1a0ce6}#hint.alarm::before{background:#ffd9cf}
+
+/* Inside Telegram's full screen the hint goes up between Telegram's own buttons, and the glass below stays clear. */
+#stage.strip:not(.wide) #hint{position:absolute;left:calc(50% - 6px);top:calc(var(--strip)*-1 - 6px);translate:-50% 0;width:calc(100cqw - 216px);min-height:calc(var(--strip) - 4px);font-size:14px;line-height:1.16;padding:3px 6px 3px 9px}
+@container(max-width:375px){#stage.strip:not(.wide) #hint{font-size:13px}}
+#stage.strip:not(.wide) #top{justify-content:flex-end}#stage.strip:not(.wide) #pause{margin-right:auto}
+
+/* Night vision of the F-35's helmet, under the pause button */
+#tubes{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at var(--x) var(--y),#0000 calc(var(--r)*.9),#010503b0 calc(var(--r)*.98),#010302f0 calc(var(--r)*1.04))}#tubes[hidden]{display:none}
+#nvc{position:absolute;z-index:1;top:calc(var(--t) + 60px);left:10px;height:44px;min-width:44px;padding:0 11px;display:flex;align-items:center;gap:8px;border-radius:10px;background:var(--glass);box-shadow:var(--edge);font-size:15px;font-weight:600}
+#nvc[hidden],#nvc.known span,.wide:not(.desk) #nvc span,#stage:not(.desk) #nvc kbd{display:none}#nvc svg{width:22px;height:22px}#nvc[aria-pressed=true]{color:#8dffae;box-shadow:0 0 0 2px #59f08a}
+.high:not(.wide) #nvc:not(.known){flex-direction:column;gap:2px;height:auto;padding:7px 8px;font-size:12px;line-height:1.15;text-align:center}
+.wide #nvc{left:calc(var(--l) + 12px)}#stage.strip:not(.wide) #nvc{top:calc(var(--t) + 62px)}
+
+/* What is said on the radio, in words */
+#radio{position:absolute;top:calc(var(--t) + 58px);left:10px;right:10px;width:max-content;max-width:min(calc(100% - 28px),350px);margin:0 auto;padding:1px 9px;pointer-events:none;text-align:center;font-weight:500;font-size:14px;line-height:1.2;text-shadow:0 0 2px #000,0 0 2px #000,0 1px 3px #000,0 0 7px #000d,0 0 12px #0009;text-wrap:balance}
+/* A thin shade only behind the words themselves, so that the screens' figures do not show through them */
+#radio>*{padding:1px 4px;border-radius:4px;background:#0a0e1180;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+#radio b{margin-right:-4px;font-weight:700;color:var(--amber)}#radio b::after{content:":"}#radio[data-who=You] b{color:#8fd0ff}#radio[data-who=Burgut] b{color:#a8e58c}
+/* Held sideways it ends where the weapon buttons begin. */
+.wide #radio{max-width:33cqw}.desk #radio{font-size:16px;max-width:min(40cqw,560px)}
+
+/* Console */
+#controls{position:absolute;inset:auto 0 0;height:calc(var(--console) + var(--b));padding:12px 14px calc(12px + var(--b));display:grid;grid-template:minmax(0,1fr) 38px/64px minmax(0,1fr) auto;gap:10px 12px;background:linear-gradient(#0b0f1300,#0b0f13d9 22%,#0b0f13)}
+
+/* Throttle: a slot with marks, the burner's zone behind a gate at the top, and a grip that says how much */
+#throttle{position:relative;border-radius:10px;background:linear-gradient(90deg,#14181b,#23292e 50%,#14181b);box-shadow:var(--edge);touch-action:none;cursor:ns-resize}
+#throttle::before{content:"";position:absolute;inset:12px auto 12px 50%;width:8px;margin-left:-4px;border-radius:4px;background:#040608;box-shadow:0 0 0 1px #3b454c}
+#throttle::after{content:"";position:absolute;inset:21px 7px 21px;pointer-events:none;
+  background:linear-gradient(#8b979f,#8b979f) 0 0/8px 1.5px,repeating-linear-gradient(#0000 0 calc(10% - 1.5px),#7d8990 calc(10% - 1.5px) 10%);
+  background-repeat:no-repeat,repeat;-webkit-mask:linear-gradient(90deg,#000 7px,#0000 7px calc(100% - 7px),#000 calc(100% - 7px));mask:linear-gradient(90deg,#000 7px,#0000 7px calc(100% - 7px),#000 calc(100% - 7px))}
+#ab{position:absolute;z-index:1;inset:3px 3px auto;height:calc((100% - 42px)*.08 + 21px);padding-bottom:5px;border-radius:8px 8px 2px 2px;display:grid;place-items:center;font-style:normal;font-size:12px;font-weight:700;line-height:1;color:#ffcf8a;
+  background:repeating-linear-gradient(135deg,#c98a2b 0 5px,#15181a 5px 10px) 0 100%/100% 5px no-repeat,linear-gradient(#5a1c0b,#3a1106)}
+#lever{position:absolute;z-index:2;left:4px;right:4px;height:42px;bottom:0;border-radius:7px;display:flex;flex-direction:column;justify-content:center;text-align:center;color:#11161a;font-size:13px;font-weight:600;line-height:1.08;
+  background:linear-gradient(#f4f6f7,#c3cacf 10%,#dfe4e6 46%,#8d979d 90%,#5d666c);box-shadow:inset 0 0 0 1px #ffffff55,0 0 0 1px #05070a,0 4px 9px #000b}
+#lever small{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
+#throttle.burner #lever{background:linear-gradient(#ffe0b0,#ffb53d 12%,#ffc766 46%,#d98a12 90%,#8d5708)}
+#throttle.burner #lever small{font-size:14px}
+#throttle:active #lever{filter:brightness(1.12)}
+
+/* Switches: the lamp and the word beside the name tell the state */
+#keys{display:grid;gap:7px}
+#keys button{position:relative;min-height:38px;padding:0 6px 0 20px;border-radius:8px;text-align:left;background:var(--metal);box-shadow:var(--edge);font-weight:600;line-height:1.15}
+#keys button::before{content:"";position:absolute;left:8px;top:10px;bottom:10px;width:5px;border-radius:3px;background:#0a0d0f;box-shadow:inset 0 0 0 1px #4d575e}
+#keys small{display:block;font-size:14px;font-weight:600;color:var(--dim)}
+#keys .on::before{background:var(--lamp);box-shadow:0 0 9px var(--lamp)}
+#keys .on small{color:var(--lamp)}
+#gear,#flaps{--lamp:var(--green)}#brake{--lamp:var(--amber)}
+#keys button:active{background:linear-gradient(#13171a,#20262b);box-shadow:inset 0 2px 5px #000b,0 0 0 1px #05070a,0 0 0 2px #ffffff40}
+
+/* Pedals: a bar that springs back to its middle, under the thumb that also holds the throttle */
+#pedals{grid-area:2/1/3/3;position:relative;border-radius:10px;background:linear-gradient(#14181b,#23292e 50%,#14181b);box-shadow:var(--edge);touch-action:none;cursor:ew-resize}
+#pedals::before{content:"";position:absolute;inset:50% 12px auto;height:8px;margin-top:-4px;border-radius:4px;background:#040608;box-shadow:0 0 0 1px #3b454c}
+#pedals svg{position:absolute;top:50%;width:18px;height:18px;margin-top:-9px;color:#c3ccd2}#pedals svg:first-child{left:5px}#pedals svg:nth-child(2){right:5px}
+#bar{position:absolute;z-index:1;top:3px;bottom:3px;left:50%;width:64px;margin-left:-32px;border-radius:7px;display:grid;place-items:center;color:#11161a;font-size:14px;font-weight:700;
+  background:linear-gradient(90deg,#8d979d,#dfe4e6 18%,#f4f6f7 50%,#dfe4e6 82%,#8d979d);box-shadow:inset 0 0 0 1px #ffffff55,0 0 0 1px #05070a,0 3px 8px #000b}
+#pedals:active #bar{filter:brightness(1.12)}
+
+/* Stick */
+#stick{grid-area:1/3/3/4;position:relative;height:100%;max-height:46cqw;align-self:center;aspect-ratio:1;max-width:46cqw;border-radius:50%;touch-action:none;cursor:grab;
+  background:radial-gradient(closest-side,#0a0d0f 38%,#161b1f 60%,#1d2328 84%,#333b41 87%,#22292e 97%,#12161a);box-shadow:0 0 0 1px #05070a,0 0 0 2px #ffffff26,0 4px 12px #0008}
+/* Four arrows, one path */
+#stick::before{content:"";position:absolute;inset:7.5%;background:#9aa6ad;clip-path:polygon(50% 0,54.5% 5.5%,45.5% 5.5%,50% 0,50% 50%,100% 50%,94.5% 45.5%,94.5% 54.5%,100% 50%,50% 50%,50% 100%,45.5% 94.5%,54.5% 94.5%,50% 100%,50% 50%,0 50%,5.5% 54.5%,5.5% 45.5%,0 50%,50% 50%)}
+#stick span{position:absolute;left:0;right:0;bottom:17%;text-align:center;font-size:13px;font-weight:600;color:#c3ccd2;text-shadow:0 1px 2px #000c;pointer-events:none}
+#knob{position:absolute;left:50%;top:50%;width:42%;height:42%;margin:-21%;border-radius:50%;z-index:1;
+  background:radial-gradient(closest-side,#4b555c 0 34%,#1b2024 37% 41%,#0000 42%),repeating-conic-gradient(#ffffff12 0 6deg,#0000 6deg 12deg),radial-gradient(circle at 38% 26%,#8b969d,#3a434a 46%,#1b2024 82%);
+  box-shadow:inset 0 1px 1px #ffffff55,0 0 0 1px #05070a,0 7px 14px #000d}
+#stick:active{cursor:grabbing}#stick:active #knob{filter:brightness(1.25)}
+
+/* Weapons: a steel ring round a lit cap */
+#fire,#rocket,#decoy,#track{--w:min(84px,calc((100cqw - 48px)/4),max(68px,10cqh))}
+#fire,#rocket,#decoy{--lit:#ff7a4d;--cap:#a93313;--deep:#571405;position:absolute;left:12px;bottom:calc(var(--console) + var(--b) + 8px);width:var(--w);height:var(--w);padding:0;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:600;font-size:15px;line-height:1.05;touch-action:none;text-shadow:0 1px 2px #0009;
+  background:radial-gradient(closest-side,var(--cap),var(--deep) 77%,#08090a 79% 83%,#59646b 85%,#2b3238 93%,#171b1f);box-shadow:inset 0 1px 0 #ffffff40,0 0 0 1px #05070a,0 0 0 2px #ffffff33,0 4px 12px #0009}
+#ghost{position:absolute;left:-12%;top:-8%;width:124%;height:30%;opacity:.09;filter:blur(1.5px);border-radius:50% 50% 0 0/40% 40% 0 0;mask-image:linear-gradient(transparent,#000 30% 70%,transparent)}#ghost[hidden]{display:none}
+#rocket{--lit:#8cc4ff;--cap:#2c5a86;--deep:#122a42;left:calc(20px + var(--w))}
+#fire svg,#rocket svg,#decoy svg{order:-1;width:20px;height:20px;margin-bottom:1px}
+#fire b,#rocket b,#decoy b{font-size:20px;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums}
+#fire:not([data-kind=Flares]) .flare,#fire[data-kind=Flares] .gun,#rocket:not([data-kind=Drop]) .bomb,#rocket[data-kind=Drop] .missile{display:none}
+#decoy{left:calc(36px + 3*var(--w))}#fire[data-kind=Flares],#decoy{--lit:#ffd27a;--cap:#9a6410;--deep:#4a2d04}
+#fire:active,:is(#rocket,#decoy):active:not(:disabled){--deep:var(--cap);box-shadow:0 0 0 1px #05070a,0 0 0 3px var(--lit),0 0 18px var(--lit)}
+#rocket[data-kind=Drop]{font-size:14px}
+/* Looks after the enemy while it is held */
+#track{--lit:#a8ffd0;--cap:#2b6a4c;--deep:#0f2b1e;position:absolute;left:calc(28px + 2*var(--w));bottom:calc(var(--console) + var(--b) + 8px);width:var(--w);height:var(--w);padding:0;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:600;font-size:14px;line-height:1.05;touch-action:none;text-shadow:0 1px 2px #0009;
+  background:radial-gradient(closest-side,var(--cap),var(--deep) 77%,#08090a 79% 83%,#59646b 85%,#2b3238 93%,#171b1f);box-shadow:inset 0 1px 0 #ffffff40,0 0 0 1px #05070a,0 0 0 2px #ffffff33,0 4px 12px #0009}
+#prey{position:absolute;left:0;top:0;width:44px;height:44px;margin:-22px;pointer-events:none;border:2px solid #62ff9c;outline:1.5px dashed #62ff9c;outline-offset:9px;color:#62ff9c;font:700 14px Arial,sans-serif;white-space:nowrap;display:flex;justify-content:center;align-items:flex-end;text-shadow:0 0 4px #00240e}#prey::after{content:attr(data-far);translate:0 34px}
+/* What stays before the eyes in the F-35 when the head turns away from the nose: where the eyes point, speed, height, load, climb */
+#visor{position:absolute;left:50%;top:40%;width:min(74%,400px);height:120px;translate:-50% -50%;pointer-events:none;color:#62ff9c;font:700 19px Arial,sans-serif;font-variant-numeric:tabular-nums;text-shadow:0 0 4px #00240e,0 0 2px #00240e}
+#visor[hidden]{display:none}#visor>*{position:absolute;font-style:normal;white-space:nowrap}
+#visor i{left:50%;top:14px;translate:-50% 0}
+#visor em{display:none;left:50%;top:0;width:22px;height:22px;translate:-50% -50%;background:linear-gradient(currentColor,currentColor) 50%/2px 100% no-repeat,linear-gradient(currentColor,currentColor) 50%/100% 2px no-repeat;mask:radial-gradient(circle,#0000 3px,#000 4px)}
+/* The F-16's and F/A-18E's: one small round picture of 20 degrees, a cross to aim with in its middle */
+#visor.sight{width:var(--wide);height:0;font-size:15px;text-shadow:0 0 3px #00240e,0 0 3px #00240e,0 0 7px #00240e}#visor.sight em{display:block}#visor.sight b{top:-12px;min-width:38px;padding:3px 4px;border-width:1.5px;background:#00180a40}#visor.sight span{top:17px;font-size:13px}#visor.sight i{top:-62px}#visor.sight span:nth-of-type(2){display:none}
+#visor b{top:42px;min-width:52px;padding:4px 6px;text-align:center;border:2px solid;line-height:1.1;box-shadow:0 0 4px #00240e}#visor b:nth-of-type(2){right:0}
+#visor small{left:50%;top:-10px;translate:-50% 0;font-size:16px}#visor small:empty{display:none}
+#visor span{top:82px;font-size:15px}#visor span:nth-of-type(2){right:0}
+#track svg{order:-1;width:22px;height:22px}#track[hidden]{display:none}#track.on,#track:active{--deep:var(--cap);box-shadow:0 0 0 1px #05070a,0 0 0 3px var(--lit),0 0 18px var(--lit)}
+#rocket:disabled,#decoy:disabled{--cap:#2a3035;--deep:#1b2024;color:#8c979e}
+
+/* The start button: a guarded switch, seen only while the engine is cold */
+#engine{position:absolute;z-index:3;left:50%;translate:-50% 0;bottom:calc(var(--console) + var(--b) + 14px);min-height:60px;padding:0 22px 0 18px;display:flex;align-items:center;gap:11px;border-radius:12px;white-space:nowrap;font-size:20px;font-weight:700;color:#10161a;
+  background:linear-gradient(#ffe0a8,#ffb53d 14%,#ffc561 50%,#dd9414);box-shadow:inset 0 1px 0 #fff9,0 0 0 1px #05070a,0 0 0 4px #ffb53d4d,0 6px 18px #000b;animation:start 1.3s ease-in-out infinite alternate}
+@keyframes start{to{box-shadow:inset 0 1px 0 #fff9,0 0 0 1px #05070a,0 0 0 8px #ffb53d33,0 6px 18px #000b}}
+#engine[hidden]{display:none}#engine svg{width:28px;height:28px;stroke-width:2.6}#engine kbd{display:none}
+.wide #engine{bottom:calc(var(--b) + 18px)}
+.desk #engine{bottom:26px;min-height:64px;font-size:22px}.desk #engine kbd{display:block;padding:4px 9px;font-size:14px}#engine:active{filter:brightness(1.15)}
+
+/* Phone held sideways */
+.wide #top{inset:calc(var(--t) + 8px) calc(var(--r) + 12px) auto calc(var(--l) + 12px)}
+.wide #hint{flex:0 1 auto;max-width:min(28cqw,300px);margin-right:auto;font-size:15px}
+/* A small phone held sideways: the words end where the speed begins, and above the pedals. */
+@container(max-width:740px){.wide:not(.desk) #hint{max-width:calc(36.5cqw - 78px - var(--l));font-size:13px}#stage.wide:not(.desk) #radio{font-size:12.5px;line-height:1.15}}
+.wide #keys{gap:9px}.wide #keys button{min-height:46px}
+.wide #controls{height:auto;inset:auto 0 0;padding:0 calc(var(--r) + 16px) calc(var(--b) + 12px) calc(var(--l) + 14px);grid-template:auto auto/62px 104px auto;gap:9px 12px;justify-content:start;align-items:end;background:none;pointer-events:none}
+.wide #controls>*{pointer-events:auto}
+.wide #throttle{grid-area:1/1/3/2;height:clamp(170px,54cqh,260px)}
+.wide #pedals{grid-area:1/2;height:38px}.wide #keys{grid-area:2/2}.wide #bar{width:48px;margin-left:-24px;font-size:13px}.wide #pedals svg{width:14px}
+.wide #stick{grid-area:auto;max-height:none;position:absolute;right:calc(var(--r) + 16px);bottom:calc(var(--b) + 12px);width:clamp(150px,44cqh,220px);height:auto;max-width:none;
+  background:radial-gradient(closest-side,#0a0d0fb0 38%,#161b1f9c 60%,#1d2328a8 84%,#4a545bd9 87%,#22292ed9 97%,#12161a)}
+/* Both weapons lie under the left thumb: the right one never has to let go of the stick. */
+.wide :is(#fire,#rocket,#decoy){--w:84px}.wide #track{--w:72px}
+.wide #fire{left:calc(var(--l) + 196px);bottom:calc(var(--b) + 16px)}
+/* Two at the throttle and two at the stick: the jet's screens lie free between them. What is pressed while aiming stands by the thumb that does not steer. */
+.wide #rocket{left:calc(var(--l) + 196px);right:auto;bottom:calc(var(--b) + 108px)}
+.wide :is(#decoy,#track){left:auto;right:calc(var(--r) + 22px + clamp(150px,44cqh,220px));bottom:calc(var(--b) + 16px)}
+.wide #track{margin-right:6px;bottom:calc(var(--b) + 108px)}
+
+/* Computer: keys and the mouse fly the jet, so the touch stick goes and the rest shrinks into a corner. */
+.desk :is(#stick,#pedals){display:none}
+.desk #controls{padding:0 0 18px 20px;grid-template:auto/58px 190px;gap:12px}
+.desk #throttle{grid-area:auto;height:168px}.desk #keys{grid-area:auto}
+.desk #keys{gap:8px}
+.desk #keys button{min-height:44px;padding:0 9px 0 22px;display:flex;align-items:center;gap:7px}
+.desk #keys small{margin-right:auto}
+.desk #hint{max-width:min(36cqw,460px);font-size:17px;padding:8px 16px 8px 19px}
+.desk :is(#keys button,#top button,#fire,#rocket,#decoy):hover{filter:brightness(1.18)}
+.desk :is(#fire,#rocket,#decoy){left:auto;bottom:20px;width:112px;height:112px;right:24px;font-size:16px}
+.desk #rocket{right:150px}.desk #decoy{right:276px}.desk #track{left:auto;right:32px;margin:0;bottom:148px;width:96px;height:96px;font-size:16px}
+.desk :is(#fire,#rocket,#decoy) b{font-size:22px}
+.desk :is(#fire,#rocket,#decoy,#track) kbd{margin-top:3px;padding:3px 7px;font-size:12px}
+#grip{position:absolute;width:160px;height:160px;margin:-80px;border-radius:50%;border:1.5px solid #ffffff80;box-shadow:0 0 0 1px #0006,inset 0 0 0 1px #0006;pointer-events:none}
+#grip.other{left:auto;top:auto;right:34px;bottom:40px;margin:0}#grip.other::after{content:"Dastak";position:absolute;left:0;right:0;bottom:-24px;text-align:center;font-weight:600;font-size:15px;color:#f1f4f5;text-shadow:0 1px 2px #000}
+#flight.taught #controls>*{pointer-events:none!important}#stage:has(#flight[hidden]) #grip{display:none}#radio[data-who=Instructor]{font-size:15px}.desk #radio[data-who=Instructor]{font-size:17px}
+#grip i{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;border-radius:50%;background:radial-gradient(circle at 38% 30%,#fff,#aab4ba);box-shadow:0 0 0 1px #0008}
+
+/* The lesson: a light on one thing, and a card that speaks of it */
+#spot{position:absolute;z-index:4;border-radius:12px;pointer-events:none;box-shadow:0 0 0 2.5px #ffb53d,0 0 0 5px #0008,0 0 22px 4px #ffb53d80;animation:spot 1.5s ease-in-out infinite alternate}
+#spot.dim{box-shadow:0 0 0 2.5px #ffb53d,0 0 22px 4px #ffb53d80,0 0 0 200vmax #0509109c}
+@keyframes spot{to{outline:2px solid #ffb53d66;outline-offset:5px}}
+#lesson{position:absolute;z-index:5;width:min(calc(100% - 24px),360px);padding:12px 15px 13px;border-radius:16px;background:#10151af2;box-shadow:0 0 0 1px #ffffff2e,0 12px 34px #000a;overflow:hidden}
+#lesson::before{content:"";position:absolute;inset:0 auto auto 0;height:4px;width:calc(var(--share)*100%);background:#ffb53d;transition:width .25s}
+#lesson .top{display:flex;justify-content:space-between;gap:12px;color:var(--dim);font-size:15px}
+#lesson .count{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+#lesson h2{margin-top:2px;font-size:24px;line-height:1.15}
+#lesson .say{margin-top:5px;font-size:17px;line-height:1.35;font-weight:500}
+#lesson .pair{margin-top:11px}
+#lesson .pair button{min-height:46px;font-size:18px;padding:6px 14px}#lesson .pair .plain{flex:1}
+#lesson.task{background:#10151ad9}#lesson.good{box-shadow:0 0 0 2.5px #5be39a,0 12px 34px #000a}#lesson.good h2{color:#5be39a}
+#flight.still :is(#controls,#camera,.turn,#full){pointer-events:none}
+.wide:not(.desk) #lesson{width:300px;padding:9px 12px 10px;border-radius:13px}
+.wide:not(.desk) #lesson h2{font-size:20px}.wide:not(.desk) #lesson .say{font-size:15px;line-height:1.28;margin-top:3px}
+.wide:not(.desk) #lesson .pair{margin-top:8px}.wide:not(.desk) #lesson .pair button{min-height:42px;font-size:16px}
+.wide:not(.desk) #lesson.task{width:246px}
+#zoom{position:static;height:auto;margin:7px 0 2px;border-radius:8px;background:#26343d}
+.desk #lesson{width:380px;padding:16px 20px 18px}.desk #lesson h2{font-size:28px}.desk #lesson .say{font-size:19px}
+@container(max-width:1000px){.desk #hint{max-width:27cqw;font-size:15px;padding:6px 10px 6px 14px}}
+@container(max-width:340px){#hint{font-size:14px}#controls{gap:9px;grid-template-columns:56px minmax(0,1fr) auto;padding-inline:10px}#stick{width:41cqw;height:auto;align-self:center}#keys button{font-size:14px}}
+
+/* A jet shot down: said large for a moment, with the points for it */
+#feat{position:absolute;z-index:2;left:50%;top:27%;translate:-50% 0;max-width:calc(100% - 24px);padding:7px 24px 8px;pointer-events:none;text-align:center;color:#06210f;
+  background:linear-gradient(90deg,#5be39a00,#5be39af2 13% 87%,#5be39a00);animation:feat 2s both}
+#feat[hidden]{display:none}#feat b{display:block;font-size:clamp(23px,7cqw,34px);line-height:1.08;font-weight:700;white-space:nowrap}#feat span{display:block;font-size:17px;font-weight:700;line-height:1.2}
+#feat.plain{color:#f1f4f5;background:linear-gradient(90deg,#0c101300,#0c1013d9 13% 87%,#0c101300)}
+.wide #feat{top:47%}
+#feat.over{display:flex;align-items:baseline;gap:10px;padding:3px 22px 4px;white-space:nowrap}#feat.over[hidden]{display:none}#feat.over b{font-size:20px}#feat.over span{font-size:15px}
+#feat.over.up{flex-wrap:wrap;justify-content:center;gap:0 10px;width:max-content;padding:1px 18px 2px}#feat.over.up b{font-size:17px}#feat.over.up span{font-size:13px}
+@keyframes feat{0%{opacity:0;scale:1.35 .7}9%{opacity:1;scale:1}82%{opacity:1}100%{opacity:0}}
+
+/* The ace comes: the picture of a film, and a tap goes on */
+#entry{position:absolute;z-index:5;inset:0;width:100%;height:100%;padding:0;background:linear-gradient(#000 0 11%,#0000 11% 89%,#000 89%);text-align:left;color:#f1f4f5}
+#entry[hidden]{display:none}
+#entry span{position:absolute;left:calc(var(--l) + 20px);bottom:calc(11% + 20px);font-size:20px;font-weight:600;text-shadow:0 1px 8px #000b;animation:entry .5s .35s both}
+#entry b{display:block;font-size:clamp(56px,17cqw,104px);line-height:1.06;font-weight:700}
+/* The way on from every scene looks the same: also in the flight video and while the instructor flies. */
+.skip{display:grid;place-content:center;min-width:112px;min-height:52px;padding:6px 16px;background:#0c1013d9;box-shadow:inset 0 0 0 1.5px #ffffff73;color:#fff;font-size:20px;font-weight:600;line-height:1.1;text-align:center}
+
+#entry .skip{position:absolute;right:calc(var(--r) + 16px);bottom:calc(var(--b) + 16px)}
+#seen{position:absolute;z-index:3;left:calc(var(--l) + 10px);top:calc(var(--t) + 82px)}#seen[hidden]{display:none}
+#entry.after{background:none}#entry.after span{display:none}
+/* What is said meanwhile stands in the upper black band. */
+#stage:has(#entry:not([hidden])) #radio{z-index:6;translate:none!important;top:calc(var(--t) + 12px)!important;left:10px;right:10px;margin:0 auto;background:none;text-align:center}
+@keyframes entry{from{opacity:0;translate:-24px 0}}
+@media(prefers-reduced-motion:reduce){#feat,#entry span{animation:none}}
+
+/* A narrow phone: a long hint needs the width of one more button to stay in two lines above the figures. Turning the game is among the settings as well. */
+@container(max-width:400px){#stage:not(.wide,.strip) #top .turn{display:none}#stage:not(.wide,.strip) #hint{font-size:14px;line-height:1.14;padding:3px 6px 3px 10px;min-height:40px}#stage:not(.wide,.strip) #top{top:calc(var(--t) + 4px)}}
+/* Seen from outside, the words leave the button that looks after the enemy free. */
+/* Sideways in Telegram: the hint between its buttons, the words in the hint's place. */
+#stage.strip.wide:not(.desk) #hint{position:absolute;left:84px;top:calc(var(--strip)*-1 - 4px);width:max-content;max-width:min(26cqw,226px);min-height:calc(var(--strip) - 6px);font-size:14px;line-height:1.14;padding:3px 6px 3px 10px}
+#stage.strip.wide:not(.desk) #top{justify-content:flex-end}#stage.strip.wide:not(.desk) #pause{margin-right:auto}

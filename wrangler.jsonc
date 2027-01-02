@@ -1,0 +1,8 @@
+{
+  // The game on Cloudflare, without a server of one's own: npm run build:server && npx wrangler deploy
+  "name": "uchoq",
+  "compatibility_date": "2026-12-30",
+  // The script answers the Telegram bot at /telegram. Everything else is files, which are free without a limit.
+  "main": "./server/worker.ts",
+  "assets": { "directory": "./site", "run_worker_first": ["/telegram"] }
+}

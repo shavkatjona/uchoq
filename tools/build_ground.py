@@ -1,8 +1,8 @@
 """Paints what a satellite cannot see: streets, yards, roofs and crop rows, for flying low.
 
 Usage: python build_ground.py <cache dir of build_terrain.py> <output dir>
-Writes land.webp (where the towns are), town.webp (256 m of a town, tiling),
-field.webp (128 m of farmland, tiling: rows, clumps, soil) and town.json (the houses standing in town.webp).
+Writes land.webp (where the towns are; run find_villages.py on it after this, which widens it), town.webp (256 m of a town, tiling),
+field.webp (128 m of farmland, tiling: rows, clumps, soil) and town.json (the houses, yards and trees painted in town.webp).
 """
 import json, sys
 import numpy as np
@@ -35,11 +35,12 @@ im = Image.new('RGB', (N, N), (158, 146, 122)); d = ImageDraw.Draw(im)
 A = .42; sx, sz = -.44, .90     # shadows fall this way in the world; the tile is turned by A
 sh = np.array([np.cos(A) * sx - np.sin(A) * sz, np.sin(A) * sx + np.cos(A) * sz]) / np.hypot(sx, sz) * 1.15
 box = lambda x, y, w, h, c: d.rectangle([x * K, y * K, (x + w) * K, (y + h) * K], fill=tuple(int(v) for v in c))
-houses, trees = [], []
+houses, trees, yards = [], [], []
 ROOF = [((150, 150, 147), .42), ((128, 124, 118), .2), ((139, 84, 66), .16), ((186, 190, 193), .14), ((92, 116, 142), .08)]
 
 
 def yard(x, y, w, h, face):
+    yards.append((x, y, w, h, face))
     green = rnd.random() < .55
     box(x, y, w, h, np.array((86, 99, 58) if green else (168, 154, 128)) * rnd.uniform(.85, 1.12))
     if green:
@@ -88,8 +89,15 @@ a = np.asarray(im, float) * (1 + gaussian_filter(rnd.standard_normal((N, N)), 1.
 Image.fromarray(a.clip(0, 255).astype(np.uint8)).resize((1024, 1024), Image.LANCZOS).save(f'{OUT}/town.webp', quality=74, method=6)
 small = np.asarray(Image.open(f'{OUT}/town.webp'), float) / 255
 print('mean light', (small ** 2.2).mean((0, 1)), len(houses), 'houses')
-json.dump([v for h in houses for v in (round(h[0], 1), round(h[1], 1), round(h[2], 1), round(h[3], 1), round(h[4], 1), int(h[5].clip(0, 255)[0]) << 16 | int(h[5].clip(0, 255)[1]) << 8 | int(h[5].clip(0, 255)[2]))],
-          open('src/world/town.json', 'w'), separators=(',', ':'))
+r1 = lambda *q: [round(float(v), 1) for v in q]
+json.dump(dict(
+    # middle, size, height to the ridge, colour of the roof
+    houses=[v for h in houses for v in (*r1(*h[:5]), int(h[5].clip(0, 255)[0]) << 16 | int(h[5].clip(0, 255)[1]) << 8 | int(h[5].clip(0, 255)[2]))],
+    # corner, size, and on which side the street is (-1: at the low edge)
+    yards=[v for q in yards for v in (*r1(*q[:4]), q[4])],
+    # middle and radius of every crown; the last ones of the list stand along the main street
+    crowns=[v for q in trees for v in r1(*q)]),
+    open('src/world/town.json', 'w'), separators=(',', ':'))
 
 # ---------------------------------------------------------------- farmland, 128 m
 N = 1024; x = np.arange(N) / N * 128

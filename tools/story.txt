@@ -1,0 +1,68 @@
+# The spoken lines of the story: name|who|English|how it is said, where that needs tags. See tools/build_story.py
+1b1|Burgut|Burgut. I'm your wingman. Your jet's ready.
+1b2|Hisor|Your call sign is Lochin One. Nobody's used it for three years.
+1b4|Burgut|Later. Fly first.|[firmly] Later. [short pause] Fly first.
+1a0|Hisor|Well done, Lochin One. That was a clean takeoff.|[pleased] Well done, Lochin One. That was a clean takeoff.
+1a2|Burgut|Best pilot we ever had. One day he flew behind those mountains... and he didn't come back.|[quietly] Best pilot we ever had. One day he flew behind those mountains... [pause] and he didn't come back.
+2b0|Burgut|Taking off is easy. You know a pilot by his landing.
+2b1|Hisor|Lochin One, the runway's clear. Take your time, we'll wait.
+2a0|Hisor|While you were landing, I had something on radar. Somebody went by the mountains, very low.|[puzzled] While you were landing, I had something on radar. Somebody went by the mountains... very low.
+2a2|Burgut|Nobody here flies that low. Well... there was one.|Nobody here flies that low. [pause] Well... there was one.
+3b0|Burgut|He's flying under the radar. If we want to find him, we learn to do the same.
+3b2|Burgut|Until you can see the tops of the trees.
+3a0|Hisor|Lochin One, I lost you twice while you were down there. But your radio's fine.
+3a1|Burgut|So somebody's jamming us. On purpose.|[seriously] So somebody's jamming us. On purpose.
+4b0|Hisor|I've got an airliner that hasn't answered for twenty minutes. And it's off its route.|[worried] I've got an airliner that hasn't answered for twenty minutes. And it's off its route.
+4b2|Hisor|Careful. He can't hear you. He can only see you.
+4a1|Captain|A black jet went right past us. After that, the radio just... went dead.|[shaken] A black jet went right past us. After that, the radio just... went dead.
+4a2|Burgut|There's a jamming station out there. We're going to find it.
+5b0|Burgut|To find where that signal comes from, we need hours in the air. One tank won't do it.
+5b1|Buloq|This is Buloq. I've got all the gas you need. Come in easy, we'll do the rest together.
+5a2|Burgut|That's where the old Lochin was going. On his last flight.|[quietly] That's where the old Lochin was going. [pause] On his last flight.
+6b0|Burgut|One pass through the gorge, and we film everything. Fly slow and they'll see you.
+6b1|Hisor|We marked the way with gates. And watch out for the bridges.
+6a2|Quzg'un|Nice flying, Lochin. You wear my name well.|[amused] Nice flying, Lochin. [quietly] You wear my name well.
+7b1|Burgut|The old Lochin One. He calls himself Quzg'un now.|[reluctantly] The old Lochin One. [pause] He calls himself Quzg'un now.
+7b2|Hisor|Humo One crosses those mountains today. A hundred and sixty people on board.
+7b3|Burgut|Then he'll be there too. Let's go!|Then he'll be there too. [firmly] Let's go!
+7a0|Hisor|Humo's safe. Quzg'un came down on a parachute. We have him.|[relieved] Humo's safe. Quzg'un came down on a parachute. We have him.
+7a1|Quzg'un|You beat me, Lochin. But the station's still running.|[tired] You beat me, Lochin. But the station's still running.
+7a3|Quzg'un|Land first. It's getting dark.|[tired] Land first. It's getting dark.
+8b1|Hisor|Lochin One, every light we have is on. Just follow them in.
+8a0|Quzg'un|They shot me down in that gorge. Three years ago. And nobody came looking.|[bitterly] They shot me down in that gorge. Three years ago. [pause] And nobody came looking.
+8a1|Burgut|Forty days. We looked for forty days! The station was jamming your signal.|[emotional] Forty days. We looked for forty DAYS! The station was jamming your signal.
+8a2|Quzg'un|That's not... what they told me.|[stunned] That's not... [pause] what they told me.
+8a3|Quzg'un|The roof opens once a day. I'll tell you when.|[quietly] The roof opens once a day. I'll tell you when.
+9b0|Burgut|Today we take the F/A-18E, it carries the bombs. I lead, you follow.
+9b1|Quzg'un|Radar can't see you if you stay low. At the last ridge, don't rush. Everybody gets lost there.
+9b3|Quzg'un|Because that name is yours now.|[softly] Because that name is yours now.
+9a0|Hisor|The jamming's gone! I can hear them! I can hear everybody!|[excited] The jamming's gone! I can hear them! I can hear EVERYBODY!
+9a1|Burgut|Station's down. Let's go home, Lochin.|[relieved] Station's down. Let's go home, Lochin.
+10b1|Quzg'un|Lochin, listen to me. Hold your speed. Don't pull. She'll glide all the way.|[calm] Lochin, listen to me. Hold your speed. Don't pull. She'll glide... all the way.
+10a1|Burgut|That name waited three years for somebody. It's got somebody now.|[warmly] That name waited three years for somebody. It's got somebody now.
+10a2|Hisor|Welcome home, Lochin One.|[warmly] Welcome home, Lochin One.
+11b1|Quzg'un|That's no station. It's too weak. Somebody's tapping it out by hand.
+11b2|Burgut|We'll hear it better from up high. You're getting a new jet today. The F-22.
+11a0|Hisor|Lochin One, it came in clear up there. We recorded all of it.|[excited] Lochin One, it came in clear up there. We recorded all of it.
+11a1|Quzg'un|I know that hand. That's how Qaldirg'och used to tap. She was my wingman.|[stunned] I know that hand. That's how Qaldirg'och used to tap. [quietly] She was my wingman.
+11a3|Quzg'un|Yes. I thought she was dead.|[quietly] Yes. [pause] I thought she was dead.
+12b1|Hisor|Lochin One, I can't see the runway either. Trust your instruments.
+12a0|Burgut|We read it. It's four words. "I'm alive. I'm waiting."|We read it. It's four words. [pause] [softly] "I'm alive. I'm waiting."
+12a1|Quzg'un|Three years. She waited three years.|[quietly] Three years. [pause] She waited three years.
+12a2|Hisor|The signal's coming from the old airfield. Everybody thought it was abandoned.
+13b0|Burgut|There are radars around the old field, and they're not ours. Go low, between the hills.
+13b2|Quzg'un|Fly over and rock your wings. She'll understand.|Fly over and rock your wings. [softly] She'll understand.
+13a1|Quzg'un|Was she alone?|[hopeful] Was she alone?
+14b0|Hisor|There are twenty-three people stuck there. The radars have noticed them too. We don't have long.|[tense] There are twenty-three people stuck there. The radars have noticed them too. We don't have long.
+14b1|Burgut|We can't say it on the radio. So you go fast through the gorge and drop them a bag.
+14b3|Burgut|A map. And one word: fly.|A map. [pause] And one word: fly.
+14a1|Hisor|New contact! Somebody just took off from the old airfield!|[excited] New contact! Somebody just took off from the old airfield!
+14a2|Quzg'un|That's Qaldirg'och. She's flying!|[overjoyed] That's Qaldirg'och. She's FLYING!
+15b0|Hisor|That plane is ancient, and it has no radio. She could get lost in those mountains.
+15b1|Quzg'un|I'd go myself, but they won't let me fly yet. Bring her home, Lochin.|[frustrated] I'd go myself, but they won't let me fly yet. [quietly] Bring her home, Lochin.
+15a0|Hisor|Qaldirg'och is on the runway! Twenty-three passengers, all safe!|[excited] Qaldirg'och is on the runway! Twenty-three passengers, all SAFE!
+15a1|Burgut|Lochin, the storm's here. Wind's coming from the side. Get down, now.|[urgent] Lochin, the storm's here. Wind's coming from the side. Get down, now.
+16b1|Qaldirg'och|Lochin One, this is Qaldirg'och. You brought me home. Now I'm waiting for you.|[warmly] Lochin One, this is Qaldirg'och. You brought me home. Now I'm waiting for you.
+16a1|Qaldirg'och|Three years I sent that signal. You were the first one who heard it.|[softly] Three years I sent that signal. You were the first one who heard it.
+16a2|Quzg'un|I'm sorry, Qaldirg'och. I didn't look for you.|[ashamed] I'm sorry, Qaldirg'och. [pause] I didn't look for you.
+16a3|Qaldirg'och|You're here now. That's enough.|[gently] You're here now. That's enough.
