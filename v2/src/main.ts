@@ -1,3 +1,4 @@
+import './smoothshade';
 import * as THREE from 'three';
 import './ui.css';
 import { Contact } from './world/contact';
