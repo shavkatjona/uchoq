@@ -126,11 +126,11 @@ export class People {
   passer(soldier: boolean) { return new Chief(this.body(soldier ? 'man' : 'chief', .97 + (this.n++ * 37 % 9) * .009)); }
   /** Somebody in each seat; `heads` turn with the pilot's look. */
   crew(s: Spec) {
-    const g = new THREE.Group(), heads: ((x: number, y: number) => void)[] = [], f14 = s.id === 'f14', sit = () => { for (const [i, e] of (f14 ? [s.eye, [0, 1.07, 6.75]] : [s.eye]).entries()) { const f = this.body('pilot'), V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), b = f.b; g.add(f.root);
+    const g = new THREE.Group(), heads: ((x: number, y: number) => void)[] = [], f14 = s.id === 'f14', sit = () => { /* the jet that loads first gets its people later, when it already stands on the field: they are placed away from it, or they would sit hundreds of metres off */ const jet = g.parent; g.removeFromParent(); g.updateMatrixWorld(true); for (const [i, e] of (f14 ? [s.eye, [0, 1.07, 6.75]] : [s.eye]).entries()) { const f = this.body('pilot'), V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), b = f.b; g.add(f.root);
       f.set('pelvis', .30); f.set('belly', -.02); f.set('chest', -.05); f.set('neck', -.10); f.set('head', -.13); for (const m of [-1, 1]) { const q = m < 0 ? 'L' : 'R'; f.set('thigh' + q, 1.42, 0, m * .09); f.set('shin' + q, -1.12); f.set('foot' + q, .28); f.set('clav' + q, 0, m * .06, 0); }
       // the eyes come to where the seat has them
       f.root.updateMatrixWorld(true); const eye = V(0, 1.625, -.133).sub(V(0, 1.583, -.047)).applyMatrix4(b.head.matrixWorld), at = V(0, 0, 0).sub(eye); f.root.position.set(e[0], e[1], e[2]).add(at); const hand = (q: 'L' | 'R', x: number, y: number, z: number) => { f.reach(q, V(x, y, z).sub(at), V(q === 'L' ? -1 : 1, -.9, .25)); f.grip(q, .62); }; if (i) { hand('L', -.14, -.50, -.34); hand('R', .14, -.50, -.34); } else { hand('L', -.36, -.45, -.36); if (f14) hand('R', .05, -.44, -.46); else hand('R', .36, -.43, -.37); }
-      heads.push((x, y) => b.head.rotation.set(x - .13, y, 0)); } }; if (this.chief) sit(); else this.seats.push(sit); return { g, heads }; }
+      heads.push((x, y) => b.head.rotation.set(x - .13, y, 0)); } jet?.add(g); }; if (this.chief) sit(); else this.seats.push(sit); return { g, heads }; }
   chocks(s: Spec) { const g = new THREE.Group(); for (const x of [-1, 1]) { const q = this.wedge.clone(); q.position.add(A.set(x * s.main[0], s.ground, s.main[1])); if (x < 0) q.quaternion.premultiply(Q.setFromAxisAngle(up, Math.PI)); g.add(q); } return g; }
   look(env: THREE.Texture, k: number) { for (const m of [...Object.values(this.mats), this.wood, STEPS]) { if (m.envMap === env) continue; m.envMap = env; m.envMapIntensity = k; m.needsUpdate = true; } }
 }
