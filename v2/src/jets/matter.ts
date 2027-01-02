@@ -11,7 +11,7 @@ export class Matter {
   lamps(k: number, red: boolean) { this.u.uFlood.value.set(red ? 1 : .55, red ? .24 : .80, red ? .15 : .66).multiplyScalar(k); this.u.uBack2.value.set(red ? 1 : .30, red ? .20 : 1, red ? .09 : .48).multiplyScalar(k); }
   constructor(private root: THREE.Object3D) {}
   /** Gives a material this light. `wear`: how far the paint is rubbed off the edges; `rough`: grain of the paint. */
-  coat<T extends THREE.MeshStandardMaterial>(m: T, wear = 0, rough = .5, fine = 7, ink = 0, fold = 0): T {
+  coat<T extends THREE.MeshStandardMaterial>(m: T, wear = 0, rough = .5, fine = 18, ink = 0, fold = 0): T {
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.u, { uWear: { value: wear }, uRough: { value: rough }, uFine: { value: fine }, uInk: { value: ink }, uFold: { value: fold } });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRoom, vOwn, vOwnN; uniform mat4 uBack;').replace('#include <project_vertex>', `#include <project_vertex>
@@ -26,7 +26,7 @@ export class Matter {
         .replace('#include <color_fragment>', `#include <color_fragment>
         { vec3 k = normalize(vOwnN + 1e-5); gSpot = spots(vOwn * uFine, k); vec3 big = spots(vOwn * 2.3, k);
           float bend = length(fwidth(normalize(vNormal))) / max(length(fwidth(vOwn)), 1e-5), close = smoothstep(.0045, .0012, length(fwidth(vOwn)));
-          gWorn = uWear * smoothstep(70., 220., bend) * smoothstep(.40, .62, big.g * .6 + gSpot.b * .55) * close;
+          gWorn = uWear * smoothstep(260., 620., bend) * (1. - smoothstep(640., 740., bend)) /* threads and wires are not painted */ * smoothstep(.50, .66, big.g * .6 + gSpot.b * .55) * close;
           float dust = smoothstep(.45, .8, big.g) * max(k.y, 0.);
           diffuseColor.rgb *= 1. + (gSpot.r - .5) * .30 * uRough + (big.g - .5) * .16 * uRough; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.30, .28, .25), dust * .035 * uRough);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .43, .43), gWorn); }`)
@@ -35,7 +35,7 @@ export class Matter {
         { vec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition); float h = gSpot.r, hx = dFdx(h), hy = dFdy(h);
           if (uFold > 0.) { /* creases of cloth: their slopes lie in a picture of their own, so they stay soft however near they are */ vec3 k = normalize(vOwnN + 1e-5), w = pow(abs(k), vec3(4.)); w /= w.x + w.y + w.z; vec3 p = vOwn * 3.4, a = texture2D(uCloth, p.zy).rgb, b = texture2D(uCloth, p.xz + .31).rgb, c = texture2D(uCloth, p.xy + .67).rgb; float deep = a.b * w.x + b.b * w.y + c.b * w.z; a = a * 2. - 1.; b = b * 2. - 1.; c = c * 2. - 1.; diffuseColor.rgb *= 1. + (deep - .45) * .35 * uFold;
             vec3 g = vec3(0., a.y, a.x) * w.x + vec3(b.x, 0., b.y) * w.y + vec3(c.xy, 0.) * w.z; normal = normalize(normal - uFold * (normalMatrix * (g - k * dot(g, k)))); }
-          float near = smoothstep(.0012, .0003, length(fwidth(vOwn))); vec3 r1 = cross(py, normal), r2 = cross(normal, px); float q = dot(px, r1); normal = normalize(abs(q) * normal + sign(q) * .00085 * uRough * near * (hx * r1 + hy * r2)); }`)
+          float near = smoothstep(.0012, .0003, length(fwidth(vOwn))); vec3 r1 = cross(py, normal), r2 = cross(normal, px); float q = dot(px, r1); normal = normalize(abs(q) * normal + sign(q) * (.0018 / uFine) * uRough * near * (hx * r1 + hy * r2)); }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         #ifdef USE_MAP
           if (uInk * uBack2.x > 0.) totalEmissiveRadiance += uBack2 * uInk * smoothstep(.22, .62, dot(texture2D(map, vMapUv).rgb, vec3(.3, .6, .1)));
