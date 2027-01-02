@@ -18,8 +18,22 @@ export function headbox(f14: boolean) {
   const back = mk((add) => {
     add(edge(.178, .298, .0042, 0, -.026), PIPE, 0, 0, 0); for (const y of [.13, 0, -.13]) add(box(.330, .0024, .0026), SEAM, 0, y, -.0302);
     // belts come over the edge of the seat out of the reel, with their stitches, and a steel tongue each
-    add(box(.215, .052, .040, .008), DARK, 0, .345, -.012); add(box(.190, .004, .012), METAL, 0, .345, -.034); for (const q of [-1, 1]) { add(box(.046, .012, .030, .003), METAL, q * .070, .322, -.032); add(box(.040, .075, .0035, .001), WEB, q * .074, .283, -.036); for (let i = 0; i < 6; i++) add(box(.026, .0016, .001), SEAM, q * .074, .312 - i * .0055, -.0383); add(bolt(.005), METAL, q * .095, .356, -.034); }
+    add(box(.215, .052, .040, .008), DARK, 0, .345, -.012); add(box(.190, .004, .012), METAL, 0, .345, -.034); for (const q of [-1, 1]) { add(box(.046, .012, .030, .003), METAL, q * .070, .322, -.032); add(bolt(.005), METAL, q * .095, .356, -.034); }
     add(box(.070, .030, .002), f14 ? YEL : CARD, 0, .402, -.0085); for (let i = 0; i < 3; i++) add(box(.050 - i * .010, .003, .001), DARK, 0, .410 - i * .008, -.0100);
   });
   return { head, back };
+}
+/** A shoulder belt between the reel behind the head and the harness: woven band with a darker edge, sewn double near its upper end, hanging a little loose. Middle at zero, `s` the side. */
+export function belt(s: number): THREE.BufferGeometry {
+  const l: THREE.BufferGeometry[] = [], band = (w: number, x: number, t: number, c: number, a = -.25, b = .270) => { const g = new THREE.BoxGeometry(w, b - a, t, 1, Math.max(1, Math.round((b - a) * 32))).translate(x, (a + b) / 2, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i) / .25, k = s * .16 * y, X = p.getX(i), Z = p.getZ(i); p.setXYZ(i, X * Math.cos(k) - Z * Math.sin(k), p.getY(i), X * Math.sin(k) + Z * Math.cos(k) - .016 * Math.cos(Math.min(1.25, y) * 1.25) - .003 * Math.sin(y * 7)); } g.computeVertexNormals(); l.push(tinted(g, c)); };
+  band(.042, 0, .0032, WEB); for (const q of [-1, 1]) { band(.0042, q * .0195, .0042, 0x504e3c); band(.0012, q * .013, .0040, 0x8d8a6c); } band(.041, 0, .0060, 0x625f49, .10, .19); for (let i = 0; i < 5; i++) band(.030, 0, .0068, 0x8d8a6c, .112 + i * .016, .1136 + i * .016); return mergeGeometries(l)!;
+}
+
+/** F-14: what the pilot sees between the two seats, the front of the second man's panel: a riveted sheet with ribs, two boxes with handles and the cables between them. By judgement. Middle of the sheet at zero. */
+export function aft(): THREE.BufferGeometry {
+  const l: THREE.BufferGeometry[] = [], add = (g: THREE.BufferGeometry, c: number, x: number, y: number, z: number) => l.push(tinted(g.translate(x, y, z), c)), box = (w: number, h: number, d: number, r = .003) => new RoundedBoxGeometry(w, h, d, 1, r);
+  add(box(.80, .46, .006), 0x5d6568, 0, 0, 0); for (const x of [-.385, -.13, .13, .385]) add(box(.022, .45, .016), 0x525a5d, x, 0, -.008); add(box(.78, .020, .016), 0x525a5d, 0, .215, -.008);
+  for (const q of [-1, 1]) { add(box(.205, .250, .075, .006), 0x24282a, q * .258, -.03, -.045); add(box(.170, .004, .002, .0005), 0x8d9194, q * .258, .070, -.0835); for (const x of [-.03, .03]) add(new THREE.CylinderGeometry(.004, .004, .024, 8).rotateX(Math.PI / 2), METAL, q * .258 + x, .03, -.094); add(box(.072, .009, .009), METAL, q * .258, .03, -.108); add(box(.060, .024, .002, .0005), CARD, q * .258, -.05, -.0835); for (const x of [-.088, .088]) for (const y of [-.138, .078]) add(new THREE.CylinderGeometry(.0045, .0045, .004, 8).rotateX(Math.PI / 2), METAL, q * .258 + x, y, -.084);
+    for (let i = 0; i < 3; i++) add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(q * (.20 + i * .03), .09, -.05), new THREE.Vector3(q * (.19 + i * .03), .135 + i * .008, -.055), new THREE.Vector3(q * .13, .16 + i * .012, -.030), new THREE.Vector3(0, .165 + i * .012, -.020)]), 20, .0048, 7), i === 1 ? 0xa39a86 : 0x1b1d1e, 0, 0, 0); for (let i = 0; i < 9; i++) add(new THREE.CylinderGeometry(.003, .003, .003, 6).rotateX(Math.PI / 2), METAL, q * (.03 + i * .042), .215, -.017); }
+  return mergeGeometries(l)!;
 }
