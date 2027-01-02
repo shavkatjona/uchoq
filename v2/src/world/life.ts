@@ -6,7 +6,7 @@ import { AIR, air, inAir } from './sky';
 import { now } from './weather';
 import { fleet } from './fleet';
 import type { Home, Homes } from './homes';
-import { yards, type Yard } from './quarter';
+import { TOWN, yards, type Yard } from './quarter';
 import { Throng, lot, type Lot } from './throng';
 
 /** What the land lends: its height, its sunlight and the houses, yards and trees it already knows how to draw. */
@@ -24,7 +24,7 @@ export const ground = (s: number, t: number): [number, number] => [s * C - t * S
 const f32 = Math.fround, fract = (v: number) => f32(v - Math.floor(v));
 /** The land shader's own random number, in the same short numbers, so that walls stand on the yards it paints. */
 const h21 = (x: number, y: number) => { let a = fract(f32(f32(x) * f32(123.34))), b = fract(f32(f32(y) * f32(456.21))); const d = f32(a * f32(a + f32(45.32)) + b * f32(b + f32(45.32))); a = f32(a + d); b = f32(b + d); return fract(f32(a * b)); };
-const TILE = 1000, NEAR = PHONE ? 2300 : 3300, HIGH = 2200, STEP = 25, ROW = 2000, CARDS: THREE.BufferGeometry[] = [];
+const TILE = 1000, NEAR = PHONE ? 2300 : 3300, HIGH = 2200, FULL = NEAR * .93, GONE = PHONE ? 600 : 700, STEP = 25, ROW = 2000, CARDS: THREE.BufferGeometry[] = [];
 
 interface Road { k: number; p: Float32Array; n: number; len: number }
 /** Even steps along a road read off the picture; x, height, z at each. */
@@ -35,7 +35,7 @@ function pave(k: number, pts: [number, number][], height: (x: number, z: number)
 
 /** Life on the land under the way: villages house by house round the eye, main roads with trees along them, traffic, smoke of ovens. Roads and built up places come from the satellite picture; each house, car and tree is made up. */
 export class Life {
-  group = new THREE.Group(); roads: Road[] = []; private tiles = new Map<string, { g: THREE.Group; homes: Lot[]; dark?: THREE.Mesh; x: number; z: number; smoke: number[] }>(); private strips: { m: THREE.Object3D; at: THREE.Vector3; far: number }[] = [];
+  group = new THREE.Group(); roads: Road[] = []; private tiles = new Map<string, { g: THREE.Group; homes: Lot[]; dark?: THREE.Mesh; leaf?: THREE.Object3D; x: number; z: number; smoke: number[] }>(); private strips: { m: THREE.Object3D; at: THREE.Vector3; far: number }[] = [];
   private by = new Set<number>(); private cars: { r: Road; s: number; v: number; off: number; big: boolean; l: number; h: number }[] = []; private small!: THREE.InstancedMesh; private big!: THREE.InstancedMesh; private smoke!: THREE.Mesh; private fumes = new THREE.InstancedBufferAttribute(new Float32Array(COLUMNS * PUFFS * 4), 4); private t = { value: 0 }; private next = 0;
   constructor(private height: (x: number, z: number) => number, roads: { k: number; p: [number, number][] }[]) { this.roads = roads.map((r) => pave(r.k, r.p, height)); for (const r of this.roads) for (let i = 0; i < r.n - 1; i++) for (const f of [0, .5]) this.by.add(this.key(r.p[i * 3] * (1 - f) + r.p[i * 3 + 3] * f, r.p[i * 3 + 2] * (1 - f) + r.p[i * 3 + 5] * f)); }
   private land!: Lent; private town!: Uint8ClampedArray; private wide!: Uint8ClampedArray; private old = new Set<number>();
@@ -108,9 +108,9 @@ export class Life {
       const turned = a2 < .2, yaw = face + (turned ? Math.PI / 2 * (a1 < .5 ? 1 : -1) : 0) + (a1 - .5) * .07, { h: kind, s: size, c } = L.homes.pick(cx, cz, turned), l = kind.dim[0] * size, w = kind.dim[1] * size, back = 2.4 + a3 * 3 + (turned ? l : w) / 2, out = row ? 17 - back : back - 17, su = (a4 - .5) * Math.max(0, 17 - (turned ? w : l)), ux = co * su + si * out, uz = -si * su + co * out, x = cx + ux, z = cz + uz, y = L.height(x, z), sun = L.sunAt(x, z);
       put(kind, new THREE.Matrix4().compose(V(x, y, z), q.setFromAxisAngle(Y, yaw), V(size, size, size)), sun, c); L.cast(dark, x, z, yaw, l, kind.dim[2] * size, w); { const k = L.homes.yard(cx, cz); put(k, new THREE.Matrix4().compose(V(cx, L.height(cx, cz), cz), q.setFromAxisAngle(Y, face), V(.99, 1, 1)), sun, L.homes.roof(cz, cx)); }
       grow(lot_, row, sun); }
-    const o = { g, x: x0 + TILE / 2, z: z0 + TILE / 2, smoke, homes: [] as Lot[], dark: undefined as THREE.Mesh | undefined };
-    for (const [h, l] of H) o.homes.push(lot(h, l)); if (T.length) g.add(crowd(L.tree, L.treeM, T));
-    { const m = leaf.mesh(L.leafy); if (m) { m.name = 'leaf'; g.add(m); } }
+    const o = { g, x: x0 + TILE / 2, z: z0 + TILE / 2, smoke, homes: [] as Lot[], dark: undefined as THREE.Mesh | undefined, leaf: undefined as THREE.Object3D | undefined };
+    for (const [h, l] of H) o.homes.push({ ...lot(h, l), all: Math.max(Math.abs(o.x), Math.abs(o.z)) < 5600 }); if (T.length) g.add(crowd(L.tree, L.treeM, T));
+    { const m = leaf.mesh(L.leafy); if (m) { m.name = 'leaf'; g.add(o.leaf = m); } }
     if (dark.I.length) { const s = new THREE.BufferGeometry(); s.setAttribute('position', new THREE.Float32BufferAttribute(dark.P, 3)); s.setIndex(dark.I); s.computeBoundingSphere(); const m = new THREE.Mesh(s, L.dim); m.renderOrder = -.5; g.add(o.dark = m); }
     return o;
   }
@@ -167,14 +167,14 @@ export class Life {
   private throng?: Throng; private seen = 0;
   update(t: number, eye: THREE.Vector3, cam?: THREE.Camera) {
     if (!this.throng && this.land.homes.ready) this.group.add((this.throng = new Throng(this.land.homes.mat)).group);
-    this.t.value = t; const over = eye.y - this.height(eye.x, eye.z), low = over < HIGH && this.land.homes.ready, [s] = strip(eye.x, eye.z); this.group.visible = s < 56000; if (!this.group.visible) return;
+    this.t.value = t; const over = eye.y - this.height(eye.x, eye.z), cut = TOWN.value = this.land.homes.ready ? Math.round(FULL * clamp((GONE - over) / (GONE - 120)) * (this.throng?.pull ?? 1) / 100) * 100 : 0, low = cut > 0, [s] = strip(eye.x, eye.z); this.group.visible = s < 56000; if (!this.group.visible) return;
     for (const o of this.strips) o.m.visible = o.at.distanceTo(eye) < o.far + 1200;
     this.hedgerows(eye, over);
     // villages: one new square a frame at most, the nearest first
     let best = 1e9; if (low) { let bx = 0, bz = 0; const n = Math.ceil(NEAR / TILE), ex = Math.floor(eye.x / TILE), ez = Math.floor(eye.z / TILE); for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) { const x = ex + a, z = ez + b, d = Math.hypot((x + .5) * TILE - eye.x, (z + .5) * TILE - eye.z); if (d < NEAR && d < best && !this.tiles.has(x + ',' + z)) { best = d; bx = x; bz = z; } } if (best < 1e9) { const o = this.settle(bx, bz); this.tiles.set(bx + ',' + bz, o); this.group.add(o.g); this.next = 0; } }
-    const reach = this.land.near.set(eye.x, eye.z, low ? Math.min(NEAR, best) : 0).z; // further out, or while a square is still missing, the plain far houses stand
-    const lots: Lot[] = []; for (const [k, o] of this.tiles) { const d = Math.hypot(o.x - eye.x, o.z - eye.z); o.g.visible = d < reach; if (d > NEAR + 1100) { this.group.remove(o.g); o.g.traverse((m) => { const i = m as THREE.InstancedMesh; if (i.isInstancedMesh) i.dispose(); else if (m === o.dark || m.name === 'leaf') (m as THREE.Mesh).geometry.dispose(); }); this.tiles.delete(k); this.next = 0; continue; } if (o.g.visible) lots.push(...o.homes); if (o.dark) o.dark.visible = Math.hypot(d, over) < 3000; }
-    if (this.seen !== this.tiles.size + reach) { this.seen = this.tiles.size + reach; this.throng?.stale(); } this.throng?.update(lots, eye, over, cam);
+    const reach = this.land.near.set(eye.x, eye.z, low ? Math.min(NEAR, best, cut + 500) : 0).z; // further out, or while a square is still missing, the plain far houses stand
+    const lots: Lot[] = []; for (const [k, o] of this.tiles) { const d = Math.hypot(o.x - eye.x, o.z - eye.z); o.g.visible = d < Math.min(reach, cut + 500); if (d > NEAR + 1100) { this.group.remove(o.g); o.g.traverse((m) => { const i = m as THREE.InstancedMesh; if (i.isInstancedMesh) i.dispose(); else if (m === o.dark || m.name === 'leaf') (m as THREE.Mesh).geometry.dispose(); }); this.tiles.delete(k); this.next = 0; continue; } if (o.g.visible) lots.push(...o.homes); const home_ = Math.max(Math.abs(o.x), Math.abs(o.z)) < 5600; if (o.leaf) o.leaf.visible = d < cut * .8 || home_; if (o.dark) o.dark.visible = Math.hypot(d, over) < 3000 && (d < cut - 650 || home_); }
+    if (this.seen !== this.tiles.size + reach) { this.seen = this.tiles.size + reach; this.throng?.stale(); } this.throng?.update(lots, eye, over, cam, cut);
     const dry = now.kind !== 'rain' && now.kind !== 'fog'; this.smoke.visible = low && dry; if (this.smoke.visible && t > this.next || this.next > t + 9) { this.next = t + 3; const l: number[][] = []; for (const o of this.tiles.values()) for (let i = 0; i < o.smoke.length; i += 4) l.push([Math.hypot(o.smoke[i] - eye.x, o.smoke[i + 2] - eye.z), ...o.smoke.slice(i, i + 4)]); l.sort((a, b) => a[0] - b[0]); const n = Math.min(COLUMNS, l.length); for (let i = 0; i < n; i++) for (let k = 0; k < PUFFS; k++) this.fumes.setXYZW(i * PUFFS + k, l[i][1], l[i][2], l[i][3], l[i][4]); this.fumes.needsUpdate = true; (this.smoke.geometry as THREE.InstancedBufferGeometry).instanceCount = n * PUFFS; }
     // traffic
     const far = PHONE ? 2600 : 3800; let a = 0, b = 0; for (const m of this.fine) m.count = 0; if (over < far) for (const c of this.cars) {
