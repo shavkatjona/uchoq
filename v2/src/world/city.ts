@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { inAir } from './sky';
-import { LAID } from './order';
+import { lost, LAID } from './order';
 import { Laid, POPLAR, card, tall } from './trees';
 import { PHONE, rng } from '../util';
 import type { Lent } from './life';
@@ -34,7 +34,7 @@ export class City {
       const o = p.leaf.mesh(L.leafy); if (o) { this.plots.push({ m: o, at: o.geometry.boundingSphere!.center, far: PHONE ? 1200 : 1800 }); this.group.add(o); }
     }
   }
-  update(eye: THREE.Vector3) { for (const p of this.plots) { const d = p.at.distanceTo(eye); p.m.visible = d < p.far && d >= (p.from ?? 0); } }
+  update(eye: THREE.Vector3, over: number) { const far = 3000 + over * 150; /* from the ground what stands nearer hides it */ for (const p of this.plots) { const d = p.at.distanceTo(eye); p.m.visible = d < Math.min(p.far, far) && !lost(p.m, p.at, eye, over) && d >= (p.from ?? 0); } }
 }
 // all shapes are one metre each way and carry in `part`: 0 a wall, 1 a roof, 2 what stands on the roof
 function shape(f: (face: (q: number[][], part: number) => void) => void) { const P: number[] = [], K: number[] = []; f((q, part) => { for (let i = 1; i + 1 < q.length; i++) for (const k of [0, i, i + 1]) { P.push(...q[k]); K.push(part); } }); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('part', new THREE.Float32BufferAttribute(K, 1)); g.computeVertexNormals(); g.computeBoundingSphere(); return g; }
