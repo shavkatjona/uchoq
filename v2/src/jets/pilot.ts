@@ -5,7 +5,7 @@ import type { JetId } from './model';
 import type { Act } from './cockpit';
 import type { Matter } from './matter';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { gear, tinted } from './gear';
+import { gear, Hose, tinted } from './gear';
 
 type V3 = [number, number, number];
 /** A limb between two joints, thick at a and b, with a colour. Limbs that meet flow into each other. */
@@ -105,7 +105,7 @@ export class Pilot {
     const pocket = (px: number, py: number, pz: number) => { const sx = Math.abs(px), t = clamp((hip[2] - pz) / (hip[2] - knee[2])); return t > .38 && t < .72 && sx > mix(hip, knee, t)[0] + .030 ? -.006 * smooth(.38, .42, t) * smooth(.72, .68, t) : 0; };
     const body = make(`body-${id}`, () => mesh(flesh(L, .045, (a, b, c) => folds(a, b, c, 15, .0075) + folds(a + 5, b, c, 42, .0022) + pocket(a, b, c)), [-.36, foot[1] - .12, toe[2] - .07], [.36, -.17, .31], .0135, (p, _n, c) => { const t = clamp((hip[2] - p[2]) / (hip[2] - knee[2])); return p[1] > knee[1] - .1 && (Math.abs(t - .30) < .012 || Math.abs(t - .82) < .012) && c === GSUIT ? STRAP : c; })); put(body);
     put(make(`boots-${id}`, () => mergeGeometries([-1, 1].flatMap((s) => boot(x(knee, s), x(foot, s), x(toe, s))))!), this.root, matter.coat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .58, envMapIntensity: 1 }), 0, .7, 24)).castShadow = /* they stand in the shade of the panel */ false;
-    { const key = `gear-${id}`, t = flesh(L, .045); let k = worn.get(key); if (!k) worn.set(key, k = gear((a, b, c) => t.f(a, b, c) - .003, [f14 ? -.325 : -.325, -.60, .10])); put(k.cloth, this.root, plain); const q = new THREE.Mesh(k.metal, matter.coat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .42, metalness: .75, envMapIntensity: 1 }), 0, .12)); q.receiveShadow = true; this.root.add(q); }
+    { const key = `gear-${id}`, t = flesh(L, .045); let k = worn.get(key); if (!k) worn.set(key, k = gear((a, b, c) => t.f(a, b, c) - .003, [f14 ? -.325 : -.325, -.60, .10])); put(k.cloth, this.root, plain); this.hose = new Hose(k.top, plain); this.root.add(this.hose.mesh); const q = new THREE.Mesh(k.metal, matter.coat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .42, metalness: .75, envMapIntensity: 1 }), 0, .12)); q.receiveShadow = true; this.root.add(q); }
     // board on the thigh with the day's numbers
     { const s = f14 ? -1 : 1, [c, d] = canvas(300, 420); d.fillStyle = '#e9e6d8'; d.fillRect(0, 0, 300, 420); d.fillStyle = '#1b1d1e'; d.font = '700 30px "Share Tech Mono", monospace'; ['LOCHIN 1', '', 'GND   121.70', 'TWR   124.10', 'RWY 07   077°', 'CHQ    24 NM', 'ALT   9800 FT', 'SPD   400 KT', '', 'ILS 25  110.3', 'ALT   2600 FT'].forEach((t, i) => d.fillText(t, 22, 46 + i * 34)); d.strokeStyle = '#a33'; d.lineWidth = 3; d.strokeRect(10, 10, 280, 48); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const g = new THREE.Group(), p = mix(hip, knee, .66), a = Math.atan2(knee[1] - hip[1], hip[2] - knee[2]); g.position.set(p[0] * s, p[1] + .104, p[2]); g.rotation.set(a - .02, 0, 0); const plate = new THREE.Mesh(new RoundedBoxGeometry(.128, .010, .178, 2, .003), new THREE.MeshStandardMaterial({ color: 0x23261f, roughness: .6 })), card = new THREE.Mesh(new THREE.PlaneGeometry(.110, .154).rotateX(-Math.PI / 2).translate(0, .0058, .004), new THREE.MeshStandardMaterial({ map: t, roughness: .85 })), clip = new THREE.Mesh(new RoundedBoxGeometry(.05, .008, .016, 2, .003).translate(0, .008, -.080), steel); for (const q of [plate, card, clip]) { q.castShadow = q.receiveShadow = true; g.add(q); } matter.coat(plate.material, .5, .6); matter.coat(card.material, 0, .5); const band = new THREE.Mesh(new THREE.TorusGeometry(.088, .004, 6, 40).scale(1, 1, 5), new THREE.MeshStandardMaterial({ color: 0x3b3f33, roughness: .95 })); band.position.y = -.090; matter.coat(band.material, 0, 1.5, 24); g.add(band); this.root.add(g); }
     // arms
@@ -117,7 +117,10 @@ export class Pilot {
   get busy() { return this.arms.some((a) => a.job); }
   /** The left hand lies on the thigh: nothing to hold on the throttles before the engines run. */ free = false; private lax!: THREE.Mesh; private ease = 0;
   private air = 0; private load = 1;
-  update(dt: number, g = 1) {
+  private hose!: Hose;
+  /** Where the head is turned to, in the seat's own frame; `head` may be left out when nobody looks from here. */
+  update(dt: number, g = 1, head?: THREE.Quaternion) {
+    if (head && this.root.visible) this.hose.bend(head);
     // breathing, quicker under load; the arms sag when they weigh more
     this.load += (g - this.load) * Math.min(1, dt * 4); this.air += dt * (1.5 + .35 * clamp(Math.abs(this.load - 1), 0, 6)); const lift = Math.sin(this.air) * .0045 - clamp(this.load - 1, -2, 8) * .0045;
     for (const a of this.arms) {

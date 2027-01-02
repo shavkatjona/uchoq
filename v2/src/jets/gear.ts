@@ -11,7 +11,8 @@ const WEB = 0x54533f, VEST = 0x34372b, DARK = 0x1d1f1b, HOSE = 0x23251f, SLEEVE 
 export const tinted = (g: THREE.BufferGeometry, c: number) => { const q = g.index ? g.toNonIndexed() : g, n = q.attributes.position.count, k = new THREE.Color(c), a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([k.r, k.g, k.b], i * 3); q.setAttribute('color', new THREE.BufferAttribute(a, 3)); q.deleteAttribute('uv'); return q; };
 /** What a pilot wears over the suit: vest with pockets, harness of woven straps with its buckles, the hoses for oxygen and for the trousers.
  *  Drawn after what such gear has in common; the cut of each air force's own vest is not copied. `wall`: where the hoses end, on the left. */
-export function gear(skin: Skin, wall: V3): { cloth: THREE.BufferGeometry; metal: THREE.BufferGeometry } {
+export function gear(skin: Skin, wall: V3): { cloth: THREE.BufferGeometry; metal: THREE.BufferGeometry; top: V3[] } {
+  let top: V3[] = [];
   const cloth: THREE.BufferGeometry[] = [], metal: THREE.BufferGeometry[] = [], P = new THREE.Vector3(), r = rng(31);
   const up = (p: THREE.Vector3) => { const e = .004; return new THREE.Vector3(skin(p.x + e, p.y, p.z) - skin(p.x - e, p.y, p.z), skin(p.x, p.y + e, p.z) - skin(p.x, p.y - e, p.z), skin(p.x, p.y, p.z + e) - skin(p.x, p.y, p.z - e)).normalize(); };
   /** The place on the chest or belly seen from the spine at height y: `a` degrees from straight ahead, `t` degrees up. */
@@ -49,10 +50,29 @@ export function gear(skin: Skin, wall: V3): { cloth: THREE.BufferGeometry; metal
     /* the block with its plate and two screws, a cuff of rubber on each hose, a ring with a grip that locks it */
     metal.push(tinted(lay(box(.042, .052, .030, .008), p, .018), DARK), tinted(lay(box(.026, .030, .002, .0008).translate(0, 0, .0155), p, .018), METAL)); for (const s of [-1, 1]) metal.push(tinted(lay(new THREE.CylinderGeometry(.0022, .0022, .0015, 8).rotateX(Math.PI / 2).translate(0, s * .011, .017), p, .018), DARK));
     for (const s of [-1, 1]) { const t = (...r: [number, number][]) => (s > 0 ? r : r.map(([q, h]) => [q, -h] as [number, number]).reverse()); metal.push(turned(0x5a5d5e, 0, ...t([.0150, .024], [.0172, .025], [.0178, .027], [.0178, .032], [.0168, .034], [.0140, .034]))); cloth.push(turned(0x17181a, 0, ...t([.0160, .033], [.0166, .035], [.0166, .046], [.0152, .049], [.0152, .056], [.0140, .058], [.0120, .058]))); for (let i = 0; i < 14; i++) { const w = i / 14 * Math.PI * 2; metal.push(tinted(lay(new THREE.BoxGeometry(.0022, .0055, .0022).translate(0, 0, .0178).rotateY(w).translate(0, s * .0295, .004), p, .018), METAL)); } }
-    /* the end towards the mask: a collar with a brass ring */ { const d = new THREE.Vector3(.020, .050, .055).normalize(), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d); for (const [r, h, y, c] of [[.0165, .030, .008, DARK], [.0178, .006, .004, METAL], [.0178, .004, .020, BRASS]]) metal.push(tinted(new THREE.CylinderGeometry(r, r, h, 18).translate(0, y, 0).applyQuaternion(q).translate(-.118, -.110, .190), c)); metal.push(tinted(new THREE.SphereGeometry(.0165, 16, 8, 0, 7, 0, Math.PI / 2).translate(0, .022, 0).applyQuaternion(q).translate(-.118, -.110, .190), DARK)); }
-    hose([[-.118, -.110, .190], [-.138, -.160, .135], [-.136, -.215, .070], a(.100, .040), a(.074, .026), a(.052)], .0125, .0062, HOSE);
+    top = [a(.100, .040), a(.074, .026), a(.052)];
     hose([a(-.050), a(-.085, .020), [p.x - .085, p.y - .165, p.z - .018], [(p.x - .09 + wall[0]) / 2, wall[1] + .035, wall[2] - .02], wall], .0125, .0062, HOSE);
     hose([[wall[0], wall[1] - .035, wall[2] - .05], [wall[0] + .05, wall[1] - .03, wall[2] - .07], [-.215, -.60, .0], [-.172, -.645, .02]], .0105, .009, SLEEVE, .07);
     for (const y of [0, -.035]) metal.push(tinted(new THREE.CylinderGeometry(.018, .020, .016, 20).rotateZ(Math.PI / 2).translate(wall[0] - .004, wall[1] + y, wall[2] + (y ? -.05 : 0)), METAL)); }
-  return { cloth: mergeGeometries(cloth)!, metal: mergeGeometries(metal.map((g) => { g.deleteAttribute('uv'); return g; }))! };
+  return { top, cloth: mergeGeometries(cloth)!, metal: mergeGeometries(metal.map((g) => { g.deleteAttribute('uv'); return g; }))! };
 }
+
+const RIBS = 48, E = 4, R = 14, N = RIBS * E, RAD = .0125, DEEP = .11, CUTS = 48, SLACK = .128;
+/** The oxygen hose between the mask and the block on the chest. The mask turns with the head, so the hose is bent anew when the pilot looks round; its slack hangs out in front of the chest. Length by judgement. */
+export class Hose {
+  mesh: THREE.Mesh; private at = [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector3()); private line = new THREE.CatmullRomCurve3(this.at); private was = new THREE.Quaternion(2, 0, 0, 0); private cut = Array.from({ length: CUTS + 1 }, () => new THREE.Vector3()); private far = new Float32Array(CUTS + 1);
+  constructor(top: V3[], m: THREE.Material) {
+    const n = (N + 1) * (R + 1), col = new Float32Array(n * 3), idx: number[] = [], k = new THREE.Color(HOSE); for (let i = 0; i <= N; i++) { const f = [.28, .95, 1.45, .95][i % E]; for (let j = 0; j <= R; j++) col.set([k.r * f, k.g * f, k.b * f], (i * (R + 1) + j) * 3); } for (let i = 0; i < N; i++) for (let j = 0; j < R; j++) { const a = i * (R + 1) + j, b = a + R + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+    const g = new THREE.BufferGeometry(); for (const q of ['position', 'normal']) g.setAttribute(q, new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(idx); this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true; top.forEach((p, i) => this.at[3 + i].set(...p)); this.bend(new THREE.Quaternion());
+  }
+  /** `head`: how the head is turned in the seat; the eye is at zero. */
+  bend(head: THREE.Quaternion) {
+    if (Math.abs(head.dot(this.was)) > .99999) return; this.was.copy(head); const p = this.at; p[0].set(0, -.105, -.050).applyQuaternion(head); p[1].set(-.014, -.150, -.046).applyQuaternion(head); const d = p[1].distanceTo(p[3]); p[2].copy(p[1]).add(p[3]).multiplyScalar(.5).addScaledVector(OUT, Math.sqrt(Math.max(.0004, SLACK ** 2 - d * d / 4)) * .8);
+    this.cut.forEach((q, i) => { this.line.getPoint(i / CUTS, q); this.far[i] = i ? this.far[i - 1] + q.distanceTo(this.cut[i - 1]) : 0; }); const g = this.mesh.geometry, pos = g.attributes.position.array as Float32Array, nor = g.attributes.normal.array as Float32Array, len = this.far[CUTS], step = len / RIBS; let c = 0, o = 0; A.set(1, 0, 0);
+    for (let i = 0; i <= N; i++) { const s = i / N * len; while (c < CUTS - 1 && this.far[c + 1] < s) c++; const t = (s - this.far[c]) / (this.far[c + 1] - this.far[c]), a = this.cut[Math.max(0, c - 1)], b = this.cut[c], e = this.cut[c + 1], f = this.cut[Math.min(CUTS, c + 2)]; MID.lerpVectors(b, e, t); /* the way the hose runs, smooth over the joints */ T.subVectors(e, a).normalize(); B.subVectors(f, b).normalize(); T.lerp(B, t).normalize(); A.addScaledVector(T, -A.dot(T)).normalize(); B.crossVectors(T, A);
+      const w = i * Math.PI * 2 / E, h = RAD * (1 - DEEP * Math.cos(w)), slope = RAD * DEEP * Math.sin(w) * Math.PI * 2 / step * .8, l = 1 / Math.sqrt(1 + slope * slope);
+      for (let j = 0; j <= R; j++, o += 3) { const u = j / R * Math.PI * 2, x = Math.cos(u), y = Math.sin(u), nx = A.x * x + B.x * y, ny = A.y * x + B.y * y, nz = A.z * x + B.z * y; pos[o] = MID.x + nx * h; pos[o + 1] = MID.y + ny * h; pos[o + 2] = MID.z + nz * h; nor[o] = (nx - T.x * slope) * l; nor[o + 1] = (ny - T.y * slope) * l; nor[o + 2] = (nz - T.z * slope) * l; } }
+    g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true;
+  }
+}
+const A = new THREE.Vector3(), B = new THREE.Vector3(), T = new THREE.Vector3(), MID = new THREE.Vector3(), OUT = new THREE.Vector3(-.55, -.15, -.82).normalize();
