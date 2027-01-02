@@ -14,7 +14,7 @@ import { weldAll } from './weld';
 import { posts, rail, sill as edge } from './sill';
 import { bat, flanks, lid, neck } from './switch';
 import { bulk } from './bulk';
-import { aft, belt, headbox, loops } from './headbox';
+import { aft, belt, headbox, loops, seatSigns } from './headbox';
 import { dash } from './dash';
 import { now } from '../world/weather';
 import { walls } from './walls';
@@ -42,7 +42,7 @@ export class Cockpit {
   constructor(public id: JetId) {
     const m = (color: number, roughness: number, metalness = 0, env = .3) => new THREE.MeshStandardMaterial({ color, roughness, metalness, envMapIntensity: env * 3.6 }); const f14 = id === 'f14';
     this.mats = { black: m(0x1b1d1f, .68), panel: m(f14 ? 0x3d4244 : 0x42474b, .66), steel: m(0x74787a, .54, .8, .6), cloth: m(f14 ? 0x4a4f3a : 0x3c4136, .95), rubber: m(0x141415, .85), grey: m(f14 ? 0x70787b : 0x4d5357, .68), strap: m(0x5c6056, .9), yellow: m(0xb98f1c, .45, 0, .34), red: m(0x84211a, .36, 0, .36), white: m(0xc9cac6, .6), hood: m(0x1a1d20, .95, 0, .30), bow: m(0x26292b, .62, 0, .42) };
-    const W: Partial<Record<M, [number, number, number]>> = { black: [.10, .7, 9], panel: [.45, .9, 7], grey: [.8, .9, 7], steel: [0, .7, 12], cloth: [0, 2, 26], strap: [0, 1.8, 30], rubber: [.15, 1, 14], hood: [0, .7, 55], bow: [.35, .8, 9], yellow: [.7, .8, 10], red: [.5, .6, 10], white: [.6, .8, 10] }; for (const [k, a] of Object.entries(W)) this.matter.coat(this.mats[k as M], ...a!);
+    const W: Partial<Record<M, [number, number, number, number?, number?]>> = { black: [.10, .7, 9], panel: [.45, .9, 7], grey: [.8, .9, 7], steel: [0, .7, 12], cloth: [0, 2, 26, 0, .30], strap: [0, 1.8, 30], rubber: [.15, 1, 14], hood: [0, .7, 55], bow: [.35, .8, 9], yellow: [.7, .8, 10], red: [.5, .6, 10], white: [.6, .8, 10] }; for (const [k, a] of Object.entries(W)) this.matter.coat(this.mats[k as M], ...a!);
     this.common(); if (f14) this.tomcat(); else if (id === 'f35') this.lightning(); else this.raptor();
     this.join(); const still: THREE.BufferGeometry[] = []; for (const [k, g] of Object.entries(this.geo)) { const q = mergeGeometries(g!.map((q) => q.index ? q.toNonIndexed() : q))!, x = new THREE.Mesh(q, this.mats[k as M]); still.push(q); x.castShadow = k !== 'bow'; /* thread is too thin for a shadow */ x.receiveShadow = true; if (k === 'hood') this.cloth = x; this.root.add(x); }
     // the glass of the screens catches the sun and the sky
@@ -140,12 +140,12 @@ export class Cockpit {
     for (const s of [-1, 1]) { this.box('grey', .03, sill - floor, 2.35, s * (half - .004), (sill + floor) / 2, -.25, 0, 0, 0, .004); { const q = rail(s, half - .03, sill - .004); this.put('black', q.bars); this.put('rubber', q.pad); this.put('grey', q.screws); } this.box('panel', .205, con - floor - .002, 1.25, s * (half - .125), (con + floor) / 2, -.06, 0, 0, 0, .008);
       this.box('black', .03, .02, .8, s * (half - .03), sill - .06, -.2); }
     { const q = edge(this.id, half, sill + .010); this.handle(this.root, q.shelf, 0, false); this.lidded = q.frame; if (f14) this.handle(this.root, posts(), 0, false); }
-    { const w = walls(f14, half, sill, con); this.handle(this.root, w.things, 0, false); const q = new THREE.Mesh(w.signs, this.matter.coat(new THREE.MeshStandardMaterial({ map: w.sheet, roughness: .7, envMapIntensity: 1 }), 0, .4)); q.receiveShadow = true; this.root.add(q); }
+    { const w = walls(f14, half, sill, con); this.handle(this.root, w.things, 0, false); const q = this.signs = new THREE.Mesh(w.signs, this.matter.coat(new THREE.MeshStandardMaterial({ map: w.sheet, roughness: .7, envMapIntensity: 1 }), 0, .4)); q.receiveShadow = true; this.root.add(q); }
     this.box('black', 1.1, .03, 2.4, 0, floor, -.25); this.box('grey', 1.1, .9, .03, 0, floor + .45, -1.44); this.handle(this.root, bulk(half - .015, floor, f14 ? floor + 1.05 : sill + .022, !f14), 0, false).position.z = .606;
     // ejection seat
     const back = f35 ? .36 : f14 ? .22 : .25, sy = -.80, sz = .20; this.box('black', .46, .16, .46, 0, sy - .09, sz - .17, .06, 0, 0, .02); this.box('cloth', .40, .07, .44, 0, sy, sz - .17, .06, 0, 0, .03); this.box('black', .44, .86, .10, 0, sy + .42, sz + .20, back, 0, 0, .02); this.box('cloth', .36, .60, .06, 0, sy + .34, sz + .115, back, 0, 0, .025); this.box('black', .36, .22, .14, 0, .02, sz + .22 + .06, back * .5, 0, 0, .03); this.box('cloth', .24, .17, .05, 0, .02, sz + .15 + .05, back * .5, 0, 0, .02);
     for (const s of [-1, 1]) { this.box('black', .035, .28, .5, s * .235, sy + .03, sz - .14, 0, 0, 0, .012); { const b = this.handle(this.root, belt(s), sy + .40, false); b.position.set(s * .099, sy + .40, sz + .077); b.rotation.set(back, 0, s * .12); } this.box('steel', .03, .03, .012, s * .09, sy + .26, sz + .03, back); this.box('steel', .02, .9, .04, s * .21, sy + .5, sz + .27, back); }
-    { const q = headbox(f14), h = this.handle(this.root, q.head), b = this.handle(this.root, q.back, 0, false); h.position.set(0, .02, sz + .20); h.rotation.x = back * .5; b.position.set(0, sy + .34, sz + .115); b.rotation.x = back; if (f14) { this.handle(this.root, aft(), 0, false).position.set(0, -.47, .90); const l = this.handle(this.root, loops()); l.position.set(0, .135, sz + .155); l.rotation.x = back * .5; } }
+    { const q = headbox(f14), h = this.handle(this.root, q.head), b = this.handle(this.root, q.back, 0, false); h.position.set(0, .02, sz + .20); h.rotation.x = back * .5; h.updateMatrix(); this.signs!.geometry = mergeGeometries([this.signs!.geometry, seatSigns().applyMatrix4(h.matrix)])!; b.position.set(0, sy + .34, sz + .115); b.rotation.x = back; if (f14) { this.handle(this.root, aft(), 0, false).position.set(0, -.47, .90); const l = this.handle(this.root, loops()); l.position.set(0, .135, sz + .155); l.rotation.x = back * .5; } }
     { const at: Record<JetId, [number, number, number]> = { f14: [-.50, -.737, -.14], f35: [-.50, -.72, -.32], f22: [-.44, -.735, -.30] }, [y, z, rx] = at[this.id], lim = new Flight(SPECS[this.id], () => 0).limits, g = new THREE.Group(), k = dash(this.id, lim.gear, lim.flap); g.position.set(0, y, z); g.rotation.x = rx; g.translateZ(.0152); this.handle(g, k.things, 0, false); const q = new THREE.Mesh(k.signs, this.matter.coat(new THREE.MeshStandardMaterial({ map: k.sheet, transparent: true, alphaTest: .3, roughness: .7, envMapIntensity: 1 }), 0, .3)); q.receiveShadow = true; g.add(q); this.root.add(g); for (const n of k.knobs) { const c = this.handle(g, n.cap, n.y, false); c.position.x = n.x; this.dials.push(c); } this.dials.forEach((c, i) => { c.rotation.z = turned(Cockpit.set[i]); }); }
     // pedals and the tunnel between the legs
     for (const s of [-1, 1]) { const p = this.handle(this.root, pedal(s)); p.position.set(s * .15, floor + (f14 ? .30 : .24), this.reach); p.rotation.x = -.35; this.pedals.push(p); this.rod('black', [s * .15, floor + .36, this.reach - .02], [s * .15, floor + .60, this.reach - .12], .012); }
@@ -226,7 +226,7 @@ export class Cockpit {
   }
 
   /** What moves with the glass: the smooth arch round it, the mirrors of the F-14, the cord of the F-35 that blows the glass out. */
-  private above: THREE.Object3D[] = []; private onto: THREE.Object3D[] = []; private cloth: THREE.Mesh | null = null;
+  private above: THREE.Object3D[] = []; private onto: THREE.Object3D[] = []; private cloth: THREE.Mesh | null = null; private signs: THREE.Mesh | null = null;
   /** What is nearest to the eye is drawn first, `at` the place of the cockpit in the order: the strip on the frame before the frame, the cover before the panel under it, all of them before the land. What they hide is then never painted. */
   order(at: number) { for (const o of this.above) o.traverse((x) => { const m = (x as THREE.Mesh).material as THREE.Material | undefined; if (m && !m.transparent && x.renderOrder === 0) x.renderOrder = at; }); for (const o of this.onto) o.renderOrder = at - .5; if (this.cloth) this.cloth.renderOrder = at - .5; }
   private lidded: THREE.BufferGeometry | null = null; private glare: Glare | null = null; mirrors: Mirrors | null = null;
