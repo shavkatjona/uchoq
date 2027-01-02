@@ -1,3 +1,4 @@
+import './smoothshade';
 // A bench for looking at things while building; not part of the game.
 import * as THREE from 'three';
 import { opened } from './util'; import { fleet } from './world/fleet'; import { frontFirst } from './world/order'; import { Sky } from './world/sky'; import { Clouds } from './world/clouds'; import { choose, chooseHour } from './world/weather'; import { Land } from './world/land'; import { Base, world, HANGAR, YAW } from './world/base'; import { JetModel, REST } from './jets/model';
