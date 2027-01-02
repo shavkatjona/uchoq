@@ -45,6 +45,16 @@ export class JetModel {
   private ranges: (() => void)[] = []; private far = false;
   /** Coarse from afar. */
   coarse(on: boolean) { if (on !== this.far) { this.far = on; for (const f of this.ranges) f(); } }
+  private whole: THREE.Mesh | null = null; private hid: THREE.Object3D[] = [];
+  /** A parked jet hundreds of metres away: its coarse skin joined into one mesh as it stands now, with the canopy; the small things are left out. Two draw calls instead of thirty. Layers, not `visible`, which others switch. */
+  apart(on: boolean) {
+    if (on === !!this.whole) return; if (!on) { for (const o of this.hid) o.layers.set(0); this.hid = []; this.root.remove(this.whole!); this.whole!.geometry.dispose(); this.whole = null; return; }
+    this.coarse(true); this.root.updateWorldMatrix(true, true); const back = this.root.matrixWorld.clone().invert(), P: number[] = [], N: number[] = [], U: number[] = [], L: number[] = [], to = new THREE.Matrix4(), nm = new THREE.Matrix3(); let size = 0;
+    this.root.traverseVisible((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; const t = m.material as THREE.MeshStandardMaterial, glass = (t as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial; if (glass) return; this.hid.push(m); if (t !== this.skin) return;
+      const q = m.geometry, { position: p, normal: n, uv: u, aLeg: l } = q.attributes, ix = q.index!, end = Math.min(ix.count, q.drawRange.start + q.drawRange.count); to.multiplyMatrices(back, m.matrixWorld); nm.getNormalMatrix(to); const flip = to.determinant() < 0; size = l?.itemSize ?? size;
+      for (let i = q.drawRange.start; i < end; i += 3) for (const k of flip ? [0, 2, 1] : [0, 1, 2]) { const c = ix.getX(i + k); V.fromBufferAttribute(p, c).applyMatrix4(to); P.push(V.x, V.y, V.z); V.fromBufferAttribute(n, c).applyMatrix3(nm).normalize(); N.push(V.x, V.y, V.z); U.push(u.getX(c), u.getY(c)); if (l) for (let e = 0; e < l.itemSize; e++) L.push(l.getComponent(c, e)); } });
+    for (const o of this.hid) o.layers.disableAll(); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); if (size && L.length === P.length / 3 * size) g.setAttribute('aLeg', new THREE.Float32BufferAttribute(L, size)); this.whole = new THREE.Mesh(g, this.skin); this.root.add(this.whole);
+  }
   private doors: { g: THREE.Group; well: THREE.Mesh; k: number; w: 'spoilL' | 'spoilR' | 'brake' }[] = [];
   /** F-14: four spoilers on each wing before the flap, and the speed brakes between the fins. Cut out of the skin where the surface really lies. */
   private plates() {
