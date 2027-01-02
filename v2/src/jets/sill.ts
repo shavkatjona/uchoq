@@ -5,7 +5,7 @@ import type { JetId } from './model';
 import { tinted } from './gear';
 
 const METAL = 0x54585a, RUBBER = 0x121313, INSIDE = 0x26292b;
-type P = [number, number];
+type P = [number, number]; type P3 = [number, number, number];
 /** The lower edge of the glass on the right, from the front back: z, x, y from the eye. Measured on the models. */
 const EDGE: Record<JetId, [number, number, number][]> = {
   f14: [[-.66, .603, -.5], [-.5, .610, -.5], [-.2, .623, -.5], [.1, .632, -.5], [.4, .638, -.5], [.7, .642, -.5], [1, .646, -.5]],
@@ -29,6 +29,8 @@ export function sill(id: JetId, half: number, rail: number): { frame: THREE.Buff
     const L = c.getLength(), n = Math.round(L / .075); for (let i = 1; i < n; i++) { const p = c.getPointAt(i / n); if (p.x - .05 < half - .01) continue;
       frame.push(tinted(new THREE.CylinderGeometry(.0036, .0042, .0018, 10).rotateZ(s * .32).translate(s * (p.x - .0335), p.y - .0015, p.z), METAL));
       if (i % 5 === 2) { frame.push(tinted(new RoundedBoxGeometry(.006, .026, .048, 1, .002).rotateZ(s * .28).translate(s * (p.x - .0455), p.y - .036, p.z), METAL)); frame.push(tinted(new THREE.CylinderGeometry(.005, .005, .010, 12).rotateZ(Math.PI / 2).translate(s * (p.x - .050), p.y - .036, p.z), INSIDE)); } }
+    /* F-14: the front ends of the frame stand in a cast corner under the front bow of the lid, by judgement */
+    if (id === 'f14') { frame.push(tinted(new RoundedBoxGeometry(.034, .102, .092, 2, .007).rotateZ(s * .2).translate(s * .569, -.541, -.634), 0x35393b)); for (const [y, z] of [[.030, -.028], [.030, .028], [-.030, -.028], [-.030, .028]]) frame.push(tinted(new THREE.CylinderGeometry(.0055, .0055, .005, 6).rotateZ(Math.PI / 2).rotateZ(s * .2).translate(s * (.569 - .0175 - y * .2), -.541 + y, -.634 + z), METAL)); }
     /* F-35: the lid turns about its front end (the axis as in the outer model, the pin 4 cm lower, or it would stand out of the skin): the frame ends in a cast shoe, a forked arm goes from it to the hinge. Shape by judgement */
     if (id === 'f35') { const q = (g: THREE.BufferGeometry, x: number, y: number, z: number, color: number) => frame.push(tinted(g.translate(s * x, y, z), color)), A = new THREE.Vector3(.448, -.452, -1.47), B = new THREE.Vector3(.405, -.496, -1.78), d = B.clone().sub(A), L = d.length(), turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), d.normalize());
       q(new RoundedBoxGeometry(.036, .100, .100, 2, .008).rotateZ(s * .22), .446, -.452, -1.485, METAL); for (const [y, z] of [[.030, -.030], [.030, .030], [-.030, -.030], [-.030, .030]]) q(new THREE.CylinderGeometry(.0062, .0062, .0060, 6).rotateZ(Math.PI / 2), .4275 + (y > 0 ? -.0068 : .0068), -.452 + y, -1.485 + z, 0x7a7f81);
@@ -37,6 +39,16 @@ export function sill(id: JetId, half: number, rail: number): { frame: THREE.Buff
     // the longeron: up from the rail in a small step, then flat to the seal
     shelf.push(skin(s, (p) => { const f = Math.max(foot(p) + .012, half + .016), y = Math.max(p.y - .047, rail + .004); return [[half - .004, rail + .002], [half + .004, rail + .004], [half + .0075, y - .003], [half + .0095, y - .0008], [half + .013, y], [(half + f) / 2 + .006, y + .0003], [f, y], [f + .012, y - .012]]; }, 0x33373a));
     for (let i = 1; i < n; i++) { const p = c.getPointAt((i + .5) / (n + .5)), w = foot(p) - half; if (w > .045) shelf.push(tinted(new THREE.CylinderGeometry(.0034, .004, .0016, 10).translate(s * (half + .021), Math.max(p.y - .047, rail + .004) + .0008, p.z), METAL)); }
+  }
+  /* F-22: the frame goes round the front of the glass in one piece (foot of the glass measured on the model), here the section stands across the line, not across the jet */
+  if (id === 'f22') {
+    const R: P3[] = [[.414, -.382, -1.5], [.368, -.386, -1.605], [.322, -.390, -1.71], [.263, -.394, -1.841], [.208, -.397, -1.935], [.175, -.399, -1.980], [.145, -.400, -2.025], [.101, -.402, -2.075], [.055, -.4025, -2.100]], k = new THREE.CatmullRomCurve3([...R, [0, -.4025, -2.110] as P3, ...R.slice().reverse().map(([x, y, z]) => [-x, y, z] as P3)].map((v) => new THREE.Vector3(...v)), false, 'centripetal'), M = 96, pos: number[] = [], idx: number[] = []; let n = 0;
+    const out = (u: number) => { const t = k.getTangentAt(u); return new THREE.Vector3(-t.z, 0, t.x).normalize(); }, deep = (u: number) => .056 + .032 * Math.min(1, Math.abs(u - .5) * 2.4) ** 3, at = (u: number, o: number, y: number) => k.getPointAt(u).addScaledVector(out(u), o).add(new THREE.Vector3(0, y, 0));
+    for (let i = 0; i <= M; i++) { const u = i / M, b = deep(u), q: P[] = [[.004, -b], [-.030, -b], [-.0485, -.026], [-.0505, -.018], [-.0500, -.012], [-.0470, -.0072], [-.0420, -.0045], [-.0365, -.0030], [-.018, .0030], [-.004, .0052], [.003, .0030]]; n = q.length; for (const [o, y] of q) pos.push(...at(u, o, y).toArray()); }
+    for (let i = 0; i < M; i++) for (let j = 0; j < n - 1; j++) { const a = i * n + j, b = a + 1, e = a + n, d = e + 1; idx.push(a, b, e, b, d, e); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); frame.push(tinted(g, INSIDE));
+    for (const [o, y, r] of [[-.0215, .0035, .0042], [.002, .0055, .0032], [-.039, 0, .0062]]) frame.push(tinted(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 33 }, (_, i) => at(i / 32, o, y || -.026 - .52 * (deep(i / 32) - .026)))), 72, r, 7), RUBBER));
+    for (let i = 1; i < 18; i++) { const v = at(i / 18, -.0335, -.0015); frame.push(tinted(new THREE.CylinderGeometry(.0036, .0042, .0018, 10).translate(v.x, v.y, v.z), METAL)); }
+    /* the hook that takes the lock in the middle of the front, by judgement */ frame.push(tinted(new RoundedBoxGeometry(.060, .034, .016, 2, .004).translate(0, -.4025 - .034, -2.060), METAL)); for (const x of [-.020, .020]) frame.push(tinted(new THREE.CylinderGeometry(.0045, .0045, .004, 6).rotateX(Math.PI / 2).translate(x, -.4365, -2.051), 0x7a7f81));
   }
   return { frame: mergeGeometries(frame)!, shelf: mergeGeometries(shelf)! };
 }
