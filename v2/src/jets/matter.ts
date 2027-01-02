@@ -35,7 +35,7 @@ export class Matter {
         { vec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition); float h = gSpot.r, hx = dFdx(h), hy = dFdy(h), near = smoothstep(.0012, .0003, length(fwidth(vOwn))); vec3 r1 = cross(py, normal), r2 = cross(normal, px); float q = dot(px, r1); normal = normalize(abs(q) * normal + sign(q) * .00085 * uRough * near * (hx * r1 + hy * r2)); }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         #ifdef USE_MAP
-          if (uInk > 0.) totalEmissiveRadiance += uBack2 * uInk * smoothstep(.22, .62, dot(texture2D(map, vMapUv).rgb, vec3(.3, .6, .1)));
+          if (uInk * uBack2.x > 0.) totalEmissiveRadiance += uBack2 * uInk * smoothstep(.22, .62, dot(texture2D(map, vMapUv).rgb, vec3(.3, .6, .1)));
         #endif`)
         .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         { vec3 nr = normalize(mat3(uBack) * normal), rr = normalize(mat3(uBack) * reflect(-normalize(vViewPosition), normal));
