@@ -8,3 +8,5 @@ export const LAID = { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.Equa
 export function frontFirst(gl: THREE.WebGLRenderer) {
   gl.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || early(a) - early(b) || a.material.id - b.material.id || a.materialVariant - b.materialVariant || a.z - b.z || a.id - b.id);
 }
+/** From low down a thing that lies flat on the ground is thinner than a dot of the picture a few hundred metres away: then it is left out, which saves phones a draw call each. */
+export function lost(m: { renderOrder: number; geometry?: { boundingSphere: { radius: number } | null } }, at: { distanceTo(v: never): number }, eye: object, over: number) { return m.renderOrder < 0 && m.renderOrder > -1 && at.distanceTo(eye as never) - (m.geometry?.boundingSphere?.radius ?? 0) > 400 + over * 60; }
