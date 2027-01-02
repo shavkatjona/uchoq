@@ -30,10 +30,10 @@ export function asks(n: Now, was: Ask | null = null): Ask {
 
 /** One control on the page: its number stands on the control itself. */
 export interface Spot { e: HTMLElement | null | undefined; name: string; text: string; key?: string; }
-export function where(ui: HTMLElement, spots: Spot[], pc: boolean, done: () => void) {
+export function where(ui: HTMLElement, spots: Spot[], pc: boolean, done: () => void, note = '') {
   const s = document.createElement('div'); s.className = 'where'; const list = document.createElement('div'); list.className = 'in';
   const seen = spots.filter((p) => p.e && p.e.isConnected);
-  list.innerHTML = `<h2>Tugmalar qayerda</h2><ol>${seen.map((p, i) => `<li><i>${i + 1}</i><span><b>${p.name}</b>${pc && p.key ? ` <kbd>${p.key}</kbd>` : ''} ${p.text}</span></li>`).join('')}</ol>`;
+  list.innerHTML = `<h2>Tugmalar qayerda</h2><ol>${seen.map((p, i) => `<li><i>${i + 1}</i><span><b>${p.name}</b>${pc && p.key ? ` <kbd>${p.key}</kbd>` : ''} ${p.text}</span></li>`).join('')}</ol>${note ? `<p>${note}</p>` : ''}`;
   const ok = document.createElement('button'); ok.className = 'go'; ok.textContent = 'Tushunarli'; list.append(ok); s.append(list);
   const marks: HTMLElement[] = seen.map((_, i) => { const m = document.createElement('i'); m.className = 'no'; m.textContent = String(i + 1); s.append(m); return m; });
   ui.append(s); const more = () => s.classList.toggle('more', list.scrollHeight - list.scrollTop - list.clientHeight > 4); more(); list.addEventListener('scroll', more); const put = () => seen.forEach((p, i) => { const r = p.e!.getBoundingClientRect(); marks[i].style.left = `${clamp(r.left + 2, 14, innerWidth - 14)}px`; marks[i].style.top = `${clamp(r.top + 2, 14, innerHeight - 14)}px`; }); put(); addEventListener('resize', put);
