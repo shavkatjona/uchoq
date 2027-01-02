@@ -12,6 +12,7 @@ import { Glare } from './glare';
 import { pedal, well } from './well';
 import { posts, sill as edge } from './sill';
 import { bat, flanks, lid, neck } from './switch';
+import { bulk } from './bulk';
 import { aft, belt, headbox, loops } from './headbox';
 import { dash } from './dash';
 import { now } from '../world/weather';
@@ -139,7 +140,7 @@ export class Cockpit {
       this.box('black', .03, .02, .8, s * (half - .03), sill - .06, -.2); }
     { const q = edge(this.id, half, sill + .010); this.handle(this.root, q.shelf, 0, false); this.lidded = q.frame; if (f14) this.handle(this.root, posts(), 0, false); }
     { const w = walls(f14, half, sill, con); this.handle(this.root, w.things, 0, false); const q = new THREE.Mesh(w.signs, this.matter.coat(new THREE.MeshStandardMaterial({ map: w.sheet, roughness: .7, envMapIntensity: 1 }), 0, .4)); q.receiveShadow = true; this.root.add(q); }
-    this.box('black', 1.1, .03, 2.4, 0, floor, -.25); this.box('grey', 1.1, .9, .03, 0, floor + .45, -1.44); this.box('grey', 1.08, 1.1, .03, 0, floor + .5, .62);
+    this.box('black', 1.1, .03, 2.4, 0, floor, -.25); this.box('grey', 1.1, .9, .03, 0, floor + .45, -1.44); this.handle(this.root, bulk(half - .015, floor, f14 ? floor + 1.05 : sill + .022, !f14), 0, false).position.z = .606;
     // ejection seat
     const back = f35 ? .36 : f14 ? .22 : .25, sy = -.80, sz = .20; this.box('black', .46, .16, .46, 0, sy - .09, sz - .17, .06, 0, 0, .02); this.box('cloth', .40, .07, .44, 0, sy, sz - .17, .06, 0, 0, .03); this.box('black', .44, .86, .10, 0, sy + .42, sz + .20, back, 0, 0, .02); this.box('cloth', .36, .60, .06, 0, sy + .34, sz + .115, back, 0, 0, .025); this.box('black', .36, .22, .14, 0, .02, sz + .22 + .06, back * .5, 0, 0, .03); this.box('cloth', .24, .17, .05, 0, .02, sz + .15 + .05, back * .5, 0, 0, .02);
     for (const s of [-1, 1]) { this.box('black', .035, .28, .5, s * .235, sy + .03, sz - .14, 0, 0, 0, .012); { const b = this.handle(this.root, belt(s), sy + .40, false); b.position.set(s * .099, sy + .40, sz + .077); b.rotation.set(back, 0, s * .12); } this.box('steel', .03, .03, .012, s * .09, sy + .26, sz + .03, back); this.box('steel', .02, .9, .04, s * .21, sy + .5, sz + .27, back); }
