@@ -110,20 +110,27 @@ export class Chief {
 /** Pilots for the seats, wedges for the wheels, the chief, and whoever is about outside. */
 export class People {
   private src: Record<string, THREE.Object3D> = {}; private mats: Record<string, THREE.MeshStandardMaterial> = {}; private wedge!: THREE.Mesh; private wood = misty(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, metalness: 0 })); chief!: Chief; private n = 0;
+  /** The wedges, which lie under the wheels in the garage too. */
   async load() {
-    await Promise.all([...(['chief', 'man', 'pilot'] as Kind[]).map(async (k) => { const [a, b, c, n, r] = await Promise.all([glb(`land/${k}.glb`), glb(`land/${k}-far.glb`), tex(`land/${k}-c.webp`, { srgb: true }), tex(`land/${k}-n.webp`), tex(`land/${k}-r.webp`)]); this.src[k] = a; this.src[k + '-far'] = b; this.mats[k] = lit(misty(skinned(new THREE.MeshStandardMaterial({ map: c, normalMap: n, aoMap: r, roughnessMap: r, metalnessMap: r, metalness: 1, roughness: 1, aoMapIntensity: .6, alphaTest: .5, alphaToCoverage: true })))); }),
-      glb('land/chock.glb').then((g) => { g.updateMatrixWorld(true); g.traverse((o) => { if ((o as THREE.Mesh).isMesh && (o.name === 'chock' || o.parent!.name === 'chock')) { const q = this.wedge = new THREE.Mesh((o as THREE.Mesh).geometry, this.wood); o.matrixWorld.decompose(q.position, q.quaternion, q.scale); q.castShadow = true; } }); })]); this.chief = this.another(); this.chief.coarse(true); return this; }
+    const g = await glb('land/chock.glb'); g.updateMatrixWorld(true); g.traverse((o) => { if ((o as THREE.Mesh).isMesh && (o.name === 'chock' || o.parent!.name === 'chock')) { const q = this.wedge = new THREE.Mesh((o as THREE.Mesh).geometry, this.wood); o.matrixWorld.decompose(q.position, q.quaternion, q.scale); q.castShadow = true; } }); return this;
+  }
+  private seats: (() => void)[] = []; private here?: Promise<this>;
+  /** The people themselves: nobody stands in the garage, so they come once it is on the screen. */
+  come() { return this.here ??= this.fetch(); }
+  private async fetch() {
+    await Promise.all((['chief', 'man', 'pilot'] as Kind[]).map(async (k) => { const [a, b, c, n, r] = await Promise.all([glb(`land/${k}.glb`), glb(`land/${k}-far.glb`), tex(`land/${k}-c.webp`, { srgb: true }), tex(`land/${k}-n.webp`), tex(`land/${k}-r.webp`)]); this.src[k] = a; this.src[k + '-far'] = b; this.mats[k] = lit(misty(skinned(new THREE.MeshStandardMaterial({ map: c, normalMap: n, aoMap: r, roughnessMap: r, metalnessMap: r, metalness: 1, roughness: 1, aoMapIntensity: .6, alphaTest: .5, alphaToCoverage: true })))); }));
+    this.chief = this.another(); this.chief.coarse(true); for (const f of this.seats) f(); this.seats = []; return this; }
   private body(k: Kind, size = 1) { return new Folk(this.src[k], this.src[k + '-far'], this.mats[k], size); }
   /** One more of them, for whoever walks about outside. */
   another() { return new Chief(this.body('chief')); }
   passer(soldier: boolean) { return new Chief(this.body(soldier ? 'man' : 'chief', .97 + (this.n++ * 37 % 9) * .009)); }
   /** Somebody in each seat; `heads` turn with the pilot's look. */
   crew(s: Spec) {
-    const g = new THREE.Group(), heads: ((x: number, y: number) => void)[] = [], f14 = s.id === 'f14'; for (const [i, e] of (f14 ? [s.eye, [0, 1.07, 6.75]] : [s.eye]).entries()) { const f = this.body('pilot'), V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), b = f.b; g.add(f.root);
+    const g = new THREE.Group(), heads: ((x: number, y: number) => void)[] = [], f14 = s.id === 'f14', sit = () => { for (const [i, e] of (f14 ? [s.eye, [0, 1.07, 6.75]] : [s.eye]).entries()) { const f = this.body('pilot'), V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), b = f.b; g.add(f.root);
       f.set('pelvis', .30); f.set('belly', -.02); f.set('chest', -.05); f.set('neck', -.10); f.set('head', -.13); for (const m of [-1, 1]) { const q = m < 0 ? 'L' : 'R'; f.set('thigh' + q, 1.42, 0, m * .09); f.set('shin' + q, -1.12); f.set('foot' + q, .28); f.set('clav' + q, 0, m * .06, 0); }
       // the eyes come to where the seat has them
       f.root.updateMatrixWorld(true); const eye = V(0, 1.625, -.133).sub(V(0, 1.583, -.047)).applyMatrix4(b.head.matrixWorld), at = V(0, 0, 0).sub(eye); f.root.position.set(e[0], e[1], e[2]).add(at); const hand = (q: 'L' | 'R', x: number, y: number, z: number) => { f.reach(q, V(x, y, z).sub(at), V(q === 'L' ? -1 : 1, -.9, .25)); f.grip(q, .62); }; if (i) { hand('L', -.14, -.50, -.34); hand('R', .14, -.50, -.34); } else { hand('L', -.36, -.45, -.36); if (f14) hand('R', .05, -.44, -.46); else hand('R', .36, -.43, -.37); }
-      heads.push((x, y) => b.head.rotation.set(x - .13, y, 0)); } return { g, heads }; }
+      heads.push((x, y) => b.head.rotation.set(x - .13, y, 0)); } }; if (this.chief) sit(); else this.seats.push(sit); return { g, heads }; }
   chocks(s: Spec) { const g = new THREE.Group(); for (const x of [-1, 1]) { const q = this.wedge.clone(); q.position.add(A.set(x * s.main[0], s.ground, s.main[1])); if (x < 0) q.quaternion.premultiply(Q.setFromAxisAngle(up, Math.PI)); g.add(q); } return g; }
   look(env: THREE.Texture, k: number) { for (const m of [...Object.values(this.mats), this.wood, STEPS]) { if (m.envMap === env) continue; m.envMap = env; m.envMapIntensity = k; m.needsUpdate = true; } }
 }

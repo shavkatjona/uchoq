@@ -10,6 +10,8 @@ export const TOUCH = PHONE || navigator.maxTouchPoints > 0 && !matchMedia('(poin
 
 /** Settles when the first screen stands: what only dresses the world further off is fetched after it. */
 export let opened = () => {}; export const open_ = new Promise<void>((f) => { opened = f; });
+/** Settles as soon as the garage can be seen: people, trees and grass outside come right after it. */
+export let shown = () => {}; export const shown_ = new Promise<void>((f) => { shown = f; });
 /** What is being loaded, for the line on the first screen. */
 export const load = { all: 0, done: 0, tell: () => {} };
 const track = <T>(p: Promise<T>) => { load.all++; load.tell(); return p.finally(() => { load.done++; load.tell(); }); };

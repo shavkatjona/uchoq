@@ -46,6 +46,7 @@ export class Base {
   private flats: Flat[] = []; /** Concrete or grass, by the outlines that are drawn. */ paved(u: number, v: number) { return Math.abs(v) < 20.5 && Math.abs(u) < 1242 || this.flats.some((f) => inside(f, u, v)); }
   group = new THREE.Group(); site!: Site; hangar!: THREE.Group; probe: THREE.Texture | null = null; papi: { at: THREE.Vector3; dir: THREE.Vector3; m: THREE.MeshBasicMaterial[] }[] = []; private sock!: THREE.Object3D; private lampMat!: THREE.MeshBasicMaterial;
   async load() {
+    void glb('land/shop.glb').catch(() => 0); // asked for now, not when all else is there
     const g = this.group; g.position.set(OX, 0, OZ); g.rotation.y = A;
     const [con, conN, floor, floorR, sheet, sheetN, light, lightF, hg] = await Promise.all([tex('tex/concrete.webp', { srgb: true, repeat: true }), tex('tex/concrete-n.webp', { repeat: true }), tex('tex/floor.webp', { srgb: true, repeat: true }), tex('tex/floor-r.webp', { repeat: true }), tex('tex/sheet.webp', { srgb: true, repeat: true }), tex('tex/sheet-n.webp', { repeat: true }), tex('land/hangar-light.webp'), tex('land/hangar-floor.webp'), glb('land/hangar.glb')]);
     // ---- paving: slabs of 6 m, tar in the joints, stains; the runway draws its own paint. It leaves no depth behind: long faces lift by distance unevenly and would bury the lines close to the eye
@@ -112,7 +113,7 @@ export class Base {
         vertexShader: `varying vec3 c; ${AIR}\nvoid main() { vec3 p = (modelMatrix * vec4(position, 1.)).xyz; p.y += max(0., distance(cameraPosition, p) * .0011 - .015); c = hazed(vec3(.275, .254, .209) * (uBeam * uDay.x * 1.5 + uVault * .8) * (1. - .45 * uDay.y), cameraPosition, p); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
         fragmentShader: 'varying vec3 c; void main() { gl_FragColor = vec4(c, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' });
       const q = this.bed = new THREE.Mesh(k, b); q.renderOrder = -3; g.add(q); }
-    this.lights(g); this.sockAt(g); g.add(edges([...flats, { p: [[-1240, 0], [1240, 0]], w: 40 }])); this.site = new Site(this.glow()); g.add(this.site.group); await this.site.grow(flats);
+    this.lights(g); this.sockAt(g); g.add(edges([...flats, { p: [[-1240, 0], [1240, 0]], w: 40 }])); this.site = new Site(this.glow()); g.add(this.site.group); this.site.grow(flats);
     // ---- hangar
     this.hangar = hg; hg.position.set(HANGAR.u, .0, -HANGAR.v); hg.rotation.y = Math.PI; g.add(hg); await this.shop.load();
     const lm = THREE.ShaderChunk.lights_fragment_maps.replace('vec4 lightMapTexel = texture2D( lightMap, vLightMapUv );', 'vec4 lightMapTexel = texture2D( lightMap, vLightMapUv ); lightMapTexel.rgb *= lightMapTexel.rgb;');
