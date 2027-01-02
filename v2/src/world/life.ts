@@ -38,7 +38,7 @@ export class Life {
   group = new THREE.Group(); roads: Road[] = []; private tiles = new Map<string, { g: THREE.Group; homes: Lot[]; dark?: THREE.Mesh; x: number; z: number; smoke: number[] }>(); private strips: { m: THREE.Object3D; at: THREE.Vector3; far: number }[] = [];
   private by = new Set<number>(); private cars: { r: Road; s: number; v: number; off: number; big: boolean; l: number; h: number }[] = []; private small!: THREE.InstancedMesh; private big!: THREE.InstancedMesh; private smoke!: THREE.Mesh; private fumes = new THREE.InstancedBufferAttribute(new Float32Array(COLUMNS * PUFFS * 4), 4); private t = { value: 0 }; private next = 0;
   constructor(private height: (x: number, z: number) => number, roads: { k: number; p: [number, number][] }[]) { this.roads = roads.map((r) => pave(r.k, r.p, height)); for (const r of this.roads) for (let i = 0; i < r.n - 1; i++) for (const f of [0, .5]) this.by.add(this.key(r.p[i * 3] * (1 - f) + r.p[i * 3 + 3] * f, r.p[i * 3 + 2] * (1 - f) + r.p[i * 3 + 5] * f)); }
-  private land!: Lent; private town!: Uint8ClampedArray; private old = new Set<number>();
+  private land!: Lent; private town!: Uint8ClampedArray; private wide!: Uint8ClampedArray; private old = new Set<number>();
   /** True when a road passes within about `d` metres. */
   onRoad(x: number, z: number, d: number) { for (let a = -d; a <= d; a += 7) for (let b = -d; b <= d; b += 7) if (this.by.has(this.key(x + a, z + b))) return true; return false; }
   /** A house that is already there: no other is put on its plot. */
@@ -85,10 +85,13 @@ export class Life {
   }
   /** A house found on the satellite picture, for the square it stands in. */
   give(x: number, z: number, yaw: number, yard: Yard | null, narrow: boolean, px: number, pz: number) { const k = Math.floor(x / TILE) + ',' + Math.floor(z / TILE); (this.given.get(k) ?? this.given.set(k, []).get(k)!).push({ x, z, yaw, yard, narrow, px, pz }); }
-  start(land: Lent, town: Uint8ClampedArray) { this.land = land; this.town = town; this.lay(); this.bridges(); this.fleet(); this.ovens(); void this.dress(); }
+  start(land: Lent, town: Uint8ClampedArray, wide: Uint8ClampedArray) { this.land = land; this.town = town; this.wide = wide; this.lay(); this.bridges(); this.fleet(); this.ovens(); void this.dress(); }
   private key(x: number, z: number) { return Math.round(x / 14) * 65536 + Math.round(z / 14); }
   /** How thickly built a place is, 0 to 1. */
-  private built(x: number, z: number) { const [s, t] = strip(x, z), i = Math.floor(s / 25), j = Math.floor((8000 - t) / 25); return i < 0 || j < 0 || i > 2047 || j > 639 || Math.abs(t) > 7400 ? 0 : this.town[j * 2048 + i] / 255; }
+  private built(x: number, z: number) {
+    const [s, t] = strip(x, z), i = Math.floor(s / 25), j = Math.floor((8000 - t) / 25), k = clamp((s - 500) / 2000) * clamp((51100 - s) / 2100) * clamp((7950 - Math.abs(t)) / 1050), a = k > 0 && i >= 0 && j >= 0 && i < 2048 && j < 640 ? this.town[j * 2048 + i] / 255 : 0; if (k >= 1) return a;
+    const p = Math.floor((x + 25600) / 50), q = Math.floor((z + 25600) / 50), b = p < 0 || q < 0 || p > 1023 || q > 1023 || Math.max(Math.abs(x), Math.abs(z)) > 24400 ? 0 : this.wide[q * 1024 + p] / 255; return b + (a - b) * k * k * (3 - 2 * k); // the strip's own map where there is one, the wider one elsewhere, as in the land's shader
+  }
   /** One square kilometre of houses, each on a plot that the land's shader paints. */
   private settle(tx: number, tz: number) {
     const L = this.land, g = new THREE.Group(), r = rng((tx + 500) * 1000 + tz + 500), x0 = tx * TILE, z0 = tz * TILE, H = new Map<Home, { m: THREE.Matrix4; c: number[] }[]>(), T: { m: THREE.Matrix4; c: number[] }[] = [], dark = { P: [] as number[], I: [] as number[] }, leaf = new Laid(), smoke: number[] = [], q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0);
