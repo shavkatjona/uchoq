@@ -36,6 +36,9 @@ export class Ladder {
   get done() { return this.k >= 1; } get place() { return this.where; }
   private move(w: 'jet' | 'chief' | 'floor') { this.where = w; this.k = 0; this.from.copy(this.root.position); this.fq.copy(this.root.quaternion); }
   private floor(c: THREE.Vector3, dir: THREE.Vector3) { const f = dir.clone().setY(0).normalize(); m.makeBasis(V(0, 1, 0), f, V(0, 1, 0).cross(f)); this.where = 'floor'; this.lq.setFromRotationMatrix(m); this.lay.copy(c).addScaledVector(f, -this.len / 2).setY(.05); }
+  private twin: THREE.Object3D | null = null;
+  /** For a flight seen again: the jet as it was then, with the ladder at it or without. What the ladder does now stays as it is; null ends it. */
+  recall(on: boolean | null) { const here = this.root.parent === this.jet; if (on && !here && !this.twin) { this.twin = this.root.clone(); this.twin.position.copy(this.at); this.twin.quaternion.copy(this.q); this.jet.add(this.twin); } if (this.twin) this.twin.visible = !!on && !here; this.root.visible = on === null || (on ? here : !here); }
   lift(scene: THREE.Object3D) { scene.attach(this.root); this.move('chief'); }
   put(c: THREE.Vector3, dir: THREE.Vector3) { this.move('floor'); this.floor(c, dir); }
   set() { this.jet.updateWorldMatrix(true, false); this.move('jet'); }
