@@ -12,7 +12,7 @@ const WEB = 0x3a3b30, VEST = 0x34372b, DARK = 0x1d1f1b, HOSE = 0x23251f, SLEEVE 
 export const tinted = (g: THREE.BufferGeometry, c: number) => { const q = g.index ? g.toNonIndexed() : g, n = q.attributes.position.count, k = new THREE.Color(c), a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([k.r, k.g, k.b], i * 3); q.setAttribute('color', new THREE.BufferAttribute(a, 3)); q.deleteAttribute('uv'); return q; };
 /** What a pilot wears over the suit: vest with pockets, harness of woven straps with its buckles, the hoses for oxygen and for the trousers.
  *  Drawn after what such gear has in common; the cut of each air force's own vest is not copied. `wall`: where the hoses end, on the left. */
-export function gear(skin: Skin, wall: V3): { cloth: THREE.BufferGeometry; metal: THREE.BufferGeometry; top: V3[] } {
+export function gear(skin: Skin, wall: V3, middle = false): { cloth: THREE.BufferGeometry; metal: THREE.BufferGeometry; top: V3[] } {
   let top: V3[] = [];
   const cloth: THREE.BufferGeometry[] = [], metal: THREE.BufferGeometry[] = [], P = new THREE.Vector3(), r = rng(31);
   const up = (p: THREE.Vector3) => { const e = .004; return new THREE.Vector3(skin(p.x + e, p.y, p.z) - skin(p.x - e, p.y, p.z), skin(p.x, p.y + e, p.z) - skin(p.x, p.y - e, p.z), skin(p.x, p.y, p.z + e) - skin(p.x, p.y, p.z - e)).normalize(); };
@@ -42,7 +42,7 @@ export function gear(skin: Skin, wall: V3): { cloth: THREE.BufferGeometry; metal
   strap([-70, -45, -22, 0, 22, 45, 70].map((a) => on(-.395, a, 4)), .036, WEB, .0052); buckle(on(-.395, 0, 4), .030, .044, 0);
   strap([-100, -72, -44, -18, 0, 18, 44, 72, 100].map((a) => on(-.575 - Math.abs(a) * .0002, a)), .050, WEB, .0045, .004);
   { const p = on(-.575, 0); metal.push(tinted(lay(box(.068, .054, .014, .005), p, .013), METAL), tinted(lay(box(.050, .018, .006, .003).translate(0, .010, .009), p, .013), BRASS)); }
-  cloth.push(vest(skin));
+  cloth.push(vest(skin, middle));
   /** A ribbed hose. */
   const hose = (pts: V3[], rad: number, step: number, c: number, deep = .11) => { const line = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), E = 4, n = Math.round(line.getLength() / step) * E, R = 14, { normals, binormals, tangents } = line.computeFrenetFrames(n), pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [], mid = new THREE.Vector3(), d = new THREE.Vector3(), q = new THREE.Vector3(), k = new THREE.Color(c);
     for (let i = 0; i <= n; i++) { line.getPointAt(i / n, mid); const w = i * Math.PI * 2 / E, h = -Math.cos(w), slope = rad * deep * Math.sin(w) * Math.PI * 2 / step * .8, f = [.28, .95, 1.45, .95][i % E]; for (let j = 0; j <= R; j++) { const a = j / R * Math.PI * 2; d.copy(normals[i]).multiplyScalar(Math.cos(a)).addScaledVector(binormals[i], Math.sin(a)); q.copy(mid).addScaledVector(d, rad * (1 + deep * h)); pos.push(q.x, q.y, q.z); d.addScaledVector(tangents[i], -slope).normalize(); nor.push(d.x, d.y, d.z); /* the grooves between the ribs lie in the shade */ col.push(k.r * f, k.g * f, k.b * f); } }
