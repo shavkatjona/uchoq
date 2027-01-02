@@ -26,6 +26,8 @@ export class Helper {
     /* the last metres: the card asks for the nose up and the helper raises it already. Both together would carry the jet along above the runway for ever, so the hand adds only
        while the jet sinks faster than the way down to the touch asks. A hard pull, or the throttle opened by hand, is meant: then the landing is broken off */
     if (line && !off && gas && f.agl < 25 && mine.p > 0) { const due = f.vel.length() * Math.sin((.6 + 2.4 * clamp(f.agl / (f.s.id === 'f14' ? 34 : 18))) * D2R); mine.p *= Math.max(clamp(-f.vel.y - due - .4), clamp((mine.p - .6) / .2)); }
+    /* the air cushion does not save an F-14, nor an F-35 with its throttle far back: coming down slow and steep they hit hard however the nose is held, so power goes on until the sink is broken. The engines need two seconds, hence from 45 m */
+    if (line && !off && !gas && f.s.id !== 'f22' && f.agl < 45 && f.agl > 5) mine.t = Math.max(mine.t, clamp(.3 + (-f.vel.y - 3.2) * .2, 0, .7) * +(-f.vel.y > 3.2));
     const kp = room(mine.p);
     if (line && !off) { approach(f, this.ap, dt, w.skip); this.held = null; /* the air under the wings carries a jet that hardly sinks any more: with the power shut it settles */ if (gas) mine.t = Math.min(mine.t, f.agl < 5 ? .25 * clamp((-f.vel.y - .4) / .9) : f.agl < 8 ? .25 : 1); }
     else {
