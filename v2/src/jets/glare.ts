@@ -6,21 +6,27 @@ import { SUN } from '../world/sky';
 /**
  * What the sun does in the plastic of the canopy, seen from the seat: a soft veil round it and hair-fine wiping scratches that light up
  * only where they lie across the way to the sun, so they make rings round it. Scratches keep their place on the glass when the head turns.
+ * After dark the lit screens stand in the glass as well: each dot of it sends the eye's ray back into the cockpit, as a real pane does.
  */
 export class Glare {
-  private u = { map: { value: null as THREE.Texture | null }, sun: { value: new THREE.Vector3() }, jet: { value: new THREE.Matrix3() }, amount: { value: 1 } }; private list: THREE.Mesh[] = [];
-  constructor(glass: THREE.Mesh[], eye: THREE.Object3D, private root: THREE.Object3D) {
+  private u = { map: { value: null as THREE.Texture | null }, sun: { value: new THREE.Vector3() }, jet: { value: new THREE.Matrix3() }, amount: { value: 1 }, dark: { value: 0 }, body: { value: new THREE.Matrix3() }, tex: { value: [] as THREE.Texture[] }, to: { value: [] as THREE.Matrix4[] }, size: { value: [] as THREE.Vector2[] } }; private shown: THREE.Mesh[]; private list: THREE.Mesh[] = [];
+  constructor(glass: THREE.Mesh[], eye: THREE.Object3D, private root: THREE.Object3D, screens: THREE.Mesh[]) {
+    const wide = (m: THREE.Mesh) => (m.geometry as THREE.PlaneGeometry).parameters, N = Math.min(4, screens.length); this.shown = [...screens].sort((a, b) => wide(b).width * wide(b).height - wide(a).width * wide(a).height).slice(0, N); this.u.tex.value = this.shown.map((m) => (m.material as THREE.MeshBasicMaterial).map!); this.u.size.value = this.shown.map((m) => new THREE.Vector2(wide(m).width / 2, wide(m).height / 2)); this.u.to.value = this.shown.map((m) => { m.updateMatrix(); return m.matrix.clone().invert(); });
     this.u.map.value = scratches(); const m = new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-      vertexShader: 'varying vec3 d; uniform mat3 jet; void main() { vec4 w = modelMatrix * vec4(position, 1.); d = jet * (w.xyz - cameraPosition); gl_Position = projectionMatrix * viewMatrix * w; }',
-      fragmentShader: `varying vec3 d; uniform sampler2D map; uniform vec3 sun; uniform float amount; void main() { vec3 n = normalize(d); float c = dot(n, sun); if (c < .55 || amount < .01) discard;
+      vertexShader: 'varying vec3 d, g; uniform mat3 jet; void main() { vec4 w = modelMatrix * vec4(position, 1.); d = jet * (w.xyz - cameraPosition); g = jet * mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: `varying vec3 d, g; uniform float dark; uniform sampler2D tex[${N}]; uniform mat4 to[${N}]; uniform vec2 size[${N}]; uniform sampler2D map; uniform vec3 sun; uniform float amount; 
+        vec3 seen(sampler2D t, mat4 m, vec2 h, vec3 o, vec3 r) { vec3 a = (m * vec4(o, 1.)).xyz, b = mat3(m) * r; if (b.z > -.02) return vec3(0.); vec2 p = (a.xy - b.xy * a.z / b.z) / h; vec2 e = 1. - smoothstep(.96, 1.04, abs(p)); return texture2D(t, clamp(p * .5 + .5, 0., 1.), 2.5).rgb * e.x * e.y; }
+        vec3 room(vec3 n) { vec3 k = normalize(g), o = d, r; float c = abs(dot(n, k)), f = .04 + .96 * pow(1. - c, 5.); r = reflect(n, k); float t = (-.22 - o.y) / min(r.y, -1e-3); if (r.y > -.02 || o.z + r.z * t < -.69) return vec3(0.); /* the glareshield keeps the windscreen clear */ vec3 q = vec3(0.);
+          ${this.shown.map((_, i) => `q += seen(tex[${i}], to[${i}], size[${i}], o, r);`).join(' ')} return sqrt(q) * min(1., f * 2.2) * dark; }
+        void main() { vec3 n = normalize(d); vec3 in_ = dark > .01 ? room(n) : vec3(0.); float c = dot(n, sun); if (c < .55 || amount < .01) { if (dark < .01) discard; gl_FragColor = vec4(in_, 1.); return; }
         vec2 at = vec2(atan(n.x, -n.z), n.y), su = vec2(atan(sun.x, -sun.z), sun.y), r = normalize(at - su + 1e-4); vec4 s = texture2D(map, at * 1.7), q = texture2D(map, at * 3.1 + .37); float near = smoothstep(.55, 1., c);
         vec2 a = normalize(s.rg * 2. - 1. + 1e-4), b = normalize(q.rg * 2. - 1. + 1e-4); float f = s.b * pow(abs(a.x * r.y - a.y * r.x), 14.) + .6 * q.b * pow(abs(b.x * r.y - b.y * r.x), 14.);
-        float veil = .05 * pow(near, 3.) + .30 * pow(max(c, 0.), 90.) + .3 * pow(max(c, 0.), 900.), dust = s.a * s.a * .05 * near * near; gl_FragColor = vec4(vec3(1., .94, .82) * (veil + f * .5 * near * near * near + dust) * amount, 1.); }` });
+        float veil = .05 * pow(near, 3.) + .30 * pow(max(c, 0.), 90.) + .3 * pow(max(c, 0.), 900.), dust = s.a * s.a * .05 * near * near; gl_FragColor = vec4(vec3(1., .94, .82) * (veil + f * .5 * near * near * near + dust) * amount + in_, 1.); }` });
     for (const g of glass) { const x = new THREE.Mesh(g.geometry, m); x.renderOrder = 7; x.visible = false; g.add(x); this.list.push(x); } void eye;
   }
   show(v: boolean) { for (const x of this.list) x.visible = v; }
   /** `open`: how much sun gets to the glass; none under a roof. */
-  update(open: number) { Q.setFromRotationMatrix(M.extractRotation(this.root.matrixWorld)).invert(); this.u.sun.value.copy(SUN).applyQuaternion(Q); this.u.jet.value.setFromMatrix4(M.makeRotationFromQuaternion(Q)); this.u.amount.value += (open * now.sun - this.u.amount.value) * .2; }
+  update(open: number, dark = 0) { this.u.dark.value = dark; Q.setFromRotationMatrix(M.extractRotation(this.root.matrixWorld)).invert(); this.u.sun.value.copy(SUN).applyQuaternion(Q); this.u.jet.value.setFromMatrix4(M.makeRotationFromQuaternion(Q)); this.u.amount.value += (open * now.sun * now.time.edge * Math.min(1, now.time.beam[1] * 2.5) - this.u.amount.value) * .2; }
 }
 const Q = new THREE.Quaternion(), M = new THREE.Matrix4(); let one: THREE.Texture | null = null;
 /** Red and green: which way a scratch lies, blue: how deep, alpha: dust. */
